@@ -267,6 +267,16 @@ func goal(s,site: int,route: int) -> Array:
 			return ["Raising "+s.Locks.NAME[job.gate],"Route another gate while the cam turns" if not s.fleet.ice.has("waiting") and s.Locks.levels(s).count(6)<2 else "Watch trained valves shorten the lift"]
 		if s.Locks.open(s): work = "Trace from Go through the numbered stops"
 		else: next = "North Locks"
+	if site==21 and s.Orchard.active(s):
+		var n: int = s.Orchard.count(s)
+		var donor: int = s.Orchard.donor(s)
+		if s.Orchard.ripe(s): return ["Drag the crown opal to an empty ring","Match climate for 40% less load"]
+		if donor>=0:
+			var kind: String = s.Orchard.TREE[s.fleet.orchard.trees[donor]]
+			if s.fleet.orchard.grafts[n]>=0: return ["Graft "+kind+" onto the sprout","Improve load relief from 25% to 43%"]
+			if s.Orchard.can_spread(s): return ["Drag "+kind+" to the last queued gear","Graft several trees at once"]
+			return ["Drag "+kind+" to the sprout","Every three new varieties add a queue slot"]
+		if s.Orchard.fits(s): return ["Queue the next tree","Match its climate for 21% fewer turns"]
 	if site==25:
 		if not s.Cross.open(s): return [work,"%d / 30 deliveries   •   Opens Crossdrive"%s.Ballast.count(s)]
 		if s.Cross.count(s)==s.Cross.SIZE: next = "Luminarium"

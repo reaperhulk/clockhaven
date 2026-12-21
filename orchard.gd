@@ -158,6 +158,52 @@ static func ready(s) -> bool:
 static func donor_start(n: int) -> int:
 	return maxi(0,n-(6 if n%6==0 else n%6))
 
+# Prefer discoveries until the catalogue is full. Break ties by climate.
+static func donor(s) -> int:
+	if not ready(s): return -1
+	var n := count(s)
+	var o: Dictionary = s.fleet.orchard
+	if o.grafts[n]>=0:
+		if varieties(s)==9 and o.grafts[n]!=climate(n):
+			for i in range(donor_start(n),n):
+				if o.trees[i]==climate(n): return i
+		return -1
+	var best := -1
+	var score := -1
+	for i in range(donor_start(n),n):
+		var k: int = o.trees[i]
+		var value := int(climate(n)==k)
+		if not o.book & (1<<(o.trees[n]*3+k)): value += 2
+		if value>score:
+			score = value
+			best = i
+	return best
+
+static func can_spread(s) -> bool:
+	if not ready(s) or varieties(s)<9: return false
+	var o: Dictionary = s.fleet.orchard
+	return o.trees.size()>count(s)+1 and o.grafts.back()<0
+
+# A complete catalogue allows one pollen colour to run through the
+# planted queue. Preserve previously chosen grafts and picked opals.
+static func span(s,a: int,b: int) -> Array:
+	var n := count(s)
+	if not ready(s) or a<donor_start(n) or a>=n or b<=n or varieties(s)!=9: return []
+	var o: Dictionary = s.fleet.orchard
+	if b>=o.trees.size() or b/6!=n/6 or o.grafts[b]>=0: return []
+	var ids := []
+	for i in range(n,b+1):
+		if o.grafts[i]<0: ids.append(i)
+	return ids
+
+static func spread(s,a: int,b: int) -> int:
+	var ids := span(s,a,b)
+	if ids.is_empty(): return 0
+	var o: Dictionary = s.fleet.orchard
+	for i in ids: o.grafts[i] = o.trees[a]
+	if ids.front()==count(s): s.Honey.tune(s)
+	return ids.size()
+
 # Mature trees can be grafted again. The catalogue records discoveries,
 # so the last six trees are sufficient to fill any missing entry.
 static func graft(s,a: int,b: int) -> bool:

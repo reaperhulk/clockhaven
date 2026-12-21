@@ -235,6 +235,12 @@ func play(t):
 	var first_max := 0.
 	var refunded := false
 	var crossed := 0
+	var lines := "--graft-lines" in OS.get_cmdline_user_args()
+	var saved := 0
+	var queued_grafts := []
+	var groups := 0
+	var retuned := 0
+	var refine := lines and "--refine" in OS.get_cmdline_user_args()
 	var walkway: bool = t.hands_on or "--walkway" in OS.get_cmdline_user_args()
 	for tick in 14000:
 		var n := O.count(s)
@@ -250,6 +256,7 @@ func play(t):
 				if score>best:
 					best = score
 					donor = i
+			assert(donor==O.donor(s))
 			var u := O.progress(s)
 			var load := O.load_at(s)
 			if u<.3 and s.Honey.forecast(s,s.Honey.gear(s)).z>0.:
@@ -265,7 +272,41 @@ func play(t):
 				b.notice = ""
 				await t.capture("graft")
 			if n==40 and OS.get_environment("OPAL_FILM"): await film(t,OS.get_environment("OPAL_FILM"))
-			if n%6==0:
+			var last: int = o.trees.size()-1
+			var ids := O.span(s,donor,last)
+			if lines and ids.size()>1:
+				assert(ids.front()==n and ids.back()==last)
+				var a: Vector2 = b.point(g,donor)
+				var end: Vector2 = b.point(g,last)
+				var angle: float = s.Honey.travel(s)
+				var old: Array = o.grafts.duplicate()
+				if not groups:
+					var partial = s.simulation_copy()
+					partial.fleet.orchard.book &= ~1
+					assert(not O.spread(partial,donor,last))
+					assert(not O.spread(s,n,last) and not O.spread(s,donor,last+1))
+					t.pull(a,Vector2(790,100))
+					assert(o.grafts==old)
+				t.click(a,true,false)
+				t.move_to(end)
+				if not groups or (n==18): await t.capture("line%d"%n)
+				assert(o.grafts==old)
+				t.click(end,false,false)
+				for i in ids: assert(o.grafts[i]==o.trees[donor])
+				assert(not O.spread(s,donor,last) and angle==s.Honey.travel(s))
+				groups += 1
+				saved += ids.size()-1
+				queued_grafts.append_array(ids.slice(1))
+				if groups==1:
+					continuity(s)
+					var undo = s.simulation_copy()
+					assert(O.undo(undo) and O.plant(undo,o.trees[last]))
+					assert(undo.fleet.orchard.grafts[last]==-1)
+					assert(O.spread(undo,donor,last)==1)
+					b.notice = ""
+					t.wait_for_drive(0.)
+					await t.capture("line-set")
+			elif n%6==0:
 				var a: Vector2 = b.point(g,donor)
 				var dest: Vector2 = b.point(g,n)
 				assert(a.y>90 and a.y<660 and a.x<790)
@@ -285,6 +326,19 @@ func play(t):
 				b.notice = ""
 				await t.capture("grafted")
 			if n==22: continuity(s)
+		if refine and n in queued_grafts and O.active(s):
+			var parent := O.donor(s)
+			if parent>=0 and not O.ripe(s):
+				var load := O.load_at(s)
+				var angle: float = s.Honey.travel(s)
+				assert(O.relief(n,o.grafts[n])==25)
+				if not retuned:
+					b.notice = ""
+					await t.capture("refine")
+				t.pull(b.point(g,parent),b.point(g,n))
+				assert(O.relief(n,o.grafts[n])==43 and O.donor(s)<0)
+				assert(O.load_at(s)<load and angle==s.Honey.travel(s))
+				retuned += 1
 		if fast and O.ripe(s): await move_opal(t,b,s)
 		if O.active(s) and O.weight(s,n)>=0:
 			var expected := O.demand(s,n,o.trees[n])*(1.-O.relief(n,o.grafts[n])*.01)
@@ -324,14 +378,20 @@ func play(t):
 		else: motion(t,1.)
 	assert(O.count(s)==72 and not O.plant(s,0))
 	if fast:
-		assert(deliveries>=50 and matched>=8 and choices>=30 and inspected_match)
-		assert(first_max<20. and early_grafts>=45)
+		assert(deliveries>=50 and choices>=30 and inspected_match)
+		if lines:
+			print("Graft lines ",groups," | gestures saved ",saved-retuned," | refinements ",retuned)
+			assert(groups==20 and saved==40 and deliveries==52 and returns==17)
+			assert(retuned==(19 if refine else 0))
+			assert(t.gaps.all(func(gap): return gap[0]<40.))
+			assert(absf(t.elapsed-start-(1886.70 if refine else 1941.70))<10.)
+		else: assert(matched>=8 and first_max<20. and early_grafts>=45)
 	else: assert(deliveries==0)
 	var excess := maxf(0.,t.elapsed-t.released-15.)
 	for gap in t.gaps: excess += maxf(0.,gap[0]-15.)
 	print("First row gap ",first_max," | early grafts ",early_grafts)
 	print("Return opals ",returns," | two-way choices ",forks," | excess beyond 15s ",excess)
-	if fast and (t.hands_on or "--return-opals" in OS.get_cmdline_user_args()):
+	if fast and not lines and (t.hands_on or "--return-opals" in OS.get_cmdline_user_args()):
 		assert(returns>=15 and forks>=20 and excess<65.)
 	print("Opals ",deliveries," | matches ",matched," | choices ",choices)
 	# Even a player who skips every graft can complete the book
@@ -345,7 +405,7 @@ func play(t):
 			if i!=j: O.graft(late,i,j)
 	assert(O.varieties(late)==9 and O.capacity(late)==5)
 	assert(not O.active(late) and O.count(late)==72)
-	assert(crossed==((71 if walkway else 60) if fast or t.fieldwork else 0))
+	assert(crossed+saved==((71 if walkway else 60) if fast or t.fieldwork else 0))
 	assert(not O.graft(s,65,66) and not O.graft(s,71,71))
 	check(t)
 	if fast:
@@ -384,7 +444,7 @@ func play(t):
 	assert(not b.batches)
 	t.key(KEY_ESCAPE)
 	t.settle()
-	print("PASS: Opal Orchard | %.2f seconds | %.2f cumulative | %d crosses"%[t.elapsed-start,t.crown+t.elapsed,crossed])
+	print("PASS: Opal Orchard | %.2f seconds | %.2f cumulative | %d crosses"%[t.elapsed-start,t.crown+t.elapsed,crossed+saved])
 
 func film(t,folder: String):
 	var g = t.game

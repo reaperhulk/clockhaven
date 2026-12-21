@@ -37,6 +37,7 @@ var layout := []
 var prior := -1
 var loaded := {}
 var picked_at := -1
+var graft_at := -1
 var notice := ""
 var until := 0
 
@@ -423,6 +424,7 @@ func press(g,p: Vector2) -> bool:
 	if UNDO.has_point(p): held = 99
 	var id := hit(g,p)
 	var n := O.count(s)
+	graft_at = n
 	if id<0 and n%6==0 and O.ready(s):
 		for donor in range(n-6,n):
 			if point(g,donor).distance_to(p)<=35:
@@ -483,13 +485,26 @@ func release(g,p: Vector2):
 		g.play_sound(PLANT,-6.,point(g,o.trees.size()-1).x,[1.12,1.,.89][k-80])
 	else:
 		var id := hit(g,p)
+		if graft_at!=O.count(s):
+			warn("The tree matured   •   Choose a new graft")
+			return
+		if id>graft_at:
+			var added := O.spread(s,k,id)
+			if not added:
+				warn("Discover all nine varieties to graft queued trees" if O.varieties(s)<9 else "Drag to a planted tree without a graft")
+				return
+			warn("%s pollen   •   %d new grafts"%[O.TREE[o.trees[k]],added])
+			g.play_sound(GRAFT,-6.,point(g,id).x,[1.08,1.,.93][o.trees[k]])
+			g.save()
+			return
 		var before := O.varieties(s)
 		if not O.graft(s,k,id):
 			warn("Drag to another tree after %d%% growth"%O.graft_percent(s))
 			return
 		var discovered := O.varieties(s)>before
 		warn(("New variety   •   " if discovered else "Grafted   •   ")+O.TREE[o.trees[id]]+" × "+O.TREE[o.trees[k]])
-		if discovered and O.varieties(s)==9: warn("Catalogue complete   •   Graft at 10% growth")
+		if discovered and O.varieties(s)==9: warn("Catalogue complete   •   Drag to the last queued tree at 10%")
+		elif discovered and O.varieties(s)%3==0: warn("New variety   •   Queue expanded to %d slots"%O.capacity(s))
 		g.play_sound(GRAFT,-6.,point(g,id).x,[1.08,1.,.93][o.trees[k]])
 	g.save()
 
@@ -546,6 +561,26 @@ func overlay(h) -> Array:
 				var load := O.load_at(s) if to<n else O.demand(s,to,o.trees[to])
 				var when := "Now" if to<n else "At socket %d"%[to%6+1]
 				tip = "%s   •   %.1f → %.1f N·m   •   −%d%% load"%[when,load,load*(1.-.01*saving),saving]
+	var pick := O.donor(s)
+	var multi: bool = O.can_spread(s) and o.grafts[n]<0
+	if held<0 and not ripe and pick>=0:
+		var from := point(g,pick)
+		var end := point(g,next-1 if multi else n)
+		var kind: int = o.trees[pick]
+		var reward := "New variety" if not o.book & (1<<(o.trees[n]*3+kind)) else "Known variety"
+		tip = "Drag %s to sprout   •   −%d%% load   •   %s"%[O.TREE[kind],O.relief(n,kind),reward]
+		if across: tip = "Drag %s up from the row below   •   %s"%[O.TREE[kind],reward]
+		if o.grafts[n]>=0: tip = "Graft %s onto the sprout   •   25%% → 43%% less load"%O.TREE[kind]
+		if multi: tip = "Drag %s to socket %d   •   Graft through the queue"%[O.TREE[kind],(next-1)%6+1]
+		h.draw_circle(from,35,h.INK,false,6,true)
+		h.ring(from,35,h.MINT)
+		if not across and from.distance_to(end)>85.:
+			g.north.arrow(h,from.move_toward(end,38.),end.move_toward(from,39.),h.MINT,false)
+		if multi:
+			h.ring(end,32,h.MINT)
+			h.panel(end.x-44,end.y-80,88,29,h.INK,h.MINT,9)
+			h.label(end.x-44,end.y-60,"Graft ×%d"%(next-n),16,h.MINT,true,88)
+	var group := O.span(s,held,hit(g,g.north.pointer)) if held in range(72) and graft_at==n else []
 	var colors := [Color("ff9dbb"),Color("ffcd77"),Color("86e7ff")]
 	if across and (o.grafts[n]<0 or held in range(n-6,n)):
 		for donor in range(n-6,n):
@@ -584,6 +619,13 @@ func overlay(h) -> Array:
 				tint = h.GOLD
 			elif not aiming and (O.ready(s) or held in range(72)): h.ring(p,30,colors[o.trees[id]])
 			text = O.TREE[o.trees[id]]
+		if id in group or (id>n and id<next and o.grafts[id]>=0 and not ripe):
+			var pollen: int = o.trees[held] if id in group else o.grafts[id]
+			var ink: Color = colors[pollen]
+			var y := p.y-78.
+			h.panel(p.x-32,y,64,27,h.INK,ink,9)
+			h.label(p.x-32,y+19,"−%d%%"%O.relief(id,pollen),15,ink,true,64)
+			if id in group: h.ring(p,31,ink)
 		h.panel(p.x-34,p.y+42,68,30,h.INK,tint,9)
 		h.label(p.x-34,p.y+63,text,15,tint,true,68)
 	if ripe:
@@ -603,13 +645,18 @@ func overlay(h) -> Array:
 			g.north.arrow(h,opal,g.north.pointer,color)
 			h.draw_circle(g.north.pointer,10,color)
 	if held in range(80,83): g.north.arrow(h,card(held-80).get_center(),g.north.pointer,h.GOLD)
-	if held in range(72):
+	if held in range(72) and graft_at==n:
 		var start := point(g,held)
 		if start.distance_to(g.north.pointer)>8.: g.north.arrow(h,start,g.north.pointer,h.MINT)
 		if O.ready(s) and held>=O.donor_start(n) and held<n:
 			var donor: int = o.trees[held]
 			var discovery: bool = not o.book & (1<<(o.trees[n]*3+donor))
 			tip = "%s graft   •   %d%% less load   •   %s"%[O.TREE[donor],O.relief(n,donor),"New variety" if discovery else "Known variety"]
+	if group:
+		var matches := 0
+		for id in group:
+			if O.climate(id)==o.trees[held]: matches += 1
+		tip = "%s pollen   •   %d new grafts   •   %d climate matches"%[O.TREE[o.trees[held]],group.size(),matches]
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(812,155,"Opal Orchard",25,h.WHITE,true)
 	var caption := "All twelve rows planted" if n==72 else "Growing   •   %d / %d slots in use"%[next-n,O.capacity(s)]
@@ -667,7 +714,7 @@ func overlay(h) -> Array:
 		h.label(825,y+48,sub,16,tint)
 	var total := O.varieties(s)
 	h.label(814,443,"Catalogue   %d / 9"%total,18,h.WHITE,true)
-	h.label(814,473,"Graft at 10% growth" if total==9 else "Every 3 add a slot",16,h.MINT)
+	h.label(814,473,"Graft a line at 10%" if total==9 else "Every 3 add a slot",16,h.MINT)
 	h.label(814,499,"Tree ↓   •   Donor →",15,h.FAINT)
 	for i in 3:
 		for j in 3:
@@ -693,5 +740,5 @@ func overlay(h) -> Array:
 		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,ink if on else h.EDGE,11)
 		h.label(box.position.x,box.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,box.size.x)
 	if O.active(s) and s.Honey.forecast(s,s.Honey.gear(s)).z<=0.: tip = "Stalled   •   Select 24 → 40 and press 1"
-	if n<72 and held<0 and notice and Time.get_ticks_msec()<until: tip = notice
+	if held<0 and notice and Time.get_ticks_msec()<until: tip = notice
 	return [title,tip]
