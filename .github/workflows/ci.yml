@@ -385,6 +385,11 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection/crank" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/crank_motion.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/powered" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/crank_motion.gd -- --powered
 
+      - name: Load connected Sunline stations and verify market payouts
+        if: matrix.suite == 'map'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/freight" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/freight" xvfb-run -a python3 tools/check_godot.py --timeout 210 --expect "PASS: Sunline rows" godot --audio-driver Dummy --script tests/freight_capture.gd
+
       - name: Camera and navigation
         if: matrix.suite == 'map'
         run: |

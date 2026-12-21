@@ -62,6 +62,68 @@ static func pack(s,i: int,good: int) -> bool:
 	s.brass -= PRICE
 	return true
 
+# A market can requisition the next material from both workshops once
+# their first bearings are on the guide rollers. The car still visits
+# stops in cable order, even when the player pulls in reverse.
+static func connected(s,i: int) -> bool:
+	if i not in range(7) or i%4==3: return false
+	var parts := bearings(s)
+	return parts[i]>0 and parts[i+1]>0
+
+static func section(s,a: int,b: int) -> Array:
+	if a not in range(8) or b not in range(8) or a==b or a/4!=b/4: return []
+	if not s.fleet.has("rail") or s.fleet.rail.armed: return []
+	var step := 1 if b>a else -1
+	var stops := range(a,b+step,step)
+	if stops.size()+manifest(s).size()>capacity(s): return []
+	var parts := bearings(s)
+	for i in stops:
+		if not parts[i] or not can_pack(s,i): return []
+	return stops
+
+static func book(s,a: int,b: int) -> bool:
+	var stops := section(s,a,b)
+	var price := stops.size()*PRICE
+	if not stops or s.brass<price: return false
+	s.brass -= price
+	s.fleet.rail.next.append_array(stops)
+	return true
+
+# Quote only the upcoming car. Floors already in transit count towards
+# the market threshold but their rewards belong to the current trip.
+static func earnings(s,car: Array,heavy: bool) -> int:
+	var amount := car.size()*(8 if heavy else 12)
+	for i in [0,1,2,4,5,6]:
+		var left := next_level(s,i)-manifest(s).count(i)
+		var right := next_level(s,i+1)-manifest(s).count(i+1)
+		if mini(left,right)<12 and left+car.count(i)==12 and right+car.count(i+1)==12:
+			amount += 12
+	return amount
+
+static func lesson(s) -> Array:
+	var n := count(s)
+	if n==SIZE:
+		if active(s): return ["Last car returning","Sunburst opens when it docks"]
+		return ["Open Sunburst   [V]","All eight stations restored"]
+	if active(s) and s.Honey.rpm(s)<.01: return ["Engage Reduction","Restore cable motion"]
+	var armed: bool = active(s) and s.fleet.rail.armed
+	var plan := manifest(s)
+	if not armed and plan and (not active(s) or n>=24) and plan.size()==capacity(s):
+		return ["Pull left pulley to right","Queue departure" if active(s) else "Dispatch the car"]
+	for i in 8:
+		if available(s,i):
+			return ["Pull the gold gear at %s"%STOPS[i],"Fit its teal roller to reduce drag"]
+	if armed: return ["Next departure armed","Undo to edit the waiting car"]
+	for i in 7:
+		if section(s,i,i+1):
+			return ["Drag %s to %s"%[STOPS[i],STOPS[i+1]],"Book both floors for 390M brass"]
+	for i in 8:
+		if can_pack(s,i):
+			return ["Drag %s to %s"%[GOODS[material(i,next_level(s,i))],STOPS[i]],"195M per floor   •   %d slots free"%(capacity(s)-plan.size())]
+	if active(s) and n<24: return ["Car in transit","At 24 floors, queue departures"]
+	if plan: return ["Pull left pulley to right","Queue departure" if active(s) else "Dispatch the car"]
+	return ["Finishing deliveries","Wait for the car to dock"]
+
 static func undo(s) -> bool:
 	if not s.fleet.has("rail"): return false
 	var w: Dictionary = s.fleet.rail
@@ -81,8 +143,10 @@ static func load_for(s,car: Array,heavy: bool,queued: bool) -> float:
 	var base := (2.7 if heavy else 1.25)*(1.-SAVING*fitted(s))
 	var seen := []
 	for i in car:
-		var level: int = s.fleet.rail.levels[i]+seen.count(i)
-		if queued: level += s.fleet.rail.car.count(i)
+		var level: int = seen.count(i)
+		if s.fleet.has("rail"):
+			level += s.fleet.rail.levels[i]
+			if queued: level += s.fleet.rail.car.count(i)
 		base += .66+.36*material(i,level)
 		seen.append(i)
 	return base*s.Rime.ratio(s)

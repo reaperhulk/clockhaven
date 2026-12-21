@@ -517,20 +517,26 @@ func release(g,p: Vector2):
 				g.play_sound(g.SEAT,-9.,p.x)
 				g.save()
 			return
-		if i>=0 and i==stop(g,g.north.start): g.north.view_rail(g,i)
+		if i>=0 and i==source: g.north.view_rail(g,i)
+		elif i>=0 and source>=0:
+			if R.book(s,source,i):
+				g.play_sound(g.SEAT,-8.,p.x)
+				g.save()
+			elif R.section(s,source,i): note = "Need %dM brass for that row"%(195*(1+absi(i-source)))
+			else: note = "Choose connected stops on one row with room in the car"
 		return
 	if k==5:
 		if not UNDO.has_point(p) or not R.undo(s): return
 	elif k==4:
 		if not CHANGE.has_point(p): return
 		if not R.change(s):
-			note = "Deliver four floors to unlock chassis choices" if R.count(s)<4 else "Undo the last order first"
+			note = "Deliver four floors to unlock chassis choices" if R.count(s)<4 else "Disarm to change chassis" if s.fleet.rail.armed else "Undo the last order first"
 			return
 	elif k==3:
 		if hub(g,1).distance_to(p)>58: return
 		if not R.dispatch(s):
 			note = "Load a delivery first"
-			if R.manifest(s): note = "Automatic dispatch unlocks at 24 floors" if R.active(s) else "Finish the current job first"
+			if R.manifest(s): note = "Next trip already armed" if s.fleet.rail.armed else "Automatic dispatch unlocks at 24 floors" if R.active(s) else "Finish the current job first"
 			return
 	elif k>=0:
 		if i<0: return
@@ -538,7 +544,7 @@ func release(g,p: Vector2):
 			note = "Match the requested material"
 			if not R.can_pack(s,i): note = "Choose another district or send this car"
 			if s.brass<R.PRICE: note = "Need 195M brass per load"
-			if s.fleet.has("rail") and s.fleet.rail.armed: note = "Undo automatic dispatch to edit the next load"
+			if s.fleet.has("rail") and s.fleet.rail.armed: note = "Disarm to edit the next load"
 			return
 	else: return
 	g.play_sound(g.SEAT,-8.)
@@ -604,7 +610,7 @@ func overlay(h) -> Array:
 	var point: Vector2 = g.north.pointer
 	var help := "Drag materials to matching stations   •   195M brass per floor"
 	if n==R.SIZE:
-		help = "Eight stations restored   •   V to open Sunburst   •   Tap a station to inspect"
+		help = "Last car returning   •   Sunburst opens when it docks"
 	else:
 		for k in 3:
 			var p := tray(k).position
@@ -614,16 +620,38 @@ func overlay(h) -> Array:
 		h.panel(747,107,167,51,h.INK,h.EDGE,13)
 		h.label(747,140,["Starter   •   2","Light   •   3","Heavy   •   4"][cap-2],18,h.GOLD if n>=4 else h.FAINT,true,167)
 		h.panel(929,107,130,51,h.INK,h.EDGE,13)
-		h.label(929,140,"Undo",18,h.WHITE if plan else h.FAINT,false,130)
+		h.label(929,140,"Disarm" if armed else "Undo",18,h.WHITE if plan else h.FAINT,false,130)
 		if plan and not armed and (not active or n>=24):
 			help = "Pull the left pulley to the right to "+("arm the next trip" if active else "dispatch")
 			h.ring(hub(g,0),53,h.GOLD)
 			h.ring(hub(g,1),53,h.MINT)
 		if active and not armed and plan.size()<cap: help = "Load the next trip while the car travels"
-		if armed: help = "Next trip armed   •   Undo to change your order"
+		if armed: help = "Next trip armed   •   Disarm to change your order"
 		if held>=0 and held<=3:
 			var src := hub(g,0) if held==3 else tray(held).get_center()
-			if src.distance_to(point)>5.: g.north.arrow(h,src,point)
+			var drop := stop(g,point)
+			var end := point
+			if held<3 and drop>=0: end = tag(g,drop)-Vector2(0,34)
+			if src.distance_to(end)>5.: g.north.arrow(h,src,end)
+	var origin := stop(g,g.north.start) if held==6 else -1
+	var dest := stop(g,point)
+	var batch := R.section(s,origin,dest)
+	if held in range(3) and dest>=0 and R.can_pack(s,dest) and not armed:
+		if R.material(dest,R.next_level(s,dest))==held: batch = [dest]
+		else: help = "%s needs %s"%[R.STOPS[dest],R.GOODS[R.material(dest,R.next_level(s,dest))]]
+	var linked := false
+	for i in [0,1,2,4,5,6]:
+		if not R.connected(s,i): continue
+		var live := not armed and R.section(s,i,i+1).size()==2
+		linked = linked or live
+		var ink: Color = GOLD if i in batch and i+1 in batch else h.MINT if live else h.EDGE
+		var a := tag(g,i)
+		var b := tag(g,i+1)
+		var mid := a.lerp(b,.5)
+		h.draw_line(a,b,h.INK,10,true)
+		h.draw_line(a,b,ink,3,true)
+		h.draw_circle(mid,11,h.INK)
+		h.cog(mid,9,ink)
 	for i in 8:
 		var pos := tag(g,i)
 		var level: int = w.levels[i] if w else 0
@@ -631,34 +659,59 @@ func overlay(h) -> Array:
 		var good := R.material(i,next)
 		var hot := R.can_pack(s,i) and not armed
 		var tint: Color = GOODS[good] if hot else h.MINT if level==12 else h.FAINT
-		h.panel(pos.x-78,pos.y-26,156,52,h.INK,tint if held<0 or held==good else h.EDGE,14)
+		h.panel(pos.x-78,pos.y-26,156,52,h.PANEL if i in batch else h.INK,GOLD if i in batch else tint if held<0 or held==good else h.EDGE,14)
 		h.label(pos.x-78,pos.y-4,"%s   %d/12"%[R.STOPS[i],level],16,h.WHITE,true,156)
-		var caption: String = R.GOODS[good] if hot else "Restored" if level==12 else "On board" if next>level else "Full car"
+		var caption: String = R.GOODS[good] if hot else "Restored" if level==12 else "Full car"
 		if hot and next>level: caption = "+ "+caption
+		if not hot and next>level:
+			var aboard: bool = i in w.car
+			caption = "Aboard + next" if aboard and i in plan else "Aboard" if aboard else "Queued"
+		if i in batch: caption = R.GOODS[good]+"   +1"
 		h.label(pos.x-78,pos.y+17,caption,15,tint,false,156)
 	var spares := draw_guides(h)
 	if held==6 and R.available(s,stop(g,g.north.start)):
 		var saved := 100.*R.SAVING*R.fitted(s)
 		help = "Chassis drag   %.1f%% → %.1f%%   •   Release on the teal roller"%[100.-saved,100.-saved-100.*R.SAVING]
-	elif spares and (armed or (active and n<24 and plan.size()==cap) or not plan):
+	elif held<0 and spares and (armed or (active and n<24 and plan.size()==cap) or not plan):
 		help = "Drag a gold station gear to its teal roller   •   %d / 48 bearings"%R.fitted(s)
 	var cargo := PackedStringArray()
-	for i in plan: cargo.append(R.STOPS[i])
+	var car_plan := plan+batch
+	for i in car_plan: cargo.append(R.STOPS[i])
 	var order := "  ·  ".join(cargo) if cargo else "Empty"
-	var status := "%d / %d    %s"%[plan.size(),cap,order]
+	var status := "%d / %d    %s"%[car_plan.size(),cap,order]
 	if active:
 		var u := R.distance(s)/R.LAP
 		status = "Trip %d    %d%%    •    Next    "%[w.laps+1,100.*u]+status
 		h.draw_rect(Rect2(213,612,854,6),h.EDGE)
 		h.draw_rect(Rect2(213,612,854*u,6),h.MINT)
-	var load := R.load_at(s) if active else R.load_for(s,plan,cap==4,true) if plan else 0.
-	var rpm: float = s.Honey.rpm(s) if active else s.Rain.forecast(s,load).z if plan else 0.
+	var forecast := not car_plan.is_empty() and (not active or not batch.is_empty() or held==3)
+	var load := R.load_for(s,car_plan,cap==4,true) if forecast else R.load_at(s)
+	var rpm: float = s.Rain.forecast(s,load-R.load_at(s)).z if forecast else s.Honey.rpm(s) if active else 0.
 	h.panel(213,626,854,49,h.INK,h.EDGE,14)
-	h.label(231,657,status,17,h.WHITE,true)
-	h.label(775,657,"%.1f N·m   •   %.1f m/s   •   F1 help"%[load,rpm*R.R*TAU*s.Rime.ratio(s)/60.],16,h.MINT)
-	if not active and not plan and not spares and n>=4 and n<R.SIZE:
+	h.label(231,657,status,17,h.GOLD if batch else h.WHITE,true)
+	var reading := "%.1f N·m   •   %.1f m/s"%[load,rpm*R.R*TAU*s.Rime.ratio(s)/60.]
+	if forecast: reading = "Steady   •   "+reading
+	elif not active: reading = "195M per load   •   F1 help"
+	else: reading = "Now   •   "+reading
+	h.label(775,657,reading,16,h.MINT)
+	if held<0 and not active and not plan and not spares and n>=4 and n<R.SIZE:
 		help = "Tap the chassis to switch   •   Light earns more per load   •   Heavy carries four"
-	if active and rpm<.01: help = "Stalled   •   Select Reduction"
+	if held<0 and n<R.SIZE and linked and not plan and not spares:
+		help = "Drag along a teal link to book a row   •   195M per stop"
+	if batch:
+		var trade := R.earnings(s,car_plan,cap==4)
+		var cost := 195*batch.size()
+		help = "Book %d for %dM   •   Car earns +%d trade"%[batch.size(),cost,trade]
+		var markets_paid := trade-car_plan.size()*(8 if cap==4 else 12)
+		if markets_paid: help = "Book for %dM   •   +%d trade including +%d for markets"%[cost,trade,markets_paid]
+		if s.brass<batch.size()*R.PRICE: help = "Need %dM brass   •   Release outside the row to cancel"%cost
+	elif origin>=0 and dest>=0 and origin!=dest:
+		help = "Choose a shorter row" if absi(origin-dest)+1>cap-plan.size() else "Each stop needs a bearing and a free slot"
+	elif not armed and CHANGE.has_point(point) and n>=4 and n<R.SIZE and held<0:
+		help = "Light   3 × 12 trade   •   Heavy   4 × 8 trade   •   Tap to switch" if plan.size()<=3 else "Undo one load to switch to Light"
+	elif held==3 and plan and not armed and (not active or n>=24):
+		help = "Release on right pulley   •   %d floors   •   +%d trade"%[plan.size(),R.earnings(s,plan,cap==4)]
+	if active and s.Honey.rpm(s)<.01: help = "Stalled   •   Select Reduction"
 	return [title,note if note else help]
 
 func draw_guides(h) -> bool:
@@ -674,7 +727,7 @@ func draw_guides(h) -> bool:
 		h.draw_circle(src,15,h.INK)
 		h.cog(src,13,h.GOLD)
 		if source<0 or source==i: h.ring(dest,27,h.MINT)
-		if source==i:
+		if source==i and stop(g,g.north.pointer)<0:
 			var p: Vector2 = g.north.pointer
 			if p.distance_to(dest)<43.:
 				p = dest

@@ -4239,7 +4239,8 @@ func controls_menu():
 				["Undo","Refund last load"],
 				["Tap station","Inspect its buildings"],
 				["Gold gear → roller","Fit a bearing"],
-				["Each bearing","−1.5% base chassis drag"]])
+				["Each bearing","−1.5% base chassis drag"],
+				["Station → station","Book along a teal link"]])
 		elif game.north.hours.inside and game.state.Chorus.ready(game.state):
 			control_section(670,175,"Grand Chime   [0]",[
 				["Tap town","Visit its clock"],
@@ -4847,6 +4848,7 @@ func controls_menu():
 		elif game.north.sunline.inside:
 			control_section(670,423,"Freight and trade",[
 				["Per floor","195M brass"],
+				["4 floors","Tap chassis to switch"],
 				["Light","3 loads   •   +12 each"],
 				["Heavy","4 loads   •   +8 each"],
 				["48 floors","Two loads per stop"],
@@ -5143,7 +5145,7 @@ func controls_menu():
 			return
 		elif game.north.sunline.inside:
 			label(147,673,"Load the next car while moving. At 24 floors, pull between the pulleys again to arm its departure.",17,WHITE,false,986)
-			label(147,698,"After four floors, tap the chassis to switch between Light and Heavy. Bearings reduce chassis drag.",16,MINT,false,986)
+			label(147,698,"Fit one bearing at each neighboring stop to link them. Drag along a teal link to book the row.",16,MINT,false,986)
 			return
 		if game.north.hours.inside and game.state.Chorus.ready(game.state):
 			label(147,673,"Each pass of a hand rings its bell. Drag between towns to preview a gear swap before you release.",17,WHITE,false,986)
