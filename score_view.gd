@@ -5,10 +5,15 @@ const Z := Vector3.BACK
 const DARK := Color("112b42")
 const GOLD := Color("ffc76c")
 const TONES := [Color("69efdc"),Color("ff9d80"),Color("c9a6ff")]
+const ECHO_HEIGHT := 4.93
+const READER_RADIUS := .15
+const READER_AXIS := 1.60
+const TIP := READER_AXIS-READER_RADIUS
 const ENTRY := Rect2(465,632,350,48)
 const HINT := Rect2(1030,140,145,44)
 const ONCE := Rect2(667,564,236,63)
 const TWICE := Rect2(929,564,246,63)
+const CONDUCT := Rect2(91,534,447,70)
 const OVER := Rect2(175,624,232,51)
 const STEP := 58.
 var root
@@ -65,12 +70,26 @@ func tower(v,map,n: int):
 			var d := Z.rotated(U,j*TAU/8.)
 			c.drum(shell,p+d*1.197,.039,.62,GOLD,-1,6)
 	# A fixed read head lines up with the front of each rotating band.
-	c.drum(frame,Z*1.60+U*3.5,.07,3.68,GOLD,-1,8)
+	c.drum(frame,Z*READER_AXIS+U*3.5,.07,3.68,GOLD,-1,8)
 	for j in 3:
-		c.drum(frame,Z*1.60+U*(2.62+j),.15,.26,TONES[j],-1,8)
+		c.drum(frame,Z*READER_AXIS+U*(2.62+j),READER_RADIUS,.26,TONES[j],-1,8)
+	c.drum(frame,Z*READER_AXIS+U*ECHO_HEIGHT,READER_RADIUS,.16,GOLD,-1,8)
 	shared(map,frame,"base")
 	shared(map,shell,"shell")
 	drums[n] = {"body":group,"rotor":rotor,"pins":null,"tiers":0,"key":[]}
+
+# Only the pole reaches the reader. Flat-ended studs sweep a larger
+# radius at their corners and cut into the reader either side of a beat.
+func stud(c,parent,dir: Vector3,y: float,radius: float,color: Color):
+	const BASE := 1.19
+	var cap := SphereMesh.new()
+	cap.is_hemisphere = true
+	cap.radius = radius
+	cap.height = TIP-BASE
+	cap.radial_segments = 8
+	cap.rings = 3
+	var peg = c.part(parent,cap,dir*BASE+U*y,color)
+	peg.quaternion = Quaternion(U,dir)
 
 func install(v,map,s,i: int,job: Array):
 	var n := S.site(s,i)
@@ -97,12 +116,10 @@ func install(v,map,s,i: int,job: Array):
 	for k in p.bands.size():
 		for pin in p.bands[k]:
 			var dir := Z.rotated(U,-TAU*(pin+job[k]+.5)/8.)
-			var peg = c.drum(drum.pins,dir*1.32+U*(2.62+k),.15,.26,TONES[k],.125,10)
-			peg.quaternion = Quaternion(U,dir)
+			stud(c,drum.pins,dir,2.62+k,.15,TONES[k])
 	if echo>=0:
 		var dir := Z.rotated(U,-TAU*(echo+.5)/8.)
-		var mark = c.drum(drum.pins,dir*1.33+U*4.93,.086,.22,GOLD,-1,8)
-		mark.quaternion = Quaternion(U,dir)
+		stud(c,drum.pins,dir,ECHO_HEIGHT,.086,GOLD)
 	map.Batch.bake_upright(drum.pins,c.metal)
 
 # The final roof has a .26 radius cap at 8.33 and a .21 radius spire.
@@ -205,6 +222,9 @@ static func beat_point(j: int) -> Vector2:
 
 func press(v,g,p: Vector2):
 	if v.close==-10 or OVER.has_point(p): v.held = 54
+	elif CONDUCT.has_point(p) and (S.can_arrange(g.state) or S.booked(g.state)):
+		echo_score = S.count(g.state)
+		v.held = 59
 	elif S.can_echo(g.state) and Rect2(123,130,384,43).has_point(p):
 		echo_score = S.count(g.state)
 		v.held = 58
@@ -222,6 +242,13 @@ func release(v,g,k: int,p: Vector2):
 	var s = g.state
 	if k==57: view(g)
 	elif k==54: view(g,v.close==-9)
+	elif k==59:
+		if not CONDUCT.has_point(p) or echo_score!=S.count(s): return
+		if S.dismiss(s) or S.arrange(s):
+			hint = ""
+			g.play_sound(g.LATCH,-10.)
+			g.save()
+		else: hint = "Need 3.5B brass for four scores" if s.brass<S.PRICE*S.SET_SIZE else "Match the first score to lead the quartet"
 	elif k==58:
 		if echo_score!=S.count(s): return
 		for j in 8:
@@ -261,6 +288,26 @@ func overlay(v,h) -> Array:
 	h.panel(175,624,232,51,h.INK,GOLD,12)
 	h.label(175,656,"Skywire   [V]" if done==S.SIZE else "Survey   [V]",18,GOLD,true,232)
 	if done==S.SIZE: return [title,"All 28 music boxes restored   •   4 for the gardens"]
+	var booked := S.booked(s)
+	var learned := S.training(s)
+	var card := CONDUCT
+	var available := S.can_arrange(s)
+	var edge: Color = GOLD if booked or available else h.EDGE
+	h.panel(card.position.x,card.position.y,card.size.x,card.size.y,h.PANEL if (booked or available) and card.has_point(h.mouse) else h.INK,edge,13)
+	var heading := "Conduct a quartet   •   %d / 3 harmonies"%learned
+	var detail := "Tap a gold beat during play to teach the choir"
+	if booked:
+		heading = "Cancel %d queued   •   Refund %s brass"%[booked,h.amount(booked*S.PRICE)]
+		detail = "The current cylinder keeps playing"
+	elif available:
+		heading = "Arrange 4 scores   •   3.5B brass   •   +36 trade"
+		detail = "Match one score   •   Auto-fit three   •   2× gearing"
+	elif learned==S.TRAINING:
+		heading = "Quartet trained"
+		detail = "Finish this terrace for a fresh set" if S.index(s)%28>24 else "Available when the queue clears"
+		if S.index(s)>=S.SIZE-3: detail = "Finish the last scores to light Skywire"
+	h.label(card.position.x,563,heading,17,GOLD if booked or available else h.MINT,true,card.size.x)
+	h.label(card.position.x,588,detail,15,h.WHITE,false,card.size.x)
 	var msg := "Finish the performance to seat the cylinder"
 	if S.active(s):
 		var rev := S.revolutions(s)
@@ -268,8 +315,9 @@ func overlay(v,h) -> Array:
 		var offer := S.can_echo(s)
 		h.panel(67,103,495,119 if offer else 104 if job.size()==5 else 70,h.INK,GOLD,12)
 		var turn := S.seconds_per_turn(s,done)
+		var playing := "Score %d   •   2×"%[done+1] if S.quick(s) else "Playing %d"%(done+1)
 		var left := "Stall" if is_inf(turn) else duration((job[3]-rev)*turn)+" left"
-		h.label(67,129,"Playing %d   •   %.1f rpm   •   %.1f N·m   •   %s"%[done+1,s.Honey.rpm(s)*s.Rime.ratio(s)/S.turns(s,done),S.load_at(s),left],17,h.WHITE,true,495)
+		h.label(67,129,"%s   •   %.1f rpm   •   %.1f N·m   •   %s"%[playing,s.Honey.rpm(s)*s.Rime.ratio(s)/S.turns(s,done),S.load_at(s),left],17,h.WHITE,true,495)
 		var goals: Array = S.sheet(s,done).goal
 		for j in 8:
 			var tint: Color = GOLD if job.size()==5 and job[4]==j else TONES[0] if j==floori(rev*8)%8 else h.EDGE
@@ -284,6 +332,7 @@ func overlay(v,h) -> Array:
 				h.draw_rect(Rect2(123,205,384,5),h.EDGE)
 				h.draw_rect(Rect2(123,205,384*(1.-rev),5),GOLD)
 		if s.fleet.score.queue: msg = "Score %d queued   •   Automatic changeover"%(done+2)
+		if booked: msg = "Next %d scores reserved   •   Tap gold to add a harmony"%booked if offer else "%d queued   •   Changeover follows the cylinder"%booked
 		if not S.editable(s):
 			h.panel(684,166,473,96,h.INK,h.EDGE,12)
 			h.label(684,202,"Performance %d of %d"%[1+int(rev),job[3]],21,GOLD,true,473)
@@ -323,5 +372,7 @@ func overlay(v,h) -> Array:
 		h.label(r.position.x,590,["Play   •   +9 trade","Encore   •   +24 trade"][j],18,color,true,r.size.x)
 		h.label(r.position.x,613,["1 turn","2 turns"][j]+"   •   "+duration(seconds*(j+1)),16,h.WHITE,false,r.size.x)
 	msg = "Slide each row left or right so the pin count matches Need on every beat"
-	if ready: msg = "Play once or take two turns of the cylinder for more trade"
+	if ready:
+		var unit: float = s.North.trade_gain(s,1)
+		msg = "Brass per shaft turn   •   Play +%s   •   Encore +%s   •   Harmony +%s"%[h.amount(9*unit),h.amount(24*unit),h.amount(28*unit)] if unit>0 else "Reconnect Northreach to earn brass from trade"
 	return [title,msg]

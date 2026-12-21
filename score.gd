@@ -82,8 +82,14 @@ static func shift(s,k: int,delta: int) -> bool:
 	row[k] = posmod(row[k]+delta,8)
 	return true
 
+# The trained drive couples a 32-tooth pump gear to a 16-tooth
+# cylinder pinion. The shorter period also doubles reflected torque.
+static func quick(s) -> bool:
+	return active(s) and s.fleet.score.get("quick",false)
+
 static func turns(s,i: int) -> float:
-	return WATER/s.Canopy.flow(s,site(s,i))
+	var fast := i==count(s) and quick(s)
+	return WATER/s.Canopy.flow(s,site(s,i))*(.5 if fast else 1.)
 
 static func load_at(s) -> float:
 	if not active(s): return 0.
@@ -92,7 +98,6 @@ static func load_at(s) -> float:
 static func demand(s,i: int) -> float:
 	var n := site(s,i)
 	var pump: Array = s.fleet.falls.log[5*n+4]
-	# The cylinder advances by flow / WATER revolutions per pump input.
 	return s.Falls.load_for(s,pump,n)+1.4*s.Rime.ratio(s)/turns(s,i)
 
 # A queued cylinder replaces the current load at changeover.
@@ -110,6 +115,9 @@ static func start(s,job: Array):
 	w.queue = []
 
 static func send(s,repeats: int) -> bool:
+	return _submit(s,repeats,false)
+
+static func _submit(s,repeats: int,trained: bool) -> bool:
 	if not editable(s) or repeats not in [1,2] or s.brass<PRICE: return false
 	if s.Honey.pending(s) or s.Peal.active(s) or s.Chorus.active(s): return false
 	var p := sheet(s,index(s))
@@ -121,7 +129,50 @@ static func send(s,repeats: int) -> bool:
 	if active(s): w.queue = job
 	else:
 		start(s,job)
+		if trained: w.quick = true
 		s.Honey.tune(s)
+	return true
+
+# The conductor learns from completed harmonies, including older saves.
+# Book a lead and three followers. Each has its own cylinder, cost,
+# hydraulic load, echo window and angular stop.
+const TRAINING := 3
+const SET_SIZE := 4
+
+static func training(s) -> int:
+	if not s.fleet.has("score"): return 0
+	var total := 0
+	for chart in s.fleet.score.log:
+		if chart.size()==5: total += 1
+		if total==TRAINING: break
+	return total
+
+static func can_arrange(s) -> bool:
+	return editable(s) and training(s)==TRAINING and index(s)%28<=28-SET_SIZE
+
+static func booked(s) -> int:
+	if not active(s) or not s.fleet.score.has("book"): return 0
+	return 1+s.fleet.score.book.size()
+
+static func arrange(s) -> bool:
+	if not can_arrange(s) or s.brass<SET_SIZE*PRICE: return false
+	var lead := index(s)
+	if not _submit(s,1,true): return false
+	var w: Dictionary = s.fleet.score
+	w.book = []
+	for i in range(lead+1,lead+SET_SIZE):
+		var chart := solve(sheet(s,i),[0,0,0])+[1]
+		if w.queue: w.book.append(chart)
+		else: w.queue = chart
+	s.brass -= (SET_SIZE-1)*PRICE
+	return true
+
+static func dismiss(s) -> bool:
+	var unpaid := booked(s)
+	if not unpaid: return false
+	s.brass += unpaid*PRICE
+	s.fleet.score.erase("book")
+	s.fleet.score.queue = []
 	return true
 
 static func revolutions(s) -> float:
@@ -156,5 +207,11 @@ static func finish(s):
 	w.log.append(w.live)
 	w.live = []
 	w.start = -1.
-	if w.queue: start(s,w.queue)
+	w.erase("quick")
+	if w.queue:
+		start(s,w.queue)
+		if w.has("book"):
+			w.quick = true
+			if w.book: w.queue = w.book.pop_front()
+			else: w.erase("book")
 	s.Honey.tune(s)

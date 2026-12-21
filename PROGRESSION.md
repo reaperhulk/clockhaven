@@ -16,6 +16,40 @@ These are cumulative first-play targets. A player can reach every location in on
 | 8–20 hours | Connect the entire kingdom | Integrate the regional drives so the original city becomes part of a much larger mechanism. |
 | 20+ hours | Pursue optional challenges | Optimize routes, try alternate specializations and complete collections. |
 
+## Player experience review · 0.13.554
+
+The best reason to keep going is to make a machine do something you used to do by hand. A satisfying stage lets you learn a gesture, see its effect on the machine, then decide how to use that skill on the next job. A chapter can pass every clock target while failing that test. The campaign replays know every solution and shortcut. They measure timing and mechanics. Human enjoyment and unaided discovery need a player test.
+
+| Phase | What gives the player agency | Where the loop loses clarity | Change in this build |
+| --- | --- | --- | --- |
+| First wind through the Eternal Sun | Wind, move the loose gear and help a lift. Choose more torque or more income. | A map prompt competed with the first gesture. The destination list did not explain the goal. | Name the Gearmill payout, switch the goal from winding to fitting once funded and preview the next action on hover. |
+| Northreach and the Crown | Put workshops on a shared shaft. Balance simultaneous loads. | Knowing the name of a workshop does not tell a returning player where to make the next assignment. | Goals follows blanks, automatic cams and freight relays. Enter returns to the map for assignments. |
+| Automation through the Delta | Guide silk, share weight between ships and reroute air and water. | Useful assists are easy to miss. The exploratory replay had a 145.5 second pointer gap in the fleet. | Goals checks the current machine for threading, springs, towing, the harness, air supply and diversion opportunities. |
+| Regional industry | Choose which freight and compound pairs to commission together. | The newest workshop can be blocked. Crossdrive needs towers still being built in Highlift. | At 30 deliveries show Crossdrive. When pairs outpace the towers, send the player back to Highlift. Keep both destinations accessible. |
+| Upper city and the connected kingdom | Convert water into music, choose the pace, route power to roofs. | Trade is abstract and 112 separate arrangements repeat the same work. A changeover could briefly show a Dawn Gate goal. | Quote brass per shaft turn. Earn automatic arrangements. Keep the live controls visible as the camera follows a new cylinder. |
+| Mastery and completion | Return for duet medals, optimize freight, time simultaneous arrivals and pursue gold. | The map previously implied Duets were the next required chapter. | Mark Duets optional, point to Skywire and keep trial resumption separate. Every location remains reachable in one era. |
+
+### Rain Choir comparison
+
+Run the same chapter save with four seconds per scripted decision. Use `godot --headless --script tests/focused_route.gd -- score --explore --fieldwork` for one turn per score, `--explore` for every harmony and `--explore --quartets` for the trained route. The trained replay chooses four opening harmonies so the remaining 108 scores fit into 27 sets. Players can train after three. The chapter replay uses a fixed set of pumps. A full campaign can arrive with different pump ratios.
+
+| Strategy | Arranged by hand | Decision delays | Elapsed | Longest pointer gap | Trade |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Single turns | 112 | 396 | 30m 08s | 16s | 1,008 |
+| Harmony on every score | 112 | 508 | 58m 51s | 28s | 3,136 |
+| Quartet prototype at standard gearing | 31 | 109 | 30m 48s | 68s | 1,084 |
+| Trained quartets at double gearing | 31 | 109 | 19m 34s | 44s | 1,084 |
+
+The prototype saved gestures and increased waiting. The trained ratio reduces the water required per cylinder revolution to 5.25 measures and doubles the cylinder load reflected to the pump. Actual rpm depends on the drive. The four scores still cost 3.5 billion brass. Only completed cylinders pay. Cancelling returns the cost of unstarted cylinders. The 44 second gap is a real tradeoff for someone who prefers continuous input. The player can still place harmony pins during automatic play.
+
+The contact test measures the pin tips on all 28 finished cylinders and the fixed readers. Add `--reader` to the exploratory route and set `NORTH_SHOTS` to inspect a drive disconnect, restart and return beat at 30 updates per second. That inspection inserts a deliberate pause and should be excluded from timing comparisons.
+
+### Blind playtest
+
+1. Start a fresh save with no guide. Before fitting the copper gear, describe what the Gearmill will do. Record any point where the next action is unclear for ten seconds.
+2. Open an unfamiliar chapter and use Goals. Predict what completing a task will change and try to reach it with Enter. Note any mismatch between the suggestion and the machine.
+3. In Rain Choir, earn the quartet, start one and interrupt it. Check what was refunded. Decide whether you want to keep conducting, work elsewhere or watch. Report the first point at which watching feels like waiting.
+
 ## Reading the campaign timing report
 
 The `campaign-pacing` artifact compares four simulated routes through Daybreak. Active and Hands-on use one-second decisions. Hands-on combines temporary pump settings, fast hoists, brass recovery, earlier polishing passes, steam recovery, grafts across walkways, Rainworks crossflow, Highlift water planning, shaft reservations and wide winding drums in one run. Assisted and exploratory both use four seconds, with optional hands-on interventions enabled on the assisted route. All four play Duets. The report separates the time spent there from the remaining sections. Skipping Duets could also change subsequent resources.

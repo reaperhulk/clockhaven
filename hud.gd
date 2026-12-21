@@ -2830,7 +2830,7 @@ func world():
 	if game.carillon.armed or game.carillon.last_strike>0: game.carillon.city_score(self)
 	elif s.levels[3]: label(91,83,"Carillon   [B]    •    %d / 6" % s.chimes.count(4),15,GOLD)
 	elif s.guide>=0 and not game.playtest and not game.region: label(91,83,era+"   •   "+game.north.chart.TITLES[s.guide],15,game.north.chart.TINT[s.guide])
-	else: label(91,83,"Explore the map   →" if s.starting() and not game.playtest else era+"   •   "+s.REGIONS[game.region],15,FAINT)
+	else: label(91,83,"Gearmill earns brass" if s.starting() and not game.playtest else era+"   •   "+s.REGIONS[game.region],15,FAINT)
 	panel(415,24,450,73,INK,EDGE,19)
 	cog(Vector2(453,60),18,GOLD)
 	var starter: bool = s.starting() or game.island.taps_pending()
@@ -2878,7 +2878,7 @@ func world():
 		var x: int = [874,946,1005,1094,1182][i]
 		var width: int = [67,54,84,83,75][i]
 		panel(x,37,width,46,INK,EDGE,14,["ledger","tour","survey","controls","display"][i])
-		label(x,66,["Book","Tour","Survey [9]","Controls","Display"][i],15,WHITE,false,width)
+		label(x,66,["Book","Tour","Goals [9]","Controls","Display"][i],15,WHITE,false,width)
 	if s.starting() and (s.accepts_wind() or game.island.taps_pending()) and not game.region:
 		crank_guide(s)
 	workshop_area = Rect2()
@@ -4798,7 +4798,7 @@ func controls_menu():
 				["Tap close-up","Return to grid"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-9:
 			control_section(670,423,"Water music",[
-				["Each score","875M brass"],
+				["3 harmonies","Train a quartet of 4 scores"],
 				["One revolution","10.5 measures"],
 				["Pump ratios","Set cylinder speed"],
 				["Play","One turn for 9 trade"],
@@ -5512,6 +5512,7 @@ func _draw():
 		return
 	if game.north.browsing:
 		game.north.overlay(self)
+		game.survey.preview(self)
 		if game.display.opened:
 			display_menu()
 		elif confirm:
@@ -5538,6 +5539,7 @@ func _draw():
 		book(s)
 	else:
 		world()
+		game.survey.preview(self)
 		if game.band_ready():
 			var center: Vector2 = game.band_center()
 			var id: int = game.band_site()

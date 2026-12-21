@@ -5,8 +5,15 @@ static func opening(t):
 	var a = g.survey
 	var before = g.state.brass
 	assert(a.access(g.state).count(true)==1)
+	assert(a.goal(g.state,0,-1)[0].contains("clockwise"))
+	var funded = g.state.simulation_copy()
+	funded.brass = funded.cost(0)
+	assert(a.goal(funded,0,-1)[0].contains("socket"))
 	if t.output:
 		var survey: Vector2 = g.hud.hits.survey.get_center()
+		g.hud.mouse = survey
+		await t.capture("goal-preview")
+		g.hud.mouse = Vector2.ZERO
 		t.pull(survey,survey)
 	else: t.key(KEY_9)
 	assert(a.opened and not g.north.browsing)

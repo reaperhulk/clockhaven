@@ -7,6 +7,33 @@ func key(g,k: int):
 	event.pressed = true
 	g._input(event)
 
+func check_goals(g):
+	var a = g.survey
+	assert(a.WORK.size()==a.PLACE.size() and a.ROUTE_WORK.size()==R.TITLES.size())
+	for i in range(16):
+		var s = g.chapters.load_start(a,i)
+		var can: Array = a.access(s)
+		var site: int = a.recommended(s,can)
+		var goal: Array = a.goal(s,site,R.current(s))
+		assert(can[site] and goal.size()==2 and goal[0] and goal[1])
+		print("Goal | ",a.PLACE[site]," | ",goal)
+	# After the first three pairs the newest workshop needs a tower
+	# that does not yet exist. The route must lead back to the hoist.
+	var lift = g.chapters.load_start(a,7)
+	assert(a.goal(lift,25,-1)[1].contains("30 deliveries"))
+	for n in 6:
+		for k in [4,3,2,1,0]:
+			assert(lift.Ballast.assign(lift,k))
+			lift.advance_offline(180.)
+	assert(a.recommended(lift,a.access(lift))==26)
+	for k in 3:
+		assert(lift.Cross.fit(lift,1))
+		lift.advance_offline(180.)
+	assert(lift.Cross.count(lift)==3)
+	assert(a.goal(lift,25,-1)[1].contains("tower 8"))
+	assert(a.access(lift)[26] and a.recommended(lift,a.access(lift))==25)
+	print("PASS: Highlift handoff and chapter goals")
+
 func run():
 	var g = load("res://main.tscn").instantiate()
 	var a = g.survey
@@ -14,6 +41,7 @@ func run():
 		printerr("Use a fresh XDG_DATA_HOME")
 		quit(1)
 		return
+	check_goals(g)
 	for i in range(16,24):
 		var sample = g.chapters.load_start(a,i)
 		var n: int = [1,2,3,3,4,5,6,7][i-16]

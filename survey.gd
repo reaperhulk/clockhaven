@@ -143,6 +143,108 @@ func progress(s,i: int) -> String:
 		41: return "%d / %d medals"%[s.Duet.badges(s),medals(s)]
 	return ""
 
+# The latest unlocked workshop can just be a preview. Follow the
+# prerequisite that still needs the player, leaving both cards usable.
+func recommended(s,can: Array) -> int:
+	var site := can.rfind(true)
+	if site==5 and not s.Silk.open(s): return 4
+	if site==26 and not s.Cross.active(s) and not s.Cross.ready(s): return 25
+	if site==27 and s.Optics.preparing(s) and not s.Ballast.active(s): return 25
+	return site
+
+const WORK := [
+	"", "", "Hold a coloured blank on a cutter", "Set the voices on the musical clock",
+	"Drag a saved score to a teal socket", "Fit pairs to the three numbered shafts",
+	"Drag a spool to a dock", "Fit wheels to raise the next span",
+	"Match the dial’s petals and throw", "Connect a numbered pump to a bed",
+	"Trace a flight through the marked flowers", "Match the flower counts on each cell",
+	"Select a moon and pull the sun", "Start at the outlined mill and route heat",
+	"Fit the gear pairs to the tower", "Drag a stop to a lit instrument wheel",
+	"Route the inlet to a site and fit a pair", "Fit glass to the matching port",
+	"Turn mirrors to aim the beam", "Balance the crane and raise a load",
+	"Drag a gear pair to the gold socket", "Match a tree to its climate",
+	"Thread the bobbins and weave the bands", "Seat the next star on its dial",
+	"Connect the pumps and water the beds", "Drag a carrier to the gold tray",
+	"Match the ratio with three gear pairs", "Drag a lens to a spindle",
+	"Link the galleries at the gold hubs", "Match the gallery drive at 1×",
+	"Match the curve and engrave a plate", "Fit a pair to the gold hub",
+	"Join a lane to the centre and fit the weight", "Fit a pair and turn to the departure hour",
+	"Swap gears between the clocks", "Deliver materials to matching stations",
+	"Complete the rays of the Sunburst", "Trace a path from a turning gear",
+	"Fit two pairs and pull the pump handle", "Trace Pump through Dew to Bloom",
+	"Slide the rows to match all eight beats", "Match the pins on the paired cylinders"]
+const ROUTE_WORK := [
+	"Drag a winch to a neighbouring roof", "Pack roofs on a line and send it",
+	"Choose a beat and ring the marked bells", "Set the gears to match the beacon",
+	"Match rim speeds and haul the deck", "Drag a car to the gold ring",
+	"Match the pattern and pull the spindle", "Trace the diamonds to the Play spindle",
+	"Join the streets in procession", "Raise the watch and light the beacons"]
+
+func goal(s,site: int,route: int) -> Array:
+	if route>=0:
+		if route>=13: return [Routes.HINT[route-10],"Optional   •   Earn a gold medal"]
+		if route==9 and s.Beacons.count(s)==33:
+			if s.Beacons.Chimes.open(s) and not s.Beacons.Signals.active(s):
+				return [s.Beacons.Chimes.title(s),s.Beacons.Chimes.progress(s)]
+			return ["Link the night signals","Open the Dawn Carillon"]
+		var next: String = Routes.TITLES[route+1] if route<9 else "Night Signals"
+		return [ROUTE_WORK[route],"%d / %d %s   •   Opens %s"%[Routes.progress(s)[route],Routes.TOTAL[route],Routes.UNITS[route],next]]
+	if site==0:
+		if not s.levels[0]:
+			if s.jobs.has(0): return ["Help the Gearmill rise","Finish the lift for automatic power"]
+			if s.brass>=s.cost(0): return ["Drag copper into the toothed socket","The Gearmill earns brass automatically"]
+			return ["Turn the brass wheel clockwise","Earn %d brass for your first Gearmill"%s.cost(0)]
+		return [s.next_goal(),"Light the Eternal Sun to reach Northreach"]
+	if site==1:
+		if s.north.count(3)==10: return ["Drag workshop gears to the Crown","Finish the ring to open the Crown mill"]
+		return ["Drag the Sun to Dawn Gate" if s.north[0]==0 else s.North.objective(s),progress(s,1)+"   •   Build the Crown ring"]
+	if site==41: return [WORK[site],progress(s,site)+"   •   Optional Duet medals"]
+	var work: String = WORK[site]
+	var next: String = PLACE[site+1]
+	if site==2:
+		if s.North.Index.done(s)<24: next = "Automatic cams"
+		elif not s.North.Relay.unlocked(s):
+			work = "Pair a gold press with a teal table"
+			next = "Freight relays"
+		else: work = "Fit the freight relays"
+	if site==5 and s.Silk.can_lace(s):
+		return ["Drag through reels 1, 2 and 3","Release on 3 to take 60% off the current load"]
+	if site==6:
+		for dock in 3:
+			if s.Air.can_tie(s,dock):
+				return ["Drag the teal pin to dock %d"%(dock+1),"Tie the spring to take 70% off that part’s weight"]
+	if site==7 and s.Skyway.working(s):
+		if s.Skyway.can_link(s): return ["Drag across all three balloons","Connect the harness to ease the lift"]
+		if s.Skyway.spans(s).back().mask!=7: work = "Drag a ship to the rising pier to tow it"
+	if site==15 and s.Organ.active(s): work = "Compare a teal crank on a pumping rank"
+	if site==16 and s.Delta.active(s):
+		if s.Delta.draining(s): return ["Drag the pump back along a channel","Open the gravity drain to help finish the station"]
+		if s.Delta.progress(s)>=.15:
+			for node in range(s.Delta.SIZE+1):
+				if s.Delta.can_help(s,node): return ["Drag a live neighbour to the gold hub","Divert water to reduce pumping load"]
+	if site==13:
+		if s.Locks.open(s): work = "Trace from Go through the numbered stops"
+		else: next = "North Locks"
+	if site==25:
+		if not s.Cross.open(s): return [work,"%d / 30 deliveries   •   Opens Crossdrive"%s.Ballast.count(s)]
+		if s.Cross.count(s)==s.Cross.SIZE: next = "Luminarium"
+		else: return [work,"Raise tower %d to fit its Crossdrive pairs"%(s.Cross.tower(s)+1)]
+	if site==26 and s.Ballast.count(s)<180:
+		return [work,"%d / 90 pairs   •   %d / 180 deliveries for the Luminarium"%[s.Cross.count(s),s.Ballast.count(s)]]
+	if site==40:
+		var training: int = s.Score.training(s)
+		if training<3: return [work,"%d / 3 harmonies train a quartet   •   112 scores open Skywire"%training]
+		next = "Skywire + Duets"
+	return [work,progress(s,site)+"   •   Opens "+next]
+
+func preview(h):
+	if not h.hits.has("survey") or not h.hits.survey.has_point(h.mouse): return
+	var s = h.game.state
+	var task := goal(s,recommended(s,access(s)),Routes.current(s))
+	h.panel(650,95,590,78,h.INK,h.GOLD,14)
+	h.label(661,126,task[0],19,h.GOLD,true,568)
+	h.label(661,153,task[1],16,h.MINT,false,568)
+
 func enter(g):
 	medal_total = 0
 	if not art:
@@ -156,7 +258,7 @@ func enter(g):
 	down = -1
 	note = ""
 	pointer = g.hud.mouse
-	var target := page_for(access(g.state).rfind(true))
+	var target := page_for(recommended(g.state,access(g.state)))
 	region = mini(7,target)
 	browse(Routes.PAGE if g.state.Wire.active(g.state) or g.state.Wire.tree(g.state) else target)
 
@@ -169,7 +271,11 @@ func close(g):
 func latest(g):
 	var route := Routes.current(g.state)
 	if route>=0: Routes.visit(g,route)
-	else: visit(g,access(g.state).rfind(true))
+	else:
+		var dest := recommended(g.state,access(g.state))
+		# Cam and relay assignments take place on the Northreach map.
+		if dest==2 and g.state.North.Index.done(g.state)==24: dest = 1
+		visit(g,dest)
 
 func visit(g,i: int,wire := false):
 	if not access(g.state)[i]:
@@ -345,12 +451,17 @@ func draw(h):
 		h.draw_line(Vector2(16+j*48,102),Vector2(16+j*48,558),Color("163142"),1)
 	for j in 10:
 		h.draw_line(Vector2(16,113+j*48),Vector2(1264,113+j*48),Color("163142"),1)
-	h.label(46,67,"Kingdom survey",36,h.WHITE,true)
+	h.label(46,49,"Kingdom goals",28,h.WHITE,true)
+	h.label(46,76,"%d / 42 places   •   %d / 10 routes"%[can.count(true),Routes.unlocked(h.game.state).count(true)],15,h.FAINT)
 	var route := Routes.current(h.game.state)
-	var status := "%d / %d places   •   %d / 10 routes open"%[can.count(true),PLACE.size(),Routes.unlocked(h.game.state).count(true)]
-	h.label(408,62,status,18,h.MINT)
+	var site_id := recommended(h.game.state,can)
+	var task := goal(h.game.state,site_id,route)
+	h.label(302,46,task[0],19,h.GOLD,true,530)
+	h.label(302,75,task[1],16,h.MINT,false,530)
 	h.panel(845,33,222,45,h.PANEL,h.GOLD if hover==101 else h.EDGE,14)
-	var resume: String = PLACE[last] if last>=SKY else "Latest"
+	var resume: String = "North Locks" if site_id==13 and h.game.state.Locks.open(h.game.state) else PLACE[site_id]
+	if site_id==2 and h.game.state.North.Index.done(h.game.state)==24:
+		resume = "Freight relays" if h.game.state.North.Relay.unlocked(h.game.state) else "Automatic cams"
 	if route>=0: resume = h.game.state.Beacons.Chimes.title(h.game.state) if route==9 and h.game.state.Beacons.Chimes.open(h.game.state) and not h.game.state.Beacons.Signals.active(h.game.state) else "Night Signals" if route==9 and h.game.state.Beacons.count(h.game.state)==33 else Routes.resume_title(route)
 	h.label(845,62,resume+"   •   Enter",16,h.GOLD,false,222)
 	h.panel(1081,33,153,45,h.PANEL,h.WHITE if hover==100 else h.EDGE,14)
@@ -376,13 +487,17 @@ func draw(h):
 		var box := card(i)
 		var p := box.position
 		var ink: Color = h.MINT if can[site] else h.FAINT
-		h.panel(p.x,p.y,box.size.x,82,h.PANEL if hover==8+site else h.INK,h.WHITE if hover==8+site else h.EDGE,14)
+		h.panel(p.x,p.y,box.size.x,82,h.PANEL if hover==8+site else h.INK,h.GOLD if site==site_id and route<0 else h.WHITE if hover==8+site else h.EDGE,14)
 		var name: String = "North Locks" if site==13 and h.game.state.Locks.open(h.game.state) else PLACE[site]
 		h.label(p.x,p.y+33,name,18,h.WHITE if can[site] else h.FAINT,true,box.size.x)
 		h.label(p.x,p.y+62,(progress(h.game.state,site)+"    [%d]"%(i+1)) if can[site] else "Locked",16,ink,false,box.size.x)
 	var hint := note
 	if hover>=8 and hover<100 and not can[hover-8]: hint = NEED[hover-8]+" to unlock "+PLACE[hover-8]
-	h.label(45,761,hint if hint else "Select a destination   •   ← / → browse regions   •   9 to return",18,h.GOLD if hint else h.FAINT,false,1190)
+	var guide := "Select a destination   •   ← / → browse regions   •   9 to return"
+	if last>=2:
+		var gain: float = h.game.state.North.trade_gain(h.game.state,1)
+		guide = "1 trade adds %s brass per shaft turn at current gearing   •   9 to return"%h.amount(gain) if gain>0 else "Reconnect Northreach to earn brass from trade"
+	h.label(45,761,hint if hint else guide,18,h.GOLD if hint else h.FAINT,false,1190)
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if hover>=0 else Input.CURSOR_ARROW)
 
 
@@ -483,6 +598,8 @@ func draw_sky(h,can: Array,hover: int):
 					if medal%2==0: balance += 1
 			if balance: status += "   •   %d balanced channel%s"%[balance,"" if balance==1 else "s"]
 			if s.Duet.reward(s): status += "   •   +%d trade"%s.Duet.reward(s)
+	elif last==40:
+		status = "Complete Rain Choir for Skywire   •   Duet medals are optional"
 	elif last>=SKY:
 		status = "%s   •   %s   •   Next   %s"%[PLACE[last],progress(s,last),PLACE[last+1]]
 	h.panel(128,497,1024,44,h.INK,h.EDGE,12)

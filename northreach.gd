@@ -3369,7 +3369,7 @@ func overlay(h):
 	h.panel(895,32,156,43,h.PANEL,h.EDGE,12,"wide")
 	h.label(895,60,"Kingdom [Esc]" if detail else "Inspect",17,h.WHITE,false,156)
 	h.panel(1063,32,93,43,h.PANEL,h.EDGE,12,"survey")
-	h.label(1063,60,"Survey [9]",16,h.GOLD,false,93)
+	h.label(1063,60,"Goals [9]",16,h.GOLD,false,93)
 	h.panel(1163,32,84,43,h.PANEL,h.EDGE,12,"city")
 	h.label(1163,60,"Back [K]",16,h.WHITE,false,84)
 	var i := selected if detail else available(s)
@@ -3822,7 +3822,9 @@ func overlay(h):
 	if sunline.inside and busy and sunline.close==-13:
 		goal = "Crown Line"
 		help = "Following the drive"
-	if sunline.inside and (not busy or (sunline.close==-13 and sunline.line.bridge.crossing(game))):
+	# The score controls stay live across changeovers. Keep the same
+	# targets visible while the camera follows the next cylinder.
+	if sunline.inside and (not busy or sunline.close==-9 or (sunline.close==-13 and sunline.line.bridge.crossing(game))):
 		var tips := sunline.overlay(h)
 		if tips.size()==3 and s.Beacons.High.Stars.Aurora.inside(s):
 			relay_plans = tips[2]
