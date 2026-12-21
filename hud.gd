@@ -5140,7 +5140,7 @@ func controls_menu():
 			return
 		if game.north.organ.inside:
 			label(147,673,"Each pair of bellows adds one air unit per turn. More load can slow all three ranks.",17,WHITE,false,986)
-			label(147,698,"Preview air per minute before releasing. The valve closes when the rank loses its last stop.",16,MINT,false,986)
+			label(147,698,"Tap a gold pipe to match a note early, or tune at half air. Slide across finished pipes to play them.",16,MINT,false,986)
 			return
 		if ice and game.state.Locks.open(game.state):
 			label(147,673,"Opened valves store one pressure charge. Drag the gold gear toward T or S to preview the effect.",17,WHITE,false,986)

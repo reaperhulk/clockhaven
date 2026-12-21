@@ -2,6 +2,7 @@ extends "res://tests/industrial_route.gd"
 ## Run the campaign's actual gestures against one shipped chapter save.
 ## The opening view and the entry gesture are part of each test.
 const FOCUSED_SUITES := {
+	"organ": preload("res://tests/organ.gd"),
 	"skyway": preload("res://tests/skyway.gd"),
 	"locks": preload("res://tests/locks.gd"),
 	"fleet": preload("res://tests/fleet.gd"),
@@ -36,7 +37,7 @@ func run():
 			return
 		DirAccess.make_dir_recursive_absolute(output)
 	game = load("res://main.tscn").instantiate()
-	var fixture: String = {"skyway":"atlas","locks":"delta","fleet":"atlas","garden":"atlas","gale":"delta","loom":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
+	var fixture: String = {"organ":"delta","skyway":"atlas","locks":"delta","fleet":"atlas","garden":"atlas","gale":"delta","loom":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
 	var index: int = game.chapters.STARTS.find_custom(func(entry): return entry[1]==fixture)
 	var s = game.chapters.load_start(game.survey,index)
 	assert(s!=null)
@@ -44,13 +45,13 @@ func run():
 		s.fleet.clear()
 		s.North.govern(s)
 		assert(s.Air.open(s))
-	if section in ["locks","gale"]:
+	if section in ["locks","gale","organ"]:
 		for subsystem in ["delta","organ","wind"]: s.fleet.erase(subsystem)
 	if section=="locks":
 		for key in ["locks","valves"]: s.fleet.ice.erase(key)
 		s.Honey.tune(s)
 		assert(s.Locks.open(s) and not s.Locks.count(s))
-	if section=="gale":
+	if section in ["gale","organ"]:
 		assert(s.Wind.open(s))
 	if section=="garden":
 		for subsystem in ["atlas","hive","water"]: s.fleet.erase(subsystem)
@@ -81,7 +82,7 @@ func run():
 	game.set_process(false)
 	map = game.north
 	if section=="locks": game.survey.visit(game,13)
-	if section=="gale": game.survey.visit(game,14)
+	if section in ["gale","organ"]: game.survey.visit(game,14)
 	if section=="crossdrive": game.survey.visit(game,25)
 	if section=="dials": game.survey.visit(game,22)
 	if section=="loom": game.survey.visit(game,21)
@@ -91,11 +92,13 @@ func run():
 	decision = 4. if "--explore" in args else 1.
 	key(KEY_ESCAPE)
 	settle()
-	# Ship roles, torque and the trial wheel all carry over from the fleet.
-	if section=="skyway":
-		section = "fleet"
+	# Replay the prerequisite so ship roles and tower ratios match the policy.
+	var prerequisite := {"skyway":"fleet","organ":"gale"}
+	if section in prerequisite:
+		var requested := section
+		section = prerequisite[requested]
 		await chapter(FOCUSED_SUITES[section])
-		section = "skyway"
+		section = requested
 	await chapter(FOCUSED_SUITES[section])
 	report_captures()
 	game.free()
@@ -112,6 +115,7 @@ func click(point: Vector2,down: bool,shift := true):
 		var s = game.state
 		var completed: int
 		match section:
+			"organ": completed = s.Organ.count(s)
 			"locks": completed = s.Locks.count(s)
 			"skyway": completed = s.Skyway.count(s)
 			"fleet": completed = s.Air.total(s)

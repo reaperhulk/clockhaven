@@ -429,6 +429,14 @@ After Gale Reach, press **U** to route the eighteen towers into an organ. The fi
 - Start with two stops and gain a third after the first three chords. Earn a pin every three chords through chord fifteen. When all stops are released, spend pins on extra stops or automatic rerouting of freed pumps to unfinished ranks, up to three of each. Every spare pin reduces pump load by 11 percentage points.
 - The active simulation queues eight handoffs, alternates automatic returns and extra stops, and tunes all 42 pipes. It makes 64 manual assignments plus 24 automatic returns in 12m55s. The longest gap between gestures fell from 73.4s to 32.4s. The exploratory route leaves pins spare, uses one stop per rank and makes 42 assignments in 21m51s. The routes also differ in installed tower ratios and decision time.
 
+### Playing the pipes
+
+Each rank has 14 pipes. Their speaking lengths run from the lip to the open top and halve with every octave. Both the pipe model and the sample player use the same semitone offsets above or below A3 (220 Hz). In the overhead view, tap or sweep over any completed pipes to hear them. The keys play full chords once the organ is complete.
+
+While a rank is filling, tap a finished pipe of the same rank and pitch to tune it before halfway. Gold mouths mark eligible pipes. Match tuning uses the same 18% relief as the gold wheel. The two cannot stack. Releasing elsewhere or sliding through several notes only plays the notes. The pressure change preserves shaft position, air and the next valve stop.
+
+Run `godot --headless --script tests/focused_route.gd -- organ --echo-pipes` to build the preceding towers, match early notes, and test all 42 pipe mouths. The replay leaves the slowest rank of each triad for the halfway wheel. Add `--match-all` to use every early opportunity. In the one-second replay, matching every available note took 12m22s with a longest gap of 60s. The mixed approach took 12m34s with a 39s gap. The ordinary wheel route remains available. CI records individual taps 21 frames apart at 30 fps and measures the dominant pitch of each sustained tone with `tools/check_pipes.py`.
+
 ### Paired bellows
 
 Each transfer gear drives two opposed chambers through a pin and sliding yoke. Drag the left crank to a working Bass or Reed wheel, or the right crank to Reed or Flute. Both pairs can supply Reed at once. Tap a crank to release it. A valve closes when the last tower leaves its rank or a new chord starts.

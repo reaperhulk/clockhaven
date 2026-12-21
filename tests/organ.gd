@@ -215,6 +215,104 @@ func assist(t,used: int) -> int:
 		chambers(t)
 	return used
 
+# Keep the slowest of the three ranks for the halfway tuning gesture.
+func longest(s) -> int:
+	var tail := -1
+	var span := -1.
+	for j in 3:
+		var rate: float = s.fleet.organ.flow[j]+B.extra(s.fleet.organ,j)
+		if rate<=0: continue
+		var turns := B.remaining(s,j)/rate
+		if turns>span:
+			span = turns
+			tail = j
+	return tail
+
+func find_reference(t,j: int) -> int:
+	var b = t.map.organ
+	for id in range(j*14,j*14+14):
+		if B.matches(t.game.state,j,b.chords[id]): return id
+	return -1
+
+func check_reference(t,id: int):
+	var g = t.game
+	var s = g.state
+	var b = t.map.organ
+	var rank := id/14
+	var n := B.count(s)
+	var before: float = s.fleet.organ.load
+	var angle: float = s.Honey.travel(s)
+	var air := B.remaining(s,rank)
+	assert(air>B.need(s,rank)*.5)
+	assert(not B.voice(s,rank) and not B.voice(s,rank,n))
+	var p: Vector2 = b.mouth(g,id)
+	var saved: float = t.released
+	var gestures: int = t.gaps.size()
+	for other in n:
+		if B.SCORE[other][rank] and B.NOTES[other][rank]!=B.NOTES[n][rank]:
+			assert(not B.voice(s,rank,other))
+	# A cancelled drag can audition a note but cannot change pressure.
+	t.click(p,true,false)
+	assert(b.held==b.MOUTHS and b.last_pipe==id)
+	t.click(p+Vector2(0,18),false,false)
+	assert(not B.tuned(s,rank) and before==s.fleet.organ.load)
+	t.gaps.resize(gestures)
+	t.released = saved
+	var relief: float = B.pressure(s,rank)*.18*(s.fleet.organ.flow[rank]+B.extra(s.fleet.organ,rank))
+	t.pull(p,p)
+	assert(B.tuned(s,rank) and not B.voice(s,rank,b.chords[id]))
+	assert(is_equal_approx(before-s.fleet.organ.load,relief) and B.remaining(s,rank)==air and angle==s.Honey.travel(s))
+	assert(b.played[rank]==b.chords[id])
+	continuity(s)
+
+func instrument(t):
+	var saved: float = t.released
+	var gestures: int = t.gaps.size()
+	var b = t.map.organ
+	var g = t.game
+	var s = g.state
+	var listing := OS.get_environment("PIPE_NOTES")
+	var cues: FileAccess
+	if listing:
+		cues = FileAccess.open(listing,FileAccess.WRITE)
+		s.muted = false
+		for frame in 12: await t.process_frame
+	var keys := {}
+	for id in 42:
+		var j := id/14
+		var chord: int = b.chords[id]
+		assert(B.SCORE[chord][j] and not keys.has(Vector2i(chord,j)))
+		keys[Vector2i(chord,j)] = true
+		var p: Vector2 = b.mouth(g,id)
+		assert(Rect2(18,118,742,216).has_point(p),str([id,p]))
+		for other in id: assert(p.distance_to(b.mouth(g,other))>26.)
+		var midi: int = 57+B.NOTES[chord][j]
+		var hz := 440.*pow(2.,(midi-69.)/12.)
+		var column: float = b.pipes[id].mesh.get_aabb().end.y-b.LIP
+		assert(absf(column*hz-4.48*440.*pow(2.,-21./12.))<.001)
+		b.listen(g,.7)
+		t.pull(p,p)
+		assert(b.last_pipe==id and b.played[j]==chord)
+		if cues:
+			cues.store_csv_line([b.note(chord,j),str(hz)])
+			for frame in 21: await t.process_frame
+		if id==31:
+			g._process(0.)
+			await t.capture("solo")
+	assert(keys.size()==42)
+	if cues:
+		cues.close()
+		for frame in 60: await t.process_frame
+		s.muted = true
+	# One coalesced motion event crosses the entire front reed row.
+	t.click(b.mouth(g,14),true,false)
+	t.move_to(b.mouth(g,20))
+	assert(b.last_pipe==20)
+	t.click(b.mouth(g,20),false,false)
+	t.gaps.resize(gestures)
+	t.released = saved
+	print("PASS: 42 individual Windglass pipes")
+
 func play(t):
 	var s = t.game.state
 	var b = t.map.organ
@@ -234,11 +332,15 @@ func play(t):
 	await t.capture("windglass")
 	t.key(KEY_F1)
 	await t.capture("organ-help")
+	t.check_controls("Windglass Hall")
 	t.key(KEY_ESCAPE)
 	var boost := not fast and "--bellows" in OS.get_cmdline_user_args()
 	var voice := boost and "--voice-bellows" in OS.get_cmdline_user_args()
 	var moves := 0
 	var tuned := 0
+	var early := 0
+	var delayed := -1
+	var echo := "--echo-pipes" in OS.get_cmdline_user_args()
 	for n in 18:
 		assert(B.count(s)==n)
 		var staged := false
@@ -302,7 +404,25 @@ func play(t):
 				await queue(t)
 				staged = true
 			if fast or voice:
+				if echo and n>=9 and "--match-all" not in OS.get_cmdline_user_args() and delayed<0:
+					delayed = longest(s)
 				for rank in 3:
+					if echo and rank!=delayed and not B.audible(s,rank):
+						var id := find_reference(t,rank)
+						if id>=0:
+							if not early:
+								await t.capture("match")
+								check_reference(t,id)
+								game._process(0.)
+								await t.capture("matched")
+							else:
+								var point: Vector2 = b.mouth(game,id)
+								t.pull(point,point)
+								assert(B.tuned(s,rank))
+							tuned += 1
+							early += 1
+							if voice: t.wait_for_drive(t.decision-1.)
+							break
 					if not B.audible(s,rank): continue
 					var left := B.remaining(s,rank)
 					var old: float = o.load
@@ -320,6 +440,7 @@ func play(t):
 					if voice: t.wait_for_drive(t.decision-1.)
 					break
 			t.wait_for_drive(1.)
+		delayed = -1
 		assert(not o.has("tuned"))
 		assert(B.count(s)==n+1)
 		if n==8:
@@ -332,6 +453,10 @@ func play(t):
 	assert(not B.route(s,1,0) and (o.swaps>0)==fast)
 	for part in b.pipes: assert(is_equal_approx(part.scale.y,1.))
 	await t.capture("keyboard")
+	if echo:
+		print("Reference tuning | ",early," early of ",tuned)
+		assert(early>15)
+		await instrument(t)
 	var recording := OS.get_environment("ORGAN_WAV")
 	if recording:
 		var recorder := AudioEffectRecord.new()
@@ -366,5 +491,6 @@ func play(t):
 	if voice: assert(tuned>0)
 	else: assert(tuned==(42 if fast else 0))
 	if boost: assert(t.elapsed-start<1310.)
+	elif echo: assert(t.elapsed-start<800.)
 	else: assert(absf(t.elapsed-start-(775.12 if fast else 1310.92))<28.)
 	print("PASS: Windglass Hall | %.2f seconds | %.2f cumulative | %d routes | %d returns"%[t.elapsed-start,t.crown+t.elapsed,moves,o.swaps])

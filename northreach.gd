@@ -2831,6 +2831,7 @@ func input(game, event):
 		mill.draw_thread(game,pointer)
 		if engraver.held==24: engraver.trace_stops(game,pointer)
 		if yard.inside: yard.trace(game,pointer)
+		if organ.inside and organ.held==organ.MOUTHS: organ.sweep(game,pointer)
 		bridge.trace(game,pointer)
 		lathe.trace(game,pointer)
 		hive.trace(game,pointer)

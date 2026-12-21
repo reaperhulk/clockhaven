@@ -259,6 +259,14 @@ jobs:
           cp "$RUNNER_TEMP/sound/daybreak.wav" "$RUNNER_TEMP/inspection/daybreak.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/daybreak.wav" --daybreak "$RUNNER_TEMP/sound/daybreak.log"
 
+      - name: Play all Windglass pipes and measure their recorded pitches
+        if: matrix.suite == 'audio'
+        run: |
+          mkdir -p "$RUNNER_TEMP/pipe-mix"
+          export PIPE_NOTES="$RUNNER_TEMP/pipe-mix/notes.csv"
+          XDG_DATA_HOME="$RUNNER_TEMP/pipe-saves" NORTH_SAVE_TEST=1 xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: 42 individual Windglass pipes" godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/pipe-mix/notes.png" --script tests/focused_route.gd -- organ --echo-pipes
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_pipes.py "$RUNNER_TEMP/pipe-mix/notes"
+
       - name: Check the adaptive score against the carillon
         if: matrix.suite == 'audio'
         run: |

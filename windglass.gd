@@ -12,14 +12,33 @@ const DARK := Color("122938")
 const BRASS := Color("a15c2b")
 const COLORS := [Color("e97341"),Color("259c99"),Color("9662bf")]
 const TONES := [preload("res://audio/pipe0.wav"),preload("res://audio/pipe1.wav"),preload("res://audio/pipe2.wav")]
-# Semitone offsets from A3. Each row sounds when its last pipe seats.
-const NOTES := [[-9,3,10],[-7,5,12],[-5,7,14],[-4,3,12],[-2,5,14],[-7,2,10],
-	[-9,7,15],[-4,5,12],[-2,7,14],[-9,7,10],[-5,3,10],[-7,5,14],
-	[-2,5,13],[-4,3,12],[-5,7,15],[-7,5,14],[-2,5,13],[-9,7,15]]
+const NOTES := B.NOTES
 var root: Node3D
 var line := []
 var banks := []
 var pipes := []
+# Each physical pipe owns one chord in its rank. The two pipes in
+# each column are neighbours in pitch, with the shorter one in front.
+var chords := []
+var lengths := []
+const LIP := 1.422
+const MOUTHS := 37
+var finger := Vector2.ZERO
+var last_pipe := -1
+var pressed_pipe := -1
+var matched := -1
+
+static func note(n: int,j: int) -> String:
+	var midi: int = 57+NOTES[n][j]
+	return ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][midi%12]+str(midi/12-1)
+
+static func pitches(j: int) -> Array:
+	var order := []
+	for n in B.SIZE:
+		if B.SCORE[n][j]>0: order.append(n)
+	order.sort_custom(func(a,b): return NOTES[a][j]>NOTES[b][j] or (NOTES[a][j]==NOTES[b][j] and a<b))
+	return order
+
 var stops := []
 var voices: Array[AudioStreamPlayer] = []
 var voice := [0,0,0]
@@ -40,10 +59,13 @@ func position(i: int) -> Vector3:
 func bank(j: int) -> Vector3:
 	return X*(j-1)*6.4
 
-func pipe(c,j: int,k: int):
+func pipe(c,j: int,k: int,n: int):
 	var tone: Color = COLORS[j]
 	var m := M.new()
-	var h := (3.35+absf(k%7-3)*.69+.54*(k/7))*(1.-.075*j)
+	# Open pipes speak an octave higher for half the air column.
+	var h := LIP+4.48*pow(2.,(-9.-NOTES[n][j])/12.)
+	chords.append(n)
+	lengths.append(h)
 	var bright := GOLD.lerp(tone,.33)
 	m.shell([[.27,0.,DARK],[.31,.12,BRASS],[.29,.36,GOLD],[.19,.48,DARK],
 		[.19,.69,BRASS],[.305,.82,bright],[.303,h-.48,bright],
@@ -55,7 +77,7 @@ func pipe(c,j: int,k: int):
 	m.bar(0.,.292,.315,.21,1.28,.21,DARK)
 	m.bar(0.,.294,.332,.242,1.402,.04,GOLD)
 	var part = m.attach(root,c.metal)
-	part.position = bank(j)+X*(k%7-3)*.786-Z*(2.67+k/7*.91)+UP*.47
+	part.position = bank(j)+X*(k%7-3)*.786-Z*(2.58+k/7*1.07)+UP*.47
 	var light := M.new()
 	light.ring(.304,.328,h-.41,.176,Color.WHITE,16)
 	var lamp = light.attach(part,c.metal)
@@ -197,7 +219,10 @@ func build(map):
 		c.box(base,p-Z*3.16-UP*.18,Vector3(6.3,1.29,2.46),DARK)
 		c.box(base,p-Z*3.16+UP*.431,Vector3(6.34,.113,2.5),GOLD)
 		c.box(base,p-Z*1.91,Vector3(6.1,.55,.09),COLORS[j])
-		for k in 14: pipe(c,j,k)
+		var order := pitches(j)
+		for k in 14:
+			var column := absi(k%7-3)*2-int(k%7>3)
+			pipe(c,j,k,order[column*2+k/7])
 		for k in 9:
 			var q := p+X*(k-4)*.65-Z*1.8
 			c.drum(base,q+UP*.02,.103,.61,GOLD,.075,8)
@@ -230,6 +255,8 @@ func sync(map,s):
 	if not B.open(s):
 		if root: root.hide()
 		previous = -1
+		last_pipe = -1
+		pressed_pipe = -1
 		preparing = -1
 		return
 	if not root: build(map)
@@ -251,23 +278,20 @@ func sync(map,s):
 		var paint: Color = COLORS[j] if j>=0 else (DARK if unavailable(o,i) else BRASS)
 		var down := false
 		for k in 3:
-			if played[k]==i and ringing[k]>0.: down = true
+			if o.stage==B.SIZE and played[k]==i and ringing[k]>0.: down = true
 		stops[i].material_override = map.city.finish_for("54ebed") if down else map.city.finish_for(paint)
 		stops[i].position.y = 1.18 if j>=0 else (.996 if down else 1.06)
 	for j in 3:
-		var built := 0
-		var sounding := -1
-		for k in o.stage:
-			if B.SCORE[k][j]>0:
-				if played[j]==k and ringing[j]>0.: sounding = built
-				built += 1
 		var u := 1.-B.remaining(s,j)/B.need(s,j) if B.need(s,j)>0 else 0.
 		for k in 14:
-			var idx := absi(k%7-3)*2-int(k%7>3)+7*(k/7)
-			glows[j*14+k].visible = idx==sounding or (idx==built and o.flow[j]>0 and u>.08)
-			pipes[j*14+k].scale.y = 1. if idx<built else (.042+.958*u if idx==built else .042)
+			var id := j*14+k
+			var chord: int = chords[id]
+			glows[id].visible = (chord<=o.stage and played[j]==chord and ringing[j]>0.) or (chord==o.stage and o.flow[j]>0 and u>.08)
+			pipes[id].scale.y = 1. if chord<o.stage else (.042+.958*u if chord==o.stage else .042)
 
 func sound(game,n: int,j: int):
+	last_pipe = -1
+	matched = -1
 	played[j] = n
 	ringing[j] = .55
 	if game.state.muted: return
@@ -313,6 +337,42 @@ func destination(game,i: int,p: Vector2) -> int:
 		if target(game,j).distance_to(p)<58: return j
 	return -1 if valve(game,i).distance_to(p)<36 else -2
 
+func mouth(game,id: int) -> Vector2:
+	return game.screen_point(pipes[id].to_global(UP*lengths[id]))
+
+func pipe_at(game,p: Vector2) -> int:
+	var nearest := -1
+	var radius := 15.
+	for id in pipes.size():
+		if chords[id]>=stage: continue
+		var distance := mouth(game,id).distance_to(p)
+		if distance<radius:
+			nearest = id
+			radius = distance
+	return nearest
+
+func play_pipe(game,id: int):
+	if pressed_pipe!=id: pressed_pipe = -1
+	sound(game,chords[id],id/14)
+	last_pipe = id
+
+# Sweep the whole pointer segment in order so a quick glissando still
+# catches intervening notes when the OS coalesces motion events.
+func sweep(game,p: Vector2):
+	if stage!=B.count(game.state): return
+	var delta := p-finger
+	if delta.length_squared()<.01: return
+	var crossed := []
+	for id in pipes.size():
+		if chords[id]>=stage: continue
+		var center := mouth(game,id)
+		var t := clampf((center-finger).dot(delta)/delta.length_squared(),0.,1.)
+		if center.distance_to(finger+delta*t)<12.: crossed.append(Vector2(t,id))
+	crossed.sort()
+	for hit in crossed:
+		if int(hit.y)!=last_pipe: play_pipe(game,int(hit.y))
+	finger = p
+
 func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	held = -1
@@ -328,6 +388,14 @@ func press(game,p: Vector2) -> bool:
 			if held>=0: return true
 		held = 30
 		return true
+	if preparing!=stage and stage>0:
+		var nearest := pipe_at(game,p)
+		if nearest>=0:
+			held = MOUTHS
+			finger = p
+			pressed_pipe = nearest
+			play_pipe(game,nearest)
+			return true
 	if stage<B.SIZE-1 and (B.active(game.state) or preparing==stage or game.state.fleet.organ.next.count(-1)<18) and SWITCH.has_point(p):
 		held = 31
 		return true
@@ -358,6 +426,13 @@ func release(game,p: Vector2):
 		game.north.view_organ(game,false)
 		return
 	if k<0 or stage!=B.count(s): return
+	if k==MOUTHS:
+		sweep(game,p)
+		if pressed_pipe>=0 and pipe_at(game,p)==pressed_pipe:
+			if B.voice(s,pressed_pipe/14,chords[pressed_pipe]):
+				matched = stage
+				game.save()
+		return
 	if k in [35,36]:
 		var j := destination(game,k-35,p)
 		if B.divert(s,k-35,j):
@@ -426,13 +501,14 @@ func overlay(h) -> Array:
 	var routes: Array = o.next if preview else o.to
 	var assigned: int = 18-routes.count(-1)
 	var can_tune := false
+	var reference := -1
 	var full := assigned==B.capacity(s)
 	if busy: help = "Drag a stop to reroute   •   Tap to release   •   V to inspect"
 	if full: help = "All stops in use   •   Drag to reroute or tap to release"
 	if preview:
 		title = "Preparing chord %d   •   %d stops"%[n+2,planned]
 		help = "Drag unused stops now   •   They engage when the current chord ends"
-	if complete: help = "Tap any stop to replay its chord   •   V to inspect"
+	if complete: help = "Slide across pipe mouths for notes   •   Tap a stop for a chord"
 	if s.Honey.pending(s): help = "The bee is using the drive"
 	h.panel(782,111,466,552,h.PANEL,h.EDGE,19)
 	h.label(804,150,"Next chord" if preview else "Windglass Hall",25,h.WHITE,true)
@@ -455,7 +531,10 @@ func overlay(h) -> Array:
 			if not preview: h.draw_circle(elbow.lerp(p,dot),4,ink)
 		var lit := left>.0000001
 		var ink: Color = COLORS[j].lightened(.36) if lit else h.FAINT
-		h.label(807,y+11,B.RANK[j],19,ink,true)
+		var name: String = B.RANK[j]
+		if lit: name += "  "+note(n+int(preview),j)
+		elif complete and ringing[j]>0.: name += "  "+note(played[j],j)
+		h.label(807,y+11,name,17,ink,true)
 		var readout := "Ready" if not preview and (B.need(s,j)>0 or complete) else "Rest"
 		if lit:
 			if not preview: flow += B.extra(o,j)
@@ -463,7 +542,9 @@ func overlay(h) -> Array:
 		if lit and not preview and B.tuned(s,j): readout += "   −18%"
 		h.label(925,y+11,readout,17,ink,false,298)
 		h.draw_rect(Rect2(807,y+21,414,5),h.EDGE)
-		if not preview and B.need(s,j)>0: h.draw_rect(Rect2(807,y+21,414*(1.-left/B.need(s,j)),5),ink)
+		if not preview and B.need(s,j)>0:
+			h.draw_rect(Rect2(807,y+21,414*(1.-left/B.need(s,j)),5),ink)
+			if lit and not B.tuned(s,j): h.draw_rect(Rect2(1012,y+18,3,11),h.GOLD)
 		if lit:
 			var ready := not preview and B.audible(s,j)
 			if ready:
@@ -473,8 +554,26 @@ func overlay(h) -> Array:
 			h.draw_circle(p,47,h.INK,false,9,true)
 			h.draw_circle(p,47,ink,false,4,true)
 			h.panel(p.x-42,p.y-15,84,30,h.INK,ink,10)
-			h.label(p.x-42,p.y+6,"Tune" if ready else B.RANK[j],17,ink,true,84)
+			h.label(p.x-42,p.y+6,"Tune "+note(n,j) if ready else B.RANK[j],15 if ready else 17,ink,true,84)
 	if not preview and busy:
+		for j in 3:
+			for id in range(j*14,j*14+14):
+				if not B.matches(s,j,chords[id]): continue
+				var p := mouth(game,id)
+				h.draw_circle(p,14,h.INK)
+				h.draw_circle(p,11,h.GOLD)
+				h.draw_circle(p,5,h.INK)
+				if p.distance_to(game.north.pointer)<15.: reference = id
+				if reference<0 or id==pressed_pipe: reference = id
+				can_tune = true
+		if reference>=0 and held in [-1,MOUTHS]:
+			var rank := reference/14
+			var relief: float = (o.flow[rank]+B.extra(o,rank))*B.pressure(s,rank)*.18
+			var p := mouth(game,reference)
+			h.draw_circle(p,15,h.INK)
+			h.draw_circle(p,13,h.GOLD)
+			h.label(p.x-15,p.y+4,note(n,rank),11,h.INK,true,30)
+			help = "Tap a gold pipe to tune %s %s   •   Save %.2f N·m at the pump"%[B.RANK[rank],note(n,rank),relief]
 		for i in 2:
 			if not available(s,i): continue
 			var v := valve(game,i)
@@ -529,8 +628,8 @@ func overlay(h) -> Array:
 		h.label(805,495,caption,17,h.MINT,true,415)
 	else: h.label(797,496,tip,16,h.FAINT,false,437)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
-	h.label(807,537,"Gale Reach   •   shared clutch",18,h.WHITE,true)
-	h.label(797,573,"%.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],18,h.MINT if v.z>0 else h.CORAL,false,437)
+	h.label(797,537,"Pumps   %.2f N·m   •   %.1f rpm now"%[o.load,s.Honey.rpm(s)],17,h.WHITE,true,437)
+	h.label(797,573,"Clutch   %.1f / %.1f N·m   •   %.1f rpm steady"%[v.x,v.y,v.z],16,h.MINT if v.z>0 else h.CORAL,false,437)
 	for k in 8:
 		var r := button(k)
 		var on: bool = s.Honey.shifting(s) if k==7 else k==s.Honey.gear(s)+4
@@ -538,5 +637,15 @@ func overlay(h) -> Array:
 		var ink: Color = h.GOLD if on else (h.WHITE if enabled else h.FAINT)
 		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,ink if on else h.EDGE,10)
 		h.label(r.position.x,r.position.y+29,["−","+","−","+","24 → 40","32 → 32","40 → 24","Auto"][k],16 if k>=4 else 21,ink,false,r.size.x)
+	if not preview:
+		for j in 3:
+			if ringing[j]<=0. or played[j]>=n: continue
+			var id := chords.find(played[j],j*14)
+			if id>=0 and id<j*14+14: h.ring(mouth(game,id),13,h.MINT)
+		if last_pipe>=0 and (held==MOUTHS or (held<0 and ringing[last_pipe/14]>0. and played[last_pipe/14]==chords[last_pipe])):
+			var rank := last_pipe/14
+			title = "%s   •   %s"%[B.RANK[rank],note(chords[last_pipe],rank)]
+			if matched==n: title += " tuned   •   18% less load"
+			elif complete: title += "   •   Chord %d"%(chords[last_pipe]+1)
 	if busy and v.z<=0 and held not in [35,36]: help = "Stalled   •   Release a stop or select 24 → 40 and press 1"
 	return [title,help]

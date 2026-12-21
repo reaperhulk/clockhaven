@@ -8,6 +8,10 @@ const SCORE := [
 	[12,9,15],[10,18,12],[17,11,13],
 	[9,16,21],[20,14,12],[14,22,10],
 	[24,10,16],[13,19,23],[21,18,24]]
+# Semitone offsets from A3. Each row sounds when its last pipe seats.
+const NOTES := [[-9,3,10],[-7,5,12],[-5,7,14],[-4,3,12],[-2,5,14],[-7,2,10],
+	[-9,7,15],[-4,5,12],[-2,7,14],[-9,7,10],[-5,3,10],[-7,5,14],
+	[-2,5,13],[-4,3,12],[-5,7,15],[-7,5,14],[-2,5,13],[-9,7,15]]
 const LOAD := [2.8,3.4,4.1]
 const SIZE := 18
 const RANK := ["Bass","Reed","Flute"]
@@ -155,8 +159,16 @@ static func audible(s,j: int) -> bool:
 	var left := remaining(s,j)
 	return left>.0000001 and left<=need(s,j)*.5
 
-static func voice(s,j: int) -> bool:
-	if not audible(s,j): return false
+# A completed pipe in the same rank is a reference for its own pitch.
+# It can relieve a new pipe before the ordinary halfway tuning window.
+static func matches(s,j: int,reference: int) -> bool:
+	var n := count(s)
+	if reference<0 or reference>=n or n>=SIZE or j not in range(3): return false
+	if not SCORE[reference][j] or NOTES[reference][j]!=NOTES[n][j]: return false
+	return active(s) and s.fleet.organ.flow[j]>0 and not tuned(s,j) and remaining(s,j)>.0000001
+
+static func voice(s,j: int,reference := -1) -> bool:
+	if not (audible(s,j) if reference<0 else matches(s,j,reference)): return false
 	var o: Dictionary = s.fleet.organ
 	o.tuned = int(o.get("tuned",0)) | (1<<j)
 	update_load(s)
