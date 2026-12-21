@@ -494,7 +494,7 @@ func release(g,p: Vector2):
 	if k==91: return line.release(self,g,p)
 	if k>=80: return wire.release(self,g,k,p)
 	if k>=60: return duet.release(self,g,k,p)
-	if k>=50: return score.release(self,g,k,p)
+	if k>=49: return score.release(self,g,k,p)
 	if k>=40: return canopy.release(self,g,k,p)
 	if k>=29: return falls.release(self,g,k,p)
 	if k>=20: return east.release(self,g,k,p)

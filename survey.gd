@@ -361,7 +361,13 @@ func goal(s,site: int,route: int) -> Array:
 		if lesson: return lesson
 	if site==40:
 		var training: int = s.Score.training(s)
-		if training<3: return [work,"%d / 3 harmonies train a quartet   •   112 scores open Skywire"%training]
+		if s.Score.quick(s):
+			if s.Score.struck(s): return ["Bass struck   •   +6 on completion","Prepare the next score when its grid opens"]
+			if s.fleet.score.has("reed"): return ["Bass on beat %d"%(s.fleet.score.reed[1]%8+1),"Tap the same reader to cancel before it sounds"]
+			return ["Tap a ring on the cylinder","The next pin adds 6 trade at completion"]
+		if training<3:
+			if s.Score.can_echo(s): return ["Tap a gold beat for harmony","%d / 3 harmonies train a quartet"%training]
+			return [work,"%d / 3 harmonies train a quartet   •   112 scores open Skywire"%training]
 		next = "Skywire + Duets"
 	return [work,progress(s,site)+"   •   Opens "+next]
 

@@ -45,6 +45,7 @@ Open **Display → Choose chapter**, select a card and choose **Start here**. Ea
 - In the second row of **Opal Orchard**, queue two trees and wait for a crown opal. Before dropping it, which socket would you pick and why? When does the load change? Refund the last waiting tree after giving it an opal. Can you find the opal again?
 - On a long **Twinfalls** fill, leave both lifts running. On another, try stopping one halfway. Which would you choose to disconnect, and how can you tell what you gained and gave up?
 - In **Rain Choir**, match the first score. Can you tell which pins make each sound and predict the effect of sliding a row?
+- After training a **quartet**, play along with one cylinder and leave the next alone. Can you predict when the low note will sound and when the trade will arrive? Would you keep playing along without the bonus?
 - In **Duets**, earn a medal and then aim for the opposite target on the same channel. What changes about your approach?
 
 - In **Crown Charter**, cover all 28 pumps with teal while meeting the trade goal. Can you tell which settings signing will change and which still need a performance? While the first duet plays, line up the second one and queue it. Which pumps are turning now? When the camera moves, does the change in speed make sense?

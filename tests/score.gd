@@ -163,6 +163,67 @@ func decide(t):
 	decisions += 1
 	t.wait_for_drive(t.decision)
 
+var accents := 0
+var verified := false
+
+func pluck(t,v,s):
+	if not S.quick(s) or s.fleet.score.has("reed") or (S.booked(s) and S.revolutions(s)<.1): return
+	var g = t.game
+	var i := S.count(s)
+	t.settle()
+	if S.count(s)!=i: return
+	var row := -1
+	var beat := -1
+	for k in S.sheet(s,i).bands.size():
+		var next := S.next_pin(s,k)
+		if next>beat:
+			beat = next
+			row = k
+	if row<0: return
+	var p: Vector2 = v.reader(g,row)
+	assert(v.row_at(g,p)==row,str([i,row,p]))
+	var old := S.revolutions(s)
+	var before := S.reward(s)
+	var live: Array = s.fleet.score.live.duplicate()
+	if not accents:
+		assert(not S.accent(s,i-1,row))
+		await t.capture("ready")
+		t.pull(p,p+Vector2(99,0))
+		assert(not s.fleet.score.has("reed"))
+		t.pull(p,p)
+		assert(s.fleet.score.reed==[row,beat])
+		t.pull(p,p)
+		assert(not s.fleet.score.has("reed"))
+	t.pull(p,p)
+	assert(s.fleet.score.reed==[row,beat],str([i,row,beat,p]))
+	assert(S.revolutions(s)==old and S.reward(s)==before and s.fleet.score.live==live)
+	if i==28: await t.capture("chord")
+	if not accents:
+		await t.capture("armed")
+		var idle = s.simulation_copy()
+		idle.couplings[4] = 0
+		idle.advance_offline(90.)
+		assert(not S.struck(idle) and S.revolutions(idle)==old)
+		var saved = s.simulation_copy()
+		if OS.get_environment("NORTH_SAVE_TEST")=="1":
+			assert(s.save_game()==OK)
+			saved.restore(0.)
+			assert(saved.fleet.score==s.fleet.score)
+		var plain = s.simulation_copy()
+		plain.fleet.score.erase("reed")
+		plain.advance_offline(300.)
+		saved.advance_offline(300.)
+		assert(saved.fleet.score.log==plain.fleet.score.log and S.reward(saved)==S.reward(plain)+S.ACCENT)
+		for step in 1000:
+			if S.struck(s): break
+			t.wait_for_drive(.04)
+		assert(S.struck(s) and v.accent_note==row*2+(i/28)%2 and v.accent_note in v.voices)
+		assert(not S.accent(s,i,row) and S.reward(s)==before)
+		assert(g.sounds[12+row].pitch_scale==.5 and g.sounds[12+row].stream==g.STARTER_NOTES[v.accent_note])
+		await t.capture("strike")
+		verified = true
+	accents += 1
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -176,6 +237,8 @@ func play(t):
 	assert(line.close==-9 and S.open(s))
 	await t.capture("score-open")
 	var arrangements := 0
+	var bass := "--bass" in OS.get_cmdline_user_args()
+	if bass: s.muted = false
 	for i in S.SIZE:
 		if quartets and i>=4 and i%4: continue
 		if quartets and i==4:
@@ -235,6 +298,7 @@ func play(t):
 					copy.advance_offline(400.)
 					assert(S.count(copy)==i+4 and not S.active(copy))
 			for step in 400:
+				if bass: await pluck(t,v,s)
 				if not S.booked(s): break
 				t.wait_for_drive(1.)
 				verify(s,v)
@@ -292,7 +356,10 @@ func play(t):
 		verify(s,v)
 	assert(S.count(s)==S.SIZE and not S.editable(s))
 	if quartets:
-		assert(arrangements==27 and S.reward(s)==4*28+108*9)
+		assert(arrangements==27 and S.reward(s)==4*28+108*9+S.ACCENT*accents)
+		if bass:
+			assert(accents>=90 and verified)
+			print("PASS: Bass contacts ",accents," | +",S.ACCENT*accents," trade")
 		for i in S.SIZE:
 			var p := S.sheet(s,i)
 			assert(S.notes(p,s.fleet.score.log[i])==p.goal)

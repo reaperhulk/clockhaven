@@ -315,6 +315,13 @@ jobs:
           cp "$RUNNER_TEMP/sound/weir.wav" "$RUNNER_TEMP/inspection/weir.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/weir.wav" --weir "$RUNNER_TEMP/sound/weir.log"
 
+      - name: Check the Rain Choir pin and its bass octave against the cylinder
+        if: matrix.suite == 'audio'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/choir-audio" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect 'PASS: Choir mix' godot --disable-render-loop --fixed-fps 24 --write-movie "$RUNNER_TEMP/sound/choir.png" --script tests/choir_mix.gd | tee "$RUNNER_TEMP/sound/choir.log"
+          cp "$RUNNER_TEMP/sound/choir.wav" "$RUNNER_TEMP/inspection/choir.wav"
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/choir.wav" --choir "$RUNNER_TEMP/sound/choir.log"
+
       - name: Check Twinfalls pumps, Skywire winches and lanterns against shaft travel
         if: matrix.suite == 'audio'
         run: |
@@ -708,6 +715,7 @@ jobs:
         if: matrix.suite == 'input'
         run: |
           NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/choir-auto" python3 tools/check_godot.py --timeout 180 --expect "PASS: 31 lead scores" godot --headless --script tests/focused_route.gd -- score --explore --quartets
+          NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/choir-bass" python3 tools/check_godot.py --timeout 180 --expect "PASS: Bass contacts" godot --headless --script tests/focused_route.gd -- score --explore --quartets --bass
 
       - name: Crown Line, bridge, lantern, loom and Songlines controls
         if: matrix.suite == 'input'

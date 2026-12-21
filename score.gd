@@ -179,6 +179,35 @@ static func revolutions(s) -> float:
 	if not active(s): return 0.
 	return maxf(0.,(s.Honey.travel(s)-s.fleet.score.start)*s.Rime.ratio(s)/(TAU*turns(s,count(s))))
 
+# A trained cylinder can engage one bass reed. Store the absolute
+# pin contact in this performance so shifting and stopping preserve it.
+const ACCENT := 6
+
+static func next_pin(s,row: int) -> int:
+	if not quick(s): return -1
+	var p := sheet(s,count(s))
+	if row not in range(p.bands.size()): return -1
+	var w: Dictionary = s.fleet.score
+	var first := floori(revolutions(s)*8.-.5)+1
+	for beat in range(first,8*w.live[3]):
+		if posmod(beat-w.live[row],8) in p.bands[row]: return beat
+	return -1
+
+static func struck(s) -> bool:
+	if not quick(s) or not s.fleet.score.has("reed"): return false
+	return revolutions(s)*8.>=s.fleet.score.reed[1]+.5
+
+static func accent(s,i: int,row: int) -> bool:
+	if i!=count(s) or not quick(s) or struck(s): return false
+	var w: Dictionary = s.fleet.score
+	if w.has("reed") and w.reed[0]==row:
+		w.erase("reed")
+		return true
+	var beat := next_pin(s,row)
+	if beat<0: return false
+	w.reed = [row,beat]
+	return true
+
 # The extra pin is cut during the first turn and sounds on the return.
 static func can_echo(s) -> bool:
 	return active(s) and s.fleet.score.live.size()==4 and revolutions(s)<1.
@@ -204,6 +233,7 @@ static func finish(s):
 	var w: Dictionary = s.fleet.score
 	w.reward += 9 if w.live[3]==1 else 24
 	if w.live.size()==5: w.reward += 4
+	if w.erase("reed"): w.reward += ACCENT
 	w.log.append(w.live)
 	w.live = []
 	w.start = -1.

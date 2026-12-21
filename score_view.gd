@@ -37,10 +37,14 @@ var built := -1
 var current := -1
 var origin := Vector2.ZERO
 var hint := ""
+var tip_row := -1
+var tip_shift := 0
 var last := -1
 var heard := -1
 var echo_score := -1
 var voices := []
+var pressed_row := -1
+var accent_note := -1
 
 func tower(v,map,n: int):
 	var c = map.city
@@ -185,6 +189,7 @@ func view(g,wide := false):
 	if not S.open(g.state): return
 	current = S.count(g.state)
 	last = current
+	tip_row = -1
 	heard = floori(S.revolutions(g.state)*8.-.5)
 	hint = ""
 	g.north.view_rail(g,-10 if wide else -9)
@@ -201,10 +206,13 @@ func tick(v,g):
 	if last!=i:
 		last = i
 		heard = -1
+		accent_note = -1
 	if not S.active(s): return
 	var beat := floori(S.revolutions(s)*8.-.5)
 	if beat<=heard: return
+	var previous := heard
 	heard = beat
+	accent_note = -1
 	var job: Array = s.fleet.score.live
 	voices.clear()
 	if job.size()==5 and beat==8+job[4]: voices.append(5-(i/28)%2)
@@ -212,7 +220,14 @@ func tick(v,g):
 	for k in sheet.bands.size():
 		if posmod(beat-s.fleet.score.live[k],8) in sheet.bands[k]:
 			voices.append(k*2+(i/28)%2)
-	for note in voices: g.play_sound(g.STARTER_NOTES[note],-10.)
+	# Keep the pin voices independent of latches, ratchets and the
+	# octave below. A sample can ring through the next contact.
+	for note in voices: g.play_chime(note,g.STARTER_NOTES[note],-5.)
+	if s.fleet.score.has("reed"):
+		var reed: Array = s.fleet.score.reed
+		if previous<reed[1] and beat>=reed[1]:
+			accent_note = reed[0]*2+(i/28)%2
+			g.play_chime(6+reed[0],g.STARTER_NOTES[accent_note],-5.,true)
 
 static func slot(k: int,j: int) -> Vector2:
 	return Vector2(717+j*STEP,319+72*k)
@@ -220,8 +235,27 @@ static func slot(k: int,j: int) -> Vector2:
 static func beat_point(j: int) -> Vector2:
 	return Vector2(147+48*j,151)
 
+func reader(g,k: int) -> Vector2:
+	var s = g.state
+	var drum: Dictionary = drums[S.site(s,S.count(s))]
+	return g.screen_point(drum.body.to_global(Z*READER_AXIS+U*(2.62+k)))
+
+const READER_AREA := Rect2(25,311,551,196)
+
+func row_at(g,p: Vector2) -> int:
+	var s = g.state
+	if not S.quick(s) or S.struck(s): return -1
+	for k in S.sheet(s,S.count(s)).bands.size():
+		var point := reader(g,k)
+		if READER_AREA.has_point(point) and point.distance_to(p)<24. and S.next_pin(s,k)>=0: return k
+	return -1
+
 func press(v,g,p: Vector2):
+	pressed_row = row_at(g,p) if v.close==-9 else -1
 	if v.close==-10 or OVER.has_point(p): v.held = 54
+	elif pressed_row>=0:
+		echo_score = S.count(g.state)
+		v.held = 49
 	elif CONDUCT.has_point(p) and (S.can_arrange(g.state) or S.booked(g.state)):
 		echo_score = S.count(g.state)
 		v.held = 59
@@ -242,9 +276,14 @@ func release(v,g,k: int,p: Vector2):
 	var s = g.state
 	if k==57: view(g)
 	elif k==54: view(g,v.close==-9)
+	elif k==49:
+		if echo_score==S.count(s) and pressed_row==row_at(g,p) and S.accent(s,echo_score,pressed_row):
+			g.play_sound(g.LATCH,-14.,p.x)
+			g.save()
 	elif k==59:
 		if not CONDUCT.has_point(p) or echo_score!=S.count(s): return
 		if S.dismiss(s) or S.arrange(s):
+			tip_row = -1
 			hint = ""
 			g.play_sound(g.LATCH,-10.)
 			g.save()
@@ -258,12 +297,15 @@ func release(v,g,k: int,p: Vector2):
 				break
 	elif S.editable(s):
 		hint = ""
+		tip_row = -1
 		if k==53:
 			var draft := S.draft(s)
 			var solution := S.solve(S.sheet(s,S.index(s)),draft)
 			for j in 3:
 				var d := posmod(solution[j]-draft[j]+4,8)-4
 				if d:
+					tip_row = j
+					tip_shift = d
 					hint = "Slide row %d   •   %d places %s"%[j+1,absi(d),"right" if d>0 else "left"]
 					break
 		elif k>=55:
@@ -272,9 +314,42 @@ func release(v,g,k: int,p: Vector2):
 				g.play_sound(g.LATCH,-10.)
 				g.save()
 			else: hint = "Need 875M brass" if s.brass<S.PRICE else "Match all eight beat counts first"
-		elif S.shift(s,k-50,roundi((p.x-origin.x)/STEP)):
-			g.play_sound(g.SEAT,-13.)
-			g.save()
+		elif k in [50,51,52]:
+			var delta := roundi((p.x-origin.x)/STEP)
+			if delta==0:
+				var note := (k-50)*2+(S.index(s)/28)%2
+				g.play_chime(note,g.STARTER_NOTES[note],-7.)
+			elif S.shift(s,k-50,delta):
+				g.play_sound(g.SEAT,-13.)
+				g.save()
+
+func readers(h):
+	var g = h.game
+	var s = g.state
+	var i := S.count(s)
+	var job: Dictionary = s.fleet.score
+	var reed: Array = job.get("reed",[])
+	var struck := S.struck(s)
+	var any := false
+	for k in S.sheet(s,i).bands.size():
+		var p := reader(g,k)
+		if not READER_AREA.has_point(p): continue
+		var selected: bool = reed and reed[0]==k
+		if not selected and (struck or S.next_pin(s,k)<0): continue
+		any = true
+		var tint: Color = GOLD if selected else TONES[k]
+		h.draw_arc(p,19,0.,TAU,40,DARK,7.,true)
+		h.draw_arc(p,19,0.,TAU,40,tint,3.,true)
+		if selected:
+			var left: float = reed[1]+.5-S.revolutions(s)*8.
+			if left>0.: h.draw_arc(p,23,-PI/2,-PI/2+TAU*minf(1.,left/8.),48,GOLD,3.,true)
+			else: h.draw_circle(p,7,GOLD)
+	if not any: return
+	var text := "Tap a ring on the drum   +6"
+	if struck: text = "Bass struck   •   +6 at finish"
+	elif reed: text = "Bass on %d   •   Tap to undo"%(1+reed[1]%8)
+	h.panel(70,240,252,46,h.INK,GOLD if reed else h.MINT,12)
+	h.label(70,269,text,16,GOLD if reed else h.MINT,true,252)
 
 func duration(seconds: float) -> String:
 	return "Stall" if is_inf(seconds) else "≈%d s"%ceili(seconds)
@@ -287,7 +362,7 @@ func overlay(v,h) -> Array:
 	if v.close==-10: return [title,"V or tap to return to the cylinder"]
 	h.panel(175,624,232,51,h.INK,GOLD,12)
 	h.label(175,656,"Skywire   [V]" if done==S.SIZE else "Survey   [V]",18,GOLD,true,232)
-	if done==S.SIZE: return [title,"All 28 music boxes restored   •   4 for the gardens"]
+	if done==S.SIZE: return [title,"Light Skywire [V]   •   Optional Duets [.]"]
 	var booked := S.booked(s)
 	var learned := S.training(s)
 	var card := CONDUCT
@@ -301,7 +376,7 @@ func overlay(v,h) -> Array:
 		detail = "The current cylinder keeps playing"
 	elif available:
 		heading = "Arrange 4 scores   •   3.5B brass   •   +36 trade"
-		detail = "Match one score   •   Auto-fit three   •   2× gearing"
+		detail = "Auto-fit three   •   2× gearing   •   Tap readers for bass"
 	elif learned==S.TRAINING:
 		heading = "Quartet trained"
 		detail = "Finish this terrace for a fresh set" if S.index(s)%28>24 else "Available when the queue clears"
@@ -310,6 +385,7 @@ func overlay(v,h) -> Array:
 	h.label(card.position.x,588,detail,15,h.WHITE,false,card.size.x)
 	var msg := "Finish the performance to seat the cylinder"
 	if S.active(s):
+		if S.quick(s): readers(h)
 		var rev := S.revolutions(s)
 		var job: Array = s.fleet.score.live
 		var offer := S.can_echo(s)
@@ -324,7 +400,8 @@ func overlay(v,h) -> Array:
 			h.draw_circle(beat_point(j),8,tint)
 			if offer and goals[j]==goals.min(): h.draw_arc(beat_point(j),16,0.,TAU,32,GOLD,2.,true)
 		if offer or job.size()==5:
-			var echo := "Echo on beat %d   •   28 trade total"%(job[4]+1) if not offer else "Tap a gold ring for +4 trade"
+			var payout := 28+S.ACCENT if S.struck(s) else 28
+			var echo := "Echo on beat %d   •   %d trade total"%[job[4]+1,payout] if not offer else "Tap a gold ring for +4 trade"
 			if job[3]==1:
 				echo = "Tap gold for encore   •   +19 trade   •   "+("Stall" if is_inf(turn) else "+%d s"%ceili(turn))
 			h.label(67,193,echo,16,GOLD,true,495)
@@ -354,6 +431,8 @@ func overlay(v,h) -> Array:
 	h.label(619,264,"Have",16,h.WHITE,true,65)
 	for j in 8:
 		var x := slot(0,j).x
+		if beats[j]!=sheet.goal[j]:
+			h.panel(x-23,201,46,71,DARK,GOLD if beats[j]<sheet.goal[j] else TONES[1],10)
 		h.label(x-24,225,str(sheet.goal[j]),22,GOLD,true,48)
 		h.label(x-24,264,str(beats[j]),20,h.MINT if beats[j]==sheet.goal[j] else TONES[1],true,48)
 	for k in sheet.bands.size():
@@ -362,6 +441,24 @@ func overlay(v,h) -> Array:
 		h.panel(687,y-30,468,60,DARK,TONES[k],13)
 		for j in 8:
 			h.draw_circle(slot(k,j),15 if posmod(j-offsets[k],8) in sheet.bands[k] else 5,TONES[k] if posmod(j-offsets[k],8) in sheet.bands[k] else h.EDGE)
+	# Pick a pin that can move the hinted distance within the band.
+	# If all such pins wrap, the empty slots can also be dragged.
+	if not ready and (i==0 or tip_row>=0) and v.held not in [50,51,52]:
+		var row := 0 if i==0 else tip_row
+		var shift := tip_shift
+		if i==0: shift = sheet.goal.find(1)-beats.find(1)
+		var start := 0 if shift>0 else 7
+		for pin in sheet.bands[row]:
+			var col := posmod(pin+offsets[row],8)
+			if col+shift in range(8):
+				start = col
+				break
+		var dest := slot(row,start+shift)
+		h.ring(dest,20,GOLD)
+		g.north.arrow(h,slot(row,start)+Vector2(signi(shift)*16,0),dest-Vector2(signi(shift)*13,0),GOLD,false)
+	if sheet.bands.size()==1:
+		h.label(644,399,"Counts matched   •   Tap the band to hear it" if ready else "Slide the pin to the gold column   •   Tap the band to hear it",16,h.MINT,false,548)
+		h.label(644,434,"Match all eight counts, then choose one turn or two.",16,h.WHITE,false,548)
 	var seconds := S.seconds_per_turn(s,i)
 	var action := "Queue" if S.active(s) else "Start"
 	h.label(632,534,hint if hint else "%s   •   875M brass   •   %.1f N·m   •   %.1f pump turns per play"%[action,S.demand(s,i),S.turns(s,i)],17,h.WHITE,false,560)

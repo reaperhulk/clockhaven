@@ -4194,7 +4194,8 @@ func controls_menu():
 				["V / period","Rain Choir / Duets"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-9:
 			control_section(670,175,"Rain Choir   [3]",[
-				["Coloured pins","One note per pin"],
+				["Tap a band","Preview its note"],
+				["Quartet readers","Tap for bass on the next pin"],
 				["Slide a row","Shift all its notes"],
 				["Eight columns","Beats in one turn"],
 				["Need / Have","Target / current count"],

@@ -564,6 +564,29 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
           f"powered restart, {20*math.log10(peak.max()):.1f} dBFS peak")
 
 
+def check_choir(path, log):
+    # This fixed chapter plays the coral D5 pin on beat five of score
+    # 85. The mixer can deliver its first block one frame before draw.
+    lines = Path(log).read_text().splitlines()
+    cue, = [line for line in lines if line.startswith("Bass contact frame ")]
+    assert cue.endswith("| beat 5 | voice 3"), cue
+    frame = int(cue.split()[3])
+    with wave.open(str(path), "rb") as stream:
+        assert stream.getparams()[:3] == (2, 4, 48000)
+        samples = np.frombuffer(stream.readframes(stream.getnframes()), "<i4")
+    mix = samples.reshape(-1, 2).astype(float) / 2**31
+    assert .04 < np.max(abs(mix)) < .6, "Check choir gain or clipping"
+    for channel in mix.T:
+        at = (frame - 1) * 2000
+        window = channel[at:at+9600]
+        spectrum = abs(np.fft.rfft(window * np.hanning(len(window)), 48000))
+        for pitch in (294, 587):
+            amplitude = spectrum[pitch-3:pitch+4].max()
+            assert amplitude > 5, (frame, pitch, amplitude)
+        assert abs(channel[at-6000:at-2000]).max() < .003, "Early accent"
+    print("PASS: Rain Choir pin and bass octave at shaft contact")
+
+
 def check_echo(path):
     # Tower 16 in the active route starts its bass at the second note
     # and reads backward. Use measured attacks since shaft speed can vary.
@@ -594,6 +617,8 @@ def check_echo(path):
 
 
 if __name__ == "__main__":
+    if "--choir" in sys.argv:
+        sys.exit(check_choir(sys.argv[1], sys.argv[3]))
     if "--echo" in sys.argv:
         sys.exit(check_echo(sys.argv[1]))
     check(sys.argv[1], "--cam" in sys.argv, sys.argv[3] if "--mint" in sys.argv else None,

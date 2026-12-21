@@ -1171,7 +1171,7 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 			size = 23.5
 		if sunline.close==-9:
 			var station: int = game.state.Score.site(game.state,game.state.Score.count(game.state))
-			pos = sunline.root.global_position+sunline.canopy.center(sunline,station)+Vector3(5.69,4.59,0.)
+			pos = sunline.root.global_position+sunline.canopy.center(sunline,station)+Vector3(5.69,3.28,0.)
 			size = 14.65
 			yaw = 0.
 			tilt = .43
