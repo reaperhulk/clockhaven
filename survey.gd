@@ -228,7 +228,13 @@ func goal(s,site: int,route: int) -> Array:
 		else:
 			var grip := "Linked" if s.Skyway.prepared(s) else "Tow 3"
 			return ["Drag %s onto the bearing"%grip,"Launch three ships for the price of the wheel"]
-	if site==15 and s.Organ.active(s): work = "Compare a teal crank on a pumping rank"
+	if site==15 and s.Organ.active(s):
+		if not s.Honey.forecast(s,s.Honey.gear(s)).z: return ["Release a stop or choose reduction","Restore drive torque to the pumps"]
+		var missing: int = s.Organ.waiting(s)
+		if missing>=0: return ["Route a stop to "+s.Organ.RANK[missing],"The number gives air per turn"]
+		var hint: Dictionary = s.Organ.guide(s)
+		if hint: return [hint.action,hint.effect]
+		work = "Tap a gold wheel or pipe to ease the load"
 	if site==16 and s.Delta.active(s):
 		if s.Delta.draining(s): return ["Drag the pump back along a channel","Open the gravity drain to help finish the station"]
 		if s.Delta.progress(s)>=.15:

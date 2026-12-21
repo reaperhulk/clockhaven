@@ -498,7 +498,7 @@ Run `godot --headless --script tests/focused_route.gd -- organ --echo-pipes` to 
 
 Each transfer gear drives two opposed chambers through a pin and sliding yoke. Drag the left crank to a working Bass or Reed wheel, or the right crank to Reed or Flute. Both pairs can supply Reed at once. Tap a crank to release it. A valve closes when the last tower leaves its rank or a new chord starts.
 
-A half turn discharges half a unit of air. The simulation uses the change in crank displacement for partial turns and solves for the angle at which the first rank will fill. Mid-stroke transfers preserve the air already delivered. Torque is averaged over each revolution. Each connected pair adds the load of one unit-rate tower on its rank, including any relief from pins and tuning. The preview compares steady air per minute before and after the proposed gear and load changes.
+A half turn discharges half a unit of air. The simulation uses the change in crank displacement for partial turns and solves for the angle at which the first rank will fill. Mid-stroke transfers preserve the air already delivered. Torque is averaged over each revolution. Each connected pair adds the load of one unit-rate tower on its rank, including any relief from pins and tuning. The preview compares time to finish the slowest working rank before and after the proposed gear and load changes. It uses average delivery at steady speed. Actual times change as valves close or the player tunes a pipe. Once every unfinished rank has a stop, a teal arrow suggests a free crank only if it saves over three seconds with at least five seconds of work remaining.
 
 For a four-second decision replay pass `--explore --bellows` to `tests/industrial_route.gd`. The replay compares projected time for the slowest rank, allows one connection per crank per chord and spends 0.45 seconds on each drag. Add `--voice-bellows` to tune each pipe as well. Timings from the same saved entrance to the hall were as follows.
 
@@ -507,6 +507,9 @@ For a four-second decision replay pass `--explore --bellows` to `tests/industria
 | One tower per rank | 21:51 | 112.4 s |
 | With bellows | 15:06 | 74 s |
 | With bellows and tuning | 14:31 | 35 s |
+| Following crank suggestions and tuning | 14:29 | 26.4 s |
+
+Run `godot --headless --script tests/focused_route.gd -- organ --explore --organ-guide` to replay the last row. The player takes the first available stop for each rank, follows 25 crank suggestions and tunes all 42 wheels at halfway. The test checks that Goals agrees with the suggested drag and that moving a crank preserves delivered air.
 
 Set `BELLOWS_FRAMES` to an empty directory during a rendered campaign check to capture six seconds at 24 fps. The inspection runs on a copy and writes `motion.csv` with shaft, transfer gear and crank angles in radians, yoke displacement and additional air delivered.
 

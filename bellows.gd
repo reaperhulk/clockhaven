@@ -129,6 +129,54 @@ static func preview(s,i: int,j: int) -> Vector3:
 			if next.z>best.z: best = next
 	return best
 
+# Compare all sounding ranks at steady speed. Use mean air per turn here,
+# leaving the actual piston phase and valve events to until_full().
+static func estimate(s,rpm: float,i := -1,dest := -1) -> float:
+	if rpm<=0.: return INF
+	var o: Dictionary = s.fleet.organ
+	var old := outlet(o,i) if i>=0 else -1
+	var seconds := 0.
+	for j in 3:
+		var rate: float = o.flow[j]+extra(o,j)+int(j==dest)-int(j==old)
+		if rate>0.: seconds = maxf(seconds,60.*remaining(s,j)/(rate*rpm))
+	return seconds
+
+static func comparison(before: float,after: float) -> String:
+	if is_inf(after): return "Would stall"
+	if is_inf(before): return "Restart   •   ~%.0fs at steady speed"%after
+	return "Steady estimate   ~%.0fs → ~%.0fs"%[before,after]
+
+static func waiting(s) -> int:
+	var o: Dictionary = s.fleet.organ
+	var rank := -1
+	var most := .000001
+	for j in 3:
+		if o.flow[j]>0.: continue
+		var left := remaining(s,j)
+		if left>most:
+			most = left
+			rank = j
+	return rank
+
+# Leave existing assignments alone. Avoid asking for a drag just as
+# a wheel finishes, or when its extra load slows another wheel too much.
+static func guide(s) -> Dictionary:
+	if not active(s) or waiting(s)>=0: return {}
+	var before := estimate(s,s.Honey.forecast(s,s.Honey.gear(s)).z)
+	if is_inf(before): return {}
+	var best := before-3.
+	var result := {}
+	for i in 2:
+		if outlet(s.fleet.organ,i)>=0: continue
+		for j in [i,i+1]:
+			if not accepts(s,i,j): continue
+			var after := estimate(s,preview(s,i,j).z,i,j)
+			if after<5. or after>=best: continue
+			best = after
+			result = {"crank":i,"rank":j,"action":"Drag %s crank → %s"%["left" if i==0 else "right",RANK[j]],
+				"effect":comparison(before,after)}
+	return result
+
 static func remaining(s,j: int) -> float:
 	var o: Dictionary = s.fleet.organ
 	var left: float = need(s,j)-o.air[j]-turns(s)*o.flow[j]

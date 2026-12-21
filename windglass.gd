@@ -501,8 +501,13 @@ func overlay(h) -> Array:
 	var routes: Array = o.next if preview else o.to
 	var assigned: int = 18-routes.count(-1)
 	var can_tune := false
+	var hint := B.guide(s) if busy and not preview and held<0 else {}
 	var reference := -1
 	var full := assigned==B.capacity(s)
+	if not busy and not complete:
+		title = "Chord %d / 18   •   +%s brass / turn"%[n+1,h.amount(s.North.trade_gain(s,.12))]
+		if n<15 and n%3==2: title += "   •   +1 pin"
+		elif n==17: title += "   •   Saltglass Delta"
 	if busy: help = "Drag a stop to reroute   •   Tap to release   •   V to inspect"
 	if full: help = "All stops in use   •   Drag to reroute or tap to release"
 	if preview:
@@ -583,8 +588,10 @@ func overlay(h) -> Array:
 				var end := target(game,rank)
 				h.draw_line(v,end.move_toward(v,53),h.INK,8,true)
 				h.draw_line(v,end.move_toward(v,53),tint,4,true)
-			elif held<0 and not can_tune:
-				help = "Drag a teal crank to a working wheel for more air"
+			elif hint.get("crank",-1)==i:
+				var end := target(game,hint.rank)
+				game.north.arrow(h,v.move_toward(end,28),end.move_toward(v,55),h.MINT,false)
+				h.ring(v,31,h.MINT)
 			h.ring(v,25,tint)
 			if held==35+i:
 				var dest := destination(game,i,game.north.pointer)
@@ -592,11 +599,10 @@ func overlay(h) -> Array:
 				if B.accepts(s,i,dest):
 					var f := B.preview(s,i,dest)
 					title = "%s   •   %.1f / %.1f N·m   •   %.1f rpm"%[B.RANK[dest] if dest>=0 else "Disconnect",f.x,f.y,f.z]
-					var j := dest if dest>=0 else rank
-					var rate: float = o.flow[j]+B.extra(o,j)
-					var before: float = rate*s.Honey.forecast(s,s.Honey.gear(s)).z
-					var after := (rate+(1. if dest>=0 else -1.))*f.z
-					help = "%s   •   %.1f → %.1f air/min"%[B.RANK[j],before,after]
+					var before := B.estimate(s,s.Honey.forecast(s,s.Honey.gear(s)).z)
+					var after := B.estimate(s,f.z,i,dest)
+					help = "Working wheels   •   "+B.comparison(before,after)
+					if after>before+1.: help = "Slower   •   "+B.comparison(before,after)
 					if not f.z: help = "This route would stall   •   Pull away to cancel"
 				if game.north.pointer.distance_to(v)>22:
 					var tip: Vector2 = target(game,dest).move_toward(v,52) if dest>=0 else game.north.pointer
@@ -647,5 +653,20 @@ func overlay(h) -> Array:
 			title = "%s   •   %s"%[B.RANK[rank],note(chords[last_pipe],rank)]
 			if matched==n: title += " tuned   •   18% less load"
 			elif complete: title += "   •   Chord %d"%(chords[last_pipe]+1)
+	if not preview and held<0 and not complete and not s.Honey.pending(s):
+		var missing := B.waiting(s)
+		if missing>=0 and not full:
+			help = "Drag a numbered stop → %s   •   Number = air per turn"%B.RANK[missing]
+		elif missing>=0:
+			help = "Move a stop to %s when a wheel finishes"%B.RANK[missing]
+		elif hint:
+			help = hint.action+"   •   "+hint.effect
+		elif busy and not can_tune:
+			help = "Tap a wheel when it turns gold   •   18% less pump load"
+			var tuned := true
+			for j in 3:
+				if o.flow[j]>0. and not B.tuned(s,j): tuned = false
+			if tuned:
+				help = "Prepare next chord   •   Queue unused stops while the pumps run" if n<B.SIZE-1 else "Final chord tuned   •   Finish pumping to open Saltglass Delta"
 	if busy and v.z<=0 and held not in [35,36]: help = "Stalled   •   Release a stop or select 24 → 40 and press 1"
 	return [title,help]

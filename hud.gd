@@ -4902,7 +4902,7 @@ func controls_menu():
 				["3 recoveries","Unlock the screen crew"]])
 		elif game.north.organ.inside:
 			control_section(670,423,"Paired bellows",[
-				["Teal crank → wheel","Send air to a working pipe"],
+				["Teal arrow","Drag crank to save time"],
 				["Left crank","Bass or Reed"],
 				["Right crank","Reed or Flute"],
 				["Tap a crank","Release its load"],

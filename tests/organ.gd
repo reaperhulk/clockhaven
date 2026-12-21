@@ -121,7 +121,12 @@ func crossfeed(original):
 	s.advance(.375)
 	var angle: float = s.Honey.travel(s)
 	var left := [B.remaining(s,0),B.remaining(s,1),B.remaining(s,2)]
+	var rerouted := B.estimate(s,20.,0,0)
 	assert(B.divert(s,0,0))
+	assert(is_equal_approx(rerouted,B.estimate(s,20.)))
+	var removed := B.estimate(s,20.,1,-1)
+	var copy = s.simulation_copy()
+	assert(B.divert(copy,1,-1) and is_equal_approx(removed,B.estimate(copy,20.)))
 	assert(B.extra(o,1)==1 and B.extra(o,0)==1)
 	for j in 3: assert(absf(left[j]-B.remaining(s,j))<.000001)
 	assert(angle==s.Honey.travel(s))
@@ -334,8 +339,10 @@ func play(t):
 	await t.capture("organ-help")
 	t.check_controls("Windglass Hall")
 	t.key(KEY_ESCAPE)
+	var guided := not fast and "--organ-guide" in OS.get_cmdline_user_args()
+	var assists := 0
 	var boost := not fast and "--bellows" in OS.get_cmdline_user_args()
-	var voice := boost and "--voice-bellows" in OS.get_cmdline_user_args()
+	var voice := guided or boost and "--voice-bellows" in OS.get_cmdline_user_args()
 	var moves := 0
 	var tuned := 0
 	var early := 0
@@ -353,6 +360,7 @@ func play(t):
 			assert(B.spare(s)==before-1)
 		for k in 600:
 			if B.count(s)>n: break
+			if guided and n==2 and k==0: await t.capture("pin")
 			if n==11 and k==0 and fast:
 				await t.capture("chord")
 				continuity(s)
@@ -393,6 +401,28 @@ func play(t):
 					continuity(s)
 				continue
 			assert(B.active(s))
+			if guided:
+				var hint := B.guide(s)
+				if hint:
+					var i: int = hint.crank
+					var rank: int = hint.rank
+					assert(B.outlet(o,i)<0 and B.accepts(s,i,rank))
+					var seconds := B.estimate(s,B.preview(s,i,rank).z,i,rank)
+					assert(seconds>=5. and seconds+3.<B.estimate(s,s.Honey.forecast(s,s.Honey.gear(s)).z))
+					assert(game.survey.goal(s,15,-1)==[hint.action,hint.effect])
+					if n in [0,11] and used==0: await t.capture("guide%d"%n)
+					var drop: Vector2 = b.target(game,rank)
+					t.click(b.valve(game,i),true,false)
+					t.move_to(drop)
+					if n==11 and used==0: await t.capture("estimate")
+					used += 1
+					t.wait_for_drive(.45)
+					var left := B.remaining(s,rank)
+					t.click(drop,false,false)
+					assert(B.outlet(o,i)==rank and absf(B.remaining(s,rank)-left)<.000001)
+					assists += 1
+					t.wait_for_drive(t.decision)
+					continue
 			if boost and used!=3:
 				var before := used
 				used = assist(t,used)
@@ -490,7 +520,10 @@ func play(t):
 	print("Tuned ",tuned," | Windglass seconds ",t.elapsed-start)
 	if voice: assert(tuned>0)
 	else: assert(tuned==(42 if fast else 0))
-	if boost: assert(t.elapsed-start<1310.)
+	if guided:
+		print("Crank hints followed ",assists)
+		assert(assists>=18 and t.elapsed-start<950. and t.gaps.all(func(gap):return gap[0]<60.))
+	elif boost: assert(t.elapsed-start<1310.)
 	elif echo: assert(t.elapsed-start<800.)
 	else: assert(absf(t.elapsed-start-(775.12 if fast else 1310.92))<28.)
 	print("PASS: Windglass Hall | %.2f seconds | %.2f cumulative | %d routes | %d returns"%[t.elapsed-start,t.crown+t.elapsed,moves,o.swaps])
