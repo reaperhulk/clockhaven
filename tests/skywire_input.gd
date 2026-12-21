@@ -59,7 +59,35 @@ func compare(d,label: String):
 	for part in singles: part.free()
 	for batch in groups: batch.show()
 
+func check_balance():
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 587
+	var longest := 0
+	for trial in 128:
+		var net := {}
+		var choices := [0,27]
+		while choices:
+			var a: int = choices.pop_at(rng.randi_range(0,choices.size()-1))
+			for b in [a-7,a+1,a+7,a-1]:
+				if not net.has(b) and W.valid(net,a,b):
+					net[b] = a
+					choices.append(b)
+		assert(net.size()==26)
+		for step in 27:
+			var before := net.duplicate()
+			var hint := W.balance_hint(net)
+			assert(net==before)
+			if not hint:
+				assert(W.balanced(net))
+				longest = maxi(longest,step)
+				break
+			assert(W.valid(net,hint[0],hint[1]))
+			net[hint[1]] = hint[0]
+		assert(W.balanced(net))
+	print("PASS: 128 Skywire layouts | longest hint path ",longest)
+
 func run():
+	check_balance()
 	var g = load("res://main.tscn").instantiate()
 	var s = g.chapters.load_start(g.survey,14)
 	assert(not FileAccess.file_exists(s.SAVE))
@@ -266,10 +294,41 @@ func run():
 	assert(not W.balanced(W.tree(s)) and W.reward(s)==544)
 	g._process(.05)
 	assert(d.spans[13][1]==27)
-	gesture(g,d.point(v,g,0),d.point(v,g,7))
-	assert(W.active(s))
+	# Revisit this 13/43 layout as a first-time player without a star.
+	s.fleet.wire.star = false
+	assert(d.can_hint(s) and d.s_ready(s) and W.reward(s)==364)
+	g.hud.queue_redraw()
+	await shot("wire-uneven")
+	press(g,d.HINT.get_center())
+	assert(d.suggestion==[0,7] and not W.active(s),str(d.suggestion))
+	g.hud.queue_redraw()
+	await shot("wire-hint")
+	press(g,d.HINT.get_center())
+	assert(not d.suggestion)
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = true
+	event.position = d.point(v,g,0)
+	g._input(event)
+	var drag := InputEventMouseMotion.new()
+	drag.position = d.point(v,g,7)
+	drag.relative = drag.position-event.position
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	g._input(drag)
+	g.hud.queue_redraw()
+	await shot("wire-transfer")
+	assert(v.held==80 and W.loads(W.tree(s))==[13,43])
+	event.pressed = false
+	event.position = drag.position
+	g._input(event)
+	assert(W.active(s) and W.reward(s)==364)
 	s.advance_offline(150.)
-	assert(W.balanced(W.tree(s)) and W.reward(s)==544)
+	assert(W.balanced(W.tree(s)) and W.reward(s)==544 and not d.can_hint(s))
+	assert(W.send(s,14,7))
+	s.advance_offline(150.)
+	assert(W.send(s,0,7))
+	s.advance_offline(150.)
+	assert(W.reward(s)==544)
 	print("PASS: Skywire | ",elapsed," seconds")
 	quit()
 

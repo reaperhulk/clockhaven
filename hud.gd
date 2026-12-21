@@ -4191,6 +4191,7 @@ func controls_menu():
 				["Coloured tower","Start here"],
 				["Number","Lamp load"],
 				["Arrows","Direction of supply"],
+				["Balance hint","Suggest a branch after roof 26"],
 				["V / period","Rain Choir / Duets"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-9:
 			control_section(670,175,"Rain Choir   [3]",[

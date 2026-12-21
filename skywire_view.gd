@@ -5,6 +5,8 @@ const TINT := [Color("61f7de"),Color("ffbc60")]
 const INK := Color("102439")
 const BACK := Rect2(88,640,168,46)
 const CANCEL := Rect2(994,640,196,46)
+const HINT := Rect2(280,640,218,46)
+var suggestion := []
 const LOOK := Rect2(521,640,238,46)
 const CLIP = preload("res://audio/pallet0.wav")
 const BRAKE = preload("res://audio/catch.wav")
@@ -321,10 +323,16 @@ func slot(pump: int,p: Vector2) -> int:
 		if p.distance_to(stop(pump,k))<34.: return k
 	return -1
 
+func can_hint(s) -> bool:
+	return s_ready(s) and not s.Post.active(s) and not W.balanced(W.tree(s))
+
 func press(v,g,p: Vector2):
 	note = ""
 	if post.opened or (not detail and s_ready(g.state) and post.ENTRY.has_point(p)):
 		v.held = 84 if post.opened else 85
+		return true
+	if not detail and can_hint(g.state) and HINT.has_point(p):
+		v.held = 88
 		return true
 	if not detail and W.tree(g.state).size()>=6:
 		for pump in [0,27]:
@@ -339,6 +347,11 @@ func press(v,g,p: Vector2):
 
 func release(v,g,k: int,p: Vector2):
 	var s = g.state
+	if k==88:
+		if can_hint(s) and HINT.has_point(p):
+			selected = -1
+			suggestion = [] if suggestion else W.balance_hint(W.tree(s))
+		return
 	if k in [86,87]:
 		var pump := (k-86)*27
 		var choice := slot(pump,p)
@@ -378,6 +391,7 @@ func release(v,g,k: int,p: Vector2):
 		if deselect: selected = -1
 		return
 	if W.send(s,selected,b):
+		suggestion = []
 		var pump := W.source(net,selected)
 		g.play_sound(SPOOL if W.queued(s) else g.SEAT,-11.,side(pump))
 		g.save()
@@ -399,6 +413,7 @@ func tick(v,g):
 	if not v.inside or v.close!=-10:
 		selected = -1
 		heard = -1
+		suggestion = []
 		detail = []
 		frame_span(v,g)
 		return
@@ -510,16 +525,34 @@ func overlay(v,h) -> Array:
 		var lamps := W.lanterns(12.*W.progress(s))
 		title = "%s winch   •   %d×   •   %d / 6 lanterns"%["East" if pump else "West",ratio,lamps]
 		return [title,help.get_slice("   •   Drag",0)]
-	var hover := hit(v,g,h.mouse)
+	var hover := hit(v,g,g.north.pointer if v.held==80 else h.mouse)
+	var affected := []
 	var preview := not queue and selected>=0 and W.valid(net,selected,hover)
+	var reroute := preview and net.has(hover)
+	var pending: int = queue[1] if queue else hover if preview else -1
+	if queue:
+		h.draw_dashed_line(point(v,g,queue[0]),point(v,g,queue[1]),h.WHITE,3.,8.)
+		net[queue[1]] = queue[0]
+	elif preview:
+		if reroute and W.source(net,selected)!=W.source(net,hover):
+			for n in net:
+				var parent: int = n
+				while parent!=hover and net.has(parent): parent = net[parent]
+				if parent==hover: affected.append(n)
+		net[hover] = selected
+		h.draw_dashed_line(point(v,g,selected),point(v,g,hover),h.WHITE,3.,8.)
 	var paths := [PackedVector2Array(),PackedVector2Array()]
 	var bulbs := [PackedVector2Array(),PackedVector2Array()]
 	var lead := Vector2.ZERO
 	for n in net:
-		var a := point(v,g,net[n])
+		# Queuing a second inlet at the working roof must leave the
+		# moving carriage on its actual span until the handoff.
+		var working: bool = W.active(s) and s.fleet.wire.live[1]==n
+		if n==pending and not working: continue
+		var a := point(v,g,s.fleet.wire.live[0] if working else net[n])
 		var b := point(v,g,n)
-		var k := W.source(net,n)/27
-		var f := W.progress(s) if W.active(s) and s.fleet.wire.live[1]==n else 1.
+		var k: int = s.fleet.wire.pump/27 if working else W.source(net,n)/27
+		var f := W.progress(s) if working else 1.
 		paths[k].append(a)
 		paths[k].append(a.lerp(b,f))
 		for j in [3,5,7,9]:
@@ -539,14 +572,11 @@ func overlay(v,h) -> Array:
 			v.duet.dot(h,light,5.,INK)
 			v.duet.dot(h,light,3.,TINT[k])
 	if lead!=Vector2.ZERO: v.duet.dot(h,lead,7.,h.WHITE)
-	if queue:
-		h.draw_dashed_line(point(v,g,queue[0]),point(v,g,queue[1]),h.WHITE,3.,8.)
-		net[queue[1]] = queue[0]
-	elif preview:
-		net[hover] = selected
-		h.draw_dashed_line(point(v,g,selected),point(v,g,hover),h.WHITE,3.,8.)
 	var loads := W.loads(net)
-	if preview: help = "After fitting   •   West %d   /   East %d"%loads
+	if preview:
+		var action := "Reroute" if reroute else "New roof   +14 trade"
+		if affected: action = "Move %d roof%s"%[affected.size(),"" if affected.size()==1 else "s"]
+		help = action+"   •   West %d   /   East %d"%loads
 	elif queue: help = help.replace("Next cable queued","Loads include queue")
 	if W.active(s) and W.tree(s).size()>=6 and not preview:
 		var side := "East" if s.fleet.wire.pump else "West"
@@ -558,7 +588,7 @@ func overlay(v,h) -> Array:
 		h.panel(x,105,268,45,h.INK,TINT[k],12)
 		h.label(x,134,("West" if k==0 else "East")+"   •   %d / 28 load"%loads[k],18,TINT[k],true,268)
 	h.panel(525,105,230,45,h.INK,h.GOLD,12)
-	h.label(525,134,"Star earned" if s.fleet.has("wire") and s.fleet.wire.star else "Equal loads   +180",17,h.GOLD,true,230)
+	h.label(525,134,"Star earned" if s.fleet.has("wire") and s.fleet.wire.star else "28 each   +180 trade",17,h.GOLD,true,230)
 	for n in 28:
 		var p := point(v,g,n)
 		var pump := W.source(net,n)
@@ -568,6 +598,7 @@ func overlay(v,h) -> Array:
 		v.duet.dot(h,p,r-1.5,INK)
 		if selected>=0 and not queue and W.valid(net,selected,n) and not preview:
 			h.draw_circle(p,r+7.,h.GOLD,false,2.,true)
+		if n in affected: h.draw_circle(p,r+10.,TINT[pump/27],false,3.,true)
 		if n==selected or n==hover: h.draw_circle(p,r+6.,h.WHITE,false,2.,true)
 
 	for n in 28:
@@ -575,7 +606,23 @@ func overlay(v,h) -> Array:
 		var pump := W.source(net,n)
 		var tint: Color = TINT[pump/27] if pump>=0 else h.FAINT
 		h.label(p.x-36,p.y+7,("W" if n==0 else "E" if n==27 else "")+str(W.weight(n)),20,tint,true,72)
+	if not net and selected<0:
+		for pump in [0,27]:
+			h.draw_circle(point(v,g,pump),34.,h.WHITE,false,2.,true)
+		help = "Drag W or E to a neighbour   •   +14 trade per roof"
+	elif not W.active(s) and not preview and net.size()<6:
+		help = "Numbers show load   •   Winch gears at 6 roofs"
 	if W.tree(s).size()>=6: help = selector(v,h,help)
+	if can_hint(s):
+		h.panel(280,640,218,46,h.INK,h.GOLD,12)
+		h.label(280,670,"Hide hint" if suggestion else "Balance hint",17,h.GOLD,true,218)
+		if not preview and selected<0:
+			help = "Night Post open   •   Balance optional"
+			if suggestion:
+				var a := point(v,g,suggestion[0])
+				var b := point(v,g,suggestion[1])
+				g.north.arrow(h,a.move_toward(b,36.),b.move_toward(a,30.),h.WHITE)
+				help = "Follow the arrow to move the whole branch"
 	h.panel(88,640,168,46,h.INK,h.EDGE,12)
 	h.label(88,670,"Choir   [V]",17,h.WHITE,true,168)
 	if s_ready(s):

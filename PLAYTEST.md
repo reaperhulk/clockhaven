@@ -295,6 +295,7 @@ Choose Duets from the chapter picker and press comma. Try connecting the roofs w
 
 - Can you tell which lamps will switch sides before you release the mouse?
 - Is it clear when a future cable is queued and when it actually starts pulling on the drive?
+- With all 26 lit and the two loads uneven, can you find Night Post? Try Balance hint and predict the new totals before you release.
 - What did you expect to happen when both sides reached 28?
 
 For a 30 fps capture of the Skywire inspection, point `SKY_FILM` at an empty directory and run `godot --audio-driver Dummy --script tests/skywire_input.gd` with a temporary `XDG_DATA_HOME`. The test saves 408 numbered PNGs. Frames 42 and 345 start the two camera moves. The clock measures clip time.

@@ -60,6 +60,56 @@ static func valid(net: Dictionary,a: int,b: int) -> bool:
 		if a==b: return false
 	return true
 
+# Each winch's two nearest rows total 28. A roof is anchored when
+# its entire path stays in those rows. Growing either anchored tree
+# cannot uproot any of the other tree's anchored roofs.
+static func anchored(net: Dictionary,n: int) -> bool:
+	var half := n/14
+	while net.has(n):
+		n = net[n]
+		if n/14!=half: return false
+	return n in [0,27]
+
+# In a single transfer only the destination and its descendants
+# change sides. Accumulate their weights once per candidate layout.
+static func exact_transfer(net: Dictionary,west: int) -> Array:
+	var heavy := 0 if west>28 else 27
+	var excess := absi(west-28)
+	var mass := PackedInt32Array()
+	mass.resize(28)
+	for n in net:
+		var node: int = n
+		var load := weight(n)
+		while net.has(node):
+			mass[node] += load
+			node = net[node]
+	for b in range(1,27):
+		if mass[b]!=excess or source(net,b)!=heavy: continue
+		for a in [b-7,b-1,b+1,b+7]:
+			if valid(net,a,b) and source(net,a)!=heavy: return [a,b]
+	return []
+
+static func balance_hint(net: Dictionary) -> Array:
+	if net.size()!=SIZE or balanced(net): return []
+	var exact := exact_transfer(net,loads(net)[0])
+	if exact: return exact
+	var trial := net.duplicate()
+	var best := []
+	var gap := 29
+	for a in 28:
+		for b in [a-7,a-1,a+1,a+7]:
+			if not valid(net,a,b): continue
+			trial[b] = a
+			var west: int = loads(trial)[0]
+			if exact_transfer(trial,west): return [a,b]
+			var remaining := absi(west-28)
+			trial[b] = net[b]
+			if remaining>=gap or a/14!=b/14: continue
+			if anchored(net,a) and not anchored(net,b):
+				gap = remaining
+				best = [a,b]
+	return best
+
 static func queued(s) -> Array:
 	return s.fleet.wire.queue if active(s) else []
 
