@@ -148,11 +148,12 @@ func record_phrase(g,s,v,d,b):
 		if last==4: tail += 1
 		g.hud.queue_redraw()
 		await process_frame
-		if tail==40: break
+		# Leave two seconds for the 1.65 s bell and the final mixer block.
+		if tail==60: break
 	assert(last==4 and M.reward(s)==96)
 	print("PASS: recorded four Sky Bells")
+	g.free()
 	if DisplayServer.get_name()=="headless":
-		g.free()
 		await process_frame
 		await create_timer(.4).timeout
 	quit()
