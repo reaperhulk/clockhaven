@@ -25,7 +25,13 @@ func check_goals(g):
 		for k in [4,3,2,1,0]:
 			assert(lift.Ballast.assign(lift,k))
 			lift.advance_offline(180.)
-	assert(a.recommended(lift,a.access(lift))==26)
+	# Start the lift first. Once freight is queued, use the same
+	# running shaft for Crossdrive. Fitting first is also legal.
+	assert(a.recommended(lift,a.access(lift))==25 and lift.Cross.ready(lift))
+	var loaded = lift.simulation_copy()
+	for k in 5: assert(loaded.Ballast.assign(loaded,k))
+	assert(a.recommended(loaded,a.access(loaded))==26)
+	assert(a.goal(loaded,26,-1)[0].contains("bearing"))
 	for k in 3:
 		assert(lift.Cross.fit(lift,1))
 		lift.advance_offline(180.)

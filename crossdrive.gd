@@ -138,17 +138,23 @@ static func finish(s):
 # Both jobs consume turns on the same line. Split the first delivery
 # at the pair stop or continue the pair through later freight changes.
 # Return seconds to seat, to deliver with the pair and to deliver alone.
-static func overlap(s,k: int,spans: Array[Vector3],rates: Dictionary) -> Vector3:
+# The fourth component compares the same queued freight and one pair
+# in parallel vs sequentially. Only shared turns change the total.
+static func overlap(s,k: int,spans: Array[Vector3],rates: Dictionary) -> Vector4:
 	var remaining := turns(s)*(1.-fraction(s))/factor(step(s)+k-1)
 	var clock := 0.
-	var result := Vector3(INF if remaining>0. else 0.,INF,0.)
+	var result := Vector4(INF if remaining>0. else 0.,INF,0.,0.)
 	var live := true
 	var extra := load_for(s,k)
 	for span in spans:
 		var together := minf(remaining,span.x)
 		var alone := span.x-together
 		if together>0.:
-			clock += together*seconds_per_turn(s,span.y+extra,rates)
+			var shared := seconds_per_turn(s,span.y+extra,rates)
+			clock += together*shared
+			if is_finite(span.x):
+				if not is_finite(shared): result.w = -INF
+				else: result.w += together*(seconds_per_turn(s,span.y,rates)+seconds_per_turn(s,extra,rates)-shared)
 			remaining -= together
 			if remaining<=0.: result.x = clock
 		if live:

@@ -148,7 +148,11 @@ func progress(s,i: int) -> String:
 func recommended(s,can: Array) -> int:
 	var site := can.rfind(true)
 	if site==5 and not s.Silk.open(s): return 4
-	if site==26 and not s.Cross.active(s) and not s.Cross.ready(s): return 25
+	if site==26:
+		var action: String = s.Ballast.next_action(s)
+		if action in ["Restart drive","Start tower","Resume lift","Stage ore"]: return 25
+		if s.Cross.active(s) and action in ["Send ahead","Pour water","Reserve water"]: return 25
+		if not s.Cross.ready(s) and action!="Delivered": return 25
 	if site==27 and s.Optics.preparing(s) and not s.Ballast.active(s): return 25
 	return site
 
@@ -313,11 +317,31 @@ func goal(s,site: int,route: int) -> Array:
 		if rain.done>=5 and not rain.beds[rain.done]: return ["Drag between opposite empty beds","Queue the next pair while water flows"]
 		return ["Return a flower to its pump at 50%","Cut remaining load by 32% or save runoff"]
 	if site==25:
+		if s.Ballast.stalled(s): return ["Tap the gold reduction panel","Restart the shared drive"]
+		if s.Cross.open(s):
+			match s.Ballast.next_action(s):
+				"Start tower","Resume lift":
+					var target := "Tower %d   •   Start the next delivery"%(s.Ballast.bay(s)+1)
+					if not s.Cross.ready(s) and s.Cross.count(s)<s.Cross.SIZE:
+						target = "Supply tower %d to fit more pairs"%(s.Cross.tower(s)+1)
+					return ["Drag ore to the gold tray",target]
+				"Stage ore": return ["Drag ore to the descending tray","Queue freight before fitting pairs"]
+				"Send ahead": return ["Drag a used carrier to the roof ring","Start tower %d on arrival"%(s.Ballast.bay(s)+2)]
+				"Reserve water": return ["Tap a staged carrier for water","Choose the largest time saving"]
+				"Lifting":
+					if s.Cross.count(s)==s.Cross.SIZE: return ["Freight is moving","Finish the last tower for the Luminarium"]
+					return ["Freight is moving","Tower %d opens the next gear train"%(s.Cross.tower(s)+1)]
 		if s.Ballast.can_fill(s):
 			return ["Drag the tank to the descending tray","Water offsets %d N·m on this trip"%s.Ballast.current_relief(s)]
 		if not s.Cross.open(s): return [work,"%d / 30 deliveries   •   Opens Crossdrive"%s.Ballast.count(s)]
 		if s.Cross.count(s)==s.Cross.SIZE: next = "Luminarium"
 		else: return [work,"Raise tower %d to fit its Crossdrive pairs"%(s.Cross.tower(s)+1)]
+	if site==26 and s.Cross.active(s):
+		if not s.couplings[4] or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.:
+			return ["Tap the gold drive panel","Restart the stalled gears"]
+		return ["Fitting pair %d of 3   •   %d%%"%[s.Cross.count(s)%3+1,100*s.Cross.fraction(s)],"Tower %d   •   Watch the bearing fill"%(s.Cross.tower(s)+1)]
+	if site==26 and s.Cross.ready(s):
+		return ["Drag a pair to the gold bearing","Tower %d   •   Pair %d of 3   •   Target %.2f×"%[s.Cross.tower(s)+1,s.Cross.count(s)%3+1,s.Cross.factor(s.Cross.target(s.Cross.tower(s)))]]
 	if site==26 and s.Ballast.count(s)<180:
 		return [work,"%d / 90 pairs   •   %d / 180 deliveries for the Luminarium"%[s.Cross.count(s),s.Ballast.count(s)]]
 	if site==40:

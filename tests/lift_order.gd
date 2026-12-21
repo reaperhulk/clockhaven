@@ -40,6 +40,8 @@ func stall_recovery():
 	assert(B.active(s))
 	game._process(.5)
 	assert(B.arc(s)==0. and B.rpm(s)==0.)
+	assert(B.next_action(s)=="Restart drive")
+	assert(game.survey.goal(s,25,-1)[0].contains("reduction"))
 	Lift.new().check_hands(self)
 	await capture("stalled")
 	var button: Vector2 = view.card(5).get_center()
@@ -107,14 +109,30 @@ func measure(s,k: int) -> Vector2:
 	assert(false,"Shared lift stalled")
 	return Vector2.ZERO
 
+# Use the real stop events for all queued lifts, including a roof dispatch.
+func elapsed_both(s,k: int,parallel: bool) -> float:
+	var sim = s.simulation_copy()
+	var started := false
+	for tick in 1800:
+		if not started and (parallel or not B.active(sim)):
+			assert(sim.Cross.fit(sim,k))
+			started = true
+		if started and not B.active(sim) and not sim.Cross.active(sim): return tick*.1
+		sim.advance(.1)
+	assert(false,"Queue stalled")
+	return INF
+
 func compare_shared(s):
 	var alone := measure(s,-1).y
 	var spans := B.freight_spans(s)
 	var rates := {}
 	for k in 3:
 		assert(s.Cross.legal(s,k))
-		var estimate: Vector3 = s.Cross.overlap(s,k,spans,rates)
+		var estimate: Vector4 = s.Cross.overlap(s,k,spans,rates)
 		var actual := measure(s,k)
+		var saved := elapsed_both(s,k,false)-elapsed_both(s,k,true)
+		assert(absf(estimate.w-saved)<.35)
+		print("Overlap gain | ",k," | predicted ",estimate.w," | measured ",saved)
 		print("Pair ",k," predicted ",estimate," actual ",actual," solo ",alone)
 		assert(absf(estimate.x-actual.x)<.5 and absf(estimate.y-actual.y)<.5 and absf(estimate.z-alone)<.5)
 
@@ -167,12 +185,12 @@ func shared_lift(s):
 	assert(trial.Cross.fit(trial,0))
 	trial.advance(4.)
 	assert(trial.Cross.active(trial) and B.count(trial)==32)
-	var eta: Vector3 = trial.Cross.overlap(trial,0,B.freight_spans(trial),{})
+	var eta: Vector4 = trial.Cross.overlap(trial,0,B.freight_spans(trial),{})
 	var measured := measure(trial,-1)
 	assert(absf(eta.x-measured.x)<.5 and absf(eta.y-measured.y)<.5)
 	trial.couplings[4] = 0
-	var locked: Vector3 = trial.Cross.overlap(trial,0,B.freight_spans(trial),{})
-	assert(is_inf(locked.x) and is_inf(locked.y))
+	var locked: Vector4 = trial.Cross.overlap(trial,0,B.freight_spans(trial),{})
+	assert(is_inf(locked.x) and is_inf(locked.y) and locked.w==-INF)
 	key(KEY_F)
 	settle()
 	var view = map.junction
@@ -209,6 +227,9 @@ func run():
 	var view = map.highlift
 	assert(view.inside)
 	await stall_recovery()
+	assert(B.next_action(s)=="Start tower")
+	assert(game.survey.recommended(s,game.survey.access(s))==25)
+	await capture("start-tower")
 	click(view.card(4).get_center(),true,false)
 	move_to(view.target(game))
 	await capture("order")
@@ -216,6 +237,8 @@ func run():
 	assert(not B.active(s))
 	for k in [1,4,0,2,3]:
 		if k==0:
+			assert(B.next_action(s)=="Stage ore")
+			assert(game.survey.recommended(s,game.survey.access(s))==25)
 			game._process(.05)
 			game.hud.mouse = view.card(k).get_center()
 			await capture("remaining")
@@ -272,6 +295,8 @@ func run():
 	assert(B.booked(s,2) and B.free_water(s)==1 and b.load==original.load)
 	assert(s.brass==cost and B.arc(s)==angle)
 	view.sync(map,s)
+	assert(game.survey.recommended(s,game.survey.access(s))==26)
+	assert(game.survey.goal(s,26,-1)[0].contains("bearing"))
 	await capture("ordered")
 	assert(view.waiting.size()==4)
 	for i in 4:
@@ -329,7 +354,7 @@ func run():
 				await capture("cargo")
 				seen_cargo = true
 	assert(seen_cargo)
-	assert(B.count(s)==33)
+	assert(B.count(s)==33 and B.next_action(s)=="Send ahead")
 	var plans := B.dry_orders(s,true)
 	var first: int = b.picks[0]
 	click(view.card(first).get_center(),true,false)
@@ -358,6 +383,15 @@ func run():
 	wait_for_drive(4.)
 	assert(s.Cross.active(s) and B.active(s))
 	await capture("shared-running")
+	assert(cross.link_label(s).contains("Seating"))
+	pull(cross.BACK.get_center(),cross.BACK.get_center())
+	settle()
+	assert(view.inside)
+	assert(game.survey.goal(s,26,-1)[0].contains("Fitting"))
+	await capture("other-side")
+	pull(cross.LINK.get_center(),cross.LINK.get_center())
+	settle()
+	assert(cross.inside)
 	report_captures()
 	for player in game.sounds: player.stop()
 	game.free()

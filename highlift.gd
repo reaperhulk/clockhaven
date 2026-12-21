@@ -467,7 +467,7 @@ func press(game,p: Vector2) -> bool:
 			held = 20+k
 			trip = B.count(s)
 	if card(6).has_point(p): held = 6
-	if card(5).has_point(p) and B.active(s) and s.Honey.forecast(s,s.Honey.gear(s)).z<=0: held = 5
+	if card(5).has_point(p) and B.stalled(s): held = 5
 	return true
 
 func release(game,p: Vector2):
@@ -512,7 +512,7 @@ func release(game,p: Vector2):
 	elif k==6:
 		if not card(6).has_point(p) or not B.undo(s): return
 	elif k==5:
-		if not card(5).has_point(p) or not B.active(s) or s.Honey.forecast(s,s.Honey.gear(s)).z>0: return
+		if not card(5).has_point(p) or not B.stalled(s): return
 		if s.Honey.shifting(s): s.Honey.allocate(s,0)
 		s.Honey.shift(s,0)
 		game.north.action(game,"reduction")
@@ -535,15 +535,18 @@ func overlay(h) -> Array:
 	var title := "Highlift   •   Tower %d / 36   •   %d / 180 deliveries"%[n+1,done]
 	if wide: return [title,"V or tap to return to the screws"]
 	if done!=180: h.panel(791,110,440,563,h.INK,h.EDGE,20)
+	var offer_pair: bool = s.Cross.ready(s) and not s.Cross.active(s)
 	if s.Cross.open(s):
-		h.panel(1041,118,170,41,h.PANEL,h.GOLD,9)
-		h.label(1041,145,"Crossdrive [F]",17,h.GOLD,true,170)
+		var link: Rect2 = g.north.junction.LINK
+		var shade = h.MINT if s.Cross.active(s) else h.GOLD if s.Cross.ready(s) else h.FAINT
+		h.panel(link.position.x,link.position.y,link.size.x,link.size.y,h.PANEL,shade,9)
+		h.label(link.position.x,145,g.north.junction.link_label(s),16,shade,true,link.size.x)
 	if done==180: return [title,"All six ridges supplied   •   F for Crossdrive   •   V for the skyline"]
 	var j := done%5
 	var next: int = j+b.queue.size()
 	var hint := "Drag an ore carrier to the gold tray   •   Save heavy ore for longer trips"
 	var live := B.active(s)
-	var drive: Vector3 = s.Honey.forecast(s,s.Honey.gear(s)) if live else Vector3.ZERO
+	var drive: Vector3 = g.north.junction.drive_now(s) if live else Vector3.ZERO
 	var can: bool = next<5 and b.queue.size()<B.depth(s)
 	var p := target(g)
 	var maximum := B.limit(s,n)
@@ -694,7 +697,8 @@ func overlay(h) -> Array:
 		h.panel(815,567,392,12,h.PANEL,h.EDGE,6)
 		h.panel(815,567,maxf(10,392*fraction),12,h.MINT,h.MINT,6)
 		hint = "Stage the next carrier on the descending tray" if can else "The freight climbs one screw lead per revolution"
-		if not can and s.Cross.ready(s): hint = "Press F to fit a transmission while the lift runs"
+		if not can and offer_pair:
+			hint = "F   •   Fit gears on tower %d while freight climbs"%(s.Cross.tower(s)+1)
 		if not done: hint = "Roof hands follow the screws   •   One turn lifts the freight by one thread"
 	if live:
 		var rpm: float = B.rpm(s)
@@ -711,6 +715,7 @@ func overlay(h) -> Array:
 			h.label(813,624,"Start   %d N·m at screw   •   %.1f / %.1f at drive"%[B.weight(tower,begin)-B.ORE[preview],input.x,input.y],16,h.MINT)
 		elif not done and s.Rain.extra_fills(s)>0:
 			h.label(813,624,"Rainworks   •   +%d fills across ridges 3–6"%s.Rain.extra_fills(s),16,h.GOLD)
+		elif offer_pair: h.label(813,624,"Queue freight   •   Fit gears while it climbs",16,h.MINT)
 		else: h.label(813,624,"Ore reduces the load on the lift screw",16,h.MINT)
 	var hover_rack := rack_slot(g,h.mouse)
 	for i in b.queue.size()-1:
@@ -752,7 +757,7 @@ func overlay(h) -> Array:
 			if v.distance_to(dest)>4: g.north.arrow(h,v,dest,h.MINT)
 		if held==7 and reserve:
 			hint = "Drag to the gold tray now or a gold carrier for later" if pour else "Drag to a gold carrier to reserve water"
-		elif pour and (not can or held==7):
+		elif pour and (held==7 or (not can and not offer_pair)):
 			hint = "Cistern → tray   •   Steady ~%.1f → %.1f rpm"%[B.dry_rpm(s),B.filled_rpm(s)]
 		if drop>=0: hint = "Release to reserve water   •   Tap the carrier to cancel"
 		elif held==7 and trip!=done: hint = "Delivery changed   •   Drag again for this trip"

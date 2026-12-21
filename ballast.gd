@@ -56,6 +56,23 @@ static func depth(s) -> int:
 	if count(s)<30: return 2
 	return 5
 
+static func stalled(s) -> bool:
+	return active(s) and (not s.couplings[4] or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.)
+
+# The linked workshops and the Goals panel share the same prompts.
+static func next_action(s) -> String:
+	if count(s)>=SIZE*5: return "Delivered"
+	if not active(s): return "Start tower" if count(s)%5==0 else "Resume lift"
+	if stalled(s): return "Restart drive"
+	var b: Dictionary = s.fleet.ballast
+	if b.picks.size()+b.queue.size()<5 and b.queue.size()<depth(s): return "Stage ore"
+	if not b.has("ahead") and b.picks and can_send(s,b.picks[0]): return "Send ahead"
+	if can_fill(s): return "Pour water"
+	if free_water(s)>0:
+		for k in b.queue:
+			if eligible(s,k) and not booked(s,k): return "Reserve water"
+	return "Lifting"
+
 static func available(s,k: int) -> bool:
 	if not open(s) or count(s)>=SIZE*5 or k not in range(5): return false
 	init(s)

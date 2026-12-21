@@ -13,7 +13,7 @@ const RED := Color("be4d30")
 const MODULE := .07
 const GAP := MODULE*32
 const AXES := [Z,X,Z]
-const LINK := Rect2(1041,118,170,41)
+const LINK := Rect2(951,118,260,41)
 const RECOVER := Rect2(810,527,390,64)
 const BACK := Rect2(810,600,390,50)
 var root: Node3D
@@ -268,6 +268,14 @@ func release(g,p: Vector2):
 	g.play_sound(g.SEAT,-7.)
 	g.save()
 
+func link_label(s) -> String:
+	var state := "Waiting"
+	if C.count(s)==C.SIZE: state = "Complete"
+	elif stalled(s): state = "Stalled"
+	elif C.active(s): state = "Seating %d%%"%floori(C.fraction(s)*100.)
+	elif C.ready(s): state = "Fit pair %d/3"%(C.count(s)%3+1)
+	return "Crossdrive [F]   •   "+state
+
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -385,7 +393,11 @@ func overlay(h) -> Array:
 					if is_finite(times.x) and is_finite(times.y):
 						delivery = times.z
 						label = "%.1f / %.1f N·m   •   Pair ~%.1fs   •   Lift +%.1fs"%[v.x,v.y,times.x,maxf(0.,times.y-times.z)]
-						if held==k or (held<0 and card(k).has_point(h.mouse)): proposed = times.y
+						if pick==k:
+							proposed = times.y
+							if is_finite(times.w):
+								var change := "Save" if times.w>=0. else "Lose"
+								tip = "%s ~%.1fs vs fitting the same pair after the queue"%[change,absf(times.w)]
 					else: label = "Would stall before both finish"
 			h.label(824,y+58,label,16,ink)
 		if active:
@@ -409,8 +421,8 @@ func overlay(h) -> Array:
 			var eta := "Delivery ~%.1fs"%delivery
 			if is_finite(proposed): eta += " → ~%.1fs"%proposed
 			h.label(810,580,"%s   •   %s"%[status,eta],16,h.WHITE)
-			if not active and is_inf(proposed): tip = "Lift + shows the extra time on the current delivery"
+			if not active and is_inf(proposed): tip = "Drag to the gold bearing   •   Hover to compare with waiting"
 		else: h.label(810,580,status+"   •   Required / available torque",16,h.FAINT)
 	h.panel(810,600,390,50,h.PANEL,h.GOLD,11)
-	h.label(810,632,"Return to Highlift   [B]",18,h.GOLD,true,390)
+	h.label(810,632,"Highlift [B]   •   "+s.Ballast.next_action(s),18,h.GOLD,true,390)
 	return [title,tip]
