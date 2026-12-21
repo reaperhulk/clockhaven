@@ -216,8 +216,12 @@ func plan_glass(t):
 	var s = g.state
 	var v = t.map.gallery
 	if t.map.junction.inside:
-		t.pull(v.EARLY.get_center(),v.EARLY.get_center())
-	else: t.key(KEY_S)
+		t.key(KEY_B)
+		t.settle()
+	assert(t.map.highlift.inside)
+	var link: Vector2 = v.lift_link(g).get_center()
+	await t.capture("glass-early")
+	t.pull(link,link)
 	t.settle()
 	assert(v.inside and not s.Optics.can_feed(s))
 	var o: Dictionary = s.fleet.optics

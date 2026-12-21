@@ -453,7 +453,9 @@ func play(t):
 		assert(absf(angle_difference(v.stations[1].rotor.rotation.y,O.phase(s,1)))<.00001)
 		continuity(s)
 		t.pull(p,v.point(t.game,0))
-		assert(o.jobs.has(1))
+		assert(o.jobs.has(1) and o.jobs[1].route==[1,0])
+		t.pull(p,v.point(t.game,0))
+		assert(not o.jobs[1].route)
 		t.pull(p,p)
 		angle = O.phase(s,1)
 		t.wait_for_drive(t.decision)
@@ -562,7 +564,7 @@ func play(t):
 			if dest>=0:
 				t.pull(v.RACK.get_center(),v.point(t.game,dest))
 				moved = true
-		if not moved and early and t.elapsed-t.released>=10. and not O.can_feed(s):
+		if not moved and early and o.done and t.elapsed-t.released>=10. and not O.can_feed(s):
 			moved = await route_cut(t,queued==0)
 			if moved: queued += 1
 		if not moved and timed and t.elapsed-t.released>=5.:

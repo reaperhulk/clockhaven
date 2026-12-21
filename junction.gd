@@ -231,7 +231,7 @@ func press(g,p: Vector2) -> bool:
 	held = -1
 	var s = g.state
 	if not inside:
-		if g.north.highlift.inside and not g.north.highlift.wide and C.open(s) and LINK.has_point(p):
+		if g.north.highlift.inside and not g.north.highlift.wide and C.open(s) and not s.Optics.open(s) and LINK.has_point(p):
 			held = 5
 			return true
 		return false
@@ -318,6 +318,10 @@ func overlay(h) -> Array:
 		elif s.Optics.open(s):
 			h.panel(810,308,390,62,h.PANEL,h.GOLD,11)
 			h.label(810,346,"Luminarium   [S]",19,h.GOLD,true,390)
+			var lesson: Array = s.Optics.lesson(s)
+			if lesson:
+				h.label(810,413,lesson[0],18,h.MINT,true,390)
+				tip = lesson[1]
 	else:
 		var goal := C.factor(C.target(n))
 		if not active and (plans.is_empty() or spans!=plan_spans):

@@ -12,6 +12,7 @@ const RED := Color("bc482a")
 const GLOW := Color("57ffd8")
 const DYE := [Color("08cbd1"),Color("ff5c39"),Color("9180ff"),Color("1bef90"),Color("ffbe2d")]
 const LINK := Rect2(810,308,390,62)
+const FROM_LIFT := Rect2(738,442,440,56)
 const EARLY := Rect2(810,445,390,62)
 const RACK := Rect2(60,589,222,71)
 const LIFT := Rect2(946,589,270,71)
@@ -263,12 +264,60 @@ func hit(g,p: Vector2) -> int:
 		if point(g,i).distance_to(p)<68: return i
 	return -1
 
+func lift_link(g) -> Rect2:
+	return g.north.junction.LINK if O.preparing(g.state) else FROM_LIFT
+
+# The last tower leaves room on the right for the three cuts. Read
+# the same live job as the gallery so the player can watch the handoff.
+func lift_panel(h):
+	var s = h.game.state
+	var o: Dictionary = s.fleet.optics
+	var path: Array = []
+	var job := {}
+	var spindle := -1
+	if not o.done and o.jobs:
+		spindle = o.jobs.keys()[0]
+		job = o.jobs[spindle]
+		path = job.route if job.route.size()>job.path.size() else job.path
+	var goal := O.lesson(s)
+	if o.done==O.SIZE: goal = ["All five galleries lit","Press C to connect them at Confluence"]
+	var x := FROM_LIFT.position.x
+	h.panel(x-20,222,480,296,h.INK,h.EDGE,20)
+	h.label(x,268,"Luminarium",29,h.WHITE,true)
+	h.label(x+279,266,"Gallery %d / 5"%(O.row(s)+1),18,h.MINT,true,161)
+	if not o.done:
+		for j in 3:
+			var left := x+150*j
+			var status := "Unassigned"
+			var color = h.FAINT
+			if j<path.size():
+				status = "Spindle %d"%(path[j]+1)
+				color = h.GOLD
+				if j<job.step or (j==job.step and job.ready):
+					status = "Finished"
+					color = h.MINT
+				elif j==job.step:
+					status = "%s %d%%"%["Paused" if job.brake else "Cutting",100*O.fraction(s,spindle)]
+			h.panel(left,289,140,72,h.PANEL,color,11)
+			h.label(left,318,O.TASK[j],18,color,true,140)
+			h.label(left,345,status,16,h.WHITE,false,140)
+	else:
+		h.label(x,318,"%d / 60 lenses   •   %d tools in use"%[o.done,o.jobs.size()],19,h.MINT,true,440)
+		h.label(x,347,"%d / 6 routes learned in this gallery"%o.paths.size(),16,h.FAINT,false,440)
+	h.label(x,395,goal[0] if goal else "Six drives power each gallery",18,h.WHITE,true,440)
+	h.label(x,421,goal[1] if goal else "Complete all five to reach Confluence",16,h.FAINT,false,440)
+	h.panel(x,FROM_LIFT.position.y,FROM_LIFT.size.x,FROM_LIFT.size.y,h.PANEL,h.GOLD,12)
+	h.label(x,478,"Open Luminarium   [S]",19,h.GOLD,true,440)
+
 func entry(s) -> Rect2:
 	return EARLY if O.preparing(s) else LINK
 
 func press(g,p: Vector2) -> bool:
 	held = -1
 	if not inside:
+		if g.north.highlift.inside and not g.north.highlift.wide and O.open(g.state) and lift_link(g).has_point(p):
+			held = 14
+			return true
 		if g.north.junction.inside and O.open(g.state) and entry(g.state).has_point(p):
 			held = 10
 			return true
@@ -298,7 +347,7 @@ func press(g,p: Vector2) -> bool:
 	return true
 
 func stalled(s) -> bool:
-	return O.active(s) and s.Honey.forecast(s,s.Honey.gear(s)).z<=0.
+	return O.active(s) and (not s.couplings[4] or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.)
 
 func explain(message: String):
 	notice = message
@@ -309,6 +358,9 @@ func release(g,p: Vector2):
 	var k := held
 	held = -1
 	var s = g.state
+	if k==14:
+		if O.open(s) and lift_link(g).has_point(p): g.north.view_optics(g)
+		return
 	if k==13:
 		if stage==O.row(s) and RACK.has_point(p) and O.can_stage_next(s): g.north.view_optics(g,false,true)
 		return
@@ -430,6 +482,9 @@ func overlay(h) -> Array:
 				if O.can_queue(s,i) and jobs[i].route.size()<=jobs[i].step+1:
 					tip = "Drag a turning lens to a free spindle to queue its next cut"
 					break
+	if held<0 and done<=1:
+		var lesson := O.lesson(s)
+		if lesson: tip = lesson[0]+"   •   "+lesson[1]
 	var suggested := pause_hint(s) if done>=24 and held<0 and source<0 and not can else -1
 	var rest_preview := -1
 	var pad_preview := -1
@@ -490,6 +545,10 @@ func overlay(h) -> Array:
 			status = "%s  ~%.0f s"%[O.TASK[step],O.travel(row,step)*60./(rpm*TAU)] if rpm>0. else "Would stall"
 			if step==0 and o.auto and o.paths.has(i):
 				label = "Route %d → %d → %d"%[i+1,o.paths[i][1]+1,o.paths[i][2]+1]
+				if not jobs and (target==i or (done==1 and target<0 and held<0)):
+					col = h.MINT
+					draw_route(h,o.paths[i])
+					h.ring(p,54,col,.8)
 			if target==i and clearing:
 				status = "Clear route"
 				col = h.GOLD

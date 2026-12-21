@@ -260,9 +260,34 @@ static func start(s,i: int,route: Array):
 	plan(s)
 
 static func can_queue(s,i: int) -> bool:
-	if not count(s): return false
+	if not s.fleet.has("optics"): return false
 	var o: Dictionary = s.fleet.optics
 	return o.auto and o.jobs.has(i) and o.jobs[i].step<2 and running(o.jobs[i])
+
+# A staged blank and a lens started after delivery teach the same route.
+static func lesson(s) -> Array:
+	var o: Dictionary = s.fleet.get("optics",{})
+	if preparing(s):
+		var path: Array = o.get("layout",[])
+		if path.is_empty(): return ["Drag a blank onto a spindle","The last delivery starts the grinder"]
+		if path.size()==3: return ["First lens ready to start","The final delivery engages the grinder"]
+		return ["Drag from spindle %d"%(path.back()+1),"Plan the "+TASK[path.size()].to_lower()+" before the last delivery"]
+	if count(s)==1 and not o.jobs and o.auto and o.paths:
+		return ["Load spindle %d to replay the route"%(o.paths.keys()[0]+1),"Second lens slot unlocked"]
+	if count(s): return []
+	if not o.get("jobs",{}):
+		return ["Drag a blank onto a spindle","Finish one lens to unlock a second slot"]
+	var i: int = o.jobs.keys()[0]
+	var job: Dictionary = o.jobs[i]
+	if running(job) and (not s.couplings[4] or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.):
+		return ["Engage reduction to restart","The lens keeps its progress"]
+	if job.brake: return ["Tap spindle %d to resume"%(i+1),"The lens keeps its progress"]
+	if job.step==2: return ["Polishing on spindle %d"%(i+1),"Spindle %d will remember all three cuts"%(job.path[0]+1)]
+	var task: String = TASK[job.step+1].to_lower()
+	if job.ready: return ["Drag from spindle %d to a free tool"%(i+1),"Start the "+task]
+	if job.route.size()>job.step+1:
+		return ["Spindle %d will %s next"%[job.route[job.step+1]+1,task],"Drag again to the same tool to cancel"]
+	return ["Drag the moving lens to a free tool","Queue the "+task+" while it turns"]
 
 static func planned(job: Dictionary,dest: int) -> bool:
 	return job.route.size()>job.step+1 and job.route[job.step+1]==dest

@@ -142,6 +142,81 @@ func seat(t):
 	if id==2: await t.capture("coupled")
 	if t.game.flight and t.game.flight.is_running(): t.settle()
 
+# Continue a freight-first run straight from the completed roof. Teach
+# the first route while the machines turn and repeat it without transfers.
+func teach(t):
+	var g = t.game
+	var s = g.state
+	var v = t.map.gallery
+	t.key(KEY_V)
+	t.settle()
+	assert(t.map.highlift.inside and not t.map.highlift.wide)
+	await t.capture("glass-link")
+	var link: Vector2 = v.lift_link(g).get_center()
+	t.pull(link,link)
+	t.settle()
+	assert(v.inside and s.Optics.can_feed(s))
+	await t.capture("first-blank")
+	var o: Dictionary = s.fleet.optics
+	var path := [1,0,2]
+	var start: Vector2 = v.point(g,1)
+	var rack: Vector2 = v.RACK.get_center()
+	var funds: float = s.brass
+	var began: float = t.elapsed
+	t.pull(rack,start)
+	assert(is_equal_approx(funds-s.brass,s.Optics.COST))
+	for j in 2:
+		t.wait_for_drive(1.)
+		var i: int = path[j]
+		var dest: int = path[j+1]
+		assert(s.Optics.can_queue(s,i))
+		var from: Vector2 = v.point(g,i)
+		var to: Vector2 = v.point(g,dest)
+		var phase: float = s.Optics.phase(s,i)
+		var load: float = o.load
+		if not j: await t.capture("teach")
+		t.click(from,true,false)
+		t.move_to(to)
+		if not j: await t.capture("preview-bevel")
+		t.click(to,false,false)
+		assert(o.jobs[i].route==path.slice(0,j+2))
+		assert(s.Optics.phase(s,i)==phase and o.load==load)
+		assert(not s.Optics.toggle(s))
+		if not j:
+			await t.capture("queue-bevel")
+			var copy = s.simulation_copy()
+			if OS.get_environment("NORTH_SAVE_TEST")=="1":
+				assert(s.save_game()==OK)
+				copy = s.get_script().new()
+				copy.restore(0.)
+			copy.couplings[4] = 0
+			copy.advance_offline(300.)
+			assert(v.stalled(copy) and copy.Optics.lesson(copy)[0].contains("reduction"))
+			assert(copy.fleet.optics.jobs[i].route==[1,0] and is_equal_approx(copy.Optics.phase(copy,i),phase))
+		for tick in 240:
+			if o.jobs.has(dest): break
+			t.wait_for_drive(.25)
+		assert(o.jobs[dest].path==path.slice(0,j+2) and o.routed==j+1)
+	for tick in 240:
+		if o.done: break
+		t.wait_for_drive(.25)
+	assert(o.done==1 and o.paths[1]==path and s.Optics.capacity(s)==2)
+	var learned: float = t.elapsed
+	assert(g.survey.goal(s,27,-1)[0].contains("spindle 2"))
+	t.move_to(Vector2.ZERO)
+	await t.capture("learned")
+	t.pull(rack,start)
+	assert(o.jobs[1].route==path)
+	t.wait_for_drive(.5)
+	await t.capture("replay")
+	var idle = s.simulation_copy()
+	idle.advance_offline(300.)
+	for tick in 360:
+		if o.done==2: break
+		t.wait_for_drive(.25)
+	assert(o.done==2 and o.routed==4 and idle.fleet.optics.routed==o.routed)
+	print("PASS: first route replay | ",path," | ",o.routed," automatic transfers | taught in ",snappedf(learned-began,.01),"s | repeated in ",snappedf(t.elapsed-learned,.01),"s")
+
 func play(t):
 	var s = t.game.state
 	var start: float = t.elapsed
@@ -181,7 +256,9 @@ func play(t):
 		var separate := RenderingServer.get_rendering_info(calls)
 		print("Crossdrive overview draws | individual ",separate," | grouped ",grouped," | primitives ",triangles)
 		assert(grouped<separate and triangles==RenderingServer.get_rendering_info(faces))
+	var seated: float = t.elapsed
+	if "--teach" in OS.get_cmdline_user_args(): await teach(t)
 	t.key(KEY_ESCAPE)
 	t.settle()
 	if audit: print("Crossdrive worst RPM error ",worst)
-	print("PASS: Crossdrive | %.2f seconds | %.2f cumulative"%[t.elapsed-start,t.crown+t.elapsed])
+	print("PASS: Crossdrive | %.2f seconds | %.2f cumulative"%[seated-start,t.crown+seated])

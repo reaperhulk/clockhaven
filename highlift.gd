@@ -533,10 +533,20 @@ func overlay(h) -> Array:
 	var n := B.bay(s)
 	var done := B.count(s)
 	var title := "Highlift   •   Tower %d / 36   •   %d / 180 deliveries"%[n+1,done]
-	if wide: return [title,"V or tap to return to the screws"]
+	if wide:
+		if s.Optics.open(s): return [title,"S for the Luminarium   •   V or tap to return to the screws"]
+		return [title,"V or tap to return to the screws"]
 	if done!=180: h.panel(791,110,440,563,h.INK,h.EDGE,20)
 	var offer_pair: bool = s.Cross.ready(s) and not s.Cross.active(s)
-	if s.Cross.open(s):
+	if s.Optics.open(s):
+		if done==180:
+			g.north.gallery.lift_panel(h)
+			return [title,"All 90 pairs connected   •   V to see the six ridges"]
+		var lens: Rect2 = g.north.gallery.lift_link(g)
+		h.panel(lens.position.x,lens.position.y,lens.size.x,lens.size.y,h.INK,h.GOLD,12)
+		var steps: int = s.fleet.optics.get("layout",[]).size()
+		h.label(lens.position.x,145,"First lens [S]   •   %d/3 cuts"%steps,17,h.GOLD,true,lens.size.x)
+	elif s.Cross.open(s):
 		var link: Rect2 = g.north.junction.LINK
 		var shade = h.MINT if s.Cross.active(s) else h.GOLD if s.Cross.ready(s) else h.FAINT
 		h.panel(link.position.x,link.position.y,link.size.x,link.size.y,h.PANEL,shade,9)
@@ -782,7 +792,8 @@ func overlay(h) -> Array:
 			if B.booked(s,k): hint = "Tap to cancel water   •   Estimated saving %.1f s"%savings[k]
 			elif B.free_water(s)>0: hint = "Tap to reserve water for this carrier   •   Opens when its lift starts"
 			else: hint = "All charges reserved   •   Tap a teal carrier to release one"
-	if s.Optics.preparing(s) and held<0: hint = "Press S to plan the first lens while the last freight climbs"
+	if s.Optics.preparing(s) and held<0 and live:
+		hint = "S   •   "+s.Optics.lesson(s)[0]
 	if held<0 and hover_rack>=1:
 		var k: int = b.queue[hover_rack]
 		if sorting: hint = "Drag to another shelf to swap the two waiting loads"
