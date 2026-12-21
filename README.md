@@ -1148,7 +1148,11 @@ Choose **Next crossing** during a delivery to reserve the next car. Transfer tim
 
 **Fit a stamping cam.** Earn 250 trade in Lantern Freight, then hand stamp a car you want to automate. Before it arrives, drag the gold cam panel onto the stamp above the bridge, or tap the panel and then the stamp. The car keeps its cam for the run. Its future deliveries stamp themselves at the halfway point, even if you already booked the car. **Auto** quotes include the 25 trade. More cams unlock at 1,500, 3,600 and 5,700 freight trade. You keep all your trade and can save a cam for a different car.
 
+**Run an express relay.** The last 33 deliveries form eleven groups of three. Use three different cars in a group for a pattern card and 90 extra trade on the last delivery. The quoted payout includes this bonus. A repeated car still delivers. The next group starts fresh. Pickup and end times on reservations run from the current delivery.
+
 **Weave the street banners.** After all 99 Lantern Freight deliveries, open **Banner Looms**. Tap the seven keys to match the top row of diamonds. Hold one to see which threads it changes. Pull from the gold spindle to the teal spindle to weave a band for 300 million brass. Reverse the pull on the next pass.
+
+Once the first band starts, drag a pattern card onto the keys or tap the card and then a key. This spends one card and programs the next three bands of this loom. You still pull the shuttle for each band and pay the normal brass and torque costs. Save cards for later if you prefer to set the simple patterns by hand.
 
 The first two banners have independent keys. On banners 3–10 a key also flips its right neighbour. From banner 11 onward it flips both neighbours. Gold thread increases the load. Each match earns trade, and a perfect band earns an extra 40. Any pattern works. You can prepare the next band while the shuttle crosses, and your draft survives saving and leaving the loom.
 

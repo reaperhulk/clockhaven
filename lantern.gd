@@ -69,6 +69,30 @@ static func loop_for(drums: Vector2i) -> Dictionary:
 static func phase(b: Dictionary,trip: Dictionary,k: int,h: float) -> float:
 	return b.back+(h-trip.start)*trip.rate+k*.25*b.loop
 
+const EXPRESS := 2*B.LINKS
+const RELAY := 90
+
+# Only a seated delivery earns a card. Include the car on the belt when
+# quoting a reservation, but never let a cancelled reservation count.
+static func previous(s,n: int) -> Array[int]:
+	var cars: Array[int] = []
+	if n>=EXPRESS:
+		for i in range(n-n%3,n):
+			var d: Dictionary = s.fleet.lantern
+			cars.append(d.records[i].car if i<d.records.size() else d.live.car)
+	return cars
+
+static func completes(s,n: int,k: int) -> bool:
+	if n<EXPRESS or n%3!=2: return false
+	var cars := previous(s,n)
+	return cars[0]!=cars[1] and not cars.has(k)
+
+static func cards(s) -> int:
+	var total := 0
+	for n in range(EXPRESS+2,count(s),3):
+		if completes(s,n,s.fleet.lantern.records[n].car): total += 1
+	return total
+
 static func requested(n: int) -> int:
 	return (B.ends(link(n)).y+n)%4
 
@@ -90,6 +114,7 @@ static func offer(s,n: int,k: int) -> Dictionary:
 	else:
 		if gap<b.loop*.25: bonus += 24
 		if booked: bonus += 32
+		if completes(s,n,k): bonus += RELAY
 	return {"n":n,"car":k,"pickup":pickup,"drop":pickup+b.run/trip.rate,
 		"rate":trip.rate,"aboard":gap<.000001,"bonus":bonus,"booked":booked,"sealed":false}
 
@@ -131,6 +156,21 @@ static func stamp(s) -> bool:
 
 static func tension_load(job: Dictionary) -> float:
 	return job.rate*([3.6+.7*job.car,3.1,4.2][job.n/B.LINKS])
+
+# Forecast shaft radians per second separately for the empty approach
+# and the loaded crossing. The previous parcel leaves before a transfer.
+static func velocity(s,load: float) -> float:
+	if not s.couplings[4]: return 0.
+	var extra := load-load_at(s)
+	var gear: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) else s.Honey.gear(s)
+	return s.Honey.forecast(s,gear,extra).z*TAU/60.
+
+static func times(s,job: Dictionary,empty: float,loaded: float) -> Vector2:
+	var start: float = s.fleet.lantern.live.drop if job.n>count(s) else s.Honey.travel(s)
+	var gap: float = maxf(0.,job.pickup-start)
+	var wait := gap/empty if empty>.0001 else 0. if gap<.000001 else INF
+	var run: float = (job.drop-job.pickup)/loaded if loaded>.0001 else INF
+	return Vector2(wait,wait+run)
 
 # Reflect the new load to the same line as the top speed and torque readout.
 # A queued parcel replaces the current payload rather than stacking with it.

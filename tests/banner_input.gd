@@ -86,7 +86,28 @@ func run():
 			assert(absf(edge-local.x)<.00001 and loom.weaving.scale==Vector3.ONE)
 			assert(loom.needle.visible)
 			await shot("banner-pass"+str(n))
-		if n+1<M.SIZE:
+		if n in [0,8]:
+			assert(M.can_fit(s))
+			var stock := M.stock(s)
+			var start: Vector2 = f.PUNCH.get_center()
+			var end_key: Vector2 = f.card(2).get_center()
+			gesture(g,start,Vector2(641,416))
+			assert(M.stock(s)==stock and not f.armed)
+			if n==0:
+				press(g,start)
+				frame(g)
+				assert(f.armed)
+				await shot("banner-armed")
+				press(g,start)
+				assert(not f.armed)
+				press(g,start)
+				press(g,end_key)
+			else: gesture(g,start,end_key)
+			frame(g)
+			assert(not f.armed and M.stock(s)==stock-1 and M.programmed(s,n+1))
+			assert(f.draft==M.target(n+1) and not M.fit(s))
+			if n==0: await shot("banner-fitted")
+		if n+1<M.SIZE and not M.programmed(s,n+1):
 			var key: int = LoomPolicy.solve(n+1,f.draft)[0]
 			press(g,f.card(key).get_center())
 		var pending: int = f.draft

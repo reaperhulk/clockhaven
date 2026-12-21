@@ -61,9 +61,31 @@ static func limit(s) -> float:
 	var h: Dictionary = s.fleet.hive
 	return h.anchor+(j.start+j.run/j.rate-h.travel)/s.Honey.ratio(h.gear)
 
+# Each punched card is assigned to one loom. It selects the remaining
+# patterns, while the player still hauls every band on the installed belt.
+static func programmed(s,n: int) -> bool:
+	return s.fleet.has("banner") and n/4 in s.fleet.banner.get("programs",[])
+
+static func stock(s) -> int:
+	return L.cards(s)-(s.fleet.banner.get("programs",[]).size() if s.fleet.has("banner") else 0)
+
+static func can_fit(s) -> bool:
+	var n := count(s)+int(active(s))
+	return n<SIZE and n%4==1 and not programmed(s,n) and stock(s)>0
+
+static func fit(s) -> bool:
+	if not can_fit(s): return false
+	var d: Dictionary = s.fleet.banner
+	if not d.has("programs"): d.programs = []
+	d.programs.append((count(s)+int(active(s)))/4)
+	d.erase("pending")
+	return true
+
 static func draft(s) -> int:
 	if not s.fleet.has("banner"): return 0
 	var d: Dictionary = s.fleet.banner
+	var n := count(s)+int(active(s))
+	if programmed(s,n): return target(n)
 	if d.has("pending"): return d.pending
 	if (count(s)+int(active(s)))%4==0: return 0
 	return d.live.pattern if active(s) else d.rows.back()
@@ -73,7 +95,7 @@ static func setup(s):
 
 static func flip(s,k: int) -> bool:
 	var n := count(s)+int(active(s))
-	if not open(s) or k not in range(7) or n>=SIZE: return false
+	if not open(s) or k not in range(7) or n>=SIZE or programmed(s,n): return false
 	setup(s)
 	s.fleet.banner.pending = draft(s)^toggle(n,k)
 	return true
@@ -81,6 +103,7 @@ static func flip(s,k: int) -> bool:
 static func launch(s,pattern: int) -> bool:
 	var n := count(s)
 	if not open(s) or n>=SIZE or s.Post.busy(s) or s.brass<COST or pattern not in range(128): return false
+	if programmed(s,n) and pattern!=target(n): return false
 	var belt: Dictionary = s.fleet.skybridge.journeys[2*(n/4)+1]
 	setup(s)
 	s.fleet.banner.erase("pending")

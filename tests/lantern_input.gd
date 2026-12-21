@@ -69,6 +69,7 @@ func run():
 	await shot("lantern-start")
 	var fitted := 0
 	var machine := 0
+	var compared := false
 	for n in L.SIZE:
 		var p: Vector2 = f.dock(d,line,v,g)
 		assert(Rect2(64,305,1152,233).has_point(p),str([n,p]))
@@ -91,8 +92,11 @@ func run():
 			press(g,f.NEXT.get_center())
 			frame(g)
 			assert(f.planning)
-			if n in [0,33,66]: await shot("lantern-book-"+str(n))
+			if n in [0,33,66,67,68]: await shot("lantern-book-"+str(n))
 			var car := Freight.pick(s,n+1,true)
+			if not compared and n>=L.EXPRESS and L.completes(s,n+1,car) and car!=Freight.pick(s,n+1,false):
+				await shot("lantern-detour")
+				compared = true
 			if L.available(s) and not L.fitted(s,s.fleet.lantern.live.car): car = s.fleet.lantern.live.car
 			if n==12: await shot("lantern-equipped")
 			var badge: Vector2 = f.marker(g,d.links[L.link(n+1)].cars[car],f.dock(d,line,v,g))
@@ -103,6 +107,9 @@ func run():
 				press(g,f.NEXT.get_center())
 				assert(L.can_book(s))
 		var job: Dictionary = s.fleet.lantern.live
+		if n==68:
+			frame(g)
+			await shot("lantern-relay")
 		var automated := L.automatic(s,job)
 		var expected := L.payout(s,job)
 		var before := L.reward(s)
@@ -158,7 +165,7 @@ func run():
 		frame(g)
 		assert(L.count(s)==n+1)
 		if automated: assert(L.reward(s)==before+expected)
-	assert(fitted==4 and machine>0)
+	assert(fitted==4 and machine>0 and L.cards(s)>0)
 	await shot("lantern-done")
 	press(g,d.BACK.get_center())
 	frame(g)

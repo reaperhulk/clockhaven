@@ -18,6 +18,8 @@ var aboard := false
 var note := ""
 var preview_key := []
 var loads := []
+var empty_rate := 0.
+var loaded_rates := []
 
 func number(s) -> int:
 	return mini(L.SIZE-1,L.count(s)+int(planning and L.can_book(s)))
@@ -231,8 +233,17 @@ func preview(s,n: int):
 	if preview_key==key: return
 	preview_key = key
 	loads.clear()
+	loaded_rates.clear()
+	empty_rate = L.velocity(s,0.)
 	for k in 4:
-		loads.append(L.line_load(s,L.offer(s,n,k)))
+		var job := L.offer(s,n,k)
+		if k>0 and n>=L.B.LINKS:
+			# Mail and express use a common payload on all four cars.
+			loads.append(loads[0])
+			loaded_rates.append(loaded_rates[0])
+		else:
+			loads.append(L.line_load(s,job))
+			loaded_rates.append(L.velocity(s,L.tension_load(job)))
 
 func cam_panel(h,s,job: Dictionary,pad: Vector2):
 	var car: int = job.car
@@ -278,6 +289,8 @@ func overlay(d,line,v,h) -> Array:
 	var side := int(L.west(n))
 	var live := L.active(s)
 	var finished := L.count(s)==L.SIZE
+	var earned := L.cards(s) if n>=L.EXPRESS else 0
+	var cards := "1 card" if earned==1 else "%d cards"%earned
 	var omega: float = s.Honey.rpm(s)*TAU/60.
 	var title := "%s   •   %d / 99   •   +%d trade"%[L.SERVICES[n/33],L.count(s),L.reward(s)]
 	h.panel(89,126,151,47,h.INK,h.EDGE,12)
@@ -288,12 +301,12 @@ func overlay(d,line,v,h) -> Array:
 	if finished:
 		h.panel(472,582,336,66,h.GOLD,d.INK,14)
 		h.label(472,624,"Banner Looms   •   %d / 33"%(banner.M.count(s)/4),20,d.INK,true,336)
-		h.label(250,174,"33 crossings   •   Freight, mail and express in service",17,h.WHITE,false,780)
+		h.label(250,174,"%s earned   •   Each sets bands 2–4 on one loom"%cards if earned else "Try a new pattern on each of the 33 looms",17,h.WHITE,false,780)
 		return [title,"V   •   See the whole line"]
 	var unit: float = s.North.overdrive_unit(s)
 	var task := "Heavier cargo earns more trade"
 	if side: task = "Mail request   •   %s   •   +45 trade"%NAMES[L.requested(n)]
-	elif n>=2*L.B.LINKS: task = "First pickup +24   •   Advance booking +32"
+	elif n>=L.EXPRESS: task = "Three different cars earn a pattern card and +90 trade"
 	var tip := "Drag a car or number to gold   •   200M brass"
 	var job: Dictionary = s.fleet.lantern.live if live else {}
 	if live:
@@ -310,6 +323,9 @@ func overlay(d,line,v,h) -> Array:
 			h.panel(1041,126,180,47,h.INK,h.MINT,12)
 			h.label(1041,157,"Cancel booking" if booked else "Watch current" if planning else "Next crossing",17,h.MINT,true,180)
 	var loading := not live or planning
+	if loading:
+		preview(s,n)
+		if n>=L.EXPRESS: task = "3 different cars   •   Pattern card +90 trade   •   %.1f N·m"%loads[0]
 	task += "   •   Yield in Overdrive" if loading else " in Overdrive"
 	h.label(250,174,task,17,h.WHITE,false,780)
 	var hub := dock(d,line,v,g) if loading else Vector2.ZERO
@@ -318,7 +334,6 @@ func overlay(d,line,v,h) -> Array:
 			title = "%s   •   %d / 99   •   Stamp cam ready"%[L.SERVICES[n/33],L.count(s)]
 		elif L.next_mark(s)>0:
 			title = "%s   •   %d / 99   •   Next cam  %d / %d trade"%[L.SERVICES[n/33],L.count(s),L.reward(s),L.next_mark(s)]
-		preview(s,n)
 		if selected>=0:
 			tip = "Tap gold to %s %s   •   200M brass"%["reserve" if planning else "load",NAMES[selected]]
 		h.draw_circle(hub,57.,d.INK,false,11.,true)
@@ -334,11 +349,24 @@ func overlay(d,line,v,h) -> Array:
 			var nameplate := "%d  %s  +%d trade"%[k+1,NAMES[k],payout]
 			if L.fitted(s,k): nameplate = "%d  %s  Auto +%d"%[k+1,NAMES[k],payout]
 			h.label(r.position.x,593,nameplate,18,COLORS[k],true,226)
-			var wait: float = offer.pickup-(job.drop if planning else s.Honey.travel(s))
-			var label := ("Transfer" if planning else "Pickup")+" in %.1f s"%(wait/omega) if omega>.001 else "Stopped"
+			var span := L.times(s,offer,empty_rate,loaded_rates[k])
+			var label := ("Transfer" if planning else "Pickup")+" ~%.1f s"%span.x if is_finite(span.x) else "Stopped"
+			if not is_finite(span.y): label = "Stall   •   Check drive"
+			elif n>=L.EXPRESS: label = "Pickup %.1fs  •  End %.1fs"%[span.x,span.y]
 			h.label(r.position.x,616,h.trade_yield(unit,payout),16,h.MINT,false,226)
 			h.label(r.position.x,639,label,16,h.WHITE,false,226)
-			h.label(r.position.x,661,"%.1f N·m on line"%loads[k],16,h.FAINT,false,226)
+			var detail := "%.1f N·m on line"%loads[k]
+			var ink: Color = h.FAINT
+			if n>=L.EXPRESS:
+				var prev := L.previous(s,n)
+				if L.completes(s,n,k):
+					detail = "Card   •   +90 included"
+					ink = h.GOLD
+				elif prev.size()==2 and prev[0]==prev[1]: detail = "New relay next"
+				elif prev.has(k): detail = "Repeat   •   No card"
+				elif prev.size()==1: detail = "Keeps relay open"
+				else: detail = "First +24   •   Booked +32" if planning else "First pickup +24"
+			h.label(r.position.x,661,detail,16,ink,false,226)
 		if held in range(4): h.draw_circle(h.mouse,19.,COLORS[held],false,4.,true)
 	else:
 		var pad := gate(d,line,v,g)
@@ -354,6 +382,18 @@ func overlay(d,line,v,h) -> Array:
 		h.draw_line(a+Vector2(53.2,0),a+Vector2(98.8,0),h.MINT,6.,true)
 		h.draw_circle(a+Vector2(152.*(1.-L.progress(s) if side else L.progress(s)),0),6.,h.WHITE,true,-1.,true)
 		cam_panel(h,s,job,pad)
+	if n>=L.EXPRESS:
+		var prev := L.previous(s,n)
+		var path := PackedStringArray()
+		for k in prev: path.append(NAMES[k])
+		var pick := (held if held in range(4) else selected) if loading else int(job.car)
+		if pick>=0: path.append(NAMES[pick])
+		while path.size()<3: path.append("…")
+		title = "Relay %d/11   •   %s   •   %s"%[1+(n-L.EXPRESS)/3," → ".join(path),cards]
+		if not loading and L.completes(s,n,job.car):
+			tip = "Pattern card on delivery   •   Sets bands 2–4 on one loom"
+		elif loading and pick>=0:
+			tip = "Tap gold   •   200M brass   •   %.1f N·m   •   First +24   •   Booked +32"%loads[pick]
 	if i<d.links.size() and d.links[i].has("cars"):
 		for k in 4:
 			if not loading and job.car!=k: continue

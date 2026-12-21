@@ -100,8 +100,66 @@ func dispatch(s,install: bool) -> Vector3i:
 	print("Earliest pickup | ",ticks*.5," s | ",manual," hand | ",automated," auto | ",L.reward(s)," trade")
 	return Vector3i(ticks,L.reward(s),manual+automated)
 
+func express(s,collect: bool) -> Vector3i:
+	var start := L.reward(s)
+	var ticks := 0
+	var cards := 0
+	var route := []
+	var peak := 0.
+	for n in range(L.EXPRESS,L.SIZE):
+		var car := pick(s,n,false)
+		if n%3==0: route.clear()
+		assert(L.previous(s,n)==route)
+		if collect:
+			for k in 4:
+				if route.has(k): continue
+				if route.has(car) or L.offer(s,n,k).pickup<L.offer(s,n,car).pickup: car = k
+		var offer := L.offer(s,n,car)
+		var span := L.times(s,offer,L.velocity(s,0.),L.velocity(s,L.tension_load(offer)))
+		var probe = s.simulation_copy()
+		assert(L.send(probe,car))
+		var elapsed := 0.
+		while L.count(probe)<=n and elapsed<200.:
+			if L.count(probe)==n: elapsed += .25
+			probe.advance(.25)
+		peak = maxf(peak,absf(elapsed-span.y))
+		assert(absf(elapsed-span.y)<.6,str([n,car,elapsed,span]))
+		var wins: bool = route.size()==2 and route[0]!=route[1] and not route.has(car)
+		var base := 45+int(n>L.EXPRESS)*32+int(car==pick(s,n,false))*24
+		assert(offer.bonus==base+int(wins)*90)
+		route.append(car)
+		if wins: cards += 1
+		if wins and L.can_book(s):
+			var before: float = s.brass
+			var held := L.cards(s)
+			assert(L.send(s,car) and L.cancel(s) and L.cards(s)==held and is_equal_approx(s.brass,before))
+		assert(L.send(s,car))
+		if n==68 and collect:
+			assert(L.cards(s)==0 and s.save_game()==OK)
+			var saved = preload("res://kingdom.gd").new()
+			saved.restore(0.)
+			saved.advance_offline(300.)
+			assert(L.count(saved)==69 and L.cards(saved)==1)
+		var stop := n+int(n==L.SIZE-1)
+		for j in 600:
+			if L.count(s)>=stop: break
+			s.advance(.5)
+			ticks += 1
+		assert(L.count(s)==stop)
+	assert(L.cards(s)==cards and (not collect or cards==11))
+	print("Express | ",ticks*.5," s | ",L.reward(s)-start," trade | ",cards," cards | max error ",peak)
+	return Vector3i(ticks,L.reward(s)-start,cards)
+
 func _initialize():
 	var state = setup()
+	var depot = state.simulation_copy()
+	for i in L.EXPRESS:
+		assert(L.send(depot,pick(depot,i,false)))
+		depot.advance(120.)
+	depot.fleet.lantern.cams = [0,1,2,3]
+	var rush := express(depot.simulation_copy(),false)
+	var collect := express(depot,true)
+	assert(collect.z>rush.z and collect.y>rush.y)
 	cams(state.simulation_copy())
 	var baseline := dispatch(state.simulation_copy(),false)
 	var equipped := dispatch(state.simulation_copy(),true)

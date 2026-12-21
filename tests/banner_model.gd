@@ -21,8 +21,27 @@ static func solve(n: int,start: int) -> Array:
 		if pattern==M.target(n): return keys
 	return [-1]
 
+func punched(s):
+	var stock := M.stock(s)
+	assert(stock>0 and not M.fit(s))
+	assert(M.launch(s,M.target(0)) and M.flip(s,1) and M.fit(s))
+	assert(M.stock(s)==stock-1 and not M.fit(s))
+	assert(s.save_game()==OK)
+	var saved = preload("res://kingdom.gd").new()
+	saved.restore(0.)
+	assert(M.programmed(saved,1) and M.stock(saved)==stock-1)
+	for n in range(1,4):
+		saved.advance(90.)
+		assert(M.count(saved)==n and M.draft(saved)==M.target(n))
+		assert(not M.flip(saved,1) and not M.launch(saved,M.target(n)^1))
+		assert(M.launch(saved,M.draft(saved)))
+	saved.advance(90.)
+	assert(M.reward(saved)==440 and not M.programmed(saved,4) and M.draft(saved)==0)
+	assert(M.flip(saved,2) and not M.fit(saved))
+
 func _initialize():
 	var state = setup()
+	punched(state.simulation_copy())
 	for n in [0,8,40]:
 		for start in 128: assert(-1 not in solve(n,start))
 	for exact in [false,true]:

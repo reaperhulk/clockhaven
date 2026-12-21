@@ -5,6 +5,8 @@ const ENTRY := Rect2(472,582,336,66)
 const BACK := Rect2(65,126,174,47)
 var song := preload("res://song_view.gd").new()
 var inside := false
+const PUNCH := Rect2(1083,559,156,108)
+var armed := false
 var held := -1
 var draft := 0
 var editing := -1
@@ -27,6 +29,7 @@ func prepare(s):
 	var n := M.count(s)+int(M.active(s))
 	if editing==n: return
 	editing = n
+	armed = false
 	draft = M.draft(s)
 
 func travel(g):
@@ -63,6 +66,9 @@ func press(d,line,v,g,p: Vector2):
 	if editing>=M.SIZE:
 		if song.ENTRY.has_point(p): held = 10
 		return
+	if PUNCH.has_point(p) and M.can_fit(g.state):
+		held = 11
+		return
 	for k in 7:
 		if card(k).has_point(p): held = k
 	if not M.active(g.state):
@@ -73,6 +79,17 @@ func release(d,line,v,g,p: Vector2):
 	if song.inside: return song.release(d,line,v,g,p)
 	var pick := held
 	held = -1
+	if pick==11 or armed:
+		if pick==11 and PUNCH.has_point(p):
+			armed = not armed
+			return
+		armed = false
+		if (pick==11 or pick in range(7)) and Rect2(213,559,854,108).has_point(p) and M.fit(g.state):
+			draft = M.draft(g.state)
+			g.play_sound(g.SEAT,-9.)
+			g.save()
+			return
+		if pick==11: return
 	if pick==10 and song.ENTRY.has_point(p): return song.entry(g)
 	if pick==9 and BACK.has_point(p):
 		inside = false
@@ -145,9 +162,26 @@ func overlay(d,line,v,h) -> Array:
 	h.label(250,174,task,17,h.WHITE,false,780)
 	if editing<M.SIZE:
 		var goal := M.target(editing)
+		var stock := M.stock(s)
+		var fitted := M.programmed(s,editing)
+		var ready := M.can_fit(s)
+		var placing := armed or held==11
+		if stock or fitted:
+			var edge: Color = h.MINT if fitted else h.GOLD if ready else h.EDGE
+			h.panel(PUNCH.position.x,559,156,108,h.INK,edge,13)
+			h.label(1083,586,"Fitted  •  %d left"%stock if fitted else "%d cards"%stock if stock!=1 else "1 card",17,h.WHITE,true,156)
+			var p: Vector2 = h.mouse if held==11 else PUNCH.get_center()
+			h.panel(p.x-48,p.y-14,96,28,h.GOLD if ready else h.MINT,d.INK,5)
+			for k in 7:
+				h.draw_circle(p+Vector2(12*(k-3),-5 if goal&(1<<k) else 5),3.5,d.INK,true)
+			var action := "Auto pattern" if fitted else "Set bands 2–4" if ready else "After band 1" if editing%4==0 else "Next loom"
+			h.label(1083,651,action,15,h.WHITE,false,156)
+			if ready: tip = "Tap a thread to fit   •   Tap card to cancel" if placing else "Drag a card onto the keys to set bands 2–4"
+			if fitted and live: tip = "Card sets the pattern   •   Pull again when the shuttle lands"
 		var info := "Tap a key to flip its diamond" if editing<8 else "Flip key + right" if editing<40 else "Flip key + neighbours"
 		var matches := 7-M.bits(draft^goal)
-		if matches==7: info = "Exact match   •   +40 bonus"
+		if placing: info = "Fit one card to match bands 2–4"
+		elif matches==7: info = "Exact match   •   +40 bonus"
 		elif live and editing%4==0: info = "Next banner   •   "+info
 		h.panel(213,507,854,45,h.INK,h.EDGE,12)
 		var payout := M.bonus(editing,draft)
@@ -159,7 +193,7 @@ func overlay(d,line,v,h) -> Array:
 			var r := card(k)
 			var p := r.get_center()
 			var mask := 1<<k
-			var lit := held in range(7) and M.toggle(editing,held)&mask!=0
+			var lit := placing or (not fitted and held in range(7) and M.toggle(editing,held)&mask!=0)
 			var edge = h.GOLD if lit else h.MINT if (draft^goal)&mask==0 else h.EDGE
 			h.panel(r.position.x,559,116,108,h.INK,edge,13)
 			diamond(h,p-Vector2(0,27),goal&mask!=0,12.)

@@ -1448,15 +1448,21 @@ The first service offers a choice between time and torque. Jade earns 45 trade a
 
 Delivered freight trade unlocks one stamping cam at each of 250, 1,500, 3,600 and 5,700. A successful hand stamp lets the player assign an available cam to that car until its delivery ends. The assignment lasts for the run. It applies to existing reservations and works offline. Fitted cars seal the parcel when the shaft reaches half the loaded crossing. The reward posts once on arrival. Existing saves retain their trade and start with all earned cams available.
 
-In the chapter model, always taking the earliest pickup took 33m 32s and earned 7,333 trade without stamps. Hand stamping only to fit the four cams yielded 58 additional automatic stamps and 8,883 total trade over the same travel time. A separate route favouring a single equipped car at a time reached 91 automatic stamps but took 51m 56s. The model measures travel without player decision delays.
+In the chapter model, always taking the earliest pickup took 33m 32s and earned 7,603 trade without stamps. Hand stamping only to fit the four cams yielded 58 additional automatic stamps and 9,153 total trade over the same travel time. A separate route favouring a single equipped car at a time reached 91 automatic stamps but took 51m 56s. The model measures travel without player decision delays.
 
-On the chapter fixture the one-second decision route took 33m 30s and earned 9,808 trade. The four-second route weighted toward higher payouts took 37m 14s and earned 10,420. The longest gap between inputs was 26 seconds on either route. These timings use simulated play with installed high-speed drums. The campaign can reach the chapter with different gear choices and belt positions.
+Express service divides the last 33 crossings into eleven relays of three. Three different cars earn a pattern card and 90 extra trade when the third delivery arrives. The scheduler includes the current car when pricing a reservation. Cancelling leaves the relay unchanged. Existing saves count completed sets toward cards and keep their original trade payments.
+
+With all four cams fitted, the express model earned five cards and 4,576 trade in 11m 20s on the earliest-pickup route. Choosing the first unused car earned eleven cards and 4,876 trade in 12m 48.5s. The pickup forecast uses the unloaded shaft, then the delivery forecast adds the time under load. Reservations measure both from the previous delivery.
+
+Before relay bonuses, the one-second decision route took 33m 30s and earned 9,808 trade. The four-second route weighted toward higher payouts took 37m 14s and earned 10,420. The longest gap between inputs was 26 seconds on either route. These timings use simulated play with installed high-speed drums. The campaign can reach the chapter with different gear choices and belt positions.
 
 ## Banner Looms
 
 At about 16h 19m on the active route, the freight streets can weave their own colours. Each of 33 looms uses the two existing output spindles and the final return drum sizes from its bridge. The shuttle follows the common tangent at belt speed. A stopped line holds the shuttle and the visible cloth at the same position. The player can set the next pattern during the current pass.
 
 The first 8 bands teach individual threads. The next 32 couple adjacent threads. The last 92 couple a key with both neighbours. An exact solution takes one to three key presses from the previous target. Any other starting state is solvable. At each new banner the pattern resets to teal.
+
+After starting band one and before launching band two, the player can assign a pattern card to this loom. It sets the three remaining targets exactly and replaces any draft for band two. It never moves the shuttle or affects another loom. All patterns can be completed without cards.
 
 Each band costs 300 million brass. Tension starts at 3.2 N and increases by 0.44 N per gold thread. A band pays 35 trade, 5 per matching thread and 40 extra for all seven. Four completed bands remain visible on each street crossing.
 

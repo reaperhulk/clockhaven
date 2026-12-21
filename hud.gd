@@ -4114,6 +4114,7 @@ func controls_menu():
 				["Hold a key","See which threads flip"],
 				["Pull gold to teal","Weave for 300M brass"],
 				["While weaving","Set the next band"],
+				["Card to keys","Set bands 2–4 on this loom"],
 				["V","Crown Line overview"]])
 		elif game.north.sunline.line.bridge.freight.inside:
 			control_section(670,175,"Lantern Freight",[

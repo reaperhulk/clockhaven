@@ -390,6 +390,8 @@ Open **Display → Choose chapter → Lantern Freight**. Try six deliveries.
 
 Report the first point where you lost track of the parcel or felt you were waiting for the machine.
 
+In express service, try to earn a card in the first three deliveries. When would you accept a later pickup? Cancel a reservation and check which two cars still count toward your relay.
+
 ### Banner Looms
 
 Choose **Display → Choose chapter → Banner Looms**. The chapter starts with Lantern Freight complete.
@@ -398,6 +400,8 @@ Choose **Display → Choose chapter → Banner Looms**. The chapter starts with 
 2. While the first band is moving, set the next pattern. Did you expect your taps to affect the band in motion or the next one?
 3. Try a plain band and a perfect band. Were the changes in line torque, speed and payout clear enough to influence your next choice?
 4. At the third banner, hold a key before releasing. Does the preview make the pair of threads predictable?
+
+5. Start the first band of a new loom. Fit a pattern card to the keys. Can you tell what the card takes care of and what you still need to do? Which looms would you save cards for?
 
 ## Songlines
 
