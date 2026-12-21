@@ -650,7 +650,7 @@ func pressure(v,h,t: float) -> String:
 			var turns: float = s.fleet.falls.live[2]*(1.-t)
 			line = "Both   •   6 trade + 15 bonus   •   %d bonus left"%(balance-F.LINK_COST) if both else "%s pump   •   6 trade"%("West" if k==0 else "East")
 			detail = "−%.2f N·m   •   This fill   %s → %s"%[relief,estimate(F.duration(s,turns,0.)),estimate(F.duration(s,turns,-relief))]
-			cue = "Release to prime both   •   Return to the first crank for one" if both else "Release for one   •   Continue to the other crank for both" if enough else "Release to prime   •   Release away to cancel"
+			cue = "Release for both   •   Adds a second supply in the Hanging Gardens" if both else "Release for one   •   Continue to the other crank for both" if enough else "Release to prime   •   Release away to cancel"
 		else: cue = "Release on a crank to prime   •   Release away to cancel"
 	h.panel(point.x-33,point.y-19,66,38,h.INK,GOLD,13)
 	h.label(point.x-33,point.y+6,"Prime",16,GOLD,true,66)
@@ -782,9 +782,9 @@ func overlay(v,h) -> Array:
 				h.draw_arc(end,42,0.,TAU,48,DARK,8.,true)
 				h.draw_arc(end,42,0.,TAU,48,h.MINT,3.,true)
 				help = "Release on the other crank   •   −%.1f N·m   •   %d bonus trade left"%[relief,balance-F.LINK_COST]
-			elif w.queue: help = "Prime both for 75% less pump load, or keep the trade income"
+			elif w.queue: help = "Prime both to feed the Hanging Gardens, or keep the income"
 		elif w.primed.get(n,-1)==F.BOTH and w.queue:
-			help = "Both pumps primed   •   %d Eastworks bonus trade left"%s.East.surplus(s)
+			help = "Garden supply linked   •   %d Eastworks bonus trade left"%s.East.surplus(s)
 		elif w.primed.has(n) and w.queue:
 			help = "%s pump primed   •   Basin %d queued"%["West" if w.primed[n]==0 else "East",i]
 		if i==F.SIZE and v.held!=37: help = "Filling the last basin"

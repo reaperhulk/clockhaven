@@ -946,7 +946,13 @@ After Twinfalls, press 4 in Northreach or select Hanging Gardens above the final
 
 Each garden costs 1.25 billion brass when the route connects. Each link takes 1.65 measures of water. The final Twinfalls gear pairs at the source supply one measure per output revolution per pump. Priming still reduces the reflected load. Planting takes one more turn of the common input. The next route can be staged while the first runs. Seven trade is guaranteed and fruit adds twelve. V inspects the active or most recently planted garden. Enter returns to the pumps.
 
+Twinfalls stations with both valves primed can irrigate downstream links while the source fills the upstream links. Look for two blue drops. Among eligible stops inside the route, the game selects the one that minimizes the time in shaft turns until both sections are full. It skips a split that saves no turns. Before the last link, the dashed path previews the complete route including Bloom. The quoted turns include planting. A shorter turn count can still draw more torque and reduce rpm.
+
+Each section consumes 1.65 measures per link at the rate set by its own final pump pair. Both loads initially reach the drive. When the first section fills its clutch releases at that exact shaft angle, including during offline play. The remaining pump finishes the other section and drives the planting turn. Previously saved fills without a second pump finish on the single supply. Unlinked waterworks still reach all 112 gardens.
+
 The replay finds both a shortest route and a fruit route for all 112 gardens. It checks dragging, tapping, undo, saved queues, loss of drive, offline completion, water travel and growth. The active and assisted routes minimize distance. The exploratory route collects every fruit.
+
+Run `NORTH_SAVE_TEST=1 godot --headless --script tests/east_replay.gd -- --catch-weights --link --paired` with an isolated save directory. The one-second replay earns 280 bonus trade, spends 270 at 18 waterworks and uses two supplies in 111 gardens. The Gardens took 21m29s compared with 31m26s on the chapter save without the 18 links. Both used the same shortest paths and earned 808 garden trade. The 95th percentile gap between inputs fell from 15.0 to 8.1 seconds. These scripted runs exclude learning time.
 
 ## Rain Choir
 

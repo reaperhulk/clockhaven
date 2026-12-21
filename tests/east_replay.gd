@@ -23,6 +23,9 @@ func run():
 		assert("--catch-weights" in OS.get_cmdline_user_args())
 		await chapter(preload("res://tests/twinfalls.gd"))
 		print("PASS: Eastworks pump links")
+		if "--paired" in OS.get_cmdline_user_args():
+			await chapter(preload("res://tests/canopy.gd"))
+			print("PASS: Garden supply")
 	report_captures()
 	print("PASS: Eastworks replay")
 	quit()

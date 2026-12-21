@@ -91,13 +91,69 @@ static func flow(s,n: int) -> float:
 	var pair: Array = s.fleet.falls.log[n*5+4]
 	return s.Falls.flow(pair)
 
+const WATER := 1.65
+
+static func twin(s,n: int) -> bool:
+	return s.fleet.falls.primed.get(n,-1)==s.Falls.BOTH
+
+# Linked stations can supply the downstream section independently.
+# Prefer the split that finishes both sections in the fewest shaft
+# turns. A slow secondary pump must never increase the turn count.
+static func split(s,path: Array) -> int:
+	var span := path.size()-1
+	var rate := flow(s,path[0])
+	var best := span/rate
+	var selected := 0
+	for j in range(1,span):
+		if not twin(s,path[j]): continue
+		var time := maxf(j/rate,(span-j)/flow(s,path[j]))
+		if time<best:
+			best = time
+			selected = j
+	return selected
+
+static func sections(s,path: Array,j: int) -> Vector2:
+	var span := path.size()-1
+	if not j: return Vector2(WATER*span/flow(s,path[0]),0.)
+	return Vector2(WATER*j/flow(s,path[0]),WATER*(span-j)/flow(s,path[j]))
+
 static func turns(s,path: Array) -> float:
-	return 1.+1.65*(path.size()-1)/flow(s,path[0])
+	var j: int = s.fleet.canopy.get("split",0) if active(s) and path==s.fleet.canopy.live else split(s,path)
+	var water := sections(s,path,j)
+	return 1.+maxf(water.x,water.y)
+
+static func resistance(s,n: int,span: int) -> float:
+	return s.Falls.load_for(s,s.fleet.falls.log[n*5+4],n)+.14*span*s.Rime.ratio(s)
 
 static func load_at(s) -> float:
 	if not active(s): return 0.
-	var path: Array = s.fleet.canopy.live
-	return s.Falls.load_for(s,s.fleet.falls.log[path[0]*5+4],path[0])+.14*(path.size()-1)*s.Rime.ratio(s)
+	var w: Dictionary = s.fleet.canopy
+	var path: Array = w.live
+	var j: int = w.get("split",0)
+	if not j: return resistance(s,path[0],path.size()-1)
+	var first := resistance(s,path[0],j)
+	var last := resistance(s,path[j],path.size()-1-j)
+	if not w.has("released"): return first+last
+	var water := sections(s,path,j)
+	return last if water.y>water.x else first
+
+static func ready(p: Dictionary,path: Array) -> bool:
+	if path.size()>p.budget or not adjacent(path.back(),p.goal): return false
+	for j in p.dew:
+		if j not in path: return false
+	return true
+
+static func lesson(s) -> Array:
+	if count(s)==SIZE: return ["Open Rain Choir   [3]","Your garden routes power the music"]
+	if active(s) and s.Honey.rpm(s)<.01: return ["Shift to Reduction","Water waits for the drive"]
+	if not editable(s): return ["Watering the last garden" if index(s)==SIZE else "Next garden queued","V to watch the trees grow"]
+	var p := plan(index(s))
+	var path := draft(s)
+	if ready(p,path):
+		if s.brass<PRICE: return ["Save 1.25B brass","The route is ready"]
+		return ["Connect Bloom","19 trade with Fruit" if p.gold in path else "7 trade or detour for Fruit"]
+	if path.size()>p.budget: return ["Tap a previous stop to undo","Hint marks a way back"]
+	return ["Trace Pump through Dew to Bloom" if p.dew else "Trace Pump to Bloom","Blue drops mark a second supply" if s.Falls.BOTH in s.fleet.falls.primed.values() else "Fruit earns 12 extra trade"]
 
 static func reward(s) -> int:
 	return s.fleet.canopy.reward if s.fleet.has("canopy") else 0
@@ -107,6 +163,8 @@ static func start(s,path: Array):
 	w.start = s.Honey.travel(s)
 	w.live = path
 	w.queue = []
+	var j := split(s,path)
+	if j: w.split = j
 
 static func connect_cell(s,n: int) -> bool:
 	if not editable(s): return false
@@ -143,11 +201,23 @@ static func limit(s) -> float:
 	if not active(s): return INF
 	var w: Dictionary = s.fleet.canopy
 	var h: Dictionary = s.fleet.hive
-	return h.anchor+(w.start+TAU*turns(s,w.live)/s.Rime.ratio(s)-h.travel)/s.Honey.ratio(h.gear)
+	var target := turns(s,w.live)
+	if w.has("split") and not w.has("released"):
+		var water := sections(s,w.live,w.split)
+		target = minf(water.x,water.y)
+	return h.anchor+(w.start+TAU*target/s.Rime.ratio(s)-h.travel)/s.Honey.ratio(h.gear)
 
 static func finish(s):
 	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
 	var w: Dictionary = s.fleet.canopy
+	# Split the same simulation step at the earlier clutch release
+	# on screen and offline. The other pump keeps its accumulated turns.
+	if w.has("split") and not w.has("released"):
+		w.released = true
+		s.Honey.tune(s)
+		return
+	w.erase("split")
+	w.erase("released")
 	w.reward += 19 if plan(count(s)).gold in w.live else 7
 	w.log.append(w.live)
 	w.live = []

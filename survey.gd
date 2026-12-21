@@ -344,6 +344,7 @@ func goal(s,site: int,route: int) -> Array:
 		return ["Drag a pair to the gold bearing","Tower %d   •   Pair %d of 3   •   Target %.2f×"%[s.Cross.tower(s)+1,s.Cross.count(s)%3+1,s.Cross.factor(s.Cross.target(s.Cross.tower(s)))]]
 	if site==26 and s.Ballast.count(s)<180:
 		return [work,"%d / 90 pairs   •   %d / 180 deliveries for the Luminarium"%[s.Cross.count(s),s.Ballast.count(s)]]
+	if site==39 and s.Canopy.open(s): return s.Canopy.lesson(s)
 	if site==38 and s.Falls.open(s): return s.Falls.lesson(s)
 	if site==37 and s.East.open(s): return s.East.lesson(s)
 	if site==36 and s.Rail.open(s) and s.Rail.count(s)==s.Rail.SIZE: return s.Mosaic.lesson(s)

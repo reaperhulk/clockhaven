@@ -4205,6 +4205,7 @@ func controls_menu():
 				["Drag or tap","Connect adjacent sites"],
 				["Pump → Bloom","Start or queue irrigation"],
 				["Dew / Fruit","Required / extra trade"],
+				["Blue drops","Second pump on the route"],
 				["Red cross","Closed sluice"],
 				["Earlier stop","Undo to this point"],
 				["V / Enter","Inspect / Twinfalls"]])
@@ -5130,7 +5131,7 @@ func controls_menu():
 			return
 		elif game.north.sunline.inside and game.north.sunline.close<=-7:
 			label(147,673,"Use short routes to save water or collect fruit for an extra 12 trade.",17,WHITE,false,986)
-			label(147,698,"The two pump gears you left at the source determine flow. A stopped drive delivers no water.",16,MINT,false,986)
+			label(147,698,"Linked Twinfalls pumps fill two sections at once. The first to finish releases its load.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.north.sunline.close<=-5:
 			var tip := "Each tank gets input turns × pump ratio. A 20-tooth gear driving 40 teeth halves speed."

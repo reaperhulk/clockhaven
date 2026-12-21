@@ -9,10 +9,12 @@ const AQUA := Color("54e9dc")
 const ROSE := Color("ff92aa")
 const BLOOM := [Color("ff858e"),Color("ffbd42"),Color("ba8cff"),Color("fff2ce")]
 const ENTRY := Rect2(468,610,344,54)
-const VIEW := Rect2(978,634,222,46)
-const HINT := Rect2(80,634,176,46)
+const VIEW := Rect2(978,656,222,38)
+const HINT := Rect2(80,656,176,38)
 var root
 var pulse
+var second_pulse
+const BLUE := Color("78ccff")
 var trees := []
 var channels := {}
 var bases := {}
@@ -20,6 +22,7 @@ var focus := 0
 var heard := -1
 var hint := -1
 var note := ""
+var twins := {}
 
 func center(v,n: int) -> Vector3:
 	return v.falls.center(v.east,n)+U*7.
@@ -49,6 +52,11 @@ func base(v,map,n: int):
 	c.drum(body,U*.36,.93,.17,DARK,-1,12)
 	c.drum(body,U*.51,.79,.14,GOLD,-1,12)
 	c.drum(body,U*.67,.6,.28,Color("238d9b"),.37,12)
+	if twins.has(n):
+		for side in [-1.,1.]:
+			var nozzle: Vector3 = X*side*1.12
+			c.drum(body,nozzle+U*.51,.18,.40,GOLD,-1,8)
+			c.drum(body,nozzle+U*.78,.16,.14,BLUE,.12,8)
 	for j in 12:
 		var fin := X.rotated(U,j*TAU/12.)
 		c.drum(body,fin*1.42+U*.34,.08,.13,GOLD,-1,6)
@@ -127,7 +135,11 @@ func sync(v,map,s):
 		trees.clear()
 	if not total: return
 	if not root:
+		twins.clear()
+		for n in 28:
+			if C.twin(s,n): twins[n] = true
 		root = map.city.group(v.root,Vector3.ZERO)
+		second_pulse = map.city.drum(root,Vector3.ZERO,.4,.34,BLUE,.28,10)
 		pulse = map.city.drum(root,Vector3.ZERO,.4,.34,Color("fff4a2"),.28,10)
 	# Cut away the upper canopy when revisiting the pump shafts.
 	root.visible = not v.inside or v.close not in [-3,-4,-5,-6]
@@ -142,17 +154,27 @@ func sync(v,map,s):
 		plant(v,map,i)
 	var f := C.progress(s) if C.active(s) else 1.
 	pulse.visible = C.active(s)
+	second_pulse.visible = false
 	var growth := 1.
 	if pulse.visible:
 		var turns := C.turns(s,w.live)
 		var delivered := f*turns
 		var links: int = w.live.size()-1
-		var along := minf(1.,delivered/(turns-1.))*links
-		var j := mini(links-1,int(along))
-		pulse.position = center(v,w.live[j]).lerp(center(v,w.live[j+1]),along-j)+U*1.08
+		var cut: int = w.get("split",0)
+		var water := C.sections(s,w.live,cut)
+		pulse.position = front(v,w.live,0,cut if cut else links,delivered/water.x)
+		if cut:
+			second_pulse.visible = delivered<water.y
+			pulse.visible = delivered<water.x
+			second_pulse.position = front(v,w.live,cut,links,delivered/water.y)
 		growth = smoothstep(0.,1.,delivered-turns+1.)
 	trees.back().visible = growth>.001
 	trees.back().scale = Vector3(1.,maxf(.002,growth),1.)
+
+func front(v,path: Array,start: int,end: int,fraction: float) -> Vector3:
+	var x := start+minf(fraction,1.)*(end-start)
+	var j := mini(end-1,int(x))
+	return center(v,path[j]).lerp(center(v,path[j+1]),x-j)+U*1.08
 
 func view(g,detail := false):
 	if not C.open(g.state): return
@@ -212,10 +234,10 @@ func overlay(v,h) -> Array:
 	var s = g.state
 	var title := "Hanging Gardens   •   %d / 112   •   +%d trade"%[C.count(s),C.reward(s)]
 	if v.close==-8: return [title,"V or tap to return to irrigation"]
-	if C.editable(s): h.draw_rect(Rect2(0,90,1280,605),Color(.016,.04,.1,.39))
-	h.panel(978,634,222,46,h.INK,GOLD,12)
-	h.label(978,663,"Inspect   [V]",17,GOLD,true,222)
-	if C.count(s)==C.SIZE: return [title,"All four terraces restored   •   Enter for Twinfalls"]
+	if C.editable(s): h.draw_rect(Rect2(0,90,1280,605),Color(.016,.04,.1,.55))
+	h.panel(978,656,222,38,h.INK,GOLD,12)
+	h.label(978,681,"Inspect   [V]",17,GOLD,true,222)
+	if C.count(s)==C.SIZE: return [title,"All four terraces restored   •   Rain Choir   [3]"]
 	var msg := "Drawing water from Twinfalls"
 	if C.active(s):
 		var path: Array = s.fleet.canopy.live
@@ -223,35 +245,77 @@ func overlay(v,h) -> Array:
 		var span := path.size()-1
 		var turns := C.turns(s,path)
 		var pumped := minf(1.,f*turns/(turns-1.))
+		var cut: int = s.fleet.canopy.get("split",0)
+		var water := C.sections(s,path,cut)
+		var primary := f*turns/water.x*(cut if cut else span)
+		var secondary := f*turns/water.y*(span-cut) if cut else 0.
 		for j in span:
 			var a := point(g,path[j])
 			var b := point(g,path[j+1])
 			h.draw_line(a,b,Color("19233a"),11.,true)
-			h.draw_line(a,a.lerp(b,clampf(pumped*span-j,0.,1.)),AQUA,6.,true)
+			var blue := cut>0 and j>=cut
+			var fill := secondary-(j-cut) if blue else primary-j
+			var tip := a.lerp(b,clampf(fill,0.,1.))
+			var tint := BLUE if blue else AQUA
+			h.draw_line(a,tip,tint,6.,true)
+			if fill>0. and fill<1.:
+				h.draw_circle(tip,11,DARK,true,-1.,true)
+				h.draw_circle(tip,8,tint,true,-1.,true)
+				h.draw_circle(tip,4,h.WHITE,true,-1.,true)
 		h.panel(319,101,642,41,h.INK,AQUA,12)
-		h.label(319,128,"%s %d   •   %d%%   •   %.1f turns   •   %.1f N·m   •   %.1f rpm"%["Irrigating" if pumped<1. else "Planting",C.count(s)+1,f*100,turns,C.load_at(s),s.Honey.rpm(s)*s.Rime.ratio(s)],17,h.WHITE,true,642)
+		h.label(319,128,"%s %d   •   %d%%   •   %.1f turns   •   %.1f N·m   •   %.1f rpm"%["Planting" if pumped>=1. else "Twin feed" if cut and not s.fleet.canopy.has("released") else "Irrigating",C.count(s)+1,f*100,turns,C.load_at(s),s.Honey.rpm(s)*s.Rime.ratio(s)],17,h.WHITE,true,642)
 		if s.fleet.canopy.queue: msg = "Next garden queued   •   Automatic changeover"
+		if cut and not C.editable(s):
+			if pumped>=1.: msg = "Both sections full   •   One shaft turn to plant"
+			elif s.fleet.canopy.has("released"): msg = "One section full   •   Its clutch released"
+			else: msg = "Two pumps filling separate sections   •   Blue marks the second supply"
 	if C.editable(s):
 		var i := C.index(s)
 		var plan := C.plan(i)
 		var draft := C.draft(s)
 		msg = "Trace Pump → Bloom   •   Fruit adds 12 trade   •   Tap a previous stop to undo"
 		if plan.dew: msg = "Trace Pump → all Dew → Bloom   •   Fruit adds 12 trade   •   Tap to backtrack"
+		var ready := C.ready(plan,draft)
+		var route := draft+[plan.goal] if ready else draft
+		var cut := C.split(s,route)
+		if ready:
+			var a := point(g,draft.back())
+			var b := point(g,plan.goal)
+			h.draw_dashed_line(a,b,BLUE if cut else ROSE,4.,10.,true,true)
+		var linked := false
 		for j in range(1,draft.size()):
 			h.draw_line(point(g,draft[j-1]),point(g,draft[j]),DARK,14.,true)
-			h.draw_line(point(g,draft[j-1]),point(g,draft[j]),GOLD,8.,true)
+			h.draw_line(point(g,draft[j-1]),point(g,draft[j]),BLUE if cut and j>cut else GOLD,8.,true)
 		for j in 28:
 			var p := point(g,j)
 			var text := "Pump" if j==plan.source else "Bloom" if j==plan.goal else "Dew" if j in plan.dew else "Fruit" if j==plan.gold else "×" if j in plan.blocked else ""
 			var tone: Color = ROSE if j==plan.goal else GOLD if j==plan.gold or j in draft else AQUA if text in ["Pump","Dew"] else h.WHITE
 			if j in draft and j!=plan.source: text = str(draft.find(j))
-			var r := 37 if text.length()>2 else 19 if text else 11
+			var feeder: bool = j not in plan.blocked and j!=plan.goal and j!=plan.source and C.twin(s,j)
+			if feeder:
+				linked = true
+				if not text: tone = BLUE
+			var r := 37 if text.length()>2 else 19 if text else 15
 			if text and j not in plan.blocked: h.draw_arc(p,42,0.,TAU,48,tone,2.,true)
 			h.panel(p.x-r,p.y-19 if text else p.y-11,2*r,38 if text else 22,h.INK if j not in plan.blocked else Color("9b394b"),tone,11)
 			if text: h.label(p.x-r,p.y+6,text,16,tone,true,2*r)
+			if feeder:
+				var center := p if not text else p+Vector2(0.,-30.)
+				if text: h.draw_circle(center,13,DARK)
+				for dx in [-5,5]:
+					var drop := center+Vector2(dx,2.)
+					h.draw_circle(drop,4.,BLUE,true,-1.,true)
+					h.draw_colored_polygon(PackedVector2Array([drop+Vector2(-4,0),drop+Vector2(0,-8),drop+Vector2(4,0)]),BLUE)
 			if j==hint or j==draft.back(): h.draw_arc(p,47,0.,TAU,48,h.WHITE if j==hint else GOLD,3.,true)
-		h.panel(80,634,176,46,h.INK,h.EDGE,12)
-		h.label(80,663,"Hint",17,h.WHITE,true,176)
-		h.panel(276,634,678,46,h.INK,h.EDGE,12)
-		h.label(276,663,"Terrace %d   •   %d links left   •   %.1f measures / turn   •   1.25B brass"%[i/28+1,plan.budget+1-draft.size(),C.flow(s,plan.source)],17,h.WHITE,true,678)
+		if linked:
+			msg = "Pump → Dew → Bloom   •   Blue drops add a pump   •   Fruit adds 12 trade" if plan.dew else "Pump → Bloom   •   Blue drops add a pump   •   Fruit adds 12 trade"
+		if ready:
+			var water := C.sections(s,route,cut)
+			var solo := C.WATER*(route.size()-1)/C.flow(s,route[0])
+			var drive := "Two pumps   •   %.1f → %.1f turns"%[1.+solo,1.+maxf(water.x,water.y)] if cut else "One pump   •   %.1f turns"%(1.+solo)
+			msg = "Connect Bloom   •   +%d trade   •   %s"%[19 if plan.gold in draft else 7,drive]
+		h.panel(80,656,176,38,h.INK,h.EDGE,12)
+		h.label(80,681,"Hint",17,h.WHITE,true,176)
+		h.panel(276,656,678,38,h.INK,h.EDGE,12)
+		h.label(276,681,"Terrace %d   •   %d links left   •   %.1f measures / turn   •   1.25B brass"%[i/28+1,plan.budget+1-draft.size(),C.flow(s,plan.source)],17,h.WHITE,true,678)
 	return [title,note if note else msg]
