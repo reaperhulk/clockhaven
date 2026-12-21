@@ -100,7 +100,16 @@ void fragment() {
 	}
 #endif
 #ifdef BENCH_PLATE
-	if (abs(local_point.y + .02) < .0005) base = plate_finish(base,local_point.xz,footprint,surface_detail);
+	vec2 tilt = vec2(0.);
+	if (abs(local_point.y + .02) < .0005) {
+		base = plate_finish(base,local_point.xz,footprint,surface_detail,finish,tilt);
+	} else if (surface_detail && abs(local_point.y - .06) < .0005) {
+		tilt = socket_bevel(local_point.xz,footprint);
+	}
+	if (relief && any(notEqual(tilt,vec2(0.)))) {
+		vec3 local = vec3(tilt.x,0.,tilt.y);
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX)*MODEL_NORMAL_MATRIX*local);
+	}
 #endif
 	float wear = 0.5;
 	float fleck = 0.5;

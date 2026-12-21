@@ -195,10 +195,22 @@ func check_plate():
 				# Detect brass by warmth, independent of overall exposure.
 				values[i] += (color.r-color.b if i==1 else color.get_luminance())/21.
 		readings.append(values)
+		if applied: await check_relief("bench",material,frame)
 	print("Bench contact, brass line and open plate ",readings," draws and primitives ",costs)
 	assert(costs[0]==costs[1])
 	assert(readings[1].x<readings[0].x*.90 and readings[1].y>readings[0].y+.10)
 	assert(absf(readings[1].z-readings[0].z)<.002)
+	# At city scale neither wire nor socket lip is resolved. Toggling
+	# the plate normals must leave every pixel unchanged.
+	game.zoom = 24.
+	game.update_camera()
+	for i in 2: await RenderingServer.frame_post_draw
+	var wide := root.get_texture().get_image()
+	material.set_shader_parameter("relief",false)
+	for i in 2: await RenderingServer.frame_post_draw
+	assert(wide.get_data()==root.get_texture().get_image().get_data())
+	material.set_shader_parameter("relief",true)
+	print("PASS: socket bevels fade at city scale")
 	game.display.shadow_quality(view[4],false)
 	game.focus = view[0]
 	game.pitch = view[1]

@@ -24,6 +24,33 @@ func capture(title: String):
 	var err := frame.save_png(output.path_join(title+".png"))
 	assert(err == OK)
 
+# Compare identical pigment, engraving, light and pose. Only the cut
+# normals differ. Measure reflected light and check for clipped highlights.
+func check_relief(title: String, finish, worked: Image):
+	finish.set_shader_parameter("relief",false)
+	for i in 2: await RenderingServer.frame_post_draw
+	var flat := root.get_texture().get_image()
+	finish.set_shader_parameter("relief",true)
+	if output and title in ["wheel-0","bench"]:
+		var file := "flat.png" if title=="wheel-0" else "bench-unrolled.png"
+		assert(flat.save_png(output.path_join(file))==OK)
+	var brighter := 0
+	var darker := 0
+	var white := 0
+	var a := flat.get_data()
+	var b := worked.get_data()
+	var pixels := flat.get_width()*flat.get_height()
+	var stride := a.size()/pixels
+	assert(stride in [3,4] and flat.get_format()==worked.get_format())
+	for i in range(0,a.size(),stride):
+		var change := int(b[i+1])-int(a[i+1])
+		if change>8: brighter += 1
+		if change < -8: darker += 1
+		if change>8 and b[i+2]>=250 and b[i+1]>=250 and b[i]>=250: white += 1
+	print(title," relief | lighter ",brighter," darker ",darker," clipped ",white)
+	assert(mini(brighter,darker)>pixels*.00025,title)
+	assert(white*100<brighter,title)
+
 func near(actual: float, expected: float):
 	assert(absf(wrapf(actual-expected,-PI,PI)) < 0.00002, "angle %f expected %f" % [actual,expected])
 
