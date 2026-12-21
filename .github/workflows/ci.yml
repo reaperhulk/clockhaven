@@ -228,6 +228,11 @@ jobs:
           cp "$RUNNER_TEMP/sound/lift.wav" "$RUNNER_TEMP/inspection/lift.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/lift.wav"
 
+      - name: Follow early links through the three Kingdom Clocks
+        if: matrix.suite == 'motion'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/clock-relays" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/clock-relays" xvfb-run -a python3 tools/check_godot.py --timeout 210 --expect "PASS: Clock relays" godot --audio-driver Dummy --script tests/clock_capture.gd
+
       - name: Inspect all 15 Crown Weir handoffs
         if: matrix.suite == 'motion'
         run: |

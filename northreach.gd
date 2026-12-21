@@ -3833,7 +3833,10 @@ func overlay(h):
 			relay_plans = tips[2]
 		goal = tips[0]
 		help = tips[1]
-	if hours.inside and not busy:
+	if hours.inside and busy:
+		goal = "Grand Chime" if s.Chorus.ready(s) else "Kingdom Clocks   •   %d / 36 signals   •   +%d trade"%[s.Hours.count(s),s.Hours.reward(s)]
+		help = "Connecting the three clocks" if s.Chorus.ready(s) else "Following the shaft to %s"%s.Hours.NAME[hours.focus]
+	elif hours.inside:
 		var tips := hours.overlay(h)
 		goal = tips[0]
 		help = tips[1]

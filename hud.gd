@@ -4253,6 +4253,7 @@ func controls_menu():
 				["Gold","Bonus departure"],
 				["Teal","Required arrival"],
 				["Teal → hub at 50%","Link the next clock"],
+				["Pair → teal","Early link after 3 gold towns"],
 				["Hub → gold card","Park setter for −40% load"]])
 		elif game.north.weir.inside:
 			control_section(670,175,"Crown Weir   [8]",[
@@ -5147,7 +5148,7 @@ func controls_menu():
 			return
 		if game.north.hours.inside:
 			label(147,673,"Drag from the hub to preview your arrival. Release when the second ring lands on the teal hour.",17,WHITE,false,986)
-			label(147,698,"Stage the next pair during a signal. Pull the teal hour to the hub to pay 280M. Reverse to refund.",16,MINT,false,986)
+			label(147,698,"Earn gold in each town to drop a pair on teal for 280M. Pull the hub to teal to refund before arrival.",16,MINT,false,986)
 			return
 		if game.north.weir.inside:
 			label(147,673,"Join the lanes on either side of the gate. Match the weight to the load to speed up the screws.",17,WHITE,false,986)

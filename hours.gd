@@ -65,13 +65,16 @@ static func load_at(s) -> float:
 	var load := load_for(s,count(s),fitted(s,site(count(s))))
 	return load*.6 if released(s) else load
 
-# The setter shares the feed until the player parks it. Only a pair
-# already aligned before launch can skip its setting stroke.
+# A matching pair at launch skips the setting stroke. A prepaid
+# early link gives the setter half a stroke to align the new pair.
 static func released(s) -> bool:
 	return active(s) and s.fleet.hours.get("parked",false)
 
 static func return_slot(s) -> int:
-	if not active(s) or linked(s) or released(s) or not s.fleet.hours.get("reuse",false): return -1
+	if not active(s) or released(s): return -1
+	if linked(s):
+		if not s.fleet.hours.get("early",false) or progress(s)<.5: return -1
+	elif not s.fleet.hours.get("reuse",false): return -1
 	var n := count(s)+1
 	if n==SIZE:
 		return -1 if s.fleet.hours.has("dawn") else fitted(s,site(n-1))
@@ -94,6 +97,44 @@ static func aligned(s) -> bool:
 	var k := fitted(s,site(n))
 	return k>=0 and launch(n,k)==target(n-1)
 
+# Read the earned dial jewels directly so existing saves qualify too.
+static func towns(s) -> int:
+	var mask := 0
+	for n in count(s):
+		if s.fleet.hours.log[n][1]: mask |= 1<<site(n)
+		if mask==7: return 3
+	return (mask&1)+((mask>>1)&1)+((mask>>2)&1)
+
+static func direct(s) -> bool:
+	return active(s) and count(s)+1<SIZE and not linked(s) and towns(s)==3
+
+# Validate the complete route before changing the pair or the parked setter.
+static func send(s,hour: int,k: int) -> bool:
+	if not direct(s) or k not in range(3) or s.brass<COST: return false
+	var n := count(s)+1
+	if hour!=gold(n) or launch(n,k)!=hour: return false
+	if fitted(s,site(n))!=k and not fit(s,n,k): return false
+	s.brass -= COST
+	s.fleet.hours.linked = true
+	if progress(s)<.5: s.fleet.hours.early = true
+	return true
+
+static func lesson(s) -> Array:
+	var n := count(s)
+	if n==SIZE: return ["Connect the three clocks   [V]","Play the Grand Chime"]
+	var k := fitted(s,site(n))
+	if not active(s):
+		if k<0: return ["Drag a gear pair to the hub","Preview where a gold start lands"]
+		return ["Pull the hub to %d"%(launch(n,k) if launch(n,k) else 12),"Gold departure earns +8 trade" if launch(n,k)==gold(n) else "Or change pairs for +8 trade"]
+	if return_slot(s)>=0: return ["Pull the hub to Park here","Save 40% of the current load"]
+	if linked(s): return ["Next clock linked","Pull hub to teal for a full refund"]
+	if n+1==SIZE:
+		if s.fleet.hours.has("dawn"): return ["Dawn pair ready","Open Grand Chime after arrival"]
+		return ["Match Dawn’s hand turns","At 50% drag the pair to the hub"]
+	if direct(s): return ["Drag the next pair to teal","Link immediately for 280M brass"]
+	if aligned(s): return ["Pull teal to the hub at 50%","Link the next clock for 280M"]
+	return ["Fit the next pair at the hub","Match gold departure to teal arrival"]
+
 static func link(s,hour: int) -> bool:
 	if linked(s) or not aligned(s) or hour!=target(count(s)): return false
 	if progress(s)<.5 or s.brass<COST: return false
@@ -104,6 +145,7 @@ static func link(s,hour: int) -> bool:
 static func unlink(s) -> bool:
 	if not linked(s): return false
 	s.fleet.hours.erase("linked")
+	s.fleet.hours.erase("early")
 	s.brass += COST
 	return true
 
