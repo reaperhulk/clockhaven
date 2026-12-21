@@ -8,6 +8,8 @@ const FLOWER := ["Flax","Iris","Lotus"]
 const LOAD := [5.,11.,18.]
 const TURNS := [3.25,3.5,3.75]
 const SEED := 12000000
+const GOLD_FIRST := 10
+const GOLD_REWARD := 36000000
 const RETURN_RELIEF := .32
 const SHARE_RELIEF := .38
 
@@ -40,9 +42,39 @@ static func kind(n: int,id: int) -> int:
 static func turns(n: int,id: int) -> float:
 	return TURNS[kind(n,id)]*(1.+.05*(n/5))
 
+static func terrain(n: int) -> int:
+	return (n/5+n%5)%3
+
+# Each terrace asks for a different range on the same terrain.
+# Test the settled forecast printed on the card, including incoming water.
+static func gold_low(n: int) -> int:
+	if n<GOLD_FIRST or n>=SIZE: return 0
+	return 6-terrain(n)+[0,1,2,1][n/5-2]
+
+static func gold_mask(s,n: int) -> int:
+	return s.fleet.rain.get("gilded",{}).get(n,0)
+
+static func gold_available(s) -> bool:
+	var n := count(s)
+	if not gold_low(n) or gold_mask(s,n): return false
+	var r: Dictionary = s.fleet.rain
+	var used: int = r.beds[n]
+	for id in r.pump:
+		if id>=0: used |= 1<<id
+	return (used&7)!=7 and (used&56)!=56
+
+static func in_range(n: int,rpm: float) -> bool:
+	var low := gold_low(n)
+	var hundredths := roundi(rpm*100.)
+	return low>0 and hundredths>=low*100 and hundredths<=(low+1)*100
+
+static func gold_label(n: int) -> String:
+	var low := gold_low(n)
+	return "%d–%d rpm"%[low,low+1]
+
 static func pressure(n: int,id: int) -> float:
 	# Ridge, meadow and marsh have different lift heights.
-	return LOAD[kind(n,id)]*[.6,1.,1.45][(n/5+n%5)%3]
+	return LOAD[kind(n,id)]*[.6,1.,1.45][terrain(n)]
 
 static func gain(s,k: int) -> float:
 	return s.Rime.ratio(s)*float(TEETH[k])/(64-TEETH[k])
@@ -178,7 +210,10 @@ static func next_water(s,id: int,spend := -1) -> bool:
 	if count(s)<10: return false
 	var other := 1-id/3
 	var r: Dictionary = s.fleet.rain
-	return r.water[other]>0 or (other!=spend and r.pump[other]>=0 and not sent(s,other) and not returning(s,other))
+	if r.water[other]>0: return true
+	if r.pump[other]<0: return false
+	if gold_mask(s,r.done) & (1<<r.pump[other]): return true
+	return other!=spend and not sent(s,other) and not returning(s,other)
 
 # Input torque, available torque, pump rpm and seconds to the first
 # clutch release. After that release the governor can change ratio again.
@@ -236,6 +271,10 @@ static func connect_beds(s,a: int,b: int) -> bool:
 	if active(s):
 		r.pair = beds
 		return true
+	# A reservation cannot lock in its forecast. Check it at engagement.
+	if gold_available(s) and in_range(r.done,compare(s,a,r.kits.back(),b).z):
+		if not r.has("gilded"): r.gilded = {}
+		r.gilded[r.done] = (1<<a)|(1<<b)
 	# Apply both bank loads before the governor chooses a ratio.
 	collect(s)
 	for j in 2:
@@ -292,6 +331,11 @@ static func finish(s):
 		var id: int = r.pump[j]
 		if r.angles[j]<TAU*turns(r.done,id)-.0000001: continue
 		r.beds[r.done] |= 1<<id
+		var gold := gold_mask(s,r.done)
+		if gold & (1<<id):
+			# Each gold bloom collects an extra measure even after a return.
+			r.water[j] = mini(3,r.water[j]+1)
+			if (r.beds[r.done] & gold)==gold: s.brass += GOLD_REWARD
 		if returning(s,j): r.returns &= ~(1<<j)
 		elif sent(s,j): r.sent &= ~(1<<j)
 		else: r.water[j] = mini(3,r.water[j]+1)

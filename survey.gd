@@ -303,6 +303,8 @@ func goal(s,site: int,route: int) -> Array:
 		work = "Watch both bands advance"
 	if site==24 and s.fleet.has("rain") and s.Rain.count(s)<s.Rain.SIZE:
 		var rain: Dictionary = s.fleet.rain
+		if not s.Rain.active(s) and s.Rain.gold_available(s):
+			return ["Tap one bed per bank to compare","Pair at %s for 36M at bloom"%s.Rain.gold_label(rain.done)]
 		if not s.Rain.fitted(s): return ["Drag a gear set to the gold socket","Tap beds to compare times before fitting"]
 		if not s.Rain.active(s): return ["Drag between opposite beds for 24M","Or pull a pump to one bed for 12M"]
 		if not s.Honey.forecast(s,s.Honey.gear(s)).z and -1 not in rain.pump: return ["Tap a pump to brake it","Free torque for the other bank"]

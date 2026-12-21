@@ -50,10 +50,10 @@ func casting(c,parent,p: Vector3,key: int,metal) -> MeshInstance3D:
 	part.position = p
 	return part
 
-func flower(map,k: int):
-	if meshes.has(k): return null
+func flower(map,k: int,gilded := false):
+	if meshes.has(k+(5 if gilded else 0)): return null
 	var petal := M.new()
-	var tint: Color = DYE[k]
+	var tint: Color = Color("ffad28") if gilded else DYE[k]
 	petal.disk(.081,.46,.92,GOLD,10,true)
 	for j in 5:
 		map.opal.leaf(petal,U*.24,j*TAU/5.,.52,.132,.27,LEAF if j%2 else SEA)
@@ -66,7 +66,12 @@ func flower(map,k: int):
 			map.opal.leaf(petal,pos,a,.57-.098*row,.18-.024*row,.16+.116*row,tint.lightened(row*.16))
 			map.opal.leaf(petal,pos+U*.044,a,.47-.082*row,.027,.171+.094*row,LIGHT)
 	petal.disk(.161,1.04+.088*k,.31,GOLD,12,true)
-	petal.disk(.123,1.21+.088*k,.053,LIGHT,10,true)
+	petal.disk(.123,1.21+.088*k,.053,DYE[k] if gilded else LIGHT,10,true)
+	if gilded:
+		petal.ring(.159,.226,1.18+.088*k,.048,LIGHT,16)
+		for j in 8:
+			var a := TAU*j/8.
+			map.opal.leaf(petal,U*.8,a,.74,.105,.18,LIGHT)
 	return petal
 
 func rotor():
@@ -189,12 +194,21 @@ func mount(map,n: int,b: Dictionary,k: int):
 	for j in 2:
 		b.gears.append(map.wheel(root,a+shift(j)*3.2,64-teeth,map.city.COPPER))
 
-func irrigate(s,n: int,b: Dictionary):
+func irrigate(map,s,n: int,b: Dictionary):
 	var r: Dictionary = s.fleet.rain
 	var mask: int = r.beds[n]
-	var changed: bool = mask!=b.lit
+	var gold := R.gold_mask(s,n)
+	var changed: bool = mask!=b.lit or b.get("gold",0)!=gold
 	if changed:
 		if batches: ungroup()
+		if b.get("gold",0)!=gold:
+			# Swap the baked mesh in place, retaining the pump-driven growth.
+			for id in 6:
+				var k := R.kind(n,id)
+				var key := k+5 if gold & (1<<id) else k
+				if not meshes.has(key): meshes[key] = flower(map,k,true).bake()
+				b.plants[id].mesh = meshes[key]
+			b.gold = gold
 		b.lit = mask
 		b.spent = [0.,0.]
 		for id in 6:
@@ -244,7 +258,7 @@ func sync(map,s):
 	if not root: root = map.city.group(map,Vector3.ZERO)
 	root.position = map.dial.root.position
 	var done := R.count(s)
-	if focus!=done: notice = ""
+	if stage!=done: notice = ""
 	for j in 2:
 		if pins[j]>=0 and (focus!=done or not vacant(s,pins[j])): pins[j] = -1
 	var ready := R.open(s)
@@ -269,7 +283,7 @@ func sync(map,s):
 			var teeth: int = R.TEETH[kit]
 			for j in 2:
 				b.gears[1+j].rotation.y = fmod(map.city.mesh_phase(j*PI,phi,teeth,64-teeth),TAU)
-			irrigate(s,n,b)
+			irrigate(map,s,n,b)
 			for j in 2:
 				volume[j] += b.spent[j]
 				if n==done: volume[j] += R.lift(s,j)
@@ -536,7 +550,14 @@ func overlay(h) -> Array:
 	var path_color: Color = h.MINT
 	var tip := "Drag a gear set onto the gold socket between the pumps"
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
-	h.label(812,155,"Rainworks   •   Pump gears",26,h.WHITE,true)
+	var offer := R.gold_available(s)
+	var gold := R.gold_mask(s,n)
+	var headline := "Rainworks   •   Pump gears"
+	if offer: headline = "Gold pair   •   %s   •   +36M"%R.gold_label(n)
+	elif gold:
+		headline = "Gold pair   •   +36M paid" if (r.beds[n]&gold)==gold else "Gold pair   •   +36M at bloom"
+	elif n==R.SIZE: headline = "Rainworks   •   %d gold pairs"%r.get("gilded",{}).size()
+	h.label(812,155,headline,22 if offer or gold or n==R.SIZE else 26,h.GOLD if offer or gold else h.WHITE,true)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	var shaft_rpm: float = s.Honey.rpm(s)
 	var kit := int(r.kits.back()) if R.fitted(s) else -1
@@ -565,7 +586,7 @@ func overlay(h) -> Array:
 		h.label(812,191,"All 180 flowers in bloom",18,h.GOLD,true)
 		tip = "Six terraces restored   •   V for the aqueducts"
 	else:
-		var terrain: String = ["Marsh","Meadow","Ridge"][(n/5+n%5)%3]
+		var terrain: String = ["Marsh","Meadow","Ridge"][R.terrain(n)]
 		var subtitle := "%s   •   12M brass per bed"%terrain
 		if pick>=0:
 			subtitle = "%s %s alone"%["Upper" if pick>=3 else "Lower",R.FLOWER[R.kind(n,pick)]]
@@ -744,7 +765,9 @@ func overlay(h) -> Array:
 			var time := "~%.1fs"%q.w if is_finite(q.w) else "Stall"
 			var color: Color = h.MINT if k==fastest else h.GOLD if not is_finite(q.w) else h.WHITE
 			h.label(1101,y+26,time,18,color,true,100)
-			h.label(828,y+49,"%.1f / %.1f N·m   •   %.2f pump rpm"%[q.x,q.y,q.z],16,h.FAINT)
+			var qualifies := offer and pair>=0 and R.in_range(n,q.z)
+			var rpm := "%.2f rpm"%q.z+("   •   Gold" if qualifies else "")
+			h.label(828,y+49,"%.1f / %.1f N·m   •   %s"%[q.x,q.y,rpm],16,h.GOLD if qualifies else h.FAINT)
 			continue
 		if not readings.has(6+k):
 			var peak := R.pressure(n,(2-n%3+3)%3)
@@ -807,7 +830,7 @@ func overlay(h) -> Array:
 		if held<0 and not R.active(s) and forecast_id<0:
 			tip = "Pump to bed   •   Or drag between opposite beds for 24M"
 			if pick<0: footer = "Station   +%s brass / turn"%h.amount(s.North.trade_gain(s,1.4))
-		elif queued and held<0:
+		elif queued and held<0 and sharing<0 and returning<0:
 			footer = "Queued   •   Tap either queued bed to cancel"
 		elif n>=5 and held<0 and R.active(s) and not queued and not cross and not ready and forecast_id<0:
 			if free_pair(s):
@@ -829,6 +852,26 @@ func overlay(h) -> Array:
 				tip = warning if warning else "Release   •   %s   •   24M for both beds"%action
 				end = target(g,n,dest_id).move_toward(a,36.)
 			if a.distance_to(end)>50.: g.north.arrow(h,a.move_toward(end,33.),end,tint)
+	var sender := maxi(sharing,returning)
+	if sender>=0 and gold & (1<<r.pump[sender]):
+		footer = footer.replace("No runoff saved","Gold keeps 1 drop")
+	if gold and R.active(s) and pair>=0 and not queued and held<0 and sharing<0 and returning<0 and fastest>=0 and fastest!=kit:
+		var saved := comparison(s,pick,kit,pair).w-shortest
+		if is_finite(saved) and saved>=1.:
+			var teeth: int = R.TEETH[fastest]
+			footer = "After lift   •   %d → %d saves ~%.1fs"%[teeth,64-teeth,saved]
+			tip = "Wait to refit for speed or link now to queue with this set"
+	if offer:
+		if paired and R.in_range(n,pair_rpm) and s.brass>=2*R.SEED:
+			footer = "Gold at launch   •   +1 drop per flower"
+		elif not R.active(s) and held<0 and forecast_id<0:
+			if pick<0:
+				tip = "Tap one bed per bank to find a gold forecast"
+				footer = "Gold adds one drop per flower"
+			elif pair<0: tip = "Tap a bed on the opposite bank to compare"
+			elif kit<0: tip = "Fit a set marked Gold or try another pair"
+			elif R.in_range(n,comparison(s,pick,kit,pair).z): tip = "Drag between the pinned beds for gold"
+			else: tip = "Try another pair or refit for gold"
 	if queued and not joining:
 		var blocked := not is_finite(comparison(s,queued[0],kit,queued[1]).w)
 		if blocked:
@@ -838,12 +881,15 @@ func overlay(h) -> Array:
 		elif spend>=0 and not is_finite(comparison(s,queued[0],kit,queued[1],spend).w):
 			tip = "Keep this runoff   •   Spending it would stall the queued pair"
 			footer = "Drop away from the pumps to keep water"
+		elif offer and spend>=0 and R.in_range(n,comparison(s,queued[0],kit,queued[1]).z) and not R.in_range(n,comparison(s,queued[0],kit,queued[1],spend).z):
+			tip = "Keep this runoff to earn gold on the queued pair"
+			footer = "Drop away from the pumps to keep water"
 	if n<R.SIZE: h.label(812,547,footer,16,h.FAINT)
 	else:
 		h.panel(812,500,396,58,h.PANEL,h.GOLD,12)
 		h.label(812,536,"Balance the lifts   [B]",18,h.GOLD,true,396)
 	h.label(812,584,"Upstream transmission",16,h.GOLD,true)
-	if n<R.SIZE and held<0 and sharing<0 and returning<0 and notice and Time.get_ticks_msec()<until and not (queued and R.blocked(s)): tip = notice
+	if stage==n and n<R.SIZE and held<0 and sharing<0 and returning<0 and notice and Time.get_ticks_msec()<until and not (queued and R.blocked(s)): tip = notice
 	if R.active(s) and v.z<=0. and not ready:
 		tip = "Stalled   •   Select Torque and press 1 for reduction"
 		if R.running(s,0) and R.running(s,1): tip = "Stalled   •   Tap a pump to brake it and free torque"

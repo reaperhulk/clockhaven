@@ -53,6 +53,7 @@ func move(t,dt: float):
 		assert(absf(angle_difference(unit.gears[j+1].rotation.y,input[j]-arc))<.0001,str([n,j,arc]))
 		if r.done==n and orders[j]>=0 and r.pump[j]<0:
 			var earned := 0 if spent & (1<<j) else 1
+			if R.gold_mask(s,n)&(1<<orders[j]): earned += 1
 			assert(r.water[j]==mini(3,water[j]+earned))
 			assert(not R.return_flow(s,orders[j]))
 		if r.done==n and orders==r.pump and park==r.park:
@@ -71,6 +72,7 @@ func continuity(s):
 		assert(s.fleet.rain.get("sent",0)==b.fleet.rain.get("sent",0))
 		assert(s.fleet.rain.get("assist",0)==b.fleet.rain.get("assist",0))
 		assert(s.fleet.rain.get("pair",[])==b.fleet.rain.get("pair",[]))
+		assert(s.fleet.rain.get("gilded",{})==b.fleet.rain.get("gilded",{}))
 		for key in ["done","kits","beds","pump","park","water","reuse"]:
 			assert(b.fleet.rain[key]==s.fleet.rain[key])
 	var idle = s.simulation_copy()
@@ -119,12 +121,43 @@ func flower(n: int,bank: int,kind: int) -> int:
 		if R.kind(n,id)==kind: return id
 	return -1
 
-func join(t,n: int,k: int):
+# Try all 27 opening forecasts, then match the remaining beds in
+# opposite load order. Use the fastest qualifying first clutch release.
+func gold_order(s,n: int) -> Array:
+	var best := INF
+	var order := []
+	for k in 3:
+		for a in 3:
+			for z in range(3,6):
+				var q := R.compare(s,a,k,z)
+				if not R.in_range(n,q.z) or q.w>=best: continue
+				var lower := [0,1,2]
+				var upper := [2,1,0]
+				lower.erase(R.kind(n,a))
+				upper.erase(R.kind(n,z))
+				var picks := [[a,z]]
+				for j in 2: picks.append([flower(n,0,lower[j]),flower(n,1,upper[j])])
+				best = q.w
+				order = [k,picks]
+	assert(not order.is_empty(),str([n,R.gold_label(n)]))
+	return order
+
+func check_payout(s):
+	var gold = s.simulation_copy()
+	var plain = s.simulation_copy()
+	plain.fleet.rain.erase("gilded")
+	for copy in [gold,plain]: copy.advance_offline(240.)
+	assert(not R.active(gold) and not R.active(plain))
+	assert(absf(gold.brass-plain.brass-R.GOLD_REWARD)<.1)
+	assert(gold.fleet.rain.beds==plain.fleet.rain.beds)
+	assert(gold.fleet.rain.water==[2,2] and plain.fleet.rain.water==[1,1])
+
+func join(t,n: int,k: int,orders: Array):
 	var g = t.game
 	var b = t.map.rain
 	var s = g.state
 	var r: Dictionary = s.fleet.rain
-	var ids := [flower(n,0,k),flower(n,1,2-k)]
+	var ids: Array = orders[k] if orders else [flower(n,0,k),flower(n,1,2-k)]
 	var a: Vector2 = b.target(g,n,ids[k%2])
 	var z: Vector2 = b.target(g,n,ids[1-k%2])
 	var cash: float = s.brass
@@ -135,6 +168,7 @@ func join(t,n: int,k: int):
 	t.move_to(z)
 	assert(b.held==b.COMPARE+ids[k%2])
 	if n==0 and k==0: await t.capture("join")
+	if orders and n==10 and k==0: await t.capture("match")
 	if n==5 and k==1: await t.capture("lineup")
 	t.click(z,false)
 	assert(angles==[R.lift(s,0),R.lift(s,1)])
@@ -149,6 +183,10 @@ func join(t,n: int,k: int):
 			continuity(s)
 	else:
 		assert(r.pump==ids and is_equal_approx(cash-s.brass,2*R.SEED),str([n,ids,r.pump,b.notice]))
+		if orders and not k:
+			assert(R.gold_mask(s,n)==((1<<ids[0])|(1<<ids[1])))
+			check_payout(s)
+			if n==10: continuity(s)
 
 func check_water(t):
 	var g = t.game
@@ -167,7 +205,19 @@ func check_water(t):
 		s.advance(.5)
 	assert(R.can_return(s,a) and R.can_return(s,z))
 	assert(R.connect_beds(s,flower(n,0,2),flower(n,1,2)))
-	assert(R.return_flow(s,a) and not R.blocked(s) and R.blocked(s,1))
+	assert(not R.gold_mask(s,n))
+	var saved = s.simulation_copy()
+	saved.advance_offline(300.)
+	assert(R.gold_mask(saved,n)==((1<<r.pair[0])|(1<<r.pair[1])))
+	t.wait_for_drive(0.)
+	t.click(b.target(g,n,a),true,false)
+	t.move_to(b.port(g,n,0))
+	await t.capture("forego")
+	t.click(b.port(g,n,0),false)
+	assert(R.returning(s,0) and not R.blocked(s) and R.blocked(s,1))
+	var spent = s.simulation_copy()
+	spent.advance_offline(300.)
+	assert(not R.gold_mask(spent,n) and saved.fleet.rain.beds==spent.fleet.rain.beds)
 	t.wait_for_drive(0.)
 	t.click(b.target(g,n,z),true,false)
 	t.move_to(b.port(g,n,1))
@@ -192,9 +242,23 @@ func beds(t,start: float):
 	var handoffs := 0
 	var total := 0
 	var args := OS.get_cmdline_user_args()
+	var gold := "--gold" in args
+	var kits := [0,0,0]
+	var refits := 0
 	for n in R.SIZE:
 		var kit := 1 if (n/5+n%5)%3==2 and "--high" not in args else 2
 		var center: Vector2 = b.hub(g,n)
+		var orders := []
+		if gold and n>=R.GOLD_FIRST:
+			if n==10: await t.capture("offer")
+			var choice := gold_order(s,n)
+			orders = choice[1]
+			kit = choice[0]
+			kits[kit] += 1
+			for id in orders[0]:
+				pin(t,n,id)
+				t.wait_for_drive(t.decision)
+			if n in [10,11,12,13]: await t.capture("order%d"%n)
 		if n==2:
 			t.pull(b.card(2).get_center(),center)
 			t.wait_for_drive(t.decision)
@@ -217,18 +281,47 @@ func beds(t,start: float):
 			assert(not R.connect_beds(poor,0,3) and poor.brass==R.SEED and not R.active(poor))
 			assert(not R.connect_beds(s,0,2) and not R.active(s))
 		var k := 0
+		var review := 1 if "--refit" in args and not orders.is_empty() else -1
+		var next_kit := -1
 		for tick in 500:
 			if n!=r.done: break
 			# Plan the next pairing after the first opportunity to redirect water.
 			var prepared := R.active(s) and maxf(R.fraction(s,0),R.fraction(s,1))>=.68
-			if not R.active(s) or (prepared and n>=5 and k<3 and not r.has("pair")):
+			if k==review and k<3 and not r.has("pair") and (prepared or not R.active(s)):
+				review += 1
+				for id in orders[k]:
+					pin(t,n,id)
+					move(t,t.decision)
+				b.refresh(s,n,kit)
+				var best: float = b.comparison(s,orders[k][0],kit,orders[k][1]).w
+				for other in 3:
+					var eta: float = b.comparison(s,orders[k][0],other,orders[k][1]).w
+					if eta+t.decision<best:
+						best = eta
+						next_kit = other
+				if n==10 and k==1: await t.capture("refit")
+				continue
+			if next_kit>=0 and not R.active(s):
+				t.pull(b.card(next_kit).get_center(),center)
+				assert(r.kits.back()==next_kit)
+				kit = next_kit
+				next_kit = -1
+				refits += 1
+				t.wait_for_drive(t.decision)
+			if not R.active(s) or (prepared and next_kit<0 and n>=5 and k<3 and not r.has("pair")):
 				assert(k<3)
 				if R.active(s): handoffs += 1
-				await join(t,n,k)
+				await join(t,n,k,orders)
 				k += 1
 				total += 1
 				move(t,t.decision)
 				continue
+			if orders and n==10 and k==2 and r.has("pair") and not t.get_meta("gold_lift",false):
+				t.set_meta("gold_lift",true)
+				await t.capture("growing")
+			if orders and n==10 and k==2 and not r.has("pair") and not t.get_meta("gold_paid",false):
+				t.set_meta("gold_paid",true)
+				await t.capture("paid")
 			var acted := false
 			for j in 2:
 				var id: int = r.pump[j]
@@ -251,7 +344,23 @@ func beds(t,start: float):
 			move(t,t.decision if acted else 1.)
 		assert(n+1==r.done and r.beds[n]==63 and not r.has("pair"))
 		check(t)
-	assert(total==90 and handoffs==50 and sent>0 and returns>0)
+	if "--refit" in args:
+		assert(handoffs+refits<=50 and refits>0)
+		print("Forecast refits | ",refits)
+	else: assert(handoffs==50)
+	assert(total==90 and sent>0 and returns>0)
+	print("Gold pairs | ",r.get("gilded",{}).size()," | kits ",kits)
+	if gold:
+		assert(r.gilded.size()==20 and kits.min()>0)
+		for n in range(10,30):
+			for id in 6:
+				var key := R.kind(n,id)+(5 if R.gold_mask(s,n)&(1<<id) else 0)
+				assert(b.stations[n].plants[id].mesh==b.meshes[key])
+		t.key(KEY_V)
+		t.settle()
+		await t.capture("garden")
+		t.key(KEY_V)
+		t.settle()
 	await t.capture("bloom")
 	print("PASS: Rainworks | %.2f seconds | %d pairs | %d queued | %d shared | %d returned"%[t.elapsed-start,total,handoffs,sent,returns])
 
