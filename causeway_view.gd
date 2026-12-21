@@ -253,14 +253,75 @@ func hub(g,id: int) -> Vector2:
 func die_point(g) -> Vector2:
 	return g.screen_point(root.to_global(origin(g.north,focus)+Vector3(6.4,7.18,-2.54)))
 
+const WEIR := Rect2(457,591,366,62)
+const PLATE := Vector2(898,460)
+const CANCEL := Rect2(978,468,212,50)
+
+func lift(k: int) -> Rect2:
+	return Rect2(974,376+59*k,230,54)
+
+func planner(h,s,n: int) -> String:
+	var g = h.game
+	var e = g.north.engraver
+	var cuts: Array = s.Etch.cuts(s)
+	var saved := C.planned(s)
+	var pick := held-4 if held in range(4,7) else saved
+	var cam := C.cam(n)
+	var colour: Color = e.INK[cam%3]
+	h.label(822,351,"Next arch   •   Plate %d   •   %.2f× press"%[n%5+1,C.gain(C.target(n))],19,h.GOLD,true,380)
+	h.draw_circle(PLATE,66,h.PANEL)
+	h.ring(PLATE,66,colour)
+	for i in 3:
+		var slot := n%5*3+i
+		var curve: PackedVector2Array = e.path(s.Etch.index(slot),cuts[slot])
+		var scaled := Transform2D(Vector2(14,0),Vector2(0,14),PLATE)
+		h.draw_polyline(scaled*curve,e.INK[i] if slot==cam else Color(e.INK[i],.32),1.6 if slot==cam else 1.,true)
+	h.label(823,549,"%d lobes"%s.Etch.lobes(s.Etch.index(cam)),16,colour,false,150)
+	if saved>=0:
+		h.label(970,406,"Both pairs paid",18,h.MINT,true,230)
+		h.label(970,443,"%.2f× lift   •   +%d trade"%[C.gain(saved-1),7-2*saved],16,h.WHITE,false,230)
+		h.panel(978,468,212,50,h.PANEL,h.EDGE,10)
+		h.label(978,500,"Cancel   •   %dM back"%(C.cost(n,saved)/1000000),16,h.WHITE,false,212)
+		return "Next arch starts when this press finishes"
+	var press_time := C.seconds(s,n*2+1,0)
+	for k in 3:
+		var r := lift(k)
+		var y := r.position.y
+		var valid := C.legal(s,n*2,k)
+		var tint: Color = h.GOLD if pick==k else h.MINT if valid else h.FAINT
+		h.panel(974,y,230,54,h.PANEL,tint if valid else h.EDGE,10)
+		h.label(974,y+22,"%.2f× lift   •   +%d trade"%[C.gain(k-1),7-2*k],16,tint,true,230)
+		var line := "Cannot match press"
+		if valid:
+			var time := C.seconds(s,n*2,k)+press_time
+			line = "%dM total   •   "%(C.cost(n,k)/1000000)+("~%.0f s"%time if is_finite(time) else "Stall")
+		h.label(974,y+43,line,15,h.WHITE if valid else h.FAINT,false,230)
+	if pick>=0:
+		var a := lift(pick).get_center()
+		if a.distance_to(g.north.pointer)>6.: g.north.arrow(h,a,g.north.pointer)
+		return "Release on plate %d   •   Buy lift and matching press   •   Pull away to cancel"%(n%5+1)
+	return "Drag a lift to plate %d to plan both pairs"%(n%5+1)
+
 func press(g,p: Vector2) -> bool:
 	if not inside: return false
 	held = -1
 	notice = ""
 	var s = g.state
+	if not wide and C.count(s)==2*C.SIZE and WEIR.has_point(p):
+		held = 8
+		return true
 	if not wide and C.foil_available(s) and hub(g,C.count(s)).distance_to(p)<48:
 		held = 3
 		order = C.count(s)
+		return true
+	var n := C.next_bay(s)
+	if not wide and n>=0:
+		order = n
+		if C.planned(s)>=0:
+			if CANCEL.has_point(p): held = 7
+		else:
+			for k in 3:
+				if lift(k).has_point(p) and C.legal(s,2*n,k): held = 4+k
 		return true
 	if wide or C.count(s)==2*C.SIZE or (C.active(s) and not C.stage(s)): return true
 	for k in 3:
@@ -274,6 +335,22 @@ func release(g,p: Vector2):
 	var k := held
 	held = -1
 	var s = g.state
+	if k==8:
+		if WEIR.has_point(p) and s.Weir.open(s): g.north.view_weir(g)
+		return
+	if k>=4:
+		if order!=C.next_bay(s): return
+		if k==7:
+			if not CANCEL.has_point(p) or not C.cancel(s,order): return
+		else:
+			if PLATE.distance_to(p)>66.: return
+			if not C.book(s,order,k-4):
+				notice = "Need %dM brass for both pairs"%(C.cost(order,k-4)/1000000)
+				order = C.fitted(s)
+				return
+		g.play_sound(g.SEAT,-9.)
+		g.save()
+		return
 	if k==3:
 		if order==C.count(s) and die_point(g).distance_to(p)<48:
 			if C.stamp(s):
@@ -293,7 +370,10 @@ func overlay(h) -> Array:
 	var n := C.bay(s)
 	var title := "North Causeway   •   %d / 60 arches   •   +%d trade"%[done/2,C.reward(s)]
 	if wide: return [title,"Five plate drives   •   V to return to the press"]
-	if done==C.SIZE*2: return [title,"8 to build the Crown Weir   •   V to survey the causeway"]
+	if done==C.SIZE*2:
+		h.panel(457,591,366,62,h.INK,h.GOLD,14)
+		h.label(457,630,"Crown Weir   [8]   →",21,h.GOLD,true,366)
+		return [title,"Five lanes complete   •   V to survey the Causeway"]
 	var id := C.fitted(s)
 	var live := C.active(s)
 	var waiting := id==done+2
@@ -333,32 +413,49 @@ func overlay(h) -> Array:
 		var press := done%2==1
 		var k: int = s.fleet.road.parts[done]
 		var rpm: float = s.Honey.rpm(s)*C.ratio(s,done,k)
-		h.label(826,272,"Locking the span" if press else "Raising the arch",22,h.MINT,true)
-		h.label(826,320,"%d → %d teeth   •   %.1f rpm"%[C.TEETH[k],64-C.TEETH[k],rpm],18,h.WHITE)
-		h.label(826,360,"Feed load   %.1f N·m"%C.load_at(s),18,h.WHITE)
-		h.label(826,420,"Press staged" if waiting else ("Spindle drives the ram" if press else "Stage the press at 40%"),19,h.GOLD,true)
-		help = "V to survey the five lanes"
+		var next := C.next_bay(s)
+		if next<0:
+			help = "The press starts when the arch seats" if waiting else "At 40% lift, stage the press pair" if not press else "V to survey the five lanes"
+			h.label(826,272,"Locking the span" if press else "Raising the arch",22,h.MINT,true)
+			h.label(826,320,"%d → %d teeth   •   %.1f rpm"%[C.TEETH[k],64-C.TEETH[k],rpm],18,h.WHITE)
+			h.label(826,360,"Feed load   %.1f N·m"%C.load_at(s),18,h.WHITE)
+			h.label(826,420,"Press staged" if waiting else ("Spindle drives the ram" if press else "Stage the press at 40%"),19,h.GOLD,true)
+		else:
+			h.label(826,257,("Locking" if press else "Press staged")+"   •   %.1f rpm   •   %.1f N·m"%[rpm,C.load_at(s)],18,h.MINT,true)
+			help = planner(h,s,next)
 		if press:
+			var y := 300 if next>=0 else 472
 			var strike: float = s.fleet.road.strikes[n]
 			if strike<0. and not C.foil_available(s):
-				h.label(826,472,"Foil window closed",19,h.FAINT)
+				h.label(826,y,"Foil window closed",19,h.FAINT)
 			elif strike<0.:
 				var src := hub(g,done)
 				var dest := die_point(g)
 				h.ring(src,32,h.GOLD)
 				h.ring(dest,32,h.MINT if C.can_stamp(s) else h.FAINT)
+				var half := acos(.12)
+				var phase := C.stroke(s,n)-PI/2
+				h.draw_arc(dest,39,-PI/2-half,-PI/2+half,36,h.MINT,4.,true)
+				h.draw_circle(dest+Vector2.RIGHT.rotated(phase)*39.,6.,h.WHITE)
 				if held==3 and src.distance_to(g.north.pointer)>4: g.north.arrow(h,src,g.north.pointer)
-				help = "Drag from the gold hub to the anvil   •   Release on mint for +3 trade"
-				h.label(826,472,"Anvil open" if C.can_stamp(s) else "Wait for the return stroke",19,h.WHITE)
+				if held<4: help = "Drag gold to the anvil   •   Release as the dot crosses mint for +3 trade"
+				h.label(826,y,"Anvil open   •   +3 trade" if C.can_stamp(s) else "Wait for the return stroke",18,h.WHITE)
+				if next<0 and not C.learned(s,n):
+					h.label(826,522,"Gild to teach plate %d to plan both pairs"%(n%5+1),17,h.MINT)
 			else:
-				h.label(826,472,"Gold crest   •   +3 at completion" if C.stroke(s,n)>=strike else "Foil seated   •   Awaiting strike",18,h.MINT)
+				var hit := C.stroke(s,n)>=strike
+				var crest := "Gold crest   •   +3 at completion" if hit else "Foil seated   •   Awaiting strike"
+				if hit and not C.learned(s,n): crest = "Plate %d learns both pairs   •   +3 trade"%(n%5+1)
+				h.label(826,y,crest,18,h.MINT)
+				if next<0 and not C.learned(s,n):
+					help = "After locking, plate %d can queue both pairs on its next pass"%(n%5+1)
 		if rpm<.01: help = "Shaft stopped   •   Shift to Reduction or enable the governor"
 	if live:
 		var pct := C.progress(s)
 		h.label(827,584,("Press" if done%2 else "Arch")+"   •   %d%%"%int(pct*100),18,h.MINT)
 		h.draw_rect(Rect2(827,602,370,8),h.EDGE)
 		h.draw_rect(Rect2(827,602,370*pct,8),h.MINT)
-		if done%2==0: h.draw_rect(Rect2(973,598,4,16),h.GOLD)
+		if done%2==0 and not waiting: h.draw_rect(Rect2(973,598,4,16),h.GOLD)
 	else: h.label(827,586,"First pair raises the stonework",18,h.MINT)
 	h.label(827,644,"North Causeway   •   V for overview",17,h.FAINT)
 	return [title,notice if notice and order==id else help]

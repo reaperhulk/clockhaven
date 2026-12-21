@@ -805,6 +805,8 @@ Each engraved plate powers one lane of twelve arches. Fit two gear pairs per arc
 
 At 40% lift the second bearing becomes available. Stage the press to start it automatically when the arch seats. For three more trade points, lay foil on the anvil while the ram is back. The crest appears on the next forward stroke. Stalling the shaft also stops the ram.
 
+The first gilded arch in a lane teaches its engraved plate to plan the next lift and press together. Earlier saves retain this benefit through the recorded foil strikes. The plate shows the three actual cuts and highlights the one that controls this row’s travel. Drag the lift speed to the plate to pay for both pairs. The forecast sums the two stages at steady rpm under the current drive settings. Until the current arch locks the order has no shaft load and can be cancelled for a full refund. The new lift engages as the old press disengages. Its matching press only engages once the new lift finishes. Gilding remains optional and manual.
+
 The active replay stages all 60 presses and gilds every arch in 36m22s. The exploratory replay takes 46m05s with slower lifts, separate starts and plain stonework. Their longest gesture gaps are 27.4s and 34.5s respectively. Set `CAUSEWAY_FRAMES` to a directory on the rendered active industrial replay to capture six seconds at 24 fps.
 
 ## Crown Weir

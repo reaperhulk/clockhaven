@@ -348,6 +348,11 @@ jobs:
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/routes" XDG_DATA_HOME="$RUNNER_TEMP/route-survey" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: route survey" godot --audio-driver Dummy --script tests/route_survey.gd
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/routes" XDG_DATA_HOME="$RUNNER_TEMP/signal-replay" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: signal replay" godot --audio-driver Dummy --script tests/signal_replay.gd
 
+      - name: Teach and replay Causeway plate orders
+        if: matrix.suite == 'input'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/causeway-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/plates-road" xvfb-run -a python3 tools/check_godot.py --timeout 210 --expect "PASS: Plate orders" godot --audio-driver Dummy --script tests/causeway_capture.gd
+
       - name: Placement, pickup and crank motion
         if: matrix.suite == 'input'
         run: |

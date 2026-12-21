@@ -4268,6 +4268,7 @@ func controls_menu():
 				["At 40%","Stage the press pair"],
 				["Output speed","Match the listed ratio"],
 				["Hub → anvil","Release on mint for foil"],
+				["Lift → plate","Plan both gear pairs"],
 				["V","Survey the five lanes"],
 				["Esc","Return to the map"]])
 		elif game.north.engraver.inside:
@@ -5153,7 +5154,7 @@ func controls_menu():
 			return
 		if game.north.road.inside:
 			label(147,673,"Multiply the two ratios to find the press speed. The slower first pass lays finer paving.",17,WHITE,false,986)
-			label(147,698,"With the press running, drag foil from the gold hub to the anvil while the ram is back.",16,MINT,false,986)
+			label(147,698,"Gild an arch to teach its plate. Drag a lift onto that plate to queue both pairs for a later arch.",16,MINT,false,986)
 			return
 		if game.north.engraver.inside:
 			label(147,673,"Reduce the sun and planet tooth counts to get the number of lobes and turns.",17,WHITE,false,986)

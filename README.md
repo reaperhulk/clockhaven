@@ -228,7 +228,9 @@ Finish a lens with both pads engaged to teach the machine. Tap **Polishing pads*
 
 **Inspect a plate.** Between cuts, select any finished plate on the left. Hold a stroke’s label to see that curve alone. Tap the design to return. The fifth plate opens the North Causeway, where each plate drives one lane.
 
-**Build the North Causeway.** After the fifteenth cut, press **7** in Northreach. Drag a pair of gears to the gold hub to raise an arch. A slower lift earns more trade. At 40% you can fit the second pair so the press starts as soon as the arch seats. Multiply both ratios to match the required speed. For a gilded crest, drag foil from the hub to the anvil and release when the ring turns mint. Press **V** to survey all five lanes.
+**Build the North Causeway.** After the fifteenth cut, press **7** in Northreach. Drag a pair of gears to the gold hub to raise an arch. A slower lift earns more trade. At 40% you can fit the second pair so the press starts as soon as the arch seats. Multiply both ratios to match the required speed. For a gilded crest, drag foil from the hub to the anvil and release while the white dot crosses the mint arc. Press **V** to survey all five lanes.
+
+**Teach an engraved plate.** A lane’s first finished gold crest lets its plate plan later arches. When that lane is up next, drag a lift speed onto the plate while the current press is staged or running. The price and time cover both gear pairs. A slower lift earns more trade. You can cancel for a full refund until the current arch locks. The next lift and matching press run in sequence even while away. Apply foil by hand for another +3 trade.
 
 **Raise the Crown Weir.** After 60 arches press **8** in Northreach. Drag either gold lane hub to the centre ring. Drag the matching weight to the ring, then connect the opposite lane. From tier two the water load changes halfway up. Replace the weight at the centre, or from tier three drag the upper weight onto the gold **+** before halfway to automate the change. Press **V** to see all five lanes working together.
 
