@@ -4134,6 +4134,7 @@ func controls_menu():
 		elif game.north.sunline.inside and game.north.sunline.close==-13:
 			if game.north.sunline.line.tuning>=0 and game.north.sunline.line.planning>=0:
 				control_section(670,175,"Plan next station",[
+					["Add bell","Check the 6 N·m hoist limit"],
 					["Gallery to Plinth","Add six driver teeth"],
 					["Plinth to Gallery","Remove six driver teeth"],
 					["Original","Reset the draft"],

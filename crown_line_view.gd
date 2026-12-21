@@ -27,6 +27,7 @@ const LAYER := Rect2(259,126,162,47)
 var bridge := preload("res://skybridge_view.gd").new()
 var tuning := -1
 var planning := -1
+var bell_order := false
 var return_to_lift := false
 var draft := []
 var source := -1
@@ -208,6 +209,41 @@ func build_bay(v,map,n: int,spine):
 var groups := {}
 var batched := false
 
+# One shared casting per bell size. Each instance keeps the local
+# transform of its spindle, including partial lifts and refit previews.
+var bell_castings := {}
+
+func hoist_bell(map,small: bool) -> MultiMesh:
+	var c = map.city
+	var node := Node3D.new()
+	var bronze: Color = c.COPPER if not small else c.BRASS
+	c.drum(node,U*.08,.32,.16,INK,-1,16)
+	c.drum(node,U*.21,.24,.10,GOLD,.13,16)
+	c.drum(node,U*.32,.78,.12,GOLD,.74,24)
+	c.drum(node,U*.45,.74,.14,bronze,.56,24)
+	c.drum(node,U*.57,.56,.10,MINT,.51,24)
+	c.drum(node,U*.84,.51,.44,bronze,.43,24)
+	c.drum(node,U*1.11,.43,.10,GOLD,.32,24)
+	c.drum(node,U*1.23,.32,.14,bronze,.12,16)
+	c.drum(node,U*1.38,.12,.16,GOLD,-1,12)
+	for j in 6:
+		var frame = c.group(node,Vector3.ZERO)
+		frame.rotation.y = TAU*j/6.
+		c.box(frame,Z*.48+U*.81,Vector3(.07,.34,.09),GOLD)
+	map.Batch.bake_upright(node,c.metal)
+	var casting: MeshInstance3D = node.get_child(0)
+	var mesh := MultiMesh.new()
+	mesh.transform_format = MultiMesh.TRANSFORM_3D
+	mesh.mesh = casting.mesh
+	mesh.instance_count = L.SIZE
+	mesh.visible_instance_count = 0
+	var part := MultiMeshInstance3D.new()
+	part.multimesh = mesh
+	part.material_override = casting.material_override
+	root.add_child(part)
+	node.free()
+	return mesh
+
 func distant(v) -> bool:
 	if v.close!=-13 or not v.inside: return false
 	if not wide and not (bridge.inside and bridge.transfer and bridge.transfer.is_running()): return false
@@ -263,6 +299,7 @@ func sync(v,map,s,angle: float):
 			bays.clear()
 			lead.clear()
 			groups.clear()
+			bell_castings.clear()
 			batched = false
 		return
 	var at := L.site(s)
@@ -323,6 +360,18 @@ func sync(v,map,s,angle: float):
 			b.pairs[j][0].rotation.y = fmod(phase,TAU)
 			phase = c.mesh_phase(PI/2,phase,t,68-t)
 			b.pairs[j][1].rotation.y = fmod(phase,TAU)
+			if j==0 and L.bell(s,n):
+				if not b.has("bell"):
+					var small := L.seal(n)>0
+					if not bell_castings.has(small): bell_castings[small] = hoist_bell(map,small)
+					b.bell = bell_castings[small]
+					b.instance = b.bell.visible_instance_count
+					b.bell.visible_instance_count += 1
+				var size := .82 if L.seal(n)>0 else 1.
+				var radius := maxf(.0001,size*smoothstep(0.,.35,pct))
+				var basis := Basis(U,fmod(phase,TAU)).scaled(Vector3(radius,maxf(.0001,pct*size),radius))
+				var seat := axis(v,n,1)+U*(2*STRIDE+.38)
+				b.bell.set_instance_transform(b.instance,Transform3D(basis,seat))
 			if j==2:
 				if changed: b.offset = hub_offset(c,s,n,b.pairs)
 				b.stack[j].rotation.y = fmod(phase+b.offset,TAU)
@@ -359,7 +408,8 @@ func tick(v,g):
 	if wide and parade.inside: return parade.tick(g)
 	if bridge.inside: return bridge.tick(v,g)
 	if L.count(s)!=seen:
-		g.play_sound(g.FINISH if L.stage(s)==0 else g.LATCH,-8.)
+		var rang := L.stage(s)==1 and L.bell(s,L.site(s))
+		g.play_sound(g.BELL if rang else g.FINISH if L.stage(s)==0 else g.LATCH,-8.)
 		seen = L.count(s)
 		selected = -1
 		notice = ""
@@ -381,9 +431,10 @@ func open_refit(v,g,n: int,destination := -1):
 		return
 	tuning = n
 	planning = destination
+	bell_order = false
 	draft = L.installed(g.state,n)
 	source = -1
-	return_to_lift = L.active(g.state)
+	return_to_lift = L.active(g.state) or destination>=0
 	wide = false
 	g.north.view_rail(g,-13)
 
@@ -395,6 +446,7 @@ const SHAFT := 67
 const DRUM := 68
 const COPY := 69
 const PLAN := Rect2(56,577,173,93)
+const ORDER := Rect2(1051,577,173,93)
 const RADIUS := .54
 const PULL := 66.
 const Metal = preload("res://metalwork.gd")
@@ -520,7 +572,8 @@ func press(v,g,p: Vector2) -> bool:
 		held = nearest(v,g,p,true)
 		if held>=0: held += 10
 	elif tuning>=0:
-		if plate(1).has_point(p): held = 8
+		if planning>=0 and PLAN.has_point(p): held = 10
+		elif plate(1).has_point(p): held = 8
 		elif plate(0).has_point(p): held = 9
 		else:
 			var j := nearest(v,g,p,false)
@@ -531,6 +584,9 @@ func press(v,g,p: Vector2) -> bool:
 	elif route_available(g.state) and route_hit(v,g,p):
 		held = 65
 	elif not route_available(g.state) or scouting:
+		if ORDER.has_point(p) and L.pattern(g.state)>=0:
+			held = 11
+			return true
 		if PLAN.has_point(p) and L.pattern(g.state)>=0:
 			held = COPY
 			return true
@@ -612,6 +668,12 @@ func release(v,g,p: Vector2):
 		if pick==1 and plate(1).has_point(p) and L.cancel(s):
 			g.play_sound(g.SEAT,-14.)
 			g.save()
+		return
+	if pick==11 and ORDER.has_point(p):
+		var donor := L.pattern(s)
+		if donor>=0:
+			open_refit(v,g,donor,L.next_site(s))
+			bell_order = true
 		return
 	if pick==SHAFT:
 		selected = shaft_choice(s,p)
@@ -711,6 +773,8 @@ func overlay(v,h) -> Array:
 		var turns := L.revolutions(s)
 		help = "%.1f / %.1f turns   •   %.1f rpm   •   %.2f N·m at hive"%[turns,L.stroke(s)*L.turns(s)/L.travel(s),rpm,L.load_at(s)]
 		if L.wide(s): help = "Wide   •   "+help
+		if L.bell(s,n) and j==0: title = "Raising bell   •   +%d trade when seated"%L.bell_pay(n)
+		if L.bell(s,n) and j==1: title = "Bell seated   •   +%d trade   •   Line +%d"%[L.bell_pay(n),L.reward(s)]
 		if rpm<=.001: help = "Drive stopped   •   Try Reduction"
 		var y := 563 if j<2 or across else 630
 		h.panel(302,y-9,676,18,h.INK,h.EDGE,9)
@@ -782,6 +846,10 @@ func overlay(v,h) -> Array:
 			h.label(PLAN.position.x,601,"Copy plan %02d"%(template+1),17,tint,true,173)
 			h.label(PLAN.position.x,627,"3 pairs   •   195M",16,h.WHITE,false,173)
 			h.label(PLAN.position.x,654,"+126 trade",16,MINT,false,173)
+			h.panel(1051,577,173,93,h.INK,GOLD,14)
+			h.label(1051,601,"Bell order",17,GOLD,true,173)
+			h.label(1051,627,"Tune the hoist",16,h.WHITE,false,173)
+			h.label(1051,654,"+%d extra trade"%L.bell_pay(upcoming),16,MINT,false,173)
 			if choice==COPY:
 				var gears := L.installed(s,template)
 				var times := L.plan_times(s,gears)
@@ -846,13 +914,21 @@ func nearest(v,g,p: Vector2,overview: bool) -> int:
 	return best
 
 func adjust(v,g,p: Vector2,pick: int):
+	if planning>=0 and pick==10 and PLAN.has_point(p):
+		bell_order = not bell_order
+		g.play_sound(g.SEAT,-14.)
+		return
 	if pick==9 and plate(0).has_point(p):
 		draft = L.installed(g.state,tuning)
+		bell_order = false
 		source = -1
 		return
 	if pick==8 and plate(1).has_point(p):
 		if planning>=0:
-			if not L.plan_ahead(g.state,planning,draft):
+			if bell_order and L.hoist_load(planning,draft[0])>L.HOIST_LIMIT:
+				notice = "Hoist overloaded   •   Drag from Plinth to Gallery"
+				return
+			if not L.plan_ahead(g.state,planning,draft,bell_order):
 				notice = "Need 195M brass" if g.state.brass<3*L.COST else "Finish the other job first"
 				return
 			g.play_sound(g.LATCH,-9.)
@@ -888,7 +964,7 @@ func adjust(v,g,p: Vector2,pick: int):
 
 func bench(v,h,title: String) -> Array:
 	var g = h.game
-	if return_to_lift:
+	if return_to_lift and (planning<0 or L.active(g.state)):
 		var s = g.state
 		var live := L.active(s)
 		var caption := "%02d   •   %s"%[L.site(s)+1,L.PART[L.stage(s)]] if live else "Lift complete"
@@ -903,7 +979,7 @@ func bench(v,h,title: String) -> Array:
 	h.panel(264,110,752,85,h.INK,h.EDGE,14)
 	if planning>=0:
 		h.label(264,143,"Plan %02d   •   %s   •   Copy of %02d"%[planning+1,g.survey.PLACE[planning],tuning+1],21,GOLD,true,752)
-		h.label(264,174,"Seal locked at %s   •   Beacon %s   •   +126 trade"%[label_ratio(target),label_ratio(L.target(planning))],18,MINT,false,752)
+		h.label(264,174,"Seal locked at %s   •   Beacon %s   •   +%d trade"%[label_ratio(target),label_ratio(L.target(planning)),126+(L.bell_pay(planning) if bell_order else 0)],18,MINT,false,752)
 	else:
 		h.label(264,143,"Refit   •   "+g.survey.PLACE[tuning],22,GOLD,true,752)
 		h.label(264,174,"Gallery   %s → %s     •     Beacon locked at %s"%[label_ratio(e),label_ratio(target),label_ratio(L.target(tuning))],18,MINT if ready else h.WHITE,false,752)
@@ -938,25 +1014,39 @@ func plan_panel(h,s) -> Array:
 	var best: int = draft[0]
 	var minimum := INF
 	for k in 3:
-		var rpm := L.projection(s,planning,0,k-1).y
+		var rpm := L.projection(s,planning,0,k-1,1.,bell_order).y
 		var seconds := 60.*L.lift_turns(planning,0)/rpm if rpm>.001 else INF
 		speeds.append("%.1f s"%seconds if is_finite(seconds) else "Stall")
+		if bell_order and L.hoist_load(planning,k)>L.HOIST_LIMIT: continue
 		if L.seal_pair(planning,k-1)>=0 and seconds<minimum:
 			minimum = seconds
 			best = k
 	var action := "Reserve" if L.active(s) else "Fit"
+	var load := L.hoist_load(planning,draft[0])
+	var blocked := bell_order and load>L.HOIST_LIMIT
+	var tint: Color = GOLD if bell_order else MINT
+	h.panel(56,577,173,93,h.INK,tint,14)
+	h.label(56,602,"Remove bell" if bell_order else "Add bell",17,tint,true,173)
+	h.label(56,629,"+%d trade"%L.bell_pay(planning),16,h.WHITE,false,173)
+	h.label(56,653,"+%.1f N·m load"%L.bell_load(planning),15,tint,false,173)
 	h.panel(241,577,258,93,h.INK,h.WHITE,14)
-	h.label(241,608,"Original   •   %s"%speeds[base[0]],18,h.WHITE,true,258)
+	var baseline: String = speeds[base[0]]
+	if bell_order:
+		var normal_rpm := L.projection(s,planning,0,base[0]-1).y
+		baseline = "%.1f s"%(60.*L.lift_turns(planning,0)/normal_rpm) if normal_rpm>.001 else "Stall"
+	h.label(241,608,"Original   •   %s"%baseline,18,h.WHITE,true,258)
 	h.label(241,641,"Reset preview",16,h.WHITE,false,258)
 	h.panel(511,577,258,93,h.INK,GOLD,14)
-	h.label(511,608,"%s   •   195M brass"%action,18,GOLD,true,258)
-	h.label(511,641,"Three pairs   •   +126 trade",16,h.WHITE,false,258)
+	h.label(511,608,"Hoist overloaded" if blocked else "%s   •   195M brass"%action,18,GOLD,true,258)
+	h.label(511,641,"Hoist   %.2f of %.1f N·m"%[load,L.HOIST_LIMIT] if bell_order else "Three pairs   •   +126 trade",16,h.WHITE,false,258)
 	h.panel(781,577,258,93,h.INK,MINT,14)
-	h.label(781,608,"Plinth   •   %s"%speeds[draft[0]],18,MINT,true,258)
+	h.label(781,608,"Plinth   •   Over limit" if blocked else "Plinth   •   %s"%speeds[draft[0]],18,MINT,true,258)
 	h.label(781,641,"Fastest   •   %d teeth"%L.TEETH[best] if is_finite(minimum) else "Check drive",16,h.WHITE,false,258)
 	var help := "Drag from Gallery to Plinth to increase the driver by six teeth" if best>draft[0] else "Drag from Plinth to Gallery to reduce the driver by six teeth"
 	if best==draft[0]: help = "Fastest sealed plinth   •   V to discard" if is_finite(minimum) else "Drive stopped   •   Check the coupling and torque"
-	return ["Tune the plinth   •   Original station stays intact",notice if notice else help]
+	if blocked: help = "Drag from Plinth to Gallery to reduce hoist torque"
+	var heading := "Bell uses the plinth’s spare groove   •   Wide drum available later" if bell_order else "Tune the plinth   •   Original station stays intact"
+	return [heading,notice if notice else help]
 
 func open_song(g,i: int):
 	parade.inside = false

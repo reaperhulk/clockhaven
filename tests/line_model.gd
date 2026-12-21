@@ -119,6 +119,57 @@ func check_drum(s):
 	assert(is_equal_approx(loaded.brass,stepped.brass))
 	print("Drum trip ",id," predicted ",eta.z," measured ",time)
 
+func check_bells(s,n: int):
+	var fast := -1
+	var loaded := -1
+	var speeds := Vector2.ZERO
+	for k in 3:
+		var j := L.seal_pair(n,k-1)
+		if j<0: continue
+		var empty := L.projection(s,n,0,k-1).y
+		if empty>speeds.x: fast = k; speeds.x = empty
+		var full := L.projection(s,n,0,k-1,1.,true)
+		var gears := [k,j,L.target(n)-L.seal(n)+1]
+		var trial = s.simulation_copy()
+		var ok := L.hoist_load(n,k)<=L.HOIST_LIMIT
+		assert(L.plan_ahead(trial,n,gears,true)==ok)
+		if not ok:
+			assert(trial.fleet.line==s.fleet.line and trial.brass==s.brass)
+			continue
+		if full.y>speeds.y: loaded = k; speeds.y = full.y
+		assert(L.bell(trial,n) and L.unbook(trial))
+		assert(trial.fleet.line==s.fleet.line and trial.brass==s.brass)
+		assert(L.plan_ahead(trial,n,gears,true) and L.cancel(trial) and not L.bell(trial,n))
+		if n not in [6,7,8,41]: continue
+		trial = s.simulation_copy()
+		assert(L.plan_ahead(trial,n,gears,true))
+		for step in 600:
+			if L.site(trial)==n: break
+			trial.advance(.25)
+		assert(L.site(trial)==n and L.stage(trial)==0 and not L.available(trial))
+		assert(is_equal_approx(L.load_at(trial),full.x))
+		var reward := L.reward(trial)
+		assert(reward==126*n)
+		trial.advance(5.)
+		assert(not L.widen(trial))
+		var phase := L.progress(trial)
+		assert(trial.save_game()==OK)
+		var saved = preload("res://kingdom.gd").new()
+		saved.restore(0.)
+		var slot: int = saved.couplings[4]
+		saved.couplings[4] = 0
+		saved.advance_offline(300.)
+		assert(is_equal_approx(phase,L.progress(saved)) and L.reward(saved)==reward)
+		saved.couplings[4] = slot
+		for step in 600:
+			if L.stage(saved)!=0: break
+			saved.advance(.25)
+		assert(L.available(saved) and L.reward(saved)==reward+22+L.bell_pay(n))
+		saved.advance_offline(400.)
+		assert(L.reward(saved)==reward+126+L.bell_pay(n) and L.bell(saved,n))
+	assert(fast>=0 and loaded>=0 and loaded<fast,str([n,fast,loaded]))
+	print("Bell order ",n+1," driver ",L.TEETH[fast]," -> ",L.TEETH[loaded])
+
 func check_ahead(s):
 	var donor := L.workbench(s)
 	var n := L.site(s)+1
@@ -126,6 +177,7 @@ func check_ahead(s):
 		assert(donor==-1)
 		return
 	assert(donor>=0)
+	check_bells(s,n)
 	var gears := L.installed(s,donor)
 	var trial = s.simulation_copy()
 	var funds: float = trial.brass

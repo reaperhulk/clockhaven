@@ -186,15 +186,28 @@ func run():
 	settle(g)
 	g.update_camera()
 	var peak := 0.
+	var all_bells
 	for i in 126:
-		var k: int = [2,1,0][i-21] if i in range(21,24) else Policy.choice(s,i>=3)
+		var k := Policy.choice(s,i>=3)
 		var socket: Vector2 = d.socket(v,g)
 		assert(Rect2(60,205,1160,357).has_point(socket),str([i,socket]))
 		var tile: Vector2 = d.plate(k).get_center()
 		if i==15:
 			var funds: float = s.brass
+			all_bells = s.simulation_copy()
 			assert(L.pattern(s)==2)
 			await shot("line-plan")
+			press(g,d.ORDER.get_center())
+			settle(g)
+			g.update_camera()
+			assert(d.planning==5 and d.bell_order and not L.active(s))
+			await shot("line-order")
+			press(g,d.VIEW.get_center())
+			settle(g)
+			g.update_camera()
+			assert(not d.wide and d.tuning<0 and not L.bell(s,5))
+			socket = d.socket(v,g)
+			funds = s.brass
 			press(g,d.PLAN.get_center())
 			assert(d.selected==d.COPY and s.brass==funds)
 			g.hud.queue_redraw()
@@ -219,6 +232,17 @@ func run():
 			settle(g)
 			assert(d.draft==[2,1,0])
 			await shot("line-second-plan")
+			var funds: float = s.brass
+			press(g,d.PLAN.get_center())
+			assert(d.bell_order)
+			press(g,d.plate(1).get_center())
+			assert(s.brass==funds and d.planning==7 and not L.booked(s))
+			g.hud.queue_redraw()
+			await shot("line-overload")
+			gesture(g,d.marker(v,g,0,false),d.marker(v,g,1,false))
+			settle(g)
+			assert(d.draft==[1,2,0])
+			await shot("line-hoist")
 			press(g,d.plate(1).get_center())
 			settle(g)
 			g.update_camera()
@@ -327,6 +351,14 @@ func run():
 			assert(L.wide(s) and L.reserved(s)==2)
 			g._process(.2)
 			await shot("line-sleeve")
+		if i==21:
+			assert(L.bell(s,7) and not L.available(s))
+			g._process(16.)
+			var b: Dictionary = d.bays[7]
+			var pose: Transform3D = b.bell.get_instance_transform(b.instance)
+			assert(absf(angle_difference(pose.basis.orthonormalized().get_euler().y,b.pairs[0][1].rotation.y))<.0001)
+			assert(absf(pose.basis.y.length()-.82*L.progress(s))<.0001)
+			await shot("line-raising")
 		if i in range(18,23):
 			for frame in 140:
 				if L.count(s)>i: break
@@ -340,7 +372,7 @@ func run():
 		assert(L.count(s)==i+1)
 		check(v,s,i/3)
 		if i==23:
-			assert(L.installed(s,7)==[2,1,0] and L.installed(s,4)==[1,2,0] and L.stars(s)==8)
+			assert(L.installed(s,7)==[1,2,0] and L.reward(s)==8*126+48 and L.installed(s,4)==[1,2,0] and L.stars(s)==8)
 			await shot("line-commissioned")
 		if i==2: await shot("line-first")
 		if i%3==2:
@@ -348,6 +380,26 @@ func run():
 			g.update_camera()
 	assert(L.stars(s)==42)
 	await shot("line-done")
+	# Rebuild from the first copied station and inspect the heaviest
+	# overview. The manual replay above still covers all 126 pairs.
+	var expected := 42*126
+	for n in range(5,L.SIZE):
+		var k := 1 if L.seal(n)>0 else 0
+		var gears := [k,L.seal_pair(n,k-1),L.target(n)-L.seal(n)+1]
+		assert(L.plan_ahead(all_bells,n,gears,true))
+		all_bells.advance_offline(240.)
+		expected += L.bell_pay(n)
+		assert(L.count(all_bells)==3*(n+1))
+	assert(L.reward(all_bells)==expected)
+	print("All 37 bells | ",expected," trade")
+	s.fleet.line = all_bells.fleet.line
+	g._process(.05)
+	for n in range(5,L.SIZE):
+		var bay: Dictionary = d.bays[n]
+		var pose: Transform3D = bay.bell.get_instance_transform(bay.instance)
+		assert(bay.instance<bay.bell.visible_instance_count and pose.origin.distance_to(d.axis(v,n,1)+Vector3.UP*1.94)<.0001)
+		assert(absf(angle_difference(pose.basis.orthonormalized().get_euler().y,bay.pairs[0][1].rotation.y))<.0001)
+	await shot("line-all-bells")
 	press(g,d.VIEW.get_center())
 	settle(g)
 	g.update_camera()

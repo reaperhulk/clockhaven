@@ -38,7 +38,7 @@ static func stars(s) -> int:
 	return s.fleet.line.stars if s.fleet.has("line") else 0
 
 static func reward(s) -> int:
-	return count(s)*22+stars(s)*60
+	return count(s)*22+stars(s)*60+(s.fleet.line.get("bell_trade",0) if s.fleet.has("line") else 0)
 
 static func power(s) -> int:
 	var e := 0
@@ -131,17 +131,46 @@ static func workbench(s) -> int:
 	if not active(s) or stage(s)==2 or reserved(s)!=2-stage(s): return -1
 	return template_for(s,site(s)+1)
 
-static func plan_ahead(s,n: int,gears: Array) -> bool:
+# The bell hoist has a slip clutch on the input side of the first
+# mesh. Its rating is separate from upstream North shaft capacity.
+const HOIST_LIMIT := 6.
+
+static func bell_load(n: int) -> float:
+	return 2.1 if seal(n)>0 else 4.
+
+static func bell_pay(n: int) -> int:
+	return 48 if seal(n)>0 else 80
+
+static func hoist_load(n: int,k: int) -> float:
+	return (base_load(n,0)+bell_load(n))*pow(40./28.,k-1)
+
+static func bell(s,n: int) -> bool:
+	return s.fleet.has("line") and n in s.fleet.line.get("bells",[])
+
+static func drop_order(s):
+	var w: Dictionary = s.fleet.line
+	if w.has("bells"):
+		w.bells.erase(site(s)+1)
+		if w.bells.is_empty(): w.erase("bells")
+
+static func plan_ahead(s,n: int,gears: Array,order := false) -> bool:
 	if n>=SIZE or n<0 or count(s)+int(active(s))+reserved(s)!=3*n: return false
 	if n>site(s)+1 or template_for(s,n)<0 or s.brass<3*COST or gears.size()!=3: return false
 	for k in gears:
 		if typeof(k)!=TYPE_INT or k not in range(3): return false
 	if gallery(gears)!=seal(n) or gallery(gears)+gears[2]-1!=target(n): return false
-	if not queued(s): return _start_train(s,gears)
+	if order and hoist_load(n,gears[0])>HOIST_LIMIT: return false
 	var w: Dictionary = s.fleet.line
-	if not w.has("plan"): w.plan = []
-	w.plan.append_array(gears)
-	s.brass -= 3*COST
+	if not queued(s):
+		if not _start_train(s,gears): return false
+	else:
+		if not w.has("plan"): w.plan = []
+		w.plan.append_array(gears)
+		s.brass -= 3*COST
+	if order:
+		if not w.has("bells"): w.bells = []
+		w.bells.append(n)
+		if site(s)==n: s.Honey.tune(s)
 	return true
 
 static func booked(s) -> bool:
@@ -150,6 +179,7 @@ static func booked(s) -> bool:
 static func unbook(s) -> bool:
 	if not booked(s): return false
 	var w: Dictionary = s.fleet.line
+	drop_order(s)
 	w.plan.resize(w.plan.size()-3)
 	if w.plan.is_empty(): w.erase("plan")
 	s.brass += 3*COST
@@ -161,13 +191,18 @@ static func reserved(s) -> int:
 
 static func cancel(s) -> bool:
 	if not queued(s): return false
+	drop_order(s)
 	s.brass += COST*reserved(s)
 	s.fleet.line.erase("next")
 	s.fleet.line.erase("plan")
 	return true
 
-static func demand(s,n: int,j: int,r: float) -> float:
-	return (3.2+.34*j+.11*(n%6))*r*s.Rime.ratio(s)
+static func base_load(n: int,j: int) -> float:
+	return 3.2+.34*j+.11*(n%6)
+
+static func demand(s,n: int,j: int,r: float,order := false) -> float:
+	var extra := bell_load(n) if j==0 and (order or bell(s,n)) else 0.
+	return (base_load(n,j)+extra)*r*s.Rime.ratio(s)
 
 static func torque(s,k: int) -> float:
 	return demand(s,site(s),stage(s),ratio(s,k))
@@ -179,9 +214,9 @@ static func preview(s,k: int) -> Vector4:
 	if not legal(s,k): return Vector4.ZERO
 	return projection(s,next_site(s),next_stage(s),next_power(s)+k-1)
 
-static func projection(s,n: int,j: int,e: int,drum := 1.) -> Vector4:
+static func projection(s,n: int,j: int,e: int,drum := 1.,order := false) -> Vector4:
 	var r := pow(40./28.,e)
-	var load := demand(s,n,j,r)*drum
+	var load := demand(s,n,j,r,order)*drum
 	if not s.couplings[4]: return Vector4(load,0.,0.,0.)
 	var extra := load-load_at(s)
 	var gear: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) else s.Honey.gear(s)
@@ -218,7 +253,8 @@ static func wide(s) -> bool:
 	return active(s) and s.fleet.line.has("pickup")
 
 static func available(s) -> bool:
-	return active(s) and site(s)>=FIRST_DRUM and not s.fleet.line.has("sleeve")
+	# The second cable occupies the sleeve groove until the bell seats.
+	return active(s) and site(s)>=FIRST_DRUM and not s.fleet.line.has("sleeve") and not (stage(s)==0 and bell(s,site(s)))
 
 static func load_at(s) -> float:
 	if not active(s): return 0.
@@ -287,6 +323,8 @@ static func fit(s,k: int) -> bool:
 static func finish(s):
 	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
 	var w: Dictionary = s.fleet.line
+	if stage(s)==0 and bell(s,site(s)):
+		w.bell_trade = w.get("bell_trade",0)+bell_pay(site(s))
 	if stage(s)==2 and power(s)==seal(site(s)): w.stars += 1
 	w.erase("pickup")
 	if stage(s)==2: w.erase("sleeve")
