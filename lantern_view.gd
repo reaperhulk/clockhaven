@@ -6,6 +6,9 @@ const COLORS := [Color("6aefdf"),Color("ffb556"),Color("fa899b"),Color("b8abff")
 const NAMES := ["Jade","Amber","Rose","Iris"]
 var inside := false
 var banner := preload("res://banner_view.gd").new()
+const CAM := Rect2(328,577,624,82)
+var fitting := false
+var sealed := false
 var planning := false
 var held := -1
 var grab_point := Vector2.INF
@@ -52,9 +55,16 @@ func pose(d,map,b,trip,h: float,s,i: int):
 		c.box(b.parcel,Vector3.UP*.883,Vector3(.086,.167,.33),d.GOLD)
 		c.box(b.parcel,Vector3.UP*.883,Vector3(.38,.168,.06),c.LIT)
 		map.Batch.bake_upright(b.parcel,c.metal)
+		# Separate from the parcel batch so the seal arrives on the stamp beat.
+		b.seal = c.group(b.parcel,Vector3.UP*.967)
+		c.drum(b.seal,Vector3.UP*.018,.136,.036,d.GOLD,.128,10)
+		c.drum(b.seal,Vector3.UP*.045,.098,.018,Color("ce4138"),-1,10)
+		map.Batch.bake_upright(b.seal,c.metal)
 	if b.has("parcel"):
 		b.parcel.visible = loaded
-		if loaded: b.parcel.transform = b.cars[job.car].transform
+		if loaded:
+			b.parcel.transform = b.cars[job.car].transform
+			b.seal.visible = job.sealed
 
 func gate(d,line,v,g) -> Vector2:
 	var i := L.link(L.count(g.state))
@@ -74,6 +84,8 @@ func enter(g):
 	held = -1
 	selected = -1
 	seen = L.count(g.state)
+	fitting = false
+	sealed = false
 	aboard = false
 	note = ""
 	travel(g)
@@ -84,6 +96,8 @@ func tick(g):
 	var now := L.count(s)
 	if now!=seen:
 		seen = now
+		fitting = false
+		sealed = false
 		g.play_sound(g.FINISH,-10.)
 		if not planning:
 			selected = -1
@@ -94,6 +108,9 @@ func tick(g):
 	var loaded: bool = L.active(s) and s.fleet.lantern.live.aboard
 	if loaded and not aboard: g.play_sound(g.SEAT,-11.)
 	aboard = loaded
+	var stamped: bool = loaded and s.fleet.lantern.live.sealed
+	if stamped and not sealed and L.fitted(s,s.fleet.lantern.live.car): g.play_sound(g.SEAT,-8.)
+	sealed = stamped
 
 func hit_stamp(d,line,v,g,p: Vector2) -> bool:
 	var s = g.state
@@ -135,6 +152,9 @@ func press(d,line,v,g,p: Vector2):
 	held = -1
 	grab_point = Vector2.INF
 	note = ""
+	if not planning and CAM.has_point(p) and L.can_fit(g.state):
+		held = 9
+		return
 	if d.BACK.has_point(p): held = 4
 	elif banner.M.open(g.state) and banner.ENTRY.has_point(p): held = 8
 	elif NEXT.has_point(p): held = 5
@@ -160,6 +180,18 @@ func release(d,line,v,g,p: Vector2):
 	grab_point = Vector2.INF
 	held = -1
 	var s = g.state
+	if pick==9 or fitting:
+		var armed := fitting
+		fitting = false
+		if L.can_fit(s) and not planning:
+			if pick==9 and CAM.has_point(p):
+				fitting = not armed
+				return
+			if (pick==9 or pick==7) and hit_stamp(d,line,v,g,p) and L.fit(s):
+				g.play_sound(g.LATCH,-7.)
+				g.save()
+				return
+		if pick==9: return
 	if pick==4 and d.BACK.has_point(p):
 		inside = false
 		d.enter(line,v,g)
@@ -202,6 +234,40 @@ func preview(s,n: int):
 	for k in 4:
 		loads.append(L.line_load(s,L.offer(s,n,k)))
 
+func cam_panel(h,s,job: Dictionary,pad: Vector2):
+	var car: int = job.car
+	var mark := L.next_mark(s)
+	var ready := L.can_fit(s)
+	var ink: Color = h.GOLD if ready else h.MINT if L.fitted(s,car) else h.EDGE
+	h.panel(CAM.position.x,CAM.position.y,CAM.size.x,CAM.size.y,h.INK,ink,14)
+	for k in 4:
+		var p := Vector2(366+43*k,618)
+		h.draw_circle(p,18.,COLORS[k],false,2.,true)
+		if L.fitted(s,k):
+			h.cog(p,14.,COLORS[k])
+			if k==car:
+				h.draw_arc(p,21.,-PI*.5,TAU*L.progress(s)-PI*.5,40,h.GOLD,2.,true)
+		else: h.label(p.x-18,p.y+6,str(k+1),16,COLORS[k],true,36)
+		if k==car: h.draw_line(p+Vector2(-12,25),p+Vector2(12,25),h.GOLD,3.,true)
+	var title := "Stamp cam   •   %d / %d trade"%[L.reward(s),mark]
+	var tip := "Automate one car with each cam"
+	if L.available(s):
+		title = "Stamp cam ready"
+		tip = "Hand stamp a car to fit its cam"
+	if L.fitted(s,car):
+		title = NAMES[car]+"   •   Cam fitted" if job.sealed else NAMES[car]+"   •   Auto stamp at centre"
+		tip = "All four cams fitted" if not mark else "Spare cam ready for another car" if L.available(s) else "Next cam   •   %d / %d trade"%[L.reward(s),mark]
+	elif ready:
+		title = "Automate "+NAMES[car]+"   •   Keep all trade"
+		tip = "Tap the stamp above to fit" if fitting else "Drag this panel to the stamp or tap both"
+		if held==9 or fitting:
+			h.panel(pad.x-102,pad.y-37,204,74,Color.TRANSPARENT,h.GOLD,16)
+			if held==9: h.cog(h.mouse,22.,h.GOLD)
+	elif L.available(s) and L.progress(s)>.65:
+		tip = "Try a hand stamp on the next delivery"
+	h.label(525,611,title,18,h.GOLD if ready else h.WHITE,true,418)
+	h.label(525,637,tip,16,h.MINT,false,418)
+
 func overlay(d,line,v,h) -> Array:
 	if banner.inside: return banner.overlay(d,line,v,h)
 	var g = h.game
@@ -235,7 +301,8 @@ func overlay(d,line,v,h) -> Array:
 		var eta := "%s in %.1f s"%["Delivery" if job.aboard else "Pickup",maxf(0.,remain)/omega] if omega>.001 else "Drive stopped   •   Try Reduction"
 		if planning: tip = eta+"   •   Drag to gold to reserve"
 		else:
-			task = "%s   •   %s   •   +%d trade   •   %s"%[NAMES[job.car],eta,job.bonus,h.trade_yield(unit,job.bonus)]
+			var payout := L.payout(s,job)
+			task = "%s   •   %s   •   +%d trade   •   %s"%[NAMES[job.car],eta,payout,h.trade_yield(unit,payout)]
 			tip = "%.2f m/s   •   %.1f N·m on line"%[omega*job.rate,s.North.cam_load(s)]
 		var booked: bool = not s.fleet.lantern.queue.is_empty()
 		if booked: tip += "   •   %s reserved"%NAMES[s.fleet.lantern.queue.car]
@@ -247,6 +314,10 @@ func overlay(d,line,v,h) -> Array:
 	h.label(250,174,task,17,h.WHITE,false,780)
 	var hub := dock(d,line,v,g) if loading else Vector2.ZERO
 	if loading:
+		if L.available(s):
+			title = "%s   •   %d / 99   •   Stamp cam ready"%[L.SERVICES[n/33],L.count(s)]
+		elif L.next_mark(s)>0:
+			title = "%s   •   %d / 99   •   Next cam  %d / %d trade"%[L.SERVICES[n/33],L.count(s),L.reward(s),L.next_mark(s)]
 		preview(s,n)
 		if selected>=0:
 			tip = "Tap gold to %s %s   •   200M brass"%["reserve" if planning else "load",NAMES[selected]]
@@ -259,24 +330,30 @@ func overlay(d,line,v,h) -> Array:
 			var r := plate(k)
 			var tint: Color = h.GOLD if selected==k or held==k else COLORS[k]
 			h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,tint,14)
-			h.label(r.position.x,593,"%d   %s   +%d trade"%[k+1,NAMES[k],offer.bonus],19,COLORS[k],true,226)
+			var payout := L.payout(s,offer)
+			var nameplate := "%d  %s  +%d trade"%[k+1,NAMES[k],payout]
+			if L.fitted(s,k): nameplate = "%d  %s  Auto +%d"%[k+1,NAMES[k],payout]
+			h.label(r.position.x,593,nameplate,18,COLORS[k],true,226)
 			var wait: float = offer.pickup-(job.drop if planning else s.Honey.travel(s))
 			var label := ("Transfer" if planning else "Pickup")+" in %.1f s"%(wait/omega) if omega>.001 else "Stopped"
-			h.label(r.position.x,616,h.trade_yield(unit,offer.bonus),16,h.MINT,false,226)
+			h.label(r.position.x,616,h.trade_yield(unit,payout),16,h.MINT,false,226)
 			h.label(r.position.x,639,label,16,h.WHITE,false,226)
 			h.label(r.position.x,661,"%.1f N·m on line"%loads[k],16,h.FAINT,false,226)
 		if held in range(4): h.draw_circle(h.mouse,19.,COLORS[held],false,4.,true)
 	else:
 		var pad := gate(d,line,v,g)
-		var ready := L.aligned(s)
+		var ready := L.aligned(s) and not L.fitted(s,job.car)
 		var tint: Color = h.MINT if job.sealed else h.GOLD if ready else h.EDGE
 		var caption := "Sealed  +25 trade" if job.sealed else "Stamp  +25 trade" if ready else "Passed" if L.progress(s)>.65 else "Stamp at centre"
+		if L.automatic(s,job): caption = "Auto  +25 trade"
+		if fitting or held==9: caption = "Fit "+NAMES[job.car]+" cam"
 		h.panel(pad.x-96,pad.y-31,192,62,h.GOLD if ready and not job.sealed else h.INK,tint,13)
 		h.label(pad.x-96,pad.y+1,caption,17,d.INK if ready and not job.sealed else h.WHITE,true,192)
 		var a := pad+Vector2(-76,17)
 		h.draw_line(a,a+Vector2(152,0),d.INK,9.,true)
 		h.draw_line(a+Vector2(53.2,0),a+Vector2(98.8,0),h.MINT,6.,true)
 		h.draw_circle(a+Vector2(152.*(1.-L.progress(s) if side else L.progress(s)),0),6.,h.WHITE,true,-1.,true)
+		cam_panel(h,s,job,pad)
 	if i<d.links.size() and d.links[i].has("cars"):
 		for k in 4:
 			if not loading and job.car!=k: continue

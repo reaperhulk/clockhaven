@@ -1446,6 +1446,10 @@ After all 33 spans open, the player schedules an eastbound freight run, a westbo
 
 The first service offers a choice between time and torque. Jade earns 45 trade at 3.6 N of cable tension. Iris earns 81 at 5.7 N. Mail adds 45 trade for the requested car. Express adds 24 for the first departure and 32 for a reservation. Stamping a parcel between 35% and 65% of the loaded crossing adds 25 on delivery. A missed stamp never holds up the line.
 
+Delivered freight trade unlocks one stamping cam at each of 250, 1,500, 3,600 and 5,700. A successful hand stamp lets the player assign an available cam to that car until its delivery ends. The assignment lasts for the run. It applies to existing reservations and works offline. Fitted cars seal the parcel when the shaft reaches half the loaded crossing. The reward posts once on arrival. Existing saves retain their trade and start with all earned cams available.
+
+In the chapter model, always taking the earliest pickup took 33m 32s and earned 7,333 trade without stamps. Hand stamping only to fit the four cams yielded 58 additional automatic stamps and 8,883 total trade over the same travel time. A separate route favouring a single equipped car at a time reached 91 automatic stamps but took 51m 56s. The model measures travel without player decision delays.
+
 On the chapter fixture the one-second decision route took 33m 30s and earned 9,808 trade. The four-second route weighted toward higher payouts took 37m 14s and earned 10,420. The longest gap between inputs was 26 seconds on either route. These timings use simulated play with installed high-speed drums. The campaign can reach the chapter with different gear choices and belt positions.
 
 ## Banner Looms

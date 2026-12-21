@@ -16,6 +16,40 @@ static func active(s) -> bool:
 static func reward(s) -> int:
 	return s.fleet.lantern.trade if s.fleet.has("lantern") else 0
 
+# Depot reputation is earned on delivery. Fitting a cam never spends
+# trade or changes the value of an earlier consignment.
+const CAM_MARKS := [250,1500,3600,5700]
+const STAMP := 25
+
+static func fitted(s,car: int) -> bool:
+	return s.fleet.has("lantern") and car in s.fleet.lantern.get("cams",[])
+
+static func next_mark(s) -> int:
+	var used: int = s.fleet.lantern.get("cams",[]).size() if s.fleet.has("lantern") else 0
+	return CAM_MARKS[used] if used<CAM_MARKS.size() else 0
+
+static func available(s) -> bool:
+	var mark := next_mark(s)
+	return mark>0 and reward(s)>=mark
+
+static func can_fit(s) -> bool:
+	if not active(s) or not available(s): return false
+	var job: Dictionary = s.fleet.lantern.live
+	return job.sealed and not fitted(s,job.car)
+
+static func fit(s) -> bool:
+	if not can_fit(s): return false
+	var d: Dictionary = s.fleet.lantern
+	if not d.has("cams"): d.cams = []
+	d.cams.append(d.live.car)
+	return true
+
+static func automatic(s,job: Dictionary) -> bool:
+	return not job.sealed and fitted(s,job.car)
+
+static func payout(s,job: Dictionary) -> int:
+	return job.bonus+(STAMP if automatic(s,job) else 0)
+
 static func west(n: int) -> bool:
 	return n/B.LINKS==1
 
@@ -90,9 +124,9 @@ static func aligned(s) -> bool:
 	return x>=.35 and x<=.65
 
 static func stamp(s) -> bool:
-	if not aligned(s) or s.fleet.lantern.live.sealed: return false
+	if not aligned(s) or s.fleet.lantern.live.sealed or automatic(s,s.fleet.lantern.live): return false
 	s.fleet.lantern.live.sealed = true
-	s.fleet.lantern.live.bonus += 25
+	s.fleet.lantern.live.bonus += STAMP
 	return true
 
 static func tension_load(job: Dictionary) -> float:
@@ -116,13 +150,19 @@ static func limit(s) -> float:
 	if not active(s): return INF
 	var job: Dictionary = s.fleet.lantern.live
 	var h: Dictionary = s.fleet.hive
-	return h.anchor+((job.drop if job.aboard else job.pickup)-h.travel)/s.Honey.ratio(h.gear)
+	var target: float = job.drop if job.aboard else job.pickup
+	if job.aboard and automatic(s,job): target = (job.pickup+job.drop)*.5
+	return h.anchor+(target-h.travel)/s.Honey.ratio(h.gear)
 
 static func finish(s):
 	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
 	var d: Dictionary = s.fleet.lantern
 	if not d.live.aboard:
 		d.live.aboard = true
+	elif automatic(s,d.live):
+		d.live.sealed = true
+		d.live.bonus += STAMP
+		return
 	else:
 		d.trade += d.live.bonus
 		d.records.append(d.live)

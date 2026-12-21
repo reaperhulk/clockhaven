@@ -67,6 +67,8 @@ func run():
 	check_mounts(d)
 	markers(g,d,f)
 	await shot("lantern-start")
+	var fitted := 0
+	var machine := 0
 	for n in L.SIZE:
 		var p: Vector2 = f.dock(d,line,v,g)
 		assert(Rect2(64,305,1152,233).has_point(p),str([n,p]))
@@ -91,6 +93,8 @@ func run():
 			assert(f.planning)
 			if n in [0,33,66]: await shot("lantern-book-"+str(n))
 			var car := Freight.pick(s,n+1,true)
+			if L.available(s) and not L.fitted(s,s.fleet.lantern.live.car): car = s.fleet.lantern.live.car
+			if n==12: await shot("lantern-equipped")
 			var badge: Vector2 = f.marker(g,d.links[L.link(n+1)].cars[car],f.dock(d,line,v,g))
 			gesture(g,badge if n%2==0 else f.plate(car).get_center(),f.dock(d,line,v,g))
 			frame(g)
@@ -99,9 +103,43 @@ func run():
 				press(g,f.NEXT.get_center())
 				assert(L.can_book(s))
 		var job: Dictionary = s.fleet.lantern.live
+		var automated := L.automatic(s,job)
+		var expected := L.payout(s,job)
+		var before := L.reward(s)
 		for step in 200:
 			if L.count(s)>n: break
 			s.advance(.5)
+			if n>0 and job.aboard and L.count(s)==n:
+				if automated:
+					assert(job.sealed==(L.progress(s)>=.5))
+					if job.sealed and machine==0:
+						frame(g)
+						assert(d.links[L.link(n)].seal.visible)
+						await shot("lantern-auto")
+						machine += 1
+				elif L.available(s) and L.aligned(s) and not job.sealed:
+					frame(g)
+					var gate: Vector2 = f.gate(d,line,v,g)
+					var panel: Vector2 = f.CAM.get_center()
+					press(g,gate)
+					assert(L.can_fit(s))
+					if fitted==0:
+						frame(g)
+						await shot("lantern-fit")
+						gesture(g,panel,Vector2(40,490))
+						assert(not f.fitting and L.can_fit(s))
+						press(g,panel)
+						assert(f.fitting)
+						frame(g)
+						await shot("lantern-armed")
+						press(g,gate)
+					else:
+						gesture(g,panel,gate)
+					assert(L.fitted(s,job.car) and not f.fitting and L.reward(s)==before)
+					fitted += 1
+					if fitted==4:
+						frame(g)
+						await shot("lantern-all")
 			if n==0 and job.aboard and L.count(s)==0:
 				frame(g)
 				var b: Dictionary = d.links[0]
@@ -109,14 +147,18 @@ func run():
 				assert(b.cars[job.car].position.distance_to(d.path(b,distance))<.0001)
 				if L.aligned(s) and not job.sealed:
 					assert(is_equal_approx(predicted,s.North.cam_load(s)),str([predicted,s.North.cam_load(s)]))
+					assert(not b.seal.visible)
 					await shot("lantern-live")
 					press(g,g.screen_point(b.parcel.global_position+Vector3.UP*.88))
 					assert(job.sealed and not L.stamp(s))
 					frame(g)
+					assert(b.seal.visible)
 					await shot("lantern-stamped")
 		frame(g)
 		frame(g)
 		assert(L.count(s)==n+1)
+		if automated: assert(L.reward(s)==before+expected)
+	assert(fitted==4 and machine>0)
 	await shot("lantern-done")
 	press(g,d.BACK.get_center())
 	frame(g)

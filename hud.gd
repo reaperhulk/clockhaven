@@ -4120,6 +4120,7 @@ func controls_menu():
 				["Drag car, pin or card","Book at the gold ring"],
 				["Or tap car, then gold","Same action"],
 				["Tap Stamp at centre","+25 trade on delivery"],
+				["Drag cam to stamp","Automate this car"],
 				["Next crossing","Reserve a transfer"],
 				["Cancel booking","Refund the reservation"],
 				["V","Crown Line overview"]])

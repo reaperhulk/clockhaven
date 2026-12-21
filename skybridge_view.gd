@@ -108,6 +108,8 @@ func rig(map,b: Dictionary,drums: Vector2i):
 	b.wheels = [null,null]
 	b.car = null
 	b.erase("cars")
+	b.erase("parcel")
+	b.erase("seal")
 	for side in 2:
 		if drums[side]<0: continue
 		var r: float = B.RADII[drums[side]]

@@ -379,12 +379,14 @@ The capture uses the Skybridges playtest fixture and checks all 20 latch events.
 
 ### Lantern Freight
 
-Open **Display → Choose chapter → Lantern Freight**. Try three deliveries.
+Open **Display → Choose chapter → Lantern Freight**. Try six deliveries.
 
 1. Drag the numbered marker of the earliest pickup to the gold ring. Compare the card’s line torque with the maximum beside the rpm display. Can you tell which moving car will collect your parcel and when the drive takes the load?
 2. Use **Next crossing** to book Iris, cancel the booking, then reserve a different car. Is it clear when the transfer clock starts?
 3. Try stamping the parcel itself as it crosses the middle of the bridge. On the next delivery, skip the stamp. How much extra brass per turn did the stamp earn? Was it worth watching the belt?
 4. Watch the governor change gears on a heavy delivery. Can you explain why the brass per second changes while the quoted gain in Overdrive stays the same?
+5. Reach 250 freight trade. Which car would you automate first? Hand stamp that car and fit a cam before it arrives. Reserve it again. Does the gold seal appear at the midpoint, and can you tell whether the quoted trade already includes the bonus?
+6. If another car arrives sooner, which one would you book?
 
 Report the first point where you lost track of the parcel or felt you were waiting for the machine.
 

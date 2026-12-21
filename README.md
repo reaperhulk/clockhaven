@@ -1146,6 +1146,8 @@ with an empty output directory. Play the numbered JPEGs at 10 fps for normal spe
 
 Choose **Next crossing** during a delivery to reserve the next car. Transfer times start at the current delivery. **Cancel booking** refunds the reservation. For an extra 25 trade, tap the parcel or **Stamp** while the white dot is in the teal band. Missing the stamp still delivers the parcel.
 
+**Fit a stamping cam.** Earn 250 trade in Lantern Freight, then hand stamp a car you want to automate. Before it arrives, drag the gold cam panel onto the stamp above the bridge, or tap the panel and then the stamp. The car keeps its cam for the run. Its future deliveries stamp themselves at the halfway point, even if you already booked the car. **Auto** quotes include the 25 trade. More cams unlock at 1,500, 3,600 and 5,700 freight trade. You keep all your trade and can save a cam for a different car.
+
 **Weave the street banners.** After all 99 Lantern Freight deliveries, open **Banner Looms**. Tap the seven keys to match the top row of diamonds. Hold one to see which threads it changes. Pull from the gold spindle to the teal spindle to weave a band for 300 million brass. Reverse the pull on the next pass.
 
 The first two banners have independent keys. On banners 3–10 a key also flips its right neighbour. From banner 11 onward it flips both neighbours. Gold thread increases the load. Each match earns trade, and a perfect band earns an extra 40. Any pattern works. You can prepare the next band while the shuttle crosses, and your draft survives saving and leaving the loom.

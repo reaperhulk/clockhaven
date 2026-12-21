@@ -21,8 +21,91 @@ static func pick(s,n: int,premium: bool) -> int:
 			best = cost
 	return car
 
+func cams(s):
+	assert(not L.available(s) and not L.fit(s))
+	# A depot from an older save has no cam field. Reach the first
+	# unlock with actual stamped deliveries, then reserve the same car.
+	var elapsed := 0.
+	var manual := 0
+	var auto := 0
+	var last := -1
+	var planned := -1
+	for n in L.SIZE:
+		var car := mini(3,last+1) if L.available(s) else maxi(0,last)
+		if not L.active(s): assert(L.send(s,car))
+		var d: Dictionary = s.fleet.lantern
+		var job: Dictionary = d.live
+		var before := L.reward(s)
+		var bonus: int = job.bonus
+		var machine := L.fitted(s,job.car)
+		if machine:
+			assert(L.payout(s,job)==bonus+25)
+			auto += 1
+		elif L.available(s) and L.can_book(s):
+			assert(L.send(s,job.car))
+			planned = n+1
+		assert(not L.fit(s))
+		if n==planned:
+			assert(machine and last==job.car)
+			assert(s.save_game()==OK)
+			var saved = preload("res://kingdom.gd").new()
+			saved.restore(0.)
+			assert(L.fitted(saved,job.car))
+			var copy = saved.simulation_copy()
+			copy.couplings[4] = 0
+			copy.advance_offline(240.)
+			assert(not copy.fleet.lantern.live.sealed and L.count(copy)==n)
+			saved.advance_offline(240.)
+			assert(L.count(saved)==n+1 and L.reward(saved)==before+bonus+25)
+		for j in 600:
+			if L.count(s)>n: break
+			if machine:
+				assert(job.sealed==(L.progress(s)>=.5))
+				assert(not L.stamp(s) and not L.fit(s))
+			elif L.aligned(s) and not job.sealed:
+				assert(L.stamp(s))
+				manual += 1
+				var eligible := L.available(s)
+				assert(L.fit(s)==eligible and not L.fit(s))
+				if eligible:
+					last = job.car
+					assert(L.fitted(s,last) and L.payout(s,job)==bonus+25)
+					print("Fitted ",last," after ",n," deliveries at ",before," trade")
+			assert(L.reward(s)==before)
+			s.advance(.25)
+			elapsed += .25
+		assert(L.count(s)==n+1 and L.reward(s)==before+bonus+25)
+	assert(L.next_mark(s)==0 and not L.available(s) and auto>85 and manual+auto==99)
+	print("Cam route | ",elapsed," s | ",manual," hand stamps | ",auto," automatic | ",L.reward(s)," trade")
+
+# Match the earliest-pickup policy. Only hand stamp to fit a new cam.
+func dispatch(s,install: bool) -> Vector3i:
+	var ticks := 0
+	var manual := 0
+	var automated := 0
+	for n in L.SIZE:
+		if not L.active(s): assert(L.send(s,pick(s,n,false)))
+		if L.can_book(s): assert(L.send(s,pick(s,n+1,false)))
+		var job: Dictionary = s.fleet.lantern.live
+		if L.automatic(s,job): automated += 1
+		for j in 300:
+			if L.count(s)>n: break
+			if install and L.available(s) and not L.fitted(s,job.car) and L.aligned(s):
+				assert(L.stamp(s) and L.fit(s))
+				manual += 1
+			s.advance(.5)
+			ticks += 1
+		assert(L.count(s)==n+1)
+	if install: assert(manual==4)
+	print("Earliest pickup | ",ticks*.5," s | ",manual," hand | ",automated," auto | ",L.reward(s)," trade")
+	return Vector3i(ticks,L.reward(s),manual+automated)
+
 func _initialize():
 	var state = setup()
+	cams(state.simulation_copy())
+	var baseline := dispatch(state.simulation_copy(),false)
+	var equipped := dispatch(state.simulation_copy(),true)
+	assert(baseline.x==equipped.x and equipped.y==baseline.y+25*equipped.z)
 	for premium in [false,true]:
 		var s = state.simulation_copy()
 		var elapsed := 0.
