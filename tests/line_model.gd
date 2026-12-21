@@ -119,6 +119,75 @@ func check_drum(s):
 	assert(is_equal_approx(loaded.brass,stepped.brass))
 	print("Drum trip ",id," predicted ",eta.z," measured ",time)
 
+func check_plans(s):
+	var copies := 0
+	for n in L.SIZE:
+		var source := L.pattern(s)
+		if n<5:
+			assert(source==-1 and not L.copy_train(s))
+			for j in 3:
+				assert(L.fit(s,choice(s,true)))
+				if n==4 and j==2:
+					check_reservation(s)
+				s.advance(80.)
+		else:
+			assert(source>=0 and not L.missed(s,source))
+			var funds: float = s.brass
+			s.brass = 3*L.COST-1
+			assert(not L.copy_train(s) and not L.active(s) and s.brass==3*L.COST-1)
+			s.brass = funds
+			var times := L.plan_times(s,L.installed(s,source))
+			var estimate := times[0].x+times[1].x+times[2].x
+			assert(is_finite(estimate))
+			assert(L.copy_train(s) and not L.copy_train(s) and L.reserved(s)==2)
+			assert(s.brass==funds-3*L.COST and L.count(s)==3*n)
+			if n==5:
+				for lift in 3:
+					var test = s.simulation_copy()
+					var t := 0.
+					while L.active(test) and t<240.:
+						if L.stage(test)==lift and L.available(test) and L.progress(test)>=L.PICKUP:
+							assert(L.widen(test))
+						test.advance(.25)
+						t += .25
+					print("Wide ",lift," projected saving ",times[lift].y," measured ",estimate-t)
+					assert(absf(estimate-times[lift].y-t)<1.)
+				var partial = s.simulation_copy()
+				assert(L.cancel(partial) and partial.brass==funds-L.COST)
+				partial.advance(120.)
+				assert(L.count(partial)==16 and not L.queued(partial))
+			if n==5:
+				var elapsed := 0.
+				while L.active(s) and elapsed<240.:
+					s.advance(.25)
+					elapsed += .25
+				print("Plan predicted ",estimate," measured ",elapsed)
+				assert(absf(elapsed-estimate)<1.)
+			else: s.advance_offline(240.)
+			assert(L.installed(s,n)==L.installed(s,source))
+			copies += 1
+		assert(L.stars(s)==n+1 and L.reward(s)==126*(n+1))
+	assert(copies==37 and L.pattern(s)==-1 and not L.copy_train(s))
+	print("Crown plans | ",copies," copies | ",L.stars(s)," seals")
+
+func check_reservation(s):
+	var trial = s.simulation_copy()
+	var funds: float = trial.brass
+	assert(L.pattern(trial)==2 and L.copy_train(trial) and L.reserved(trial)==3)
+	assert(L.cancel(trial) and trial.brass==funds and not L.cancel(trial))
+	assert(L.copy_train(trial) and trial.save_game()==OK)
+	var loaded = preload("res://kingdom.gd").new()
+	loaded.restore(0.)
+	assert(L.reserved(loaded)==3)
+	var slot: int = loaded.couplings[4]
+	loaded.couplings[4] = 0
+	loaded.advance_offline(240.)
+	assert(L.count(loaded)==14 and L.reserved(loaded)==3)
+	loaded.couplings[4] = slot
+	loaded.advance_offline(240.)
+	assert(L.count(loaded)==18 and L.stars(loaded)==6 and not L.queued(loaded))
+	assert(not loaded.fleet.line.has("plan"))
+
 func _initialize():
 	combinations()
 	var menu = preload("res://chapters.gd").new()
@@ -182,6 +251,7 @@ func _initialize():
 		if seal: assert(L.stars(s)==42)
 		print("Crown Line | ",L.stars(s)," seals | ",total," s | longest ",worst)
 		if not seal: recover(s)
+	check_plans(menu.load_start(survey,18))
 	print("PASS: line model")
 	quit()
 

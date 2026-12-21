@@ -341,9 +341,10 @@ Compare the three plinth times. Which is the quickest route that still earns a s
 2. While the plinth rises, queue **34 → 34** on the next shaft. Tap the queued pair to refund it, then fit it again. Did you notice when it engaged?
 3. Fit **40 → 28** for the beacon. While it rises, reserve a pair on the next platform. Can you tell which station the seal and beacon targets refer to? Watch for the moment the reserved gears engage.
 4. Check that the first station earns a seal. On the next street, try prioritizing speed. Was it clear which earlier choices would cost a seal?
-5. During the fifth beacon lift, follow the gold ring to Street 2. Stage a pair and return to the beacon. Can you tell which drive is carrying the load and when the reservation engages?
-6. Press **V** and trace the turning wheels back to Eastworks. Report any gaps or jumps.
-7. While beacon 42 rises, choose **First bridge**. Fit drums that match rim speeds. Is it clear when you can pull the belt and what the haul will cost?
+5. Earn the seal at station 3. During the fifth beacon lift, follow the gold ring to Street 2 and tap **Copy plan 03**. What will run automatically? Which lift would you use the wide drum on?
+6. Reserve the plan on the new socket. Check the refund before and after the plinth starts. Can you take back control of the gallery while the plinth keeps turning?
+7. Press **V** and trace the turning wheels back to Eastworks. Report any gaps or jumps.
+8. While beacon 42 rises, choose **First bridge**. Fit drums that match rim speeds. Is it clear when you can pull the belt and what the haul will cost?
 
 ### Recovering a gallery seal
 

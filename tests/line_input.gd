@@ -150,7 +150,26 @@ func run():
 		var socket: Vector2 = d.socket(v,g)
 		assert(Rect2(60,205,1160,357).has_point(socket),str([i,socket]))
 		var tile: Vector2 = d.plate(k).get_center()
-		if i==0:
+		if i==15:
+			var funds: float = s.brass
+			assert(L.pattern(s)==2)
+			await shot("line-plan")
+			press(g,d.PLAN.get_center())
+			assert(d.selected==d.COPY and s.brass==funds)
+			g.hud.queue_redraw()
+			await shot("line-preview")
+			press(g,socket)
+			assert(L.reserved(s)==2 and s.brass==funds-3*L.COST)
+			g._process(.05)
+			await shot("line-copied")
+			press(g,d.plate(1).get_center())
+			assert(not L.queued(s) and L.active(s))
+		elif i==18:
+			gesture(g,d.PLAN.get_center(),socket)
+			assert(L.reserved(s)==2)
+		elif i in [19,20]:
+			assert(L.reserved(s)==20-i)
+		elif i==0:
 			var funds: float = s.brass
 			var direct: Vector2 = d.plate(1).get_center()
 			press(g,direct)
@@ -225,11 +244,42 @@ func run():
 				assert(d.bays[1].pairs.is_empty())
 				press(g,d.plate(1).get_center())
 				assert(s.brass==funds and not L.queued(s))
+		if i==14:
+			settle(g)
+			g.update_camera()
+			press(g,d.route_point(v,g))
+			settle(g)
+			g.update_camera()
+			assert(d.scouting)
+			var funds: float = s.brass
+			gesture(g,d.PLAN.get_center(),d.socket(v,g))
+			assert(L.reserved(s)==3 and s.brass==funds-3*L.COST)
+			g.hud.queue_redraw()
+			await shot("line-reserve")
+			press(g,d.plate(1).get_center())
+			assert(not L.queued(s) and s.brass==funds)
 		if i==4:
 			await shot("line-bonus")
 			await live_refit(g,v,s)
 			continue
-		g._process(65.)
+		if i==18:
+			for frame in 120:
+				if L.progress(s)>=L.PICKUP: break
+				g._process(.25)
+			var hub: Vector2 = d.drum_point(v,g)
+			gesture(g,hub,hub+Vector2.RIGHT*92.)
+			assert(L.wide(s) and L.reserved(s)==2)
+			g._process(.2)
+			await shot("line-sleeve")
+		if i in [18,19]:
+			for frame in 140:
+				if L.count(s)>i: break
+				g._process(.5)
+			assert(L.active(s))
+			settle(g)
+			g.update_camera()
+			await shot("line-auto"+str(i))
+		else: g._process(65.)
 		assert(L.count(s)==i+1)
 		check(v,s,i/3)
 		if i==2: await shot("line-first")

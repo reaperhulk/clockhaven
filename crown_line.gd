@@ -94,10 +94,41 @@ static func prepare(s,k: int) -> bool:
 	s.fleet.line.next = k
 	return true
 
+# A finished seal teaches one three-pair train. Prefer the most
+# recent matching build so a different plinth can be taught by hand.
+static func pattern(s) -> int:
+	if queued(s) or next_stage(s)!=0 or count(s)>=3*SIZE: return -1
+	var n := next_site(s)
+	for i in range(count(s)/3-1,-1,-1):
+		if target(i)==target(n) and seal(i)==seal(n) and not missed(s,i): return i
+	return -1
+
+static func copy_train(s) -> bool:
+	var source := pattern(s)
+	if source<0 or s.brass<3*COST: return false
+	var gears := installed(s,source)
+	if active(s):
+		if not prepare(s,gears[0]): return false
+	else:
+		if not fit(s,gears[0]): return false
+	s.brass -= 2*COST
+	var w: Dictionary = s.fleet.line
+	if w.has("next"):
+		w.plan = gears.slice(1)
+	else:
+		w.next = gears[1]
+		w.plan = [gears[2]]
+	return true
+
+static func reserved(s) -> int:
+	if not queued(s): return 0
+	return 1+s.fleet.line.get("plan",[]).size()
+
 static func cancel(s) -> bool:
 	if not queued(s): return false
+	s.brass += COST*reserved(s)
 	s.fleet.line.erase("next")
-	s.brass += COST
+	s.fleet.line.erase("plan")
 	return true
 
 static func demand(s,n: int,j: int,r: float) -> float:
@@ -111,13 +142,34 @@ static func torque(s,k: int) -> float:
 # Hive load, output rpm, North shaft demand and available torque.
 static func preview(s,k: int) -> Vector4:
 	if not legal(s,k): return Vector4.ZERO
-	var r := pow(40./28.,next_power(s)+k-1)
-	var load := demand(s,next_site(s),next_stage(s),r)
+	return projection(s,next_site(s),next_stage(s),next_power(s)+k-1)
+
+static func projection(s,n: int,j: int,e: int,drum := 1.) -> Vector4:
+	var r := pow(40./28.,e)
+	var load := demand(s,n,j,r)*drum
 	if not s.couplings[4]: return Vector4(load,0.,0.,0.)
 	var extra := load-load_at(s)
 	var gear: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) else s.Honey.gear(s)
 	var drive: Vector3 = s.Honey.forecast(s,gear,extra)
 	return Vector4(load,drive.z*s.Rime.ratio(s)*r,drive.x,drive.y)
+
+# Normal drum estimate for the three lifts, excluding any current
+# beacon. Each pair replaces the previous load on the shared drive.
+# Each row holds normal seconds and savings if the sleeve is fitted
+# at the first opportunity. A nonpositive saving favors the normal drum.
+static func plan_times(s,gears: Array) -> Array[Vector2]:
+	var n := next_site(s)
+	var e := 0
+	var rows: Array[Vector2] = []
+	for j in 3:
+		e += gears[j]-1
+		var rpm := projection(s,n,j,e).y
+		var wide_rpm := projection(s,n,j,e,WIDE).y
+		var work := 60.*lift_turns(n,j)
+		var normal := work/rpm if rpm>.001 else INF
+		var saved := (1.-PICKUP)*(normal-work/(wide_rpm*WIDE)) if wide_rpm>.001 and is_finite(normal) else -INF
+		rows.append(Vector2(normal,saved))
+	return rows
 
 # After a plinth the difference determines the one gallery pair
 # that earns the seal. At the beacon the gallery is already fixed.
@@ -206,7 +258,10 @@ static func finish(s):
 	w.parts.append(w.k)
 	if w.has("next"):
 		w.k = w.next
-		w.erase("next")
+		if w.has("plan"):
+			w.next = w.plan.pop_front()
+			if w.plan.is_empty(): w.erase("plan")
+		else: w.erase("next")
 		w.start = s.Honey.travel(s)
 	else: w.start = -1.
 	s.Honey.tune(s)

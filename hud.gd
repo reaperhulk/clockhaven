@@ -4147,8 +4147,8 @@ func controls_menu():
 				control_section(670,175,"Crown Line",[
 					["Pull ring ← / ↓ / →","Slow / Direct / Fast"],
 					["Tap pair / again","Preview torque / cancel"],
-					["One valid pair","Tap ring for 65M"],
-					["Next ring","Queue during lift"],
+					["Copy plan","Drag to repeat a sealed train"],
+					["One valid pair","Tap ring to fit or queue"],
 					["Turning hub","Pull out for a wide drum"],
 					["Refit","Recover a seal during a lift"],
 					["V / Sky Bells","See the line / return to scores"]])

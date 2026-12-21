@@ -390,6 +390,8 @@ func toggle(v,g):
 
 const SHAFT := 67
 const DRUM := 68
+const COPY := 69
+const PLAN := Rect2(56,577,173,93)
 const RADIUS := .54
 const PULL := 66.
 const Metal = preload("res://metalwork.gd")
@@ -526,6 +528,9 @@ func press(v,g,p: Vector2) -> bool:
 	elif route_available(g.state) and route_hit(v,g,p):
 		held = 65
 	elif not route_available(g.state) or scouting:
+		if PLAN.has_point(p) and L.pattern(g.state)>=0:
+			held = COPY
+			return true
 		if selected<0 and L.count(g.state)<L.SIZE*3 and not L.queued(g.state) and p.distance_to(socket(v,g))<=52.:
 			grip = p
 			held = SHAFT
@@ -603,6 +608,11 @@ func release(v,g,p: Vector2):
 		if selected<0:
 			notice = "Pull left for Reduction, down for Direct or right for Overdrive"
 			return
+	if pick==COPY:
+		selected = -1 if selected==COPY and PLAN.has_point(p) else COPY
+		if PLAN.has_point(p):
+			g.play_sound(g.SEAT,-14.)
+			return
 	if pick in range(3):
 		if not L.legal(s,pick):
 			notice = "That pair cannot reach the required ratio"
@@ -615,11 +625,12 @@ func release(v,g,p: Vector2):
 	if pick!=SHAFT and p.distance_to(socket(v,g))>74.:
 		selected = -1
 		return
-	if (L.prepare(s,selected) if L.active(s) else L.fit(s,selected)):
+	var fitted := L.copy_train(s) if selected==COPY else L.prepare(s,selected) if L.active(s) else L.fit(s,selected)
+	if fitted:
 		g.play_sound(g.LATCH,-9.)
 		selected = -1
 		g.save()
-	else: notice = "Finish the other job first" if s.Post.busy(s) else "Need 65M brass"
+	else: notice = "Finish the other job first" if s.Post.busy(s) else "Need 195M brass" if selected==COPY else "Need 65M brass"
 
 func label_ratio(e: int) -> String:
 	return ["7:10","1:1","10:7"][e+1]
@@ -718,12 +729,13 @@ func overlay(v,h) -> Array:
 			h.panel(aim.x-58,aim.y-17,116,34,INK,GOLD,12)
 			h.label(aim.x-58,aim.y+6,"Reserved",17,GOLD,true,116)
 		h.panel(511,577,258,93,h.INK,h.GOLD,14)
-		h.label(511,606,"Queued   •   "+L.NAMES[s.fleet.line.next],17,GOLD,true,258)
-		h.label(511,641,"Tap to refund 65M",17,h.WHITE,false,258)
+		var pending := L.reserved(s)
+		h.label(511,606,"%d queued   •   %s next"%[pending,L.NAMES[s.fleet.line.next]],17,GOLD,true,258)
+		h.label(511,641,"Tap to refund %dM"%(65*pending),17,h.WHITE,false,258)
 	elif L.next_stage(s)<3:
 		var step := L.next_stage(s)
 		if live: help = "Queue "+L.PART[step]+"   •   "+help
-		var choice := held if held in range(3) else selected
+		var choice := held if held in range(3) or held==COPY else selected
 		var gripping := held==SHAFT and pressed_pair==L.count(s)
 		if gripping: choice = shaft_choice(s,g.north.pointer)
 		var cue := live and p>=L.cue(s)
@@ -744,7 +756,32 @@ func overlay(v,h) -> Array:
 			var hint := ("Tap to queue" if live else "Tap to fit") if single>=0 or selected>=0 else "Pull to queue" if cue else "Pull ring"
 			h.panel(aim.x-48,aim.y-16,96,32,INK,rim,11)
 			h.label(aim.x-48,aim.y+6,hint,15,rim,true,96)
-		if held in range(3) and L.legal(s,held):
+		if step==2 and L.next_power(s)==L.seal(upcoming) and upcoming<5:
+			title = "Light the beacon to save this train for matching stations"
+		var template := L.pattern(s)
+		if template>=0:
+			if not live: help = "Drag a plan to repeat all three lifts, or fit one pair"
+			var tint: Color = GOLD if choice==COPY else MINT
+			h.panel(PLAN.position.x,577,PLAN.size.x,93,h.INK,tint,14)
+			h.label(PLAN.position.x,601,"Copy plan %02d"%(template+1),17,tint,true,173)
+			h.label(PLAN.position.x,627,"3 pairs   •   195M",16,h.WHITE,false,173)
+			h.label(PLAN.position.x,654,"+126 trade",16,MINT,false,173)
+			if choice==COPY:
+				var gears := L.installed(s,template)
+				var times := L.plan_times(s,gears)
+				var seconds := times[0].x+times[1].x+times[2].x
+				h.panel(282,199,716,71,h.INK,h.EDGE,14)
+				for j2 in 3:
+					var x := 283+238*j2
+					var row := times[j2]
+					var speed := "%.1f s"%row.x if is_finite(row.x) else "Stall"
+					var saving := "Wide saves %.1f s"%row.y if row.y>.05 else "Keep normal drum"
+					h.label(x,226,"%s   •   %s"%[L.PART[j2],speed],17,GOLD,true,238)
+					h.label(x,253,saving,16,MINT if row.y>.05 else h.FAINT,false,238)
+				var duration := "~%.0f s"%seconds if is_finite(seconds) else "Drive stalls"
+				title = "3 lifts   •   %s   •   195M brass   •   +126 trade"%duration
+				help = " → ".join([L.NAMES[gears[0]],L.NAMES[gears[1]],L.NAMES[gears[2]]])+"   •   One wide drum at 25%"
+		if held==COPY or (held in range(3) and L.legal(s,held)):
 			h.draw_line(g.north.pointer,aim,Color(GOLD,.8),3.,true)
 			h.draw_circle(g.north.pointer,17.,GOLD,false,4.,true)
 		for k in 3:
