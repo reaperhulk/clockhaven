@@ -392,7 +392,20 @@ func check_next_purchase():
 					var target: int = s.PROJECT_COSTS[site-1][step+1]
 					s.brass = price if funded else price*0.3
 					game.hud.lift_times(s,site)
+					var name: String = s.PROJECTS[site-1][step+1]
+					assert(game.hud.next_build(s,site)==name)
+					assert(game.hud.torque_panel().size.y==213)
 					for i in 2:
+						var shifted = s.simulation_copy()
+						shifted.shift(not fast)
+						if funded: assert(shifted.invest(site,step,i+1))
+						else: assert(shifted.stage(site,i+1))
+						var route = game.hud.lift_paths[1][i]
+						assert(route.followup==name and is_finite(route.ready))
+						shifted.advance(route.ready-.001)
+						assert(shifted.projects[site-1]==step or shifted.brass<target)
+						shifted.advance(.002)
+						assert(shifted.invest(site,step+1,1))
 						var live = s.simulation_copy()
 						if funded: assert(live.invest(site,step,i+1))
 						else: assert(live.stage(site,i+1))
@@ -671,6 +684,64 @@ func roller_choice():
 	staged_purchases()
 	game.free()
 
+# Start at the actual two-press fork, inspect both drives, then fit
+# Reduction and let the motor run up to the predicted purchase.
+func check_terraces():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [2,2,0,0]
+	game.island.populate(s)
+	game.fly_to(1)
+	settle()
+	s.brass = 70
+	s.speed = s.steady_speed(false)
+	game._process(0)
+	var hud = game.hud
+	hud.lift_times(s,1)
+	assert(hud.pair_reward(0,1,1)=="Funds next first" and hud.pair_reward(1,1,1)=="Faster lift")
+	var shifted: float = hud.lift_paths[1][0].ready
+	assert(hud.next_build(s,1)=="Roof spires")
+	await photo("terraces")
+	for fast in [true,false]:
+		var shift := InputEventKey.new()
+		shift.keycode = KEY_X
+		shift.pressed = true
+		game._input(shift)
+		assert(s.drive==fast)
+		game._process(0)
+		hud.lift_times(s,1)
+		if fast:
+			assert(absf(shifted-hud.lift_paths[0][0].ready)<.001)
+			assert(hud.pair_reward(0,1,1).begins_with("Lift"))
+			await photo("terraces-speed")
+	var line = game.island.districts.lines[1]
+	var hub: Vector2 = game.screen_point(line.origin)
+	button(game.screen_point(line.ports[0]),true)
+	move(hub)
+	game._process(0)
+	assert(game.connected_drag==1)
+	await photo("terraces-fit")
+	button(hub,false)
+	game._process(0)
+	assert(s.order==1 and s.ordered_slot==1)
+	hud.lift_times(s,1)
+	var deadline: float = hud.lift_paths[0][0].ready
+	await photo("terraces-plan")
+	for tick in floori((deadline-.05)*24): game._process(1./24.)
+	assert(s.projects[0]==1 and s.brass<s.PROJECT_COSTS[0][1])
+	game._process(.15)
+	assert(s.brass>=s.PROJECT_COSTS[0][1])
+	await photo("terraces-spires")
+	s.brass = 10000
+	hud.quote_age = 1
+	hud.lift_times(s,1)
+	assert(hud.next_build(s,1).is_empty() and hud.torque_panel().size.y==173)
+	game.free()
+
 func check_crossing():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -899,6 +970,12 @@ func check_window(site: int, late := false):
 
 func run():
 	if gallery: DirAccess.make_dir_recursive_absolute(gallery)
+	if OS.get_cmdline_user_args().is_empty() or "--terraces" in OS.get_cmdline_user_args():
+		await check_terraces()
+	if "--terraces" in OS.get_cmdline_user_args():
+		print("PASS: terraces")
+		quit()
+		return
 	if OS.get_cmdline_user_args().is_empty() or "--purchases" in OS.get_cmdline_user_args():
 		await roller_choice()
 	if "--purchases" in OS.get_cmdline_user_args():

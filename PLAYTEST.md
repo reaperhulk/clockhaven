@@ -121,6 +121,8 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 ### Sunwheel and Starwatch
 
+**Compare the Terraces.** Before picking up a gear, predict which pair finishes first and which lets you start the Roof spires first. Shift with **X**. Did your choice change? Drag your pair to the teal hub. Does the time to start the spires make sense after the lift?
+
 **Watch Sunwheel open.** Follow the copper pinion on the rim. Can you trace the motion from the ring through the spindle to the shafts? Watch where the two gear pairs rise beside the bridge. Does anything pass through the walkway?
 
 **Trace power across the Sunwheel bridge.** Look down at the two short copper sleeves on the district side. Drag the spare gear toward the hub, pause, then release. Can you tell which pair drives the drum before and after release? Pull the active gear back to the hub early in a lift and turn the rim. Which wheels move with your hand?

@@ -2083,7 +2083,7 @@ func compare_plan(preview := false, follow := false) -> Comparison:
 			if is_finite(wait.seconds):
 				var trial = paid.stage_trial(order,i+1)
 				var available: float = trial.drum_capacity(order,i+1)
-				path = lift_path(trial,order+3,false,follow and not shift_main)
+				path = lift_path(trial,order+3,false,follow)
 				path.ready += wait.seconds
 				path.start_torque = available
 				path.finish += wait.seconds
@@ -2196,7 +2196,7 @@ func compare_pairs(region: int, follow := false) -> Comparison:
 		alternate.shift(not drive)
 		var engaged: bool = jobs.has(region+3) and couplings[region-1]==i+1
 		var option := lift_path(fork,region+3,engaged,follow or (solo and (engaged or phase_index(region+3)==1)))
-		var shifted := lift_path(alternate,region+3)
+		var shifted := lift_path(alternate,region+3,false,follow)
 		result.paths[0].append(option)
 		result.paths[1].append(shifted)
 		result.next_stall[i] = is_finite(option.seconds) and not is_finite(option.finish)

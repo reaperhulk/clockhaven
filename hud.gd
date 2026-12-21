@@ -1512,6 +1512,18 @@ func first_pair_arrow(start: Vector2, outline: PackedVector2Array, end: Vector2,
 		draw_line(tail,tip,color,width,true)
 		draw_polyline(head,color,width,true)
 
+# Call out a reversal at the wheels themselves. Leave the normal
+# income comparison alone when there is no meaningful tradeoff.
+func pair_reward(i: int, brass: float, seconds: float) -> String:
+	var path = lift_paths[0][i]
+	var other = lift_paths[0][1-i]
+	if is_finite(path.ready) and is_finite(other.ready) and next_build(game.state,game.region):
+		var lead: float = other.finish-path.finish
+		var funding_lead: float = other.ready-path.ready
+		if lead>.5 and funding_lead<-.5: return "Faster lift"
+		if lead<-.5 and funding_lead>.5: return "Funds next first"
+	return lift_income(brass,seconds)
+
 func lift_income(brass: float, seconds: float) -> String:
 	var rate := brass/maxf(seconds,0.000001)
 	var rate_text: String = amount(roundf(rate)) if rate>=100 else "%.1f" % rate
@@ -1658,7 +1670,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			if region!=s.order:
 				if not is_finite(funding.x): note = "Reduce load"
 				elif stuck: note = "Check torque"
-				else: note = lift_income(path.minted,path.seconds)
+				else: note = pair_reward(i,path.minted,path.seconds)
 			label(x,y+60,note,13,tint,false,142)
 			continue
 		var engaged: bool = s.jobs.has(region+3) and selected!=0
@@ -1706,7 +1718,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		if s.overloaded() and engaged:
 			label(x,y+60,"%.1f N·m available" % s.drum_capacity(region,i+1),13,MINT,false,142)
 			continue
-		label(x,y+60,lift_income(minted[i],times[i]),14,GOLD,false,142)
+		label(x,y+60,pair_reward(i,minted[i],times[i]) if not engaged else lift_income(minted[i],times[i]),14,GOLD,false,142)
 
 	if s.overloaded() and not game.connected_drag and not game.turning_rim and not game.winding_hub:
 		var plan = s.recovery(region)
@@ -1877,12 +1889,26 @@ func mill_drum_tip(s) -> String:
 func payment_offer(s, region: int) -> bool:
 	return region>0 and s.order==region and (s.payment_shift or (not s.drive and s.jobs.is_empty() and payment_gain>=1.0))
 
+# A simple drum leaves room to compare when the next project can
+# start. Keep the table compact when both pairs already cover its price.
+func next_build(s, region: int) -> String:
+	if not region: return ""
+	var step: int = s.projects[region-1]
+	if step+1>=s.PROJECTS[region-1].size() or s.LIFTS[region-1][step].size()>2: return ""
+	if quote_key.is_empty() or quote_key[0]!=region: return ""
+	var name: String = s.PROJECTS[region-1][step+1]
+	for row in lift_paths:
+		for path in row:
+			if path.followup==name and is_finite(path.ready) and path.ready>path.finish+.05: return name
+	return ""
+
 func torque_panel() -> Rect2:
 	var s = game.state
 	var region: int = game.region
 	if not region or s.complete(region): return Rect2()
 	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
 	var height := 290 if stages else 173
+	if next_build(s,region): height += 40
 	if payment_offer(s,region): height += 52
 	if mill_option(s,region): height += 136
 	if stages and shift_cue(s,region): height += 50 if is_finite(purchase_gain(s,region)) else 30
@@ -2023,6 +2049,7 @@ func stages(s, region: int):
 			note = margin_hint
 		label(41,216,note,14,color)
 	var cue := shift_cue(s,region)
+	var next := next_build(s,region)
 	var top := area.end.y-152
 	if payment_offer(s,region):
 		top -= 52
@@ -2058,13 +2085,16 @@ func stages(s, region: int):
 		if is_finite(gain):
 			var purchase := purchase_cue(lift_paths[0][slot-1].followup,gain)
 			label(34,top+181,purchase,14,GOLD if gain<=-0.05 else FAINT,false,279)
+	var bottom := top+134
+	if next: top -= 40
 	label(41,top,"Drum",14,FAINT)
 	label(135,top,"At start" if s.payment_shift and s.order==region else "Now",14,WHITE,false,84)
 	label(215,top,"X → "+("Torque" if s.drive else "Speed"),14,GOLD,false,99)
 	for i in 2:
-		var y := top+25+i*49
+		var y := top+25+i*(69 if next else 49)
 		var active := slot==i+1
-		if active: panel(34,y-18,279,45,PANEL,EDGE,6)
+		if active: panel(34,y-18,279,65 if next else 45,PANEL,EDGE,6)
+		if next: label(41,y+38,"Next ready",13,GOLD)
 		label(41,y,PAIRS[i],15,WHITE if active else FAINT)
 		var timing := "Incl. wait" if waiting else "To finish"
 		var queued: int = s.cam_slot(region)
@@ -2084,21 +2114,30 @@ func stages(s, region: int):
 			label(x,y,torque_format(capacity,required)%capacity+" N·m",14,color,false,92)
 			var eta := "Stall %d%%" % forecast.stop_percent if shortfall else duration_text(forecast.finish)
 			label(x,y+19,eta,13,color if shortfall or marginal else WHITE,false,92)
+			if next:
+				var ready: float = forecast.ready
+				var earlier: bool = ready+.05<lift_paths[shift][1-i].ready
+				label(x,y+38,duration_text(ready) if is_finite(ready) else "—",14,GOLD if earlier else FAINT,false,92)
 	if s.roller_stage(region):
 		var roller := "%s   ·   Overdrive earns 2× brass" % spec[5]
 		if s.roller_engaged(region): roller = "Roller on   ·   2× brass per turn"
 		elif s.roller_ready(region) and s.output_slot(region)==2:
 			roller = "Hand roller   ·   %s brass / turn" % amount(s.roller_batch())
-		label(23,top+134,roller,14,GOLD,false,301)
+		label(23,bottom,roller,14,GOLD,false,301)
 	else:
 		var outcome := key_result(s,region) if not game.winding_hub else ""
-		if outcome: label(23,top+134,outcome,15,MINT if is_finite(key_finish) else GOLD,false,301)
-		else: label(23,top+134,"RPM = speed    ·    N·m = turning force",14,FAINT,false,301)
+		if outcome: label(23,bottom,outcome,15,MINT if is_finite(key_finish) else GOLD,false,301)
+		elif next:
+			var price: int = s.PROJECT_COSTS[region-1][s.projects[region-1]+1]
+			label(23,bottom,"Next   ·   %s   ·   %d brass"%[next,price],14,GOLD,false,301)
+		else: label(23,bottom,"RPM = speed    ·    N·m = turning force",14,FAINT,false,301)
 
 # The badges resolve tenths of a second. Requote immediately on a
 # shift, load change, plan, or winding stroke. Live RPM bypasses this.
 func lift_times(s, region: int) -> Vector2:
-	var show_next: bool = game.connected_drag==region
+	var step: int = s.projects[region-1]
+	var simple: bool = step+1<s.PROJECTS[region-1].size() and s.LIFTS[region-1][step].size()==2
+	var show_next: bool = game.connected_drag==region or (simple and game.region==region and s.jobs.is_empty())
 	# A second grip may unlock while the price and selected gear
 	# stay the same. Invalidate as soon as the next target changes.
 	var target: int = s.next_tool_price(region) if s.order==region else 0
