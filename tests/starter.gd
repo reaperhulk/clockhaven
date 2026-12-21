@@ -57,6 +57,59 @@ func check_seats(city):
 	assert(clearance>=0.007)
 	print("Winding train | four seated shafts | minimum hub clearance ",clearance)
 
+# A triangle and its folded counterpart must lie beyond one plane
+# tangent to the shaft. All intermediate blends stay on the same side.
+func bore_clearance(mesh: ArrayMesh,shaft: float) -> float:
+	var arrays := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var folded := points
+	if mesh.get_blend_shape_count():
+		folded = mesh.surface_get_blend_shape_arrays(0)[0][Mesh.ARRAY_VERTEX]
+	var gap := INF
+	for j in range(0,indices.size(),3):
+		var axis := Vector3.ZERO
+		for k in 3: axis += points[indices[j+k]].slide(Vector3.UP).normalized()
+		axis = axis.normalized()
+		for k in 3:
+			var index := indices[j+k]
+			gap = minf(gap,minf(points[index].dot(axis),folded[index].dot(axis))-shaft)
+	return gap
+
+func check_bores(city):
+	var density: float = city.pixel_scale
+	var fine: bool = city.force_fine
+	var gap := INF
+	for i in 4:
+		var wheel: Node3D = city.flank_wheels[i]
+		var part: MeshInstance3D = wheel.get_child(0)
+		var pin := 0.
+		for batch in city.wings.get_children():
+			if not batch is MeshInstance3D: continue
+			for vertex in batch.transform*batch.mesh.get_faces():
+				var local: Vector3 = vertex-wheel.get_parent().position
+				if local.y>.2 and local.slide(Vector3.UP).length()<.1:
+					pin = maxf(pin,local.slide(Vector3.UP).length())
+		assert(absf(pin-16*.047*.089)<.0001)
+		for pixels in [1.,100.]:
+			city.flank_slide.sample(city.PICKUP[i%2]-.08)
+			assert(part.mesh.get_blend_shape_count()==1 and wheel.scale==Vector3.ONE)
+			var weight := part.get_blend_shape_value(0)
+			city.wheel_detail(pixels)
+			assert(weight>0. and weight<1. and part.get_blend_shape_value(0)==weight)
+			gap = minf(gap,bore_clearance(part.mesh,pin))
+			city.flank_slide.sample(1.)
+			assert(not part.mesh.get_blend_shape_count())
+			gap = minf(gap,bore_clearance(part.mesh,pin))
+	city.wheel_detail(density,fine)
+	print("Flank pinions | minimum radial clearance ",gap)
+	assert(gap>.002)
+
+func extension_of(wheel: Node3D) -> float:
+	if not wheel.is_visible_in_tree(): return 0.
+	var part: MeshInstance3D = wheel.get_child(0)
+	return 1.-part.get_blend_shape_value(0) if part.mesh.get_blend_shape_count() else 1.
+
 func check_flanks(city):
 	var angles := [city.handwheel.rotation.y]
 	var steps := []
@@ -64,7 +117,7 @@ func check_flanks(city):
 	assert(city.flank_wheels.size()==4)
 	for i in 4:
 		var wheel: Node3D = city.flank_wheels[i]
-		var size := wheel.scale.x if wheel.is_visible_in_tree() else 0.0
+		var size := extension_of(wheel)
 		assert(size>=previous[i]-0.0001 and size-previous[i]<0.08)
 		previous[i] = size
 		if i%2: assert(size<0.01 or previous[i-1]>0.8)
@@ -82,7 +135,8 @@ func check_flanks(city):
 		var contact := (line-driver.rotation.y)*count+(line+PI-wheel.rotation.y)*16
 		var gap := absf(wheel.global_position.y-driver.global_position.y)
 		var edge := 0.075*(wheel.global_basis.y.length()+driver.global_basis.y.length())
-		var reach := (count+2)*0.047*driver.global_basis.x.length()+18*0.047*wheel.global_basis.x.length()
+		var tip := lerpf(city.FLANK_BORE*1.12,18*.047,size)
+		var reach := (count+2)*.047*driver.global_basis.x.length()+tip*wheel.global_basis.x.length()
 		var overlaps := size>0 and reach>=delta.length() and gap<edge-0.000001
 		if overlaps:
 			assert(seated,str(i," ",city.deck.transform," gap ",gap," size ",size))
@@ -405,6 +459,7 @@ func run():
 	if not path:
 		check_thrust(city)
 		check_gearbox(city)
+		check_bores(city)
 		for mode in 3: check_pickup(city,mode)
 		game.free()
 		game = preload("res://main.tscn").instantiate()

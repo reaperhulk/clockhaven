@@ -205,10 +205,12 @@ func gear(parent, pos, r: float, teeth: int, upright := false, speed := 0.0, pha
 	part.material_override = metal
 	wheel.add_child(part)
 	if bore>0:
-		wheel_parts.back().append(Metalwork.fold_casting(part,parent,bore*1.12,bore))
-	elif shaft.y>shaft.x:
+		# A pinion with its own shaft slides independently of its frame.
+		var carrier: Node3D = wheel if shaft.y>shaft.x else parent
+		wheel_parts.back().append(Metalwork.fold_casting(part,carrier,bore*1.12,bore))
+	if shaft.y>shaft.x:
 		drum(axle,UP*(shaft.x+shaft.y)*0.5,r*0.089,shaft.y-shaft.x,BRONZE,-1,8)
-	elif parent!=loose and not on_spindle:
+	elif bore==0. and parent!=loose and not on_spindle:
 		drum(axle,UP*(-0.05),r*0.089,0.14+h*3,BRONZE,-1,8)
 	return wheel
 
@@ -439,8 +441,13 @@ func train(parent, pos, teeth: int, links: Array, pitch := 0.047):
 		drum(parent,base-UP*(JOURNAL_DEPTH/2),0.228,JOURNAL_DEPTH,BRONZE,0.175,16)
 		drum(parent,base+UP*0.013,0.181,0.026,INK,-1,16)
 		drum(parent,base+UP*0.029,0.142,0.006,GOLD,-1,16)
-		flank_wheels.append(gear(parent,pos,next*pitch,next,false,speed,phase,link[2],true,true))
-		flank_wheels.back().get_child(0).material_override = wheel_finish(next,pitch)
+		# Slide over the standing axle. Only metal outside the bore
+		# unfolds, so even the first visible collar clears the shaft.
+		var wheel := gear(parent,pos,next*pitch,next,false,speed,phase,link[2],true,true,FLANK_BORE,Vector2(-JOURNAL_DEPTH-pos.y,.245))
+		var contact: float = PICKUP[flank_wheels.size()%2]
+		flank_slide.stroke(wheel,contact-.153,contact-.002,Vector3.ONE)
+		flank_wheels.append(wheel)
+		wheel.get_child(0).material_override = wheel_finish(next,pitch)
 		flank_drives.append(gears.pop_back())
 		teeth = next
 
@@ -490,6 +497,8 @@ var wings: Node3D
 var flank_wheels: Array[Node3D] = []
 var flank_drives := []
 var flank_finish := Finish.new()
+var flank_slide := Assembly.new()
+const FLANK_BORE := .072
 const PICKUP := [0.36,0.46]
 const TOOTH_HEIGHT := 0.15
 const JOURNAL_DEPTH := 0.185
@@ -1011,6 +1020,8 @@ func terrain():
 	build_handwheel(movement,origin)
 	for sign_x in [-1,1]:
 		train(wings,origin,Train.WINDING_TEETH.x,[[1.88*sign_x,16,COPPER],[1.94*sign_x,16,BRASS]])
+	# A loaded city can start with the first lift already complete.
+	flank_slide.sample(1.)
 	gearbox(movement,origin)
 	for x in [-1,1]:
 		for j in 2:
@@ -2375,16 +2386,13 @@ func turn_flanks(state, input: float, fitting: bool):
 		flank_finish.sample(clampf(inverse_lerp(PICKUP[0],0.50,stroke),0,1))
 	elif seating:
 		flank_finish.clear()
+	if seating: flank_slide.sample(stroke)
 	for j in flank_drives.size():
 		var drive: Array = flank_drives[j]
 		var wheel: Node3D = drive[0]
 		var contact: float = PICKUP[j%2]
 		var angle := input
 		if seating:
-			# Clear the crank tips while the rising deck is still yawed.
-			var size := smoothstep(contact-0.153,contact-0.002,stroke)
-			wheel.visible = size>0.001
-			wheel.scale = Vector3.ONE*maxf(0.001,size)
 			if stroke<contact:
 				angle += span*(contact-stroke)
 				wheel.position.y = TOOTH_HEIGHT+0.045*smoothstep(0,0.06,contact-stroke)

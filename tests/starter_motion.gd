@@ -35,7 +35,7 @@ func sample(_p: Vector2, _down: bool):
 			return
 		for j in 5:
 			var wheel: Node3D = city.handwheel if j==0 else city.flank_wheels[j-1]
-			if not wheel.is_visible_in_tree() or wheel.scale.x<0.99: continue
+			if not wheel.is_visible_in_tree() or (j and extension_of(wheel)<0.99): continue
 			var face := wheel.global_position+Vector3.UP*0.15*1.13
 			var angle := preload("res://tests/motion.gd").enamel_angle(game,image,face,
 				0.76 if j==0 else 0.366,1.12 if j==0 else 0.588,true)
