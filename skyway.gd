@@ -96,15 +96,27 @@ static func trained(s) -> bool:
 static func linked(s,k: int) -> Vector3:
 	return project(s,k,effort(s,k,7)*LINKED)
 
-static func place(s,k: int,recall := false) -> bool:
-	if recall and not trained(s): return false
+# A crew that already knows all three springs can secure the harness
+# on departure. Otherwise the player teaches the formation in flight.
+static func prepared(s) -> bool:
+	return trained(s) or (s.Air.trained(s,0) and s.Air.trained(s,1) and s.Air.trained(s,2))
+
+static func fleet_forecast(s,k: int) -> Vector3:
+	return linked(s,k) if prepared(s) else project(s,k,effort(s,k,7))
+
+enum Launch { SOLO, RECALL, FLEET }
+
+static func place(s,k: int,launch := Launch.SOLO) -> bool:
+	if launch==Launch.RECALL and not trained(s): return false
+	var fleet := launch!=Launch.SOLO
+	var harness := fleet and prepared(s)
 	if not ready(s) or k not in range(3): return false
 	var n := count(s)
 	if n>=LOAD.size() or spans(s).size()!=n or s.brass<price(s,k): return false
 	s.brass -= price(s,k)
 	s.fleet.erase("landing_wheel")
 	if not s.fleet.has("spans"): s.fleet.spans = []
-	s.fleet.spans.append({"gear":k,"start":s.shafts[4],"stop":s.shafts[4]+TAU*TURNS[n]/ratio(k),"latched":false,"mask":7 if recall else 0,"harness":recall})
+	s.fleet.spans.append({"gear":k,"start":s.shafts[4],"stop":s.shafts[4]+TAU*TURNS[n]/ratio(k),"latched":false,"mask":7 if fleet else 0,"harness":harness})
 	s.North.govern(s)
 	return true
 
@@ -116,15 +128,21 @@ static func tow(s,i: int) -> bool:
 	s.North.govern(s)
 	return true
 
+# Keep a first full formation at the upper stop until the player seats
+# the output wheel. Training there cannot change the completed stroke.
+static func moored(s) -> bool:
+	var line := spans(s)
+	return not line.is_empty() and not line.back().latched and line.back().mask==7 and not working(s) and not prepared(s)
+
 static func can_link(s) -> bool:
-	if not working(s): return false
+	if not working(s) and not moored(s): return false
 	var a: Dictionary = spans(s).back()
 	return a.mask==7 and not a.harness
 
 static func link(s) -> bool:
 	if not can_link(s): return false
 	spans(s).back().harness = true
-	s.North.govern(s)
+	if working(s): s.North.govern(s)
 	return true
 
 static func latch(s) -> bool:

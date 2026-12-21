@@ -4520,8 +4520,8 @@ func controls_menu():
 		elif skyway:
 			control_section(670,175,"Skyway",[
 				["Wheel → bearing","Test during beacon lift"],
-				["Tap trial hub","Pay and start the lift"],
-				["Ship → pier","Tow or trace all 3 ships"],
+				["Tap trial hub","Pay and start solo"],
+				["Tow 3 / Linked","Drag to launch with ships"],
 				["Output → pier","Connect the next span"],
 				["Bearing → Tow","Recall a linked fleet"],
 				["V","See the whole bridge"]])
@@ -5195,7 +5195,7 @@ func controls_menu():
 			return
 		if skyway:
 			label(147,673,"The first number is the required torque. The second is the available torque.",17,WHITE,false,986)
-			label(147,698,"Drag from either outer beacon through the middle to the far beacon. Later, pull a gear through its bearing to Tow.",16,MINT,false,986)
+			label(147,698,"Trace all three beacons to teach the harness, even at the top. Three trained spring crews already know it.",16,MINT,false,986)
 			return
 		if fleet:
 			label(147,673,"Pull Tie left to the dock number or drag a teal pin to the dock. Its crew learns to carry 70% of the load.",17,WHITE,false,986)

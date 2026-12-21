@@ -217,9 +217,17 @@ func goal(s,site: int,route: int) -> Array:
 		for dock in 3:
 			if s.Air.can_tie(s,dock):
 				return ["Pull Tie left across row %d"%(dock+1),"Tie the spring to take 70% off that part’s weight"]
-	if site==7 and s.Skyway.working(s):
-		if s.Skyway.can_link(s): return ["Drag across all three balloons","Connect the harness to ease the lift"]
-		if s.Skyway.spans(s).back().mask!=7: work = "Drag a ship to the rising pier to tow it"
+	if site==7 and s.Skyway.ready(s) and s.Skyway.count(s)<12:
+		if s.Skyway.can_link(s):
+			return ["Drag across all three balloons","Learn the harness for future lifts" if s.Skyway.moored(s) else "Cut the towing load by 58%"]
+		if s.Skyway.working(s):
+			if s.Skyway.spans(s).back().mask!=7: work = "Drag a ship to the rising pier to tow it"
+			else: work = "Fit the output wheel when the pier seats"
+		elif s.Skyway.spans(s).size()>s.Skyway.count(s):
+			return ["Drag the output wheel onto the pier","Connect the next axle to the drive"]
+		else:
+			var grip := "Linked" if s.Skyway.prepared(s) else "Tow 3"
+			return ["Drag %s onto the bearing"%grip,"Launch three ships for the price of the wheel"]
 	if site==15 and s.Organ.active(s): work = "Compare a teal crank on a pumping rank"
 	if site==16 and s.Delta.active(s):
 		if s.Delta.draining(s): return ["Drag the pump back along a channel","Open the gravity drain to help finish the station"]

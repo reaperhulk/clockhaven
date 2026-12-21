@@ -74,7 +74,7 @@ func check(t):
 	for wheel in b.inlet:
 		train.mesh(previous,wheel,32,32)
 		previous = wheel
-	if not S.working(t.game.state): check_braces(t,0)
+	if not S.working(t.game.state) and not S.moored(t.game.state): check_braces(t,0)
 	elif S.spans(t.game.state).back().harness and b.approach.min()==1.: check_braces(t,3)
 	if b.block.visible:
 		var d: Dictionary = b.decks.back()
@@ -183,11 +183,49 @@ func join(t,n: int):
 	check_braces(t,3)
 	if n in [2,3,11]: await t.capture("linked%d"%n)
 
+func dispatch_fleet(t,k: int):
+	var g = t.game
+	var s = g.state
+	var b = t.map.bridge
+	var hub: Vector2 = b.point(g,k)
+	var grip: Vector2 = b.fleet_grip(k).get_center()
+	var n := S.count(s)
+	var quote := S.fleet_forecast(s,k)
+	var fee := S.price(s,k)
+	var trained := S.prepared(s)
+	if not n:
+		var cash: float = s.brass
+		t.pull(grip,Vector2(70,350))
+		assert(s.brass==cash and not S.spans(s))
+		for mask in 8:
+			var test = s.simulation_copy()
+			for i in 3: test.fleet.stays[i] = 0 if mask & (1<<i) else -1
+			assert(S.prepared(test)==(mask==7))
+			var before := S.fleet_forecast(test,k)
+			assert(S.place(test,k,S.Launch.FLEET))
+			assert(S.can_link(test)==(mask!=7))
+			assert(is_equal_approx(S.load_at(test),before.x))
+	t.click(grip,true,false)
+	t.move_to(hub)
+	t.wait_for_drive(.35)
+	assert(b.dispatch and b.held==k and b.samples[k].visible and S.spans(s).size()==n)
+	if not n: await t.capture("fleet-drop")
+	var brass: float = s.brass
+	var shaft: float = s.shafts[4]
+	var angle: float = b.samples[k].rotation.y
+	t.click(hub,false,false)
+	g._process(0.)
+	assert(S.working(s) and S.spans(s).back().mask==7 and S.spans(s).back().harness==trained)
+	assert(s.shafts[4]==shaft and is_equal_approx(brass-s.brass,fee))
+	assert(quote.is_equal_approx(S.forecast(s,k,7)))
+	assert(absf(angle_difference(angle,b.decks.back().drum.rotation.y))<.00001)
+
 func play(t):
 	var b = t.map.bridge
 	var s = t.game.state
 	var start: float = t.elapsed
 	var fast: bool = t.decision==1.
+	var dispatch := not fast and "--sky-dispatch" in OS.get_cmdline_user_args()
 	var assist := not fast and "--sky-harness" in OS.get_cmdline_user_args()
 	t.visit(t.map.yard.mark(t.game).get_center())
 	t.visit(b.LINK.get_center())
@@ -198,10 +236,10 @@ func play(t):
 	await t.capture("sky-help")
 	t.key(KEY_ESCAPE)
 	t.pull(b.card(0).get_center(),Vector2(80,200))
-	assert(S.spans(s).is_empty() and not S.place(s,0,true))
+	assert(S.spans(s).is_empty() and not S.place(s,0,S.Launch.RECALL))
 	var empty = s.simulation_copy()
 	empty.brass = 0
-	assert(not S.place(empty,0))
+	assert(not S.place(empty,0) and not S.place(empty,0,S.Launch.FLEET))
 	for n in S.LOAD.size():
 		assert(S.count(s)==n)
 		if audit: check_view(t,n)
@@ -220,6 +258,9 @@ func play(t):
 		if fast:
 			for slot in 2:
 				if S.forecast(s,slot,7).z>S.forecast(s,k,7).z: k = slot
+		elif dispatch and "--wide-spans" not in OS.get_cmdline_user_args():
+			for slot in 2:
+				if S.fleet_forecast(s,slot).z>S.fleet_forecast(s,k).z: k = slot
 		elif assist and S.trained(s) and "--wide-spans" not in OS.get_cmdline_user_args():
 			for slot in 2:
 				if S.linked(s,slot).z>S.linked(s,k).z: k = slot
@@ -251,12 +292,27 @@ func play(t):
 			assert(S.trial(s)==k)
 			b.sync(t.map,s)
 			var funds: float = s.brass
+			if audit:
+				# Changing a trial remains free even over the fleet label.
+				# Only the mounted wheel offers a paid fleet launch.
+				var trial = s.simulation_copy()
+				t.game.state = trial
+				var other := (k+1)%3
+				t.pull(b.fleet_grip(other).get_center(),b.point(t.game,other))
+				assert(S.trial(trial)==other and trial.brass==funds and not S.spans(trial))
+				t.pull(b.fleet_grip(other).get_center(),b.point(t.game,other))
+				assert(S.working(trial) and S.spans(trial).back().mask==7)
+				assert(trial.brass==funds-S.price(s,other))
+				t.game.state = s
+				b.sync(t.map,s)
 			var angle: float = b.samples[k].rotation.y
 			assert(b.lift_hit(t.game,k,b.lift_button(p).get_center()))
 			t.pull(p,p)
 			assert(s.brass==funds-fee and S.trial(s)==-1)
 			b.sync(t.map,s)
 			assert(absf(angle_difference(angle,b.decks[0].drum.rotation.y))<.00001)
+		elif dispatch:
+			await dispatch_fleet(t,k)
 		elif recall:
 			await try_recall(t,k,n==4)
 		else:
@@ -267,7 +323,7 @@ func play(t):
 		t.wait_for_drive(.2)
 		check(t)
 		assert(not b.decks.back().out.visible)
-		if not recall and (fast or (assist and n>=2) or not S.forecast(s,k,0).z):
+		if not dispatch and not recall and (fast or (assist and n>=2) or not S.forecast(s,k,0).z):
 			for ship in 3:
 				t.wait_for_drive(t.decision)
 				if not S.working(s): break
@@ -279,10 +335,15 @@ func play(t):
 				if n==3 and ship==1:
 					t.wait_for_drive(.6)
 					await t.capture("tow")
-		if S.can_link(s) and (fast or assist):
+		if S.working(s) and S.can_link(s) and (fast or assist or dispatch) and "--sky-dock" not in OS.get_cmdline_user_args():
 			t.wait_for_drive(t.decision)
-			if S.can_link(s):
+			if S.working(s) and S.can_link(s):
+				if dispatch: await t.capture("teach-harness")
 				await join(t,n)
+		if dispatch and n==0:
+			t.wait_for_drive(.6)
+			check(t)
+			await t.capture("fleet-towing")
 		if n==6:
 			if OS.get_environment("NORTH_SAVE_TEST")=="1":
 				assert(s.save_game()==OK)
@@ -307,6 +368,23 @@ func play(t):
 			else: t.wait_for_drive(.25)
 			if frame%20==0: check(t)
 		assert(not S.working(s) and S.hoist_rpm(s)==0.)
+		if dispatch and S.can_link(s):
+			assert(S.moored(s) and not S.load_at(s))
+			if OS.get_environment("NORTH_SAVE_TEST")=="1":
+				assert(s.save_game()==OK)
+				var docked = s.get_script().new()
+				docked.restore(0.)
+				docked.advance_offline(120.)
+				assert(S.moored(docked) and S.link(docked) and S.latch(docked) and S.prepared(docked))
+			var skip = s.simulation_copy()
+			assert(S.latch(skip) and not S.can_link(skip) and not S.prepared(skip))
+			t.wait_for_drive(t.decision)
+			await t.capture("moored")
+			var angle: float = s.shafts[4]
+			var funds: float = s.brass
+			await join(t,n)
+			assert(s.shafts[4]==angle and s.brass==funds and not S.working(s))
+			await t.capture("moored-trained")
 		if n==7: await t.capture("latch")
 		t.wait_for_drive(t.decision)
 		t.pull(b.card(0).get_center(),b.point(t.game,k,true))
@@ -315,11 +393,14 @@ func play(t):
 		assert(S.count(s)==n+1 and not S.latch(s))
 		check(t)
 		if n==6: await t.capture("choose")
+	if dispatch:
+		assert(t.elapsed-start<370.)
+		assert(t.gaps.all(func(gap): return gap[0]<35.))
 	if audit:
 		print("Skyway view | ",views," layouts | minimum projected clearance ",clearance," px | ",samples," screw steps | peak rpm error ",rpm_error)
 		assert(views==36 and samples>=100)
 	assert(b.wide and not S.place(s,2))
-	if assist: assert(S.trained(s) and S.spans(s)[4].harness)
+	if assist or dispatch: assert(S.trained(s) and S.spans(s)[4].harness)
 	await t.capture("panorama")
 	t.key(KEY_V)
 	t.settle()

@@ -338,7 +338,9 @@ The faster route starts with one Lift and two Trade ships, then changes one Trad
 
 ### Skyway harness and lift inspection
 
-Completing a span with three linked ships teaches the formation until rewind. On subsequent spans, drag a gear through its bearing to the outer Tow marker to start with the fleet. Only the gear costs brass. The estimate uses current ship roles and governor settings. It divides required turns by the steady hoist speed, so acceleration and the time spent fitting ships by hand can change the actual time.
+Each wheel has a solo launch and a fleet grip. Tow 3 calls the ships with separate lines. Training all three spring crews at Silk fleet or completing one linked span upgrades this grip to Linked until rewind. The grip forecasts the current formation at the current drive ratio. A lift with three untrained ships leaves them at the upper stop until the output wheel seats. Linking there teaches the next launch without cutting any turns from the completed lift.
+
+Completing a span with three linked ships also teaches the original bearing-to-hook gesture until rewind. On subsequent spans, drag a gear through its bearing to the outer Tow marker to start with the fleet. Only the gear costs brass. The estimate uses current ship roles and governor settings. It divides required turns by the steady hoist speed, so acceleration and the time spent fitting ships by hand can change the actual time.
 
 While towing, drag from either outer ship through the centre to the other end. The first tie is visible after crossing the centre. The second appears at the last beacon. Both remain previews until release on that ship. Releasing elsewhere removes both ties without changing the load. The live hoist speed follows the shaft through acceleration and gear changes. Time estimates use the remaining turns at steady speed.
 
@@ -353,6 +355,17 @@ For four-second decisions use `--explore --fleet-thread` with `tests/industrial_
 | Ordinary lifts | 13:55 | 114.95 s |
 | Linked fleet, same gears | 6:16 | 31.20 s |
 | Linked fleet, fastest forecast | 5:02 | 27.95 s |
+
+The focused replay below measures the twelve spans alone with four-second decisions. All rows use `godot --headless --script tests/focused_route.gd -- skyway --explore --check-harness` plus the listed options. The first two use the same gear sequence and fleet training. The last two select the quickest fleet forecast at each bearing.
+
+| Options | Skyway duration | Longest pointer gap |
+| --- | ---: | ---: |
+| `--fleet-thread` | 13:55 | 114.95 s |
+| `--fleet-thread --sky-dispatch --wide-spans` | 5:50 | 31.20 s |
+| `--sky-dispatch --sky-dock` (learn after landing) | 4:27 | 22.20 s |
+| `--fleet-crew --sky-dispatch` (trained at the docks) | 4:22 | 22.20 s |
+
+The trial at the first bearing remains free when a beacon finishes during a drag. Once the beacons seat, only the mounted trial wheel has an active fleet grip. Switching wheels still costs nothing.
 
 Set `SKYWAY_FRAMES` to an empty output directory during a rendered campaign check to record the first lift at 24 fps. The inspection uses a copy of the campaign state. Its `motion.csv` records shaft, drum and screw angles in radians and the carriage height relative to the upper stop. Recording continues for one second after arrival to check clutch disengagement.
 

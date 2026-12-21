@@ -27,6 +27,7 @@ const SOCKET := 4.15
 const FORMATION := [Vector3(-2.48,0,-1.55),Vector3(0,0,-3.),Vector3(2.48,0,-1.55)]
 var seated := false
 var testing := false
+var dispatch := false
 var bed: Node3D
 var deployed := false
 var samples := []
@@ -136,7 +137,7 @@ func stretch(rope: Node3D,bolt: Vector3,tip: Vector3):
 # Only the approach and departure are eased. The pier itself follows
 # the shaft, including deceleration and complete stops.
 func flight(s,delta: float):
-	var mask: int = S.spans(s).back().mask if S.working(s) else 0
+	var mask: int = S.spans(s).back().mask if S.working(s) or S.moored(s) else 0
 	for i in 3:
 		approach[i] = move_toward(approach[i],1. if mask & (1<<i) else 0.,delta/.55)
 
@@ -145,7 +146,7 @@ static func station(n: int,i: int) -> Vector3:
 
 func rig(map,s):
 	var line := S.spans(s)
-	var active := S.working(s)
+	var active := S.working(s) or S.moored(s)
 	block.visible = active and line.back().mask!=0
 	cable.visible = block.visible
 	if block.visible:
@@ -191,7 +192,7 @@ func ship_at(step: int) -> int:
 	return 2-step if reverse else step
 
 func trace(game,p: Vector2):
-	if inside and held in range(3) and not seated and S.trained(game.state):
+	if inside and held in range(3) and not seated and not dispatch and S.trained(game.state):
 		if point(game,held).distance_to(p)<45:
 			seated = true
 			game.play_sound(game.SEAT,-13.)
@@ -363,6 +364,9 @@ func sync(map,s):
 func card(i: int) -> Rect2:
 	return Rect2(808,195+i*83,406,74)
 
+func fleet_grip(k: int) -> Rect2:
+	return Rect2(card(k).position+Vector2(308,6),Vector2(91,62))
+
 func point(game,k: int,tip := false) -> Vector2:
 	var s = game.state
 	var n := S.count(s)
@@ -383,6 +387,7 @@ func press(game,p: Vector2) -> bool:
 	var s = game.state
 	toast = ""
 	seated = false
+	dispatch = false
 	# A free drag stays free even if the last beacon seats mid-gesture.
 	testing = not S.ready(s) or S.trial(s)>=0
 	held = -1
@@ -393,12 +398,15 @@ func press(game,p: Vector2) -> bool:
 		if S.spans(s).size()==S.count(s):
 			if S.trial(s)>=0 and S.ready(s) and lift_hit(game,S.trial(s),p): held = 11
 			for k in 3:
-				if card(k).has_point(p): held = k
+				if card(k).has_point(p):
+					held = k
+					dispatch = S.ready(s) and S.trial(s) in [-1,k] and fleet_grip(k).has_point(p)
+					if dispatch: testing = false
+		elif S.can_link(s) and (catches(game,0,p) or catches(game,2,p)):
+			reverse = catches(game,2,p)
+			held = 7
+			crossed = 1
 		elif S.working(s):
-			if S.can_link(s) and (catches(game,0,p) or catches(game,2,p)):
-				reverse = catches(game,2,p)
-				held = 7
-				crossed = 1
 			for i in 3:
 				if card(i).has_point(p): held = i+3
 		elif card(0).has_point(p): held = 6
@@ -433,7 +441,8 @@ func release(game,p: Vector2):
 		var outer := p.distance_to(point(game,from,true))
 		var recall := seated and outer<42 and outer<distance
 		if recall or distance<60:
-			ok = S.fit(s,from) if testing else S.place(s,from,recall)
+			var launch := S.Launch.FLEET if dispatch else (S.Launch.RECALL if recall else S.Launch.SOLO)
+			ok = S.fit(s,from) if testing else S.place(s,from,launch)
 			if not ok: toast = "Save more brass or refit a ship for Trade"
 	elif S.spans(s).size()>S.count(s):
 		var k: int = S.spans(s).back().gear
@@ -453,6 +462,29 @@ func target(h,p: Vector2,label: String):
 
 func estimate(n: int,rpm: float,remaining := 1.) -> String:
 	return "~%ds"%maxi(1,ceili(60.*S.TURNS[n]*remaining/rpm)) if rpm>.01 else "stall"
+
+func link_guide(h,help: String) -> String:
+	var game = h.game
+	for j in 3:
+		var i := ship_at(j)
+		var eyelet := eye(game,i)
+		var done := held==7 and j<crossed
+		h.ring(eyelet,15 if done else 19,h.MINT if done else h.GOLD)
+	if held==7:
+		var start := eye(game,ship_at(crossed-1))
+		if crossed<3:
+			var end := eye(game,ship_at(crossed))
+			game.north.arrow(h,start.move_toward(end,19),end.move_toward(start,25),h.MINT,false)
+			help = "Pass through the middle beacon" if crossed==1 else "Drag to the last beacon"
+		else:
+			help = "Release to link all three ships" if catches(game,ship_at(2),game.north.pointer) else "Return to the last beacon or release to cancel"
+	if held!=7:
+		for side in [0,1]:
+			var start := eye(game,side)
+			var end := eye(game,side+1)
+			if start.distance_to(end)>65:
+				game.north.arrow(h,start.move_toward(end,23),end.move_toward(start,27),h.MINT,false)
+	return help
 
 func overlay(h) -> Array:
 	var game = h.game
@@ -485,27 +517,37 @@ func overlay(h) -> Array:
 	if line.size()==n:
 		var trained := S.trained(s)
 		title = span_name+"Drag a wheel onto the bearing"
-		help = "Link three towing ships once to reuse their harness" if not trained else "Drag through the bearing to the outer hook to call the fleet"
+		var prepared := S.prepared(s)
+		var mode := "Linked" if prepared else "Tow 3"
+		help = "Drag a gear for solo or its %s grip to bring the fleet"%mode
 		for k in 3:
 			var y := card(k).position.y
 			var f := S.forecast(s,k,0)
-			var linked := S.linked(s,k)
+			var fleet := S.fleet_forecast(s,k)
 			var price := S.price(s,k)
 			h.panel(808,y,406,74,h.INK,h.GOLD if held==k or test==k else h.EDGE,12)
 			h.cog(Vector2(844,y+37),13+k*4,h.GOLD)
-			h.label(880,y+21,"%d teeth   •   %s brass"%[S.TEETH[k],h.amount(price)],18,h.WHITE if s.brass>=price else h.CORAL,true)
-			h.label(880,y+44,"Solo",15,h.FAINT)
-			h.label(959,y+44,"%.1f / %.1f N·m   •   %s"%[f.x,f.y,estimate(n,f.z)],15,h.MINT if f.z else h.CORAL)
-			h.label(880,y+64,"Linked",15,h.FAINT)
-			h.label(959,y+64,"%.1f / %.1f N·m   •   %s"%[linked.x,linked.y,estimate(n,linked.z)],15,h.GOLD if linked.z else h.CORAL)
+			h.label(874,y+24,"%d teeth   •   %s brass"%[S.TEETH[k],h.amount(price)],17,h.WHITE if s.brass>=price else h.CORAL,true)
+			h.label(874,y+45,"Solo   •   %.1f / %.1f N·m   •   %s"%[f.x,f.y,estimate(n,f.z)],15,h.WHITE if f.z else h.CORAL)
+			h.label(874,y+64,"Fleet   •   %.1f / %.1f N·m"%[fleet.x,fleet.y],15,h.MINT if fleet.z else h.CORAL)
+			var grip := fleet_grip(k)
+			var enabled := not waiting and test in [-1,k]
+			var focus := enabled and ((held==k and dispatch) or (held<0 and grip.has_point(game.north.pointer)))
+			var tint: Color = h.MINT if fleet.z else h.CORAL
+			if enabled: h.panel(grip.position.x,grip.position.y,grip.size.x,grip.size.y,tint if focus else h.PANEL,tint,10)
+			h.label(grip.position.x,y+31,mode,16,h.INK if focus else tint,true,grip.size.x)
+			h.label(grip.position.x,y+53,estimate(n,fleet.z),16,h.INK if focus else tint,false,grip.size.x)
 		var choice := held if held in range(3) else (test if test>=0 else 1)
 		var hub := point(game,choice)
 		var tip := point(game,choice,true)
-		var guided := trained and held in range(3) and seated
+		var guided := trained and held in range(3) and seated and not dispatch
 		var pulling := guided and tip.distance_to(game.north.pointer)<42 and tip.distance_to(game.north.pointer)<hub.distance_to(game.north.pointer)
 		if held in range(3):
-			var v := S.linked(s,choice) if pulling else S.forecast(s,choice,0)
-			title = "%s   •   %.1f / %.1f N·m   •   %.1f rpm"%["Linked" if pulling else "Solo",v.x,v.y,v.z]
+			var v := S.fleet_forecast(s,choice) if pulling or dispatch else S.forecast(s,choice,0)
+			title = "%s   •   %.1f / %.1f N·m   •   %.1f rpm   •   %s"%[mode if pulling or dispatch else "Solo",v.x,v.y,v.z,estimate(n,v.z)]
+			if dispatch:
+				help = "Drop on the bearing with all three ships   •   Link the balloons in flight"
+				if prepared: help = "Drop on the bearing   •   Trained crews will secure the harness"
 			if guided:
 				help = "Release on the gear for solo or on the teal hook for all three ships"
 				h.draw_dashed_line(hub.move_toward(tip,28),tip,h.MINT,3,7,true,true)
@@ -514,12 +556,12 @@ func overlay(h) -> Array:
 				h.label(tip.x-27,tip.y+6,"Tow",16,h.MINT,true,54)
 		if testing and held in range(3):
 			help = "Release on the hub to try this wheel for free   •   Hoist idle"
-		elif waiting or test>=0:
+		elif waiting or (test>=0 and not (dispatch and held in range(3))):
 			if held not in range(3):
 				var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*S.ratio(choice)*60./TAU
 				title = "Try a wheel on the bearing" if test<0 else "%d teeth   •   %.1f rpm   •   Hoist idle"%[S.TEETH[choice],rpm]
 			help = "Try wheels for free   •   The hoist unlocks when all three beacons seat"
-			if not waiting: help = "Tap the hub to start for %s brass   •   Drag another wheel to swap"%h.amount(S.price(s,test))
+			if not waiting: help = "Tap Lift for solo or drag %s to the hub   •   %s brass"%[mode,h.amount(S.price(s,test))]
 		if test>=0 and held not in range(3):
 			if not waiting:
 				var button := lift_button(hub)
@@ -531,7 +573,12 @@ func overlay(h) -> Array:
 			h.ring(hub,16,h.MINT)
 		else:
 			target(h,hub,str(S.TEETH[choice]) if held in range(3) else "+")
-		h.label(798,483,"%d turns   •   %.0f N·m at drum   •   Estimated time"%[S.TURNS[n],S.LOAD[n]],16,h.WHITE,false,424)
+		h.label(798,473,"%d turns   •   %.0f N·m at drum   •   Estimated time"%[S.TURNS[n],S.LOAD[n]],16,h.WHITE,false,424)
+		if not waiting and test<0:
+			var tip_text := "Link three ships in flight to teach the harness"
+			if trained: tip_text = "Harness learned   •   Linked calls all three ships"
+			elif prepared: tip_text = "Three trained docks   •   Harness ready on launch"
+			h.label(798,501,tip_text,16,h.MINT,false,424)
 	elif S.working(s):
 		var a: Dictionary = line.back()
 		var f := S.forecast(s,a.gear,a.mask)
@@ -546,19 +593,7 @@ func overlay(h) -> Array:
 		if S.can_link(s):
 			title = "Join the lines   •   "+comparison
 			help = "Start at either end and drag through all three beacons to cut load by 58%"
-			for j in 3:
-				var i := ship_at(j)
-				var eyelet := eye(game,i)
-				var done := held==7 and j<crossed
-				h.ring(eyelet,15 if done else 19,h.MINT if done else h.GOLD)
-			if held==7:
-				var start := eye(game,ship_at(crossed-1))
-				if crossed<3:
-					var end := eye(game,ship_at(crossed))
-					game.north.arrow(h,start.move_toward(end,19),end.move_toward(start,25),h.MINT,false)
-					help = "Pass through the middle beacon" if crossed==1 else "Drag to the last beacon"
-				else:
-					help = "Release to link all three ships" if catches(game,ship_at(2),game.north.pointer) else "Return to the last beacon or release to cancel"
+			help = link_guide(h,help)
 		elif a.harness:
 			title = span_name+("Fleet linked   •   "+estimate(n,f.z,left)+" left" if f.z else "Fleet linked   •   Stalled")
 			if f.z: help = "Fit the output wheel when the pier reaches the top"
@@ -586,6 +621,13 @@ func overlay(h) -> Array:
 		h.label(891,239,"32 teeth   •   Output",21,h.WHITE,true)
 		h.label(798,343,"The pier is seated",23,h.MINT,true,424)
 		h.label(798,381,"A second mesh restores the line speed",17,h.WHITE,false,424)
+		if S.moored(s):
+			if S.can_link(s):
+				title = "Link the ships or fit the output wheel to continue"
+				help = link_guide(h,"Drag through the three beacons before fitting the wheel")
+				h.label(798,448,"Link now for 58% less load on future tows",18,h.MINT,true,424)
+			else:
+				h.label(798,448,"Harness learned   •   Linked on the next span",17,h.MINT,true,424)
 	if held in range(7) and game.north.pointer.x<775:
 		var drag: Vector2 = game.north.pointer
 		var origin := Vector2(788,card(held%3).get_center().y)

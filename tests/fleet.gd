@@ -223,7 +223,7 @@ func try_landing(t):
 	assert(b.inside and not b.decks)
 	# The final beacon can seat between mouse down and mouse up.
 	var late = s.simulation_copy()
-	assert(b.press(g,b.card(1).get_center()))
+	assert(b.press(g,b.fleet_grip(1).get_center()) and b.testing and not b.dispatch)
 	late.advance_offline(90.)
 	var before: float = late.brass
 	g.state = late
