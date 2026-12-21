@@ -2,6 +2,13 @@
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
+## Starloom in Northreach
+
+1. At the end of bay two, try to earn a pattern card. What tells you that the pattern worked?
+2. Hold the card over each bobbin and then over the diamond. Which drop would you choose for a faster finish? Which would you choose for more income?
+3. Use the diamond. Can you tell when the first inlay will land and what still needs your hand? Brake a bobbin and resume it. Is the next reward easy to spot?
+4. After another bay, which parts of weaving still feel worth doing yourself?
+
 ## First impressions
 
 Try a fresh save without opening Controls. Where did you reach first? Release halfway through a click and resume. After funding the Gearmill, can you tell which gear to move and where it belongs? Try improving the roof before you have 13 brass. Did the cues make it clear how your turn affected the lift?

@@ -179,7 +179,7 @@ func wind(s,n: int,j: int,unit: Dictionary):
 	unit.bar.position = unit.start+unit.path*fill/3.
 	unit.cloth.visible = fill>0.
 	unit.cloth.material_override.set_shader_parameter("woven",fill)
-	var angle := W.angle(s,j) if not finished else TAU*(W.turns(n,0)+W.turns(n,1)+W.turns(n,2))
+	var angle := W.angle(s,j) if not finished else TAU*(W.turns(s,n,0)+W.turns(s,n,1)+W.turns(s,n,2))
 	unit.spin.rotation.y = fmod(angle*(-1 if n%2==0 else 1),TAU)
 	unit.seated = finished
 
@@ -300,11 +300,13 @@ func release(g,p: Vector2):
 	var j := hit(g,p)
 	notice = ""
 	if k==52:
+		var auto_inlay := j<0 and eye(g,stage).distance_to(p)<36
+		if auto_inlay: j = 0
 		if j<0: return
-		if not W.feed_card(s,j):
+		if not W.feed_card(s,j,auto_inlay):
 			warn("Need 36M brass" if s.brass<W.CARD_PRICE else "Check drive torque and both empty bobbins")
 			return
-		warn("Both bobbins threaded   •   Matching yarns cut load by 24%")
+		warn("Link the bobbins to start automatic inlays" if auto_inlay else "Both bobbins threaded   •   Matching yarns cut load by 24%")
 	elif k>=40:
 		if post(g,stage,41-k).distance_to(p)>34 or not W.stitch(s,k-40): return
 		warn("Gold stitch   •   %d%% less tension"%[14*W.embroidery(s)])
@@ -328,7 +330,7 @@ func release(g,p: Vector2):
 			elif stage<W.SIZE-1: warn("Pattern card woven   •   Ready on the next tapestry")
 			else: warn("Three colours woven   •   Final tapestry")
 		elif W.spool(s,1)[picked_slot]==k-10: warn("Matched inlay   •   +0.20 trade")
-		else: warn("Contrast   •   %d%% less tension on this tapestry"%[6*s.fleet.weaving.relief])
+		else: warn("Contrast   •   %d%% less tension on this tapestry"%[W.contrast(s)*s.fleet.weaving.relief])
 	elif k>=10:
 		if j<0:
 			warn("Drag yarn to the upper or lower bobbin")
@@ -388,15 +390,25 @@ func overlay(h) -> Array:
 	elif n<6: sub += "   •   Copy after 6"
 	else: sub += "   •   Copy for 18M"
 	if n==W.SIZE: sub = "All six bays complete"
-	elif w.get("relief",0): sub = "%d slots   •   Inlay load −%d%%"%[W.capacity(s),6*w.relief]
+	elif w.get("relief",0): sub = "%d slots   •   Inlay load −%d%%"%[W.capacity(s),W.contrast(s)*w.relief]
 	var slot := W.inlay_slot(s)
 	var card_ready := W.card_available(s)
 	if card_ready:
 		var dyes := W.pattern(s)
 		if held==52 and hit(g,g.north.pointer)==1: dyes.reverse()
 		h.panel(810,167,398,34,h.PANEL,h.MINT,9)
-		h.label(823,190,"Pattern card   •   Both for 36M",16,h.MINT,true)
+		h.label(823,190,"Pattern card   •   36M   •   2× rows",16,h.MINT,true)
 		for i in 3: h.draw_circle(Vector2(1115+i*33,184),10,TEXT[dyes[i]])
+	elif W.automatic(s):
+		var punched: int = w.get("inlays",{}).get(n,[]).size()
+		var label := "Auto inlays   %d/3"%punched
+		if punched: label += "   +%s/turn"%h.amount(trade*punched*W.PREMIUM) if trade>0 else "   +%.2f trade"%(punched*W.PREMIUM)
+		if not w.joined & (1<<n): label = "Link to start auto inlays"
+		h.label(812,191,label,16,h.MINT,true)
+		for i in 3:
+			var center := Vector2(1115+i*33,184)
+			h.draw_circle(center,10,TEXT[W.spool(s,1)[i]] if i<punched else h.EDGE)
+			if i==punched: h.ring(center,12,h.MINT)
 	elif slot>=0 and n>=6:
 		var accents: Array = w.get("inlays",{}).get(n,[])
 		var possible: bool = slot<2 or accents[0]!=accents[1]
@@ -412,10 +424,10 @@ func overlay(h) -> Array:
 		var y := box.position.y
 		h.panel(811,y,397,52,h.PANEL,h.GOLD if held==10+k else TEXT[k],10)
 		h.label(824,y+22,"%s   •   %dM brass"%[W.YARN[k],W.PRICE[k]/1000000],17,TEXT[k],true)
-		h.label(824,y+43,"%.1f turns   •   %.0f N·m at the bobbin"%[W.turns(mini(n,35),k),W.LOAD[k]],15,h.WHITE)
+		h.label(824,y+43,"%.1f turns   •   %.0f N·m at the bobbin"%[W.turns(s,mini(n,35),k),W.LOAD[k]],15,h.WHITE)
 		if slot>=0:
 			var amount := "+%s/turn"%h.amount(roundi(trade*W.PREMIUM)) if trade>0 else "+0.20 trade"
-			h.label(1015,y+22,amount if k==match_dye else "−6% load",15,h.MINT if k==match_dye else h.GOLD,true)
+			h.label(1015,y+22,amount if k==match_dye else "−%d%% load"%W.contrast(s),15,h.MINT if k==match_dye else h.GOLD,true)
 		for j in 2:
 			var used := n==W.SIZE or k in W.spool(s,j)
 			var p := Vector2(1146+j*35,y+25)
@@ -469,13 +481,13 @@ func overlay(h) -> Array:
 				h.draw_circle(p,16,h.INK)
 				h.ring(p,16,h.MINT if p==a else h.GOLD)
 			g.north.arrow(h,a,g.north.pointer if held>=40 else b,h.MINT)
-		if slot>=0 and held<40:
+		if (slot>=0 and held<40) or (card_ready and held in [-1,52]):
 			var center := eye(g,n)
-			var tint: Color = TEXT[held-10 if held in range(10,13) else match_dye]
+			var tint: Color = h.MINT if card_ready else TEXT[held-10 if held in range(10,13) else match_dye]
 			var points := PackedVector2Array([center+Vector2.UP*21,center+Vector2.RIGHT*21,center+Vector2.DOWN*21,center+Vector2.LEFT*21,center+Vector2.UP*21])
 			h.draw_circle(center,25,h.INK,true,-1,true)
 			h.draw_polyline(points,tint,3,true)
-			h.label(center.x-15,center.y+6,str(slot+1),16,tint,true,30)
+			h.label(center.x-15,center.y+6,"A" if card_ready else str(slot+1),16,tint,true,30)
 		if held in [0,1]:
 			var gold := W.ready(s) and W.style(n,held)==W.BROCADE
 			g.north.arrow(h,point(g,n,held),g.north.pointer,h.GOLD if gold else h.MINT)
@@ -539,14 +551,18 @@ func overlay(h) -> Array:
 			elif s.brass<18000000: tip = "Copy requires 18M brass"
 			elif hit(g,g.north.pointer)==j: tip = forecast_hint(s,j,w.threads[2*(n-1)+j][0])
 	if card_ready:
-		if held<0: tip = "Drag the card to lower for this order or upper to reverse it"
+		if held<0: tip = "Drag card to diamond for auto inlays or a bobbin for manual"
 		elif held==52:
 			g.north.arrow(h,Vector2(811,184),g.north.pointer,h.MINT)
 			var j := hit(g,g.north.pointer)
-			tip = "Both bobbins   •   Lower reads forward, upper reads backward"
-			if j>=0:
-				var f := W.card_preview(s,j)
-				tip = "%s   •   36M brass   •   %.1f / %.1f N·m"%["Reverse" if j else "Forward",f.x,f.y]
+			tip = "Diamond auto-matches   •   Lower forward, upper reverse"
+			if j>=0 or eye(g,n).distance_to(g.north.pointer)<36:
+				var f := W.card_preview(s,maxi(0,j))
+				var action := "Reverse" if j==1 else "Forward"
+				action += "   •   Contrast −18%"
+				if j<0:
+					action = "Link for +%s brass/turn"%h.amount(trade*3*W.PREMIUM) if trade>0 else "Link for +0.60 trade"
+				tip = "%s   •   36M brass   •   %.1f / %.1f N·m"%[action,f.x,f.y]
 				if f.z<=0.: tip = "Drive would stall   •   Slide away to cancel"
 				elif s.brass<W.CARD_PRICE: tip = "Need 36M brass to thread both bobbins"
 	if n==W.SIZE:

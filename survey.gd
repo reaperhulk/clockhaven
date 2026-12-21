@@ -298,7 +298,7 @@ func goal(s,site: int,route: int) -> Array:
 		if s.Dial.can_link(s): return ["Drag through gold to the other drive","Aim and queue fine motion in one stroke"]
 		return ["Drag the faster drive to gold","Each star earns more brass per turn"]
 	if site==22 and s.fleet.has("weaving") and s.Weave.count(s)<s.Weave.SIZE:
-		if s.Weave.card_available(s): return ["Drag the card to either bobbin","Both for 36M   •   Upper reverses the pattern"]
+		if s.Weave.card_available(s): return ["Drag the card to the diamond","Auto inlays   •   Bobbins keep manual control"]
 		if s.Weave.shuttle(s)>=0: return ["Draw the shuttle from teal to gold","Embroider the cloth to cut tension"]
 		if s.Weave.inlay_slot(s)>=0: return ["Drag a free offcut to the diamond","Three distinct inlay colours make a pattern card"]
 		if s.Weave.ready(s): return ["Drag between the two bobbins","Link the tensioners to unlock inlays"]

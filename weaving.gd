@@ -29,8 +29,16 @@ static func teeth(n: int,j: int) -> int:
 static func gain(s,n: int,j: int) -> float:
 	return s.Rime.ratio(s)*32./teeth(n,j)
 
-static func turns(n: int,k: int) -> float:
-	return TURNS[k]*(1.+.05*(n/6))
+# A punched card selects the double-row reed for the entire tapestry.
+# Undo releases the offcut feeder but never changes a spindle's phase.
+static func paired(s,n: int) -> bool:
+	return bool(s.fleet.weaving.get("paired",0) & (1<<n))
+
+static func turns(s,n: int,k: int) -> float:
+	return TURNS[k]*(1.+.05*(n/6))*(.5 if paired(s,n) else 1.)
+
+static func contrast(s) -> int:
+	return 18 if paired(s,count(s)) else 6
 
 static func spool(s,j: int) -> Array:
 	return s.fleet.weaving.threads[2*count(s)+j] if count(s)<SIZE else []
@@ -47,7 +55,7 @@ static func angle(s,j: int) -> float:
 static func end(s,j: int,cuts: int) -> float:
 	var arc := 0.
 	var order := spool(s,j)
-	for i in cuts: arc += TAU*turns(count(s),order[i])
+	for i in cuts: arc += TAU*turns(s,count(s),order[i])
 	return arc
 
 static func progress(s,j: int) -> float:
@@ -75,7 +83,7 @@ static func load_at(s) -> float:
 	return s.fleet.weaving.load
 
 # Settle both clutches before installing a thread or changing the
-# brake. Only the next band end becomes an event on the common shaft.
+# brake. Band ends and card punches share the same shaft clock.
 static func collect(s):
 	var w: Dictionary = s.fleet.weaving
 	var h: Dictionary = s.fleet.hive
@@ -97,7 +105,7 @@ static func tension(s,lower: int,upper: int) -> float:
 	if lower==upper: torque *= .76
 	if w.joined & (1<<w.done): torque *= 1.-link_relief(edge(s,w.done))*.01
 	torque *= 1.-.14*embroidery(s)
-	return torque*(1.-.06*w.get("relief",0))
+	return torque*(1.-.01*contrast(s)*w.get("relief",0))
 
 # For an empty clutch. Queued bands leave the drive unchanged until engaged.
 # Input torque, available torque, settled bobbin rpm, gear index.
@@ -122,6 +130,8 @@ static func plan(s):
 		var c: int = w.cuts[j]
 		var ratio := gain(s,w.done,j)
 		distance = minf(distance,(end(s,j,c+1)-w.angle[j])/ratio)
+	if automatic(s) and w.joined & (1<<w.done):
+		distance = minf(distance,next_punch(s))
 	w.load = tension(s,live_yarn(s,0),live_yarn(s,1))
 	h.stop = h.start+distance if w.load else h.start
 	s.Honey.tune(s)
@@ -168,19 +178,26 @@ static func card_preview(s,j: int) -> Vector4:
 	var dye: int = pattern(s)[2*j]
 	return forecast(s,j,dye,dye)
 
-static func feed_card(s,j: int) -> bool:
+static func feed_card(s,j: int,auto_inlay := false) -> bool:
 	if not open(s) or not card_available(s) or s.Honey.pending(s) or s.brass<CARD_PRICE: return false
 	if card_preview(s,j).z<=0.: return false
 	var order := pattern(s)
 	if j: order.reverse()
 	collect(s)
 	for side in 2: spool(s,side).append_array(order)
+	var w: Dictionary = s.fleet.weaving
+	w.paired = w.get("paired",0) | (1<<w.done)
+	if auto_inlay: w.auto_inlay = true
 	s.brass -= CARD_PRICE
 	plan(s)
 	return true
 
 static func refund(s,j: int) -> bool:
 	if not active(s) or j not in range(2) or spool(s,j).size()<=s.fleet.weaving.cuts[j]+1: return false
+	if automatic(s):
+		collect(s)
+		s.fleet.weaving.erase("auto_inlay")
+		plan(s)
 	s.brass += PRICE[spool(s,j).pop_back()]
 	return true
 
@@ -262,6 +279,7 @@ static func finish(s):
 			w.angle[j] = limit
 			w.cuts[j] += 1
 	if w.cuts==[3,3]:
+		w.erase("auto_inlay")
 		w.done += 1
 		w.relief = 0
 		w.cuts = [0,0]
@@ -275,8 +293,29 @@ const INLAY_AT := [.92,1.81,2.64]
 const EARLY_INLAY := [.75,1.54,2.42]
 const PREMIUM := .20
 
+static func automatic(s) -> bool:
+	return s.fleet.weaving.get("auto_inlay",false)
+
+# Both sides must reach the punch. A brake can delay one side indefinitely.
+# A late link can expose several punches at once, each paid exactly once.
+static func next_punch(s) -> float:
+	var w: Dictionary = s.fleet.weaving
+	var k: int = w.get("inlays",{}).get(w.done,[]).size()
+	while k<3:
+		var distance := 0.
+		for j in 2:
+			var target := lerpf(end(s,j,k),end(s,j,k+1),EARLY_INLAY[k]-k)
+			var left: float = target-w.angle[j]
+			if left<=.0000001: continue
+			if not running(s,j): return INF
+			distance = maxf(distance,left/gain(s,w.done,j))
+		if distance>0.: return distance
+		place_offcut(s,k,spool(s,1)[k])
+		k += 1
+	return INF
+
 static func inlay_slot(s) -> int:
-	if not active(s): return -1
+	if not active(s) or automatic(s): return -1
 	var w: Dictionary = s.fleet.weaving
 	if not (w.joined & (1<<w.done)): return -1
 	var k: int = w.get("inlays",{}).get(w.done,[]).size()
@@ -285,15 +324,18 @@ static func inlay_slot(s) -> int:
 
 static func inlay(s, slot: int, dye: int) -> bool:
 	if slot not in range(3) or dye not in range(3) or inlay_slot(s)!=slot: return false
-	var w: Dictionary = s.fleet.weaving
 	collect(s)
+	place_offcut(s,slot,dye)
+	plan(s)
+	return true
+
+static func place_offcut(s,slot: int,dye: int):
+	var w: Dictionary = s.fleet.weaving
 	if not w.has("inlays"): w.inlays = {}
 	if not w.inlays.has(w.done): w.inlays[w.done] = []
 	w.inlays[w.done].append(dye)
 	if dye==spool(s,1)[slot]: w.premiums = w.get("premiums",0)+1
 	else: w.relief = w.get("relief",0)+1
-	plan(s)
-	return true
 
 static func bonus(s) -> float:
 	var w: Dictionary = s.fleet.weaving
