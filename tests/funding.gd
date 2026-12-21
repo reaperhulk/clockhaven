@@ -376,6 +376,7 @@ func check_district_tools():
 					s.speed = 0.2
 					s.drive = fast
 					assert(s.stage(region,slot))
+					assert(hud.plan_milestone(s,region).is_empty())
 					assert(s.turn_rim(region,100)>0)
 					if slot==2: assert(s.queue_wind())
 					var price := s.next_tool_price(region)

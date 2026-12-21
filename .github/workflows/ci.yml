@@ -628,6 +628,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/route.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/route.gd -- --fit-bell
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/route.gd -- --second-press
+          python3 tools/check_godot.py --expect "PASS: Sunwheel rim" godot --headless --script tests/sunwheel_rim.gd
           RIM_CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/rim.gd
           SUN_PROBE="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/sun.gd
           python3 tools/check_godot.py --expect "PASS: graduation counts" godot --headless --script tests/bands.gd

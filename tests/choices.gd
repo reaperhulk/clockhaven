@@ -742,6 +742,73 @@ func check_terraces():
 	assert(hud.next_build(s,1).is_empty() and hud.torque_panel().size.y==173)
 	game.free()
 
+# Follow the actual guide in whole pixels. Drop the ratchet halfway,
+# then resume from the new grip without unwinding the first stroke.
+func check_sunwheel_rim():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [2,2,0,0]
+	game.island.populate(s)
+	game.fly_to(1)
+	settle()
+	var hud = game.hud
+	for step in 3:
+		s.brass = 0
+		game.build_project(step,1)
+		settle()
+		game._process(0)
+		hud.lift_times(s,1)
+		var path: PackedVector2Array = hud.fitting_path()
+		assert(path.size()>32 and game.on_rim(path[0].round()))
+		var stop := path[-1]
+		var origin: float = s.shafts[0]
+		await photo("stroke-%d-start"%step)
+		if not step:
+			button(path[0],true)
+			game._process(1./30)
+			move(path[14])
+			assert(game.dial_slip>.5 and s.shafts[0]-origin<=s.rim_speed_limit(1)/30+.00001)
+			await photo("stroke-slip")
+			button(path[14],false)
+			path = hud.fitting_path()
+			assert(path[-1].distance_to(stop)<.01 and game.dial_slip==0)
+		for grip in 2:
+			var grab := path[0].round()
+			button(grab,true)
+			assert(game.turning_rim==1 and is_finite(game.rim_pickup))
+			var end := path.size()-1 if grip else floori(path.size()*.5)
+			for j in range(1,end+1):
+				game._process(1./30)
+				move(path[j].round())
+				if j==8:
+					var held: float = s.shafts[0]
+					move(path[4].round())
+					move(path[j].round())
+					assert(absf(s.shafts[0]-held)<.0001)
+				if j<end-1:
+					var arc: PackedVector2Array = hud.fitting_path()
+					assert(not arc.is_empty() and arc[-1].distance_to(stop)<2)
+			assert(game.dial_slip==0)
+			button(path[end].round(),false)
+			game._process(0)
+			if not grip:
+				path = hud.fitting_path()
+				assert(path[-1].distance_to(stop)<.01 and path[0].distance_to(grab)>50)
+				await photo("stroke-%d-regrip"%step)
+		assert(not game.rim_ready() and is_equal_approx(s.progress(4),s.HAND_LIMIT),str([step,s.progress(4)]))
+		assert(is_equal_approx(s.shafts[0]-origin,s.hand_stop(1)))
+		await photo("stroke-%d-stop"%step)
+		s.brass = s.PROJECT_COSTS[0][step]
+		for tick in 1800:
+			game._process(1./24)
+			if s.projects[0]>step: break
+		assert(s.projects[0]==step+1)
+	game.free()
+
 func check_crossing():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -972,6 +1039,7 @@ func run():
 	if gallery: DirAccess.make_dir_recursive_absolute(gallery)
 	if OS.get_cmdline_user_args().is_empty() or "--terraces" in OS.get_cmdline_user_args():
 		await check_terraces()
+		await check_sunwheel_rim()
 	if "--terraces" in OS.get_cmdline_user_args():
 		print("PASS: terraces")
 		quit()

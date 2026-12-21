@@ -1165,6 +1165,59 @@ func held_rim_guide():
 		draw_circle(path[0],6,INK,true,-1,true)
 		draw_circle(path[0],4,MINT,true,-1,true)
 
+# The first dock teaches the whole clockwise stroke. Anchor the far
+# stop to the table and advance the grip by delivered shaft radians.
+# During a drag the player can pick any other tooth as the origin.
+func sunwheel_arc() -> PackedVector2Array:
+	var s = game.state
+	var arc := PackedVector2Array()
+	var center: Vector2 = game.rim_center()
+	var radius: float = game.rim_radius()+6
+	var axes := Vector2(radius,radius*game.view_sine)
+	var left: float = s.hand_remaining(1,true)
+	var start: float = -PI/2+s.hand_stop(1)/2-left
+	var held: bool = is_finite(game.rim_pickup) and (s.order==1 or not s.couplings[0])
+	if held: start = game.rim_pickup+s.shafts[0]
+	var safe := Rect2(17,121,1246,561)
+	var panel := torque_panel().grow(15)
+	var steps := maxi(8,ceili(left*16))
+	for i in steps+1:
+		var p := center+Vector2.from_angle(start+left*i/steps)*axes
+		if not safe.has_point(p) or panel.has_point(p): return PackedVector2Array()
+		arc.append(p)
+	if not held and not is_same(target(arc[0]),"rim"): return PackedVector2Array()
+	return arc
+
+func sunwheel_guide(path: PackedVector2Array):
+	var start := path[0]
+	var stop := path[-1]
+	var slipping: bool = game.dial_slip*game.rim_radius()>14
+	var tint := CORAL if slipping else MINT
+	draw_polyline(path,INK,6,true)
+	draw_polyline(path,tint,2,true)
+	if start.distance_to(stop)>46:
+		# Demonstrate a comfortable speed below the governor. Once the
+		# player picks up a tooth the shaft alone moves the guide.
+		var fraction := .32
+		var s = game.state
+		if not game.turning_rim and s.order==1:
+			var pace: float = s.rim_speed_limit(1)*.65
+			var travel := fmod(game.island.time*pace,s.hand_remaining(1,true)+.8)
+			fraction = minf(1.,travel/s.hand_remaining(1,true))
+		var sample := fraction*(path.size()-1)
+		var i := mini(floori(sample),path.size()-2)
+		var p := path[i].lerp(path[i+1],sample-i)
+		var axis := path[i].direction_to(path[i+1])
+		var tip := p+axis*8
+		if p.distance_to(start)>19 and p.distance_to(stop)>19:
+			draw_colored_polygon(PackedVector2Array([tip,tip-axis.rotated(.47)*17,tip-axis.rotated(-.47)*17]),tint)
+	draw_circle(stop,11,INK,true,-1,true)
+	draw_arc(stop,8,0,TAU,32,GOLD,3,true)
+	if start.distance_to(stop)>22:
+		draw_circle(start,11,INK,true,-1,true)
+		draw_arc(start,10,0,TAU,32,tint,2,true)
+	draw_circle(start,5,tint,true,-1,true)
+
 func rim_guide():
 	if is_finite(game.rim_pickup) and not game.state.couplings[game.region-1]:
 		held_rim_guide()
@@ -1214,6 +1267,8 @@ func pair_outline(line, i: int) -> PackedVector2Array:
 # Reserve the whole remaining stroke while placing the gear labels.
 func fitting_path() -> PackedVector2Array:
 	var path := PackedVector2Array()
+	if game.region==1 and game.rim_ready() and game.rim_radius()>30 and not game.connected_drag:
+		return sunwheel_arc()
 	if game.region==1 and game.sail_ready():
 		var remaining: float = game.state.sail_remaining()
 		for i in 41: path.append(game.sail_mark(remaining*i/40.0))
@@ -1335,18 +1390,43 @@ func rim_benefit(held: bool) -> String:
 	if rim_gain<0.1: return ""
 	return duration_text(rim_gain)+" saved" if held else "Up to "+duration_text(rim_gain)+" sooner"
 
+# progress() defaults to the completed structure when the next lift
+# has no geometry yet. An unfunded plan starts with zero shaft travel.
+func plan_milestone(s, region: int) -> String:
+	if s.order!=region or not s.assembling(region+3): return ""
+	var fraction: float = s.progress(region+3)
+	if s.globe_stage(region) and fraction>=s.GLOBE_SEAT-1e-8:
+		return "Globe seated   •   Lift again when funded   •   [0] Cancel"
+	if s.dial_pinion_stage(region) and fraction>=s.CRADLE_STOP-1e-8:
+		return "Cradle raised   •   Motor engages at 61,100 brass   •   [0] Cancel" if s.cradle_stage(region) else "Dial raised   •   Motor engages at 40,000 brass   •   [0] Cancel"
+	if s.spire_stage(region) and fraction>=s.SPIRE_STOP-1e-8:
+		return "Spires raised   •   Motor seats them at 86,500 brass   •   [0] Cancel"
+	if region==4 and fraction>=s.tooling_stop(4)-1e-8:
+		return "Rail seated   •   Motor starts when funded   •   [0] Cancel"
+	if s.socket_drive(region) and fraction>=s.SOCKET_SEAT-1e-8:
+		return "Center gear seated   •   Turn again when funded   •   [0] Cancel"
+	if s.sail_shaft_stage(region) and fraction>=s.SAIL_SEAT-1e-7:
+		return "Shaft seated   •   Watch for the blue sail tip after power starts"
+	if region==1 and s.projects[0]==1 and fraction>=s.PIER_SEAT-1e-7:
+		return "Crown seated   •   Pull again when funded   •   [0] Cancel"
+	if region==3 and s.projects[2]==0 and fraction>=s.SECOND_GATE-1e-7:
+		return "Two grates seated   •   Pull again when funded"
+	if s.tower_pull(region) and fraction>=s.FIRST_TOWER-1e-7:
+		return "First tower raised   •   Turn either crank again when funded"
+	return ""
+
 # A slow pair can make even a small hand stroke look spectacular.
 # Surface a stall or a much faster finish before asking for that stroke.
-func opening_tip(s) -> String:
+func opening_tip(s, marked := false) -> String:
 	if not game.turning_rim:
 		if not is_finite(lift_paths[0][s.ordered_slot-1].finish):
 			return plan_tip(s)+"   •   [0] Cancel"
 		var faster := faster_path(s.ordered_slot,s.drive,true)
 		if faster: return faster
-	return rim_tip(s.prepared[s.order-1]>0)
+	return rim_tip(s.prepared[s.order-1]>0,marked)
 
-func rim_tip(held: bool) -> String:
-	var tip := "Turn rim clockwise to 25%"
+func rim_tip(held: bool, marked := false) -> String:
+	var tip := "Drag teal clockwise to gold" if marked else "Turn rim clockwise to 25%"
 	var benefit := rim_benefit(held)
 	if benefit: tip += "   •   "+benefit
 	return tip+"   •   [0] Cancel"
@@ -1568,7 +1648,9 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			ring(stroke[-1],11,GOLD)
 			ring(stroke[0],6,MINT)
 		else: arc_guide(stroke)
-	if game.rim_ready() and game.rim_radius()>30 and not game.connected_drag: rim_guide()
+	if game.rim_ready() and game.rim_radius()>30 and not game.connected_drag:
+		if region==1 and not stroke.is_empty(): sunwheel_guide(stroke)
+		else: rim_guide()
 	if not game.connected_drag and s.accepts_wind() and (s.jobs.has(region+3) or (s.order==region and not game.rim_ready()) or game.on_key(mouse)):
 		var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
 		var radius: float = .74*800/game.zoom+7
@@ -3398,7 +3480,7 @@ func world():
 					s.PROJECTS[k][s.projects[k]],work,floori(s.brass),price]
 				if game.rim_ready() and funding.x*s.rim_speed_limit(game.region)<s.hand_remaining(game.region):
 					goal = "%s   •   %d%% built   •   Payment in %.1f s" % [s.PROJECTS[k][s.projects[k]],work,funding.x]
-				help = opening_tip(s) if game.rim_ready() else "Hand lift seated   •   Power starts when funded   •   0 to cancel"
+				help = opening_tip(s,game.region==1 and not stroke.is_empty()) if game.rim_ready() else "Hand lift seated   •   Power starts when funded   •   0 to cancel"
 				if not game.rim_ready() and is_finite(funding.x):
 					goal = "%s   •   %d%% built   •   Power in %.1f s" % [s.PROJECTS[k][s.projects[k]],work,funding.x]
 					var benefit := rim_benefit(true)
@@ -3418,27 +3500,11 @@ func world():
 					draw_rect(Rect2(tick-2,766,4,9),MINT)
 					if s.brass<threshold and not game.rim_ready():
 						help = tool_hint(s,game.region,threshold)
-				if s.globe_stage(game.region) and s.progress(5)>=s.GLOBE_SEAT-1e-8:
-					help = "Globe seated   •   Lift again when funded   •   [0] Cancel"
-				if s.dial_pinion_stage(game.region) and s.progress(8)>=s.CRADLE_STOP-1e-8:
-					help = "Cradle raised   •   Motor engages at 61,100 brass   •   [0] Cancel" if s.cradle_stage(game.region) else "Dial raised   •   Motor engages at 40,000 brass   •   [0] Cancel"
-				if s.spire_stage(game.region) and s.progress(8)>=s.SPIRE_STOP-1e-8:
-					help = "Spires raised   •   Motor seats them at 86,500 brass   •   [0] Cancel"
 				if footing:
 					if game.rim_ready(): help = "Turn outer rim clockwise to 50%   •   Raise the footing"
 					elif work>=50: help = "Footing seated   •   Turn the rim again when funded"
-				if game.region==4 and work>=roundi(100*s.tooling_stop(4)):
-					help = "Rail seated   •   Motor starts when funded   •   [0] Cancel"
-				if s.socket_drive(game.region) and work>=roundi(100*s.SOCKET_SEAT):
-					help = "Center gear seated   •   Turn again when funded   •   [0] Cancel"
-				if s.sail_shaft_stage(game.region) and s.progress(4)>=s.SAIL_SEAT-1e-7:
-					help = "Shaft seated   •   Watch for the blue sail tip after power starts"
-				if game.region==1 and s.projects[0]==1 and s.progress(4)>=s.PIER_SEAT-1e-7:
-					help = "Crown seated   •   Pull again when funded   •   [0] Cancel"
-				if game.region==3 and s.projects[2]==0 and s.progress(6)>=s.SECOND_GATE-1e-7:
-					help = "Two grates seated   •   Pull again when funded"
-				if s.tower_pull(game.region) and s.progress(6)>=s.FIRST_TOWER-1e-7:
-					help = "First tower raised   •   Turn either crank again when funded"
+				var milestone := plan_milestone(s,game.region)
+				if milestone: help = milestone
 			else:
 				goal = project_summary(s,game.region)
 				var extra := ""

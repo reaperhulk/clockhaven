@@ -1197,9 +1197,9 @@ func advance_rim(p: Vector2, delta: float):
 			delta += crank_pending
 			var tolerance := minf(.04,1.5/maxf(1,rim_radius()*view_sine))
 			var left: float = state.hand_remaining(region,true)
-			# Two rounded samples can miss the footing by a pixel.
-			# Seat it only within the current frame's allowance.
-			if state.footing_stage(region) and delta>0 and absf(left-delta)<minf(.02,tolerance):
+			# Two rounded endpoints can miss a marked stop by a pixel.
+			# Seating still spends the current frame's allowance.
+			if (region==1 or state.footing_stage(region)) and delta>0 and absf(left-delta)<minf(.02,tolerance):
 				delta = left
 			var requested := minf(delta,left)
 			var excess := maxf(0,requested-rim_budget)
