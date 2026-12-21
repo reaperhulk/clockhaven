@@ -33,9 +33,11 @@ func continuity(s):
 		a = s.get_script().new()
 		a.restore(0.)
 		assert(is_equal_approx(start,L.progress(a,g)))
+		assert(a.fleet.ice.raising.get("cam_queue",[])==s.fleet.ice.raising.get("cam_queue",[]))
 	a.advance_offline(240.)
 	for j in 960: b.advance(.25)
 	assert(not L.active(a) and L.levels(a)==L.levels(b))
+	assert(a.fleet.ice.get("valves",0)==b.fleet.ice.get("valves",0))
 	assert(is_equal_approx(a.brass,b.brass) and is_equal_approx(a.shafts[4],b.shafts[4]))
 	a.rewind()
 	assert(not L.open(a) and not L.count(a))
@@ -51,7 +53,9 @@ func cam_check(t,route: Array):
 	var stop: float = h.stop
 	var shaft: float = h.travel
 	assert(L.socket(s)==site)
-	t.pull(start,b.point(t.game,route[2]))
+	# Skip the first socket entirely. A straight drag may cross it.
+	t.click(start,true,false)
+	t.click(b.point(t.game,route[2]),false,false)
 	assert(not f.raising.has("cam") and f.raising.trip==stop)
 	t.click(start,true,false)
 	t.move_to(dest)
@@ -177,6 +181,61 @@ func switch_check(t,route: Array):
 	t.pull(active,active)
 	assert(not y.planning)
 
+var sweeps := 0
+var linked := 0
+
+func sweep(t):
+	var b = t.map.ice
+	var game = t.game
+	var s = game.state
+	var f: Dictionary = s.fleet.ice
+	var h: Dictionary = s.fleet.hive
+	var path := L.outlets(s)
+	var source: Vector2 = b.point(game,f.raising.path[0])
+	if not sweeps:
+		assert(path.size()>=3 and not L.program(s,[path[0],path[2]]))
+		t.click(source,true,false)
+		for i in [0,1,0]: t.move_to(b.point(game,path[i]))
+		assert(b.yard.run==[path[0]])
+		t.click(source,false,false)
+		assert(L.outlets(s)==path and not f.raising.has("cam"))
+		var early = s.simulation_copy()
+		var job: Dictionary = early.fleet.ice.raising
+		var before: float = h.stop
+		assert(L.program(early,path) and L.recall(early,path[0]))
+		assert(not job.has("cam_queue") and job.trip==before)
+		assert(L.program(early,path))
+		assert(early.Honey.shift(early,(early.Honey.gear(early)+1)%3))
+		early.shafts[4] = early.Honey.limit(early)
+		early.Honey.finish(early)
+		assert(job.cam==path[1] and job.hits==1 and L.recall(early,path[1]))
+		assert(not job.has("linked") and is_equal_approx(job.saved,(before-early.fleet.hive.stop)/TAU))
+		assert(L.outlets(early)==path.slice(1) and not L.program(early,path))
+		assert(early.fleet.ice.valves==1<<path[0])
+	t.click(source,true,false)
+	assert(b.held==13)
+	for k in path.size():
+		t.wait_for_drive(.32)
+		t.move_to(b.point(game,path[k]))
+		assert(b.yard.run==path.slice(0,k+1))
+		if sweeps==0 and k==1: await t.capture("lock-trace")
+	if not sweeps: await t.capture("lock-release")
+	var at: float = s.Honey.travel(s)
+	var before := L.progress(s,f.raising.gate)
+	var mask: int = f.get("valves",0)
+	var immediate: bool = L.valve(s)==path[0]
+	t.click(b.point(game,path.back()),false,false)
+	assert(at==s.Honey.travel(s) and is_equal_approx(before,L.progress(s,f.raising.gate)))
+	if immediate: mask |= 1<<path[0]
+	assert(f.get("valves",0)==mask)
+	if path.size()>int(immediate): assert(f.raising.cam==path[int(immediate)])
+	assert(f.raising.get("cam_queue",[])==path.slice(1+int(immediate)))
+	if not sweeps:
+		await t.capture("lock-armed")
+		continuity(s)
+	sweeps += 1
+	linked += path.size()
+
 func play(t):
 	var b = t.map.ice
 	var y = b.yard
@@ -186,7 +245,9 @@ func play(t):
 	var fast: bool = t.decision==1.
 	var hits := 0
 	var boosts := 0
-	var cams := not fast and "--lock-cams" in OS.get_cmdline_user_args()
+	var travelling := 0
+	var chain := not fast and "--lock-chain" in OS.get_cmdline_user_args()
+	var cams := chain or (not fast and "--lock-cams" in OS.get_cmdline_user_args())
 	var start: float = t.elapsed
 	t.key(KEY_J)
 	t.settle()
@@ -209,6 +270,7 @@ func play(t):
 			route = L.solve(g,n,[],length)
 			if route: break
 		assert(route)
+		if chain and j in [0,6]: await t.capture("lock-gate%d"%g)
 		if not j:
 			t.pull(Vector2(1090,428),Vector2(1090,428))
 			assert(y.hint==route[0])
@@ -241,9 +303,15 @@ func play(t):
 		for k in 300:
 			if not L.active(s) or (fast and not f.has("waiting") and j<17): break
 			if (fast or cams) and L.pressure(s)>0:
+				if f.raising.has("cam"):
+					assert(chain and f.raising.linked)
+					if not travelling: await t.capture("lock-travel")
+					travelling += 1
 				await pressure(t,boosts)
 				boosts += 1
-			if cams and L.socket(s)>=0:
+			if chain and L.socket(s)>=0:
+				await sweep(t)
+			elif cams and L.socket(s)>=0:
 				var socket := L.socket(s)
 				check_saving(s,socket)
 				var source: Vector2 = b.point(game,f.raising.path[0])
@@ -276,8 +344,13 @@ func play(t):
 			await t.capture("raising")
 			t.key(KEY_V)
 			t.settle()
-	print("Valves ",hits," | pressure ",boosts," | time ",t.elapsed-start)
-	if cams:
+	print("Valves ",linked if chain else hits," | pressure ",boosts," | time ",t.elapsed-start)
+	if chain:
+		print("Lock sweeps ",sweeps," | travelling pressure ",travelling," | linked ",linked," | trained ",String.num_int64(f.valves,2).count("1"))
+		assert(linked==26 and sweeps==10 and String.num_int64(f.valves,2).count("1")==26)
+		assert(travelling==8 and boosts==39 and absf(t.elapsed-start-866.32)<5.)
+		for gap in t.gaps: assert(gap[0]<40.)
+	elif cams:
 		print("Lock cam savings | ",quotes," checked | ",sequences," after earlier trips")
 		assert(quotes>=26 and sequences>0)
 		assert(hits==26 and boosts==33 and absf(t.elapsed-start-891.3)<10.)

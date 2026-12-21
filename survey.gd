@@ -227,6 +227,13 @@ func goal(s,site: int,route: int) -> Array:
 			for node in range(s.Delta.SIZE+1):
 				if s.Delta.can_help(s,node): return ["Drag a live neighbour to the gold hub","Divert water to reduce pumping load"]
 	if site==13:
+		if s.Locks.pressure(s)>0:
+			return ["Drag the gold gear to Load or Turns","Spend pressure to ease or shorten the lift"]
+		if s.Locks.socket(s)>=0:
+			return ["Drag the gold cam through teal rings","Train valves to open on later lifts"]
+		if s.Locks.active(s):
+			var job: Dictionary = s.fleet.ice.raising
+			return ["Raising "+s.Locks.NAME[job.gate],"Route another gate while the cam turns" if not s.fleet.ice.has("waiting") and s.Locks.levels(s).count(6)<2 else "Watch trained valves shorten the lift"]
 		if s.Locks.open(s): work = "Trace from Go through the numbered stops"
 		else: next = "North Locks"
 	if site==25:

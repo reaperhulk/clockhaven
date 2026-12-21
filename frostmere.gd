@@ -213,6 +213,9 @@ func button(k: int) -> Rect2:
 	return Rect2(1083+(k%2)*71,319+63*(k/2),61,46)
 
 func trace(game,p: Vector2):
+	if held==13:
+		yard.trace_cam(game.state,hit(game,p))
+		return
 	if held==12:
 		yard.add(self,game,hit(game,p))
 		return

@@ -41,11 +41,32 @@ static func socket(s) -> int:
 		if not (f.get("valves",0)&(1<<i)): return i
 	return -1
 
+# Only untrained outlets ahead of the pulse need the travelling cam.
+# A continuous drag can reserve a prefix, never skip an untrained site.
+static func outlets(s) -> Array:
+	var first := socket(s)
+	if first<0: return []
+	var path: Array = s.fleet.ice.raising.path
+	var valves: int = s.fleet.ice.get("valves",0)
+	var line := []
+	for i in range(path.find(first),path.size()):
+		if not (valves & (1<<path[i])): line.append(path[i])
+	return line
+
+static func program(s,line: Array) -> bool:
+	var open_sites := outlets(s)
+	if not line or open_sites.slice(0,line.size())!=line: return false
+	if line.size()>1:
+		s.fleet.ice.raising.cam_queue = line.slice(1)
+		if line==open_sites: s.fleet.ice.raising.linked = true
+	# A live drop can open the first valve immediately.
+	return set_cam(s,line[0])
+
 static func set_cam(s,site: int) -> bool:
 	if site<0 or site!=socket(s): return false
-	if valve(s)==site: return relieve(s,site)
 	var job: Dictionary = s.fleet.ice.raising
 	job.cam = site
+	if valve(s)==site: return relieve(s,site)
 	job.cam_start = progress(s,job.gate)*(job.path.size()-1)
 	plan_trip(s)
 	return true
@@ -54,6 +75,8 @@ static func recall(s,site: int) -> bool:
 	if site<0 or not active(s) or s.fleet.ice.raising.get("cam",-1)!=site: return false
 	s.fleet.ice.raising.erase("cam")
 	s.fleet.ice.raising.erase("cam_start")
+	s.fleet.ice.raising.erase("cam_queue")
+	s.fleet.ice.raising.erase("linked")
 	plan_trip(s)
 	return true
 
@@ -110,11 +133,18 @@ static func relieve(s,i: int) -> bool:
 	if job.get("cam",-1)==i:
 		job.erase("cam")
 		job.erase("cam_start")
+		if job.has("cam_queue"):
+			job.cam = job.cam_queue.pop_front()
+			job.cam_start = job.base*steps
+			if not job.cam_queue: job.erase("cam_queue")
+		else: job.erase("linked")
 	s.fleet.ice.valves = s.fleet.ice.get("valves",0) | (1<<i)
 	h.travel = s.Honey.travel(s)
 	h.anchor = s.shafts[4]
 	h.start = h.travel
-	h.stop = lerpf(h.start,h.stop,1.-relief(steps-job.last))
+	var end: float = h.stop
+	h.stop = lerpf(h.start,end,1.-relief(steps-job.last))
+	job.saved = job.get("saved",0.)+(end-h.stop)/TAU
 	plan_trip(s)
 	s.Honey.tune(s)
 	return true
@@ -202,8 +232,13 @@ const STROKE_FACTOR := .85
 static func pressure(s) -> int:
 	if not active(s): return -1
 	var job: Dictionary = s.fleet.ice.raising
-	if job.hits<2 or job.has("cam") or socket(s)>=0: return -1
-	var index: int = job.get("bank",-1)
+	if job.hits<2 or not job.has("bank"): return -1
+	var index: int = job.bank
+	# A complete cam route frees the inlet for pressure work. Wait
+	# until the cam has cleared both neighbouring pressure handles.
+	if job.has("cam"):
+		if not job.get("linked",false) or job.path.find(job.cam)<=index+1: return -1
+	elif socket(s)>=0: return -1
 	return index if index>0 and index<job.path.size()-1 else -1
 
 static func divert(s,source: int,target: int) -> bool:

@@ -20,6 +20,8 @@ const LIVE := Rect2(802,238,419,54)
 const RESUME := Rect2(802,306,419,49)
 var cam_lift := -1
 var cam_target := -1
+var run := []
+var outlets := []
 var pressure_site := -1
 var wide := false
 var collars := []
@@ -213,6 +215,8 @@ func press(b,game,p: Vector2):
 			b.held = 13
 			cam_lift = L.count(s)
 			cam_target = L.socket(s)
+			run.clear()
+			outlets = L.outlets(s)
 		elif L.recall(s,site):
 			sync(b,game.north,s)
 			game.play_sound(game.SEAT,-11.)
@@ -254,14 +258,20 @@ func drop_pressure(b,game,p: Vector2):
 		game.play_sound(game.LATCH,-10.,p.x)
 		game.save()
 
+func trace_cam(s,site: int):
+	if site<0 or cam_lift!=L.count(s) or cam_target!=L.socket(s): return
+	if run.size()>1 and run[-2]==site: run.pop_back()
+	elif run.size()<outlets.size() and outlets[run.size()]==site: run.append(site)
+
 func on_socket(b,game,p: Vector2) -> bool:
 	var s = game.state
-	return cam_lift==L.count(s) and cam_target>=0 and cam_target==L.socket(s) and b.hit(game,p)==cam_target
+	return cam_lift==L.count(s) and cam_target>=0 and cam_target==L.socket(s) and b.hit(game,p)==(cam_target if not run else run.back())
 
 func drop_cam(b,game,p: Vector2):
 	var s = game.state
+	trace_cam(s,b.hit(game,p))
 	if not on_socket(b,game,p): return
-	if L.set_cam(s,cam_target):
+	if L.program(s,run):
 		sync(b,game.north,s)
 		game.play_sound(game.SEAT,-8.)
 		game.save()
@@ -308,7 +318,10 @@ func overlay(b,h) -> Array:
 		title = ("Queue " if busy else "Route to ")+L.NAME[selected]+"   •   %d / %d sites"%[draft.size(),L.LIMIT[n]]
 		help = "Tap or drag through the numbers in order to the gold gate"
 		if draft: help = "Continue through teal rings   •   Retrace one step to undo"
-		h.label(792,323,["West lifts reduce lock torque","Crown lifts reduce turns","East lifts improve trade"][selected],18,h.WHITE,false,444)
+		var reward := "West   −5% base lock torque per lift"
+		if selected==1: reward = "Crown   −4.5% base turns per lift"
+		if selected==2: reward = "East   +%s brass / turn"%h.amount(s.North.trade_gain(s,.25))
+		h.label(792,323,reward,18,h.WHITE,false,444)
 		var preview := "Visit mills to ease the load"
 		if draft: preview = "So far   •   %.1f turns   •   %.1f N·m"%[L.turns(s,selected,draft),L.torque(s,selected,draft)]
 		h.label(792,364,preview,17,h.FAINT,false,444)
@@ -341,7 +354,9 @@ func overlay(b,h) -> Array:
 			h.panel(RESUME.position.x,RESUME.position.y,RESUME.size.x,RESUME.size.y,h.INK,h.GOLD,11)
 			desc = "Resume %s   •   %d / %d sites"%[L.NAME[selected],draft.size(),L.LIMIT[n]]
 		h.label(792,337,desc,18,h.GOLD if draft else h.WHITE,true,444)
-		h.label(792,389,"Valves opened   •   %d / %d"%[f.raising.hits,f.raising.path.size()-1],18,h.MINT,false,444)
+		var tally := "%d / %d valves open"%[f.raising.hits,f.raising.path.size()-1]
+		if f.raising.has("saved"): tally += "   •   %.2f turns saved"%f.raising.saved
+		h.label(792,389,tally,17,h.MINT,false,444)
 		var cam: int = f.raising.get("cam",-1)
 		var next := L.socket(s)
 		var detail := "Trained valves open automatically"
@@ -349,8 +364,11 @@ func overlay(b,h) -> Array:
 		if cam>=0:
 			detail = "Cam set   •   Tap it to recall"
 			help = "The cam returns when the pulse opens the valve"
+			if f.raising.has("cam_queue"):
+				detail = "Cam route   •   %d valves left"%(1+f.raising.cam_queue.size())
+				help = "Tap the teal cam to recall it and clear its route"
 		elif next>=0:
-			detail = "Drag the gold cam to the teal ring"
+			detail = "Drag the gold cam through teal rings"
 			help = "Set the cam ahead of time or tap when the ring fills"
 			if L.valve(s)==next:
 				detail = "Tap the teal valve now"
@@ -362,10 +380,18 @@ func overlay(b,h) -> Array:
 		var charge := L.pressure(s)
 		if next>=0:
 			title = "Train valve   •   Save %.2f turns   •   Reopens on later lifts"%L.cam_saving(s,next)
+		if next>=0 and b.held==13 and cam_lift==L.count(s) and cam_target==next and run:
+			title = "Cam route   •   %d / %d valves   •   Reopens on later lifts"%[run.size(),outlets.size()]
+			detail = "Follow the next teal ring" if run.size()<outlets.size() else "All remaining valves linked"
+			help = "Release on the last gold ring   •   Retrace to undo"
+			if aimed_cam:
+				help = "Release to set the cam   •   Pull away to cancel"
+				if run.size()==outlets.size() and run.size()>1: help = "Release to let the cam travel and free the pump for pressure boosts"
 		if charge>0:
 			var choice := aimed(b,game,charge)
-			detail = "Drag the gold gear to T or S"
-			help = "T   −25% pump load     •     S   −15% remaining turns"
+			detail = "Drag the gold gear to Load or Turns"
+			if cam>=0: title = "Cam running   •   Use stored pressure while it travels"
+			help = "Load   −25% pump torque     •     Turns   −15% travel left"
 			if choice<0:
 				var pump: float = s.Honey.work(s)
 				detail = "Pump torque   %.2f → %.2f N·m"%[pump,pump*L.LOAD_FACTOR]
@@ -411,25 +437,39 @@ func overlay(b,h) -> Array:
 					h.ring(origin,10,h.FAINT)
 					h.draw_circle(origin,4,h.FAINT)
 				else: h.cog(origin,16,h.GOLD)
-			h.ring(origin,23,h.GOLD)
+			h.ring(origin,23,h.MINT if cam>=0 else h.GOLD)
 			if cam>=0:
+				h.draw_circle(origin,20,h.INK)
+				h.cog(origin,15,h.MINT)
+				for site in f.raising.get("cam_queue",[]):
+					var next_pin: Vector2 = b.point(game,site)
+					h.draw_circle(next_pin,11,h.INK)
+					h.ring(next_pin,10,h.GOLD)
+					h.draw_circle(next_pin,4,h.GOLD)
 				var step := route.find(cam)-1
 				var fraction := clampf(inverse_lerp(f.raising.cam_start,step+.2,at),0.,1.)
 				if fraction>0.: h.draw_arc(origin,29,-PI/2,-PI/2+TAU*fraction,48,h.MINT,4,true)
 			else:
+				var drawing: bool = b.held==13 and cam_lift==L.count(s) and cam_target==target and not run.is_empty()
+				if drawing:
+					for i in run:
+						var knot: Vector2 = b.point(game,i)
+						h.draw_circle(knot,15,h.INK)
+						h.ring(knot,15,h.GOLD)
+						h.draw_circle(knot,6,h.GOLD)
+					origin = b.point(game,run.back())
+					target = outlets[run.size()] if run.size()<outlets.size() else run.back()
 				var p: Vector2 = b.point(game,target)
 				var live := L.valve(s)==target
 				h.draw_circle(p,30,h.INK,false,8,true)
 				h.draw_circle(p,30,h.MINT,false,3,true)
-				if aimed_cam:
-					h.draw_circle(p,27,h.MINT)
-					h.draw_circle(p,22,h.INK)
+				if drawing: h.ring(origin,25,h.GOLD)
 				if live and not aimed_cam:
 					h.draw_circle(p,20,h.INK)
 					h.draw_circle(p,14,h.MINT)
 				if live: h.draw_arc(p,35,-PI/2,-PI/2+TAU*(.92-fmod(at,1.))/.76,48,h.MINT,4,true)
-				if b.held==13 and cam_target==target and cam_lift==L.count(s):
-					var pointer: Vector2 = p if aimed_cam else game.north.pointer
+				if drawing or (b.held==13 and cam_target==target and cam_lift==L.count(s)):
+					var pointer: Vector2 = origin if aimed_cam and drawing else game.north.pointer
 					if pointer.distance_to(origin)>52: game.north.arrow(h,origin.move_toward(pointer,26),pointer.move_toward(origin,20),h.GOLD,false)
 					h.draw_circle(pointer,17,h.INK)
 					h.cog(pointer,16,h.GOLD)
@@ -443,13 +483,13 @@ func overlay(b,h) -> Array:
 			for step in [-1,1]:
 				var at_site: Vector2 = b.point(game,route[bank+step])
 				var tone: Color = h.MINT if step<0 else h.GOLD
-				var mark := "T" if step<0 else "S"
+				var mark := "Load" if step<0 else "Turns"
 				if choice==step:
 					h.draw_line(source.move_toward(at_site,24),at_site.move_toward(source,24),tone,6.,true)
 					h.ring(at_site,30,tone)
-				h.draw_circle(at_site,22,tone if choice==step else h.INK)
-				h.ring(at_site,23,tone)
-				h.label(at_site.x-22,at_site.y+7,mark,20,h.INK if choice==step else tone,true,44)
+				h.draw_circle(at_site,27,tone if choice==step else h.INK)
+				h.ring(at_site,28,tone)
+				h.label(at_site.x-28,at_site.y+5,mark,15,h.INK if choice==step else tone,true,56)
 			if not choice and b.held==14 and pressure_site==route[bank]:
 				var pointer: Vector2 = game.north.pointer
 				h.draw_line(source,pointer,h.GOLD,3.,true)

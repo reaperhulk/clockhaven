@@ -443,6 +443,10 @@ Use the Raising bar to return to a moving lift without losing a partial route. R
 
 Run `godot --headless --script tests/focused_route.gd -- locks --explore --lock-cams` for the East-first route with early cam placement and pressure assistance. The replay checks the next socket every second and spends 0.55 seconds on each cam drag. It trained 26 valves and used 33 charges in 14:51. The longest input gap was 34 seconds. It also compares each preview with the actual change in the shaft stop on a simulation copy. Omit `--lock-cams` for unattended lifts.
 
+Use `--explore --lock-chain` to repeat the East-first route with 0.32 seconds per ring. Trace the untrained valves in order, then release to set the travelling cam. A completed chain frees the pressure gear once both neighbouring handles are clear. The cam still waits for each shaft event, including when the game is closed. Recalling it cancels only future stops. The display totals the turns actually saved by opened valves, excluding pressure boosts.
+
+The linked route trained the same 26 valves in ten drags and spent 39 charges, eight while the cam was travelling. It took 14:26 with a longest pause of 34 seconds. Unattended lifts took 27:56 with 14 pauses above a minute and a maximum of 138 seconds. Single drops and linked routes both cap the longest measured pause at 34 seconds. The main benefit of linking is fewer trips to the inlet.
+
 ## Gale Reach
 
 The central lock drives a common shaft through twenty spur meshes. Each of eighteen towers takes one to three interchangeable gear pairs. The gears in each pair have 72 teeth between them, keeping their centers 3.6 units apart. Shafts on neighboring towers use staggered heights for clearance.

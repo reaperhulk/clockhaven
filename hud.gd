@@ -4462,12 +4462,12 @@ func controls_menu():
 			control_section(670,175,"North Locks",[
 				["West / Crown / East","Select a gate"],
 				["Tap or drag","Go → numbers → triangle"],
-				["Gold cam → ring","Set a valve in advance"],
+				["Gold cam → rings","Link valves in one drag"],
 				["Retrace","Undo one step"],
 				["Next step","Hint for a short route"],
 				["Teal valve","Tap to boost a lift"],
-				["Pressure → T","Cut pump load by 25%"],
-				["Pressure → S","Cut turns left by 15%"],
+				["Pressure → Load","Cut pump load by 25%"],
+				["Pressure → Turns","Cut turns left by 15%"],
 				["V","Watch the gates rise"]])
 		elif ice:
 			control_section(670,175,"Frostmere",[
@@ -5166,8 +5166,8 @@ func controls_menu():
 			label(147,698,"Tap a gold pipe to match a note early, or tune at half air. Slide across finished pipes to play them.",16,MINT,false,986)
 			return
 		if ice and game.state.Locks.open(game.state):
-			label(147,673,"Opened valves store one pressure charge. Drag the gold gear toward T or S to preview the effect.",17,WHITE,false,986)
-			label(147,698,"Pull away to keep the charge. Tap Raising to work the lift, then Resume to keep tracing your pipe.",16,MINT,false,986)
+			label(147,673,"Drag the gold cam through teal rings. Tap the travelling cam to cancel its remaining stops.",17,WHITE,false,986)
+			label(147,698,"Drag the gold gear toward Load or Turns. Tap Raising to work the lift, then Resume to continue your pipe.",16,MINT,false,986)
 			return
 		if ice:
 			label(147,673,"Assign three Atlas keys between routes. Each extra stop on a route saves 9% more heat.",17,WHITE,false,986)
