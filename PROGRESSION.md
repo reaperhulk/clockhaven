@@ -530,6 +530,19 @@ After Windglass Hall, press **D** to follow the organ shaft into the delta. Each
 - Compare the East-first exploratory route with `--explore --delta-divert` and `--explore --delta-pumps` on `tests/industrial_route.gd`. Both variants use equal gears, the same station order, one active station, 56 diversions and 36 drains. Diversions and drains took 28m46s. Trying the auxiliary pump at each station took 24m12s, including 0.75 seconds per drag. The longest gap between inputs was 27.22 seconds with both pumps. The unassisted route remains the baseline.
 - Set `DELTA_FILM` to an empty output directory during a rendered run of `tests/industrial_route.gd` for 240 frames at 30 fps with two drive shifts. The test checks tooth phase and angular travel as the view pulls back.
 
+### Automatic gates
+
+Finishing three drained stations unlocks **Auto gate**. A cam trips at 15% of station travel to open the first channel along the incoming shaft. At 55% it opens the gravity drain along that channel. Arming the gate mid-stroke catches up immediately and respects the first inlet the player already chose. Disarming it leaves existing channels open. The second inlet, pump speed and collection policy remain separate choices.
+
+Run `godot --headless --script tests/focused_route.gd -- delta --explore` with the options below to use equal gears and four-second planning decisions. These replays start from the shipped Delta save. The last route combines both unlocks after three manual drains and brass recoveries. It opens 33 inlets and 33 drains automatically, leaving 23 manual diversions. The screen crew collects 24 times.
+
+| Additional option | Time | Longest input gap |
+| --- | ---: | ---: |
+| None | 37m 40s | 99.58s |
+| `--delta-divert` | 29m 06s | 34.44s |
+| `--delta-pumps` | 25m 53s | 48.44s |
+| `--delta-gates` | 25m 10s | 53.44s |
+
 ### Saltglass chapter comparison
 
 Run `godot --headless --script tests/focused_route.gd -- delta` with the flags below. All four replays start with the shipped Delta chapter save, choose the same station order and make 56 diversions. The complete campaign reaches the Delta with a different brass balance, so the timing checks use separate baselines.

@@ -187,7 +187,7 @@ static func relief(job: Dictionary) -> int:
 static func draining(s) -> bool:
 	if not active(s): return false
 	var job: Dictionary = s.fleet.delta.queue.front()
-	return not job.help.is_empty() and not job.has("outlet") and progress(s)>=.55
+	return not job.help.is_empty() and not job.has("outlet") and progress(s)+1e-8>=.55
 
 static func drain(s,i: int,a: int) -> bool:
 	if not draining(s): return false
@@ -202,6 +202,40 @@ static func drain(s,i: int,a: int) -> bool:
 
 static func screen_ready(job: Dictionary) -> float:
 	return maxf(.75,job.screen_at+.15) if job.has("screen_at") else INF
+
+# Completed outlets teach the two positions of the automatic gate.
+# Old saves already contain the outlet on each finished connection.
+static func drains(s) -> int:
+	var n := 0
+	for link in s.fleet.delta.links.values():
+		if link.has("outlet"):
+			n += 1
+			if n==3: break
+	return n
+
+static func gates(s) -> bool:
+	return s.fleet.delta.get("gates",false)
+
+static func gate_stop(s) -> float:
+	if not gates(s) or not active(s): return INF
+	var job: Dictionary = s.fleet.delta.queue.front()
+	if job.has("outlet"): return INF
+	var h: Dictionary = s.fleet.hive
+	return lerpf(h.start,h.stop,.15 if job.help.is_empty() else .55)
+
+static func trip(s):
+	var job: Dictionary = s.fleet.delta.queue.front()
+	if job.help.is_empty(): divert(s,job.parent)
+	else: drain(s,job.site,job.help[0])
+
+static func toggle_gates(s) -> bool:
+	if not s.fleet.has("delta") or count(s)==SIZE or drains(s)<3: return false
+	s.fleet.delta.gates = not gates(s)
+	# A late engagement can cross both cam positions at once.
+	for step in 2:
+		if gate_stop(s)>s.Honey.travel(s): break
+		trip(s)
+	return true
 
 # Count completed stations only. Old saves already keep the amount
 # recovered on each link, so no separate unlock counter is necessary.
@@ -270,7 +304,7 @@ static func can_help(s,a: int) -> bool:
 	return adjacent(a,job.site) and (a==GATE or s.fleet.delta.links.has(a)) and a not in job.help and job.help.size()<2
 
 static func divert(s,a: int) -> bool:
-	if not can_help(s,a) or progress(s)<.15: return false
+	if not can_help(s,a) or progress(s)+1e-8<.15: return false
 	s.fleet.delta.queue[0].help.append(a)
 	s.Honey.tune(s)
 	return true

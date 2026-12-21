@@ -118,7 +118,7 @@ func continuity(s):
 		assert(s.save_game()==OK)
 		a = s.get_script().new()
 		a.restore(0.)
-		assert(D.automatic(a)==D.automatic(s))
+		assert(D.automatic(a)==D.automatic(s) and D.gates(s)==D.gates(a))
 		for field in ["links","order","queue","levels","loans"]: assert(a.fleet.delta[field]==s.fleet.delta[field])
 		assert(absf(a.fleet.delta.drag-s.fleet.delta.drag)<1e-10 and absf(start-D.progress(a))<.000001)
 	var stop: int = D.count(s)+s.fleet.delta.queue.size()
@@ -229,18 +229,41 @@ func engage(t,keep: bool):
 		assert(absf(D.progress(s)-u)<.000001 and s.Honey.travel(s)==rotation)
 		assert(is_equal_approx(load,D.load_at(s)))
 
+func check_gates(s):
+	var late = s.simulation_copy()
+	assert(D.toggle_gates(late) and not D.gates(late))
+	for step in 1000:
+		if D.progress(late)>=.6: break
+		late.advance(.25)
+	var job: Dictionary = late.fleet.delta.queue.front()
+	assert(job.help.is_empty() and D.progress(late)>=.6)
+	var angle: float = late.Honey.travel(late)
+	assert(D.toggle_gates(late) and job.outlet==job.parent)
+	assert(D.toggle_gates(late) and job.help==[job.parent] and D.gate_stop(late)==INF)
+	assert(late.Honey.travel(late)==angle)
+	# An unbuilt parent can feed a queued station once it finishes.
+	var branch = s.simulation_copy()
+	var child: int = job.site+3
+	assert(D.submit(branch,job.site,child,1))
+	continuity(branch)
+	branch.advance_offline(600.)
+	assert(branch.fleet.delta.links[child].outlet==job.site)
+
 func play(t):
 	var g = t.game
 	var s = g.state
 	var b = t.map.coast
 	var start: float = t.elapsed
 	var fast: bool = t.decision==1.
-	var chapter := fast and "delta" in OS.get_cmdline_user_args()
-	var crew: bool = t.hands_on or (chapter and "--crew" in OS.get_cmdline_user_args())
+	var focused := "delta" in OS.get_cmdline_user_args()
+	var chapter := fast and focused
+	var gates := focused and not fast and "--delta-gates" in OS.get_cmdline_user_args()
+	var crew: bool = gates or t.hands_on or (chapter and "--crew" in OS.get_cmdline_user_args())
 	var salvage := crew or (chapter and "--recover" in OS.get_cmdline_user_args())
 	var pumps := salvage or ((chapter or not fast) and "--delta-pumps" in OS.get_cmdline_user_args())
 	var screens := 0
 	var captured := []
+	var drained := false
 	var assist := fast or pumps or "--delta-divert" in OS.get_cmdline_user_args()
 	var engaged := 0
 	if fast: t.key(KEY_D)
@@ -294,6 +317,24 @@ func play(t):
 				await t.capture("coast%d"%n)
 				t.key(KEY_V)
 				t.settle()
+		if gates:
+			if n<3: assert(not D.toggle_gates(s))
+			if n==3 and not D.gates(s):
+				assert(D.drains(s)==3)
+				await t.capture("gates-unlocked")
+				var gate: Vector2 = b.GATES.get_center()
+				t.pull(gate,b.UNDO.get_center())
+				assert(not D.gates(s))
+				t.pull(gate,gate)
+				assert(D.gates(s))
+			if n>=3 and D.active(s):
+				var job: Dictionary = d.queue[0]
+				assert((job.parent in job.help)==(D.progress(s)>=.15))
+				assert(job.has("outlet")==(D.progress(s)>=.55))
+				if job.has("outlet"): assert(job.outlet==job.parent)
+				if n==10 and job.has("outlet") and not drained:
+					drained = true
+					await t.capture("auto-drain")
 		if crew and n<3: assert(not D.toggle(s))
 		if crew and n==3 and not D.automatic(s):
 			await t.capture("crew-unlocked")
@@ -307,9 +348,12 @@ func play(t):
 		if crew and D.active(s) and n in [10,34] and n not in captured and (d.queue[0].has("automatic") or d.queue[0].has("passed")):
 			captured.append(n)
 			await t.capture("crew-result%d"%n)
+		if gates and n==10 and D.active(s) and D.progress(s)>=.15:
+			if not d.queue[0].has("boost"): await t.capture("auto-inlet")
 		if assist and D.active(s) and D.progress(s)>.16:
 			for a in [D.GATE]+d.order:
 				if not D.can_help(s,a): continue
+				if gates and n==0: await t.capture("first-inlet")
 				var load := D.load_at(s)
 				t.pull(b.point(g,a),b.point(g,d.queue[0].site))
 				assert(load>D.load_at(s) and not D.divert(s,a))
@@ -346,6 +390,7 @@ func play(t):
 			var load := D.load_at(s)
 			var u := D.progress(s)
 			assert(not D.drain(s,job.site,-1))
+			if gates and n==0: await t.capture("first-drain")
 			if n==10: await t.capture("drain")
 			t.pull(b.point(g,job.site),b.point(g,job.help[0]))
 			assert(job.outlet==job.help[0] and not D.drain(s,job.site,job.help[0]))
@@ -419,6 +464,7 @@ func play(t):
 				assert(D.refund(copy) and D.lend(copy,2,0))
 				protected = true
 			placed += 1
+			if gates and i==3: check_gates(s)
 			if i==14:
 				continuity(s)
 				sampled = true
@@ -439,15 +485,24 @@ func play(t):
 	t.key(KEY_ESCAPE)
 	t.settle()
 	print("Drained ",drains," | Delta seconds ",t.elapsed-start)
-	assert(drains==(36 if assist else 0))
+	assert(drains==(3 if gates else 36 if assist else 0))
 	print("Auxiliary pumps ",engaged)
 	if pumps: assert(engaged==36)
 	if assist:
-		assert(aids==56)
+		assert(aids==(23 if gates else 56))
 		for gap in t.gaps: assert(gap[0]<60.)
 	# Earlier chapters affect the brass available to fund each diversion.
 	# The active route now uses delayed Atlas clutches and releases both keys.
 	var expected_seconds := 1588.82 if fast else (1452.30 if pumps else (1725.62 if assist else 2240.70))
+	if gates:
+		assert(screens==3)
+		print("Auto recoveries ",d.links.values().filter(func(job):return job.has("automatic")).size())
+		assert(d.links.values().filter(func(job):return job.has("automatic")).size()==24)
+		assert(not D.toggle_gates(s))
+		expected_seconds = 1509.52
+		print("PASS: 33 automatic gates")
+	elif focused and not fast:
+		expected_seconds = 1552.74 if pumps else (1745.84 if assist else 2260.14)
 	if chapter:
 		expected_seconds = 1347.5 if salvage else (1471.28 if pumps else 1606.04)
 		if crew:

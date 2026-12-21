@@ -26,6 +26,7 @@ var inside := false
 var wide := false
 var focus := 0
 const VALVE := 58
+const GATES := Rect2(1004,170,204,39)
 const VALVE_RADIUS := 17.
 var valve_site := -1
 var valve_on := false
@@ -632,6 +633,9 @@ func press(game,p: Vector2) -> bool:
 			if card(k).has_point(p):
 				held = (40 if target>=0 else 53)+k
 				return true
+	if target<0 and GATES.has_point(p) and D.count(s)<D.SIZE and D.drains(s)==3:
+		held = 59
+		return true
 	if CREW.has_point(p) and D.count(s)<D.SIZE and D.trained(s)==3:
 		held = 57
 		return true
@@ -659,6 +663,15 @@ func release(game,p: Vector2):
 	held = -1
 	if a==50:
 		if LINK.has_point(p): game.north.view_delta(game,false)
+		return
+	if a==59:
+		if GATES.has_point(p) and D.toggle_gates(s):
+			game.play_sound(game.LATCH,-5.)
+			feedback = "Auto gate   •   Divert at 15%, drain at 55%" if D.gates(s) else "Manual gates   •   Existing channels stay open"
+			if D.gates(s) and not D.automatic(s) and D.trained(s)==3:
+				feedback = "Auto gate on   •   Tap Screen crew to collect brass automatically"
+			until = Time.get_ticks_msec()+2200
+			game.save()
 		return
 	if a==57:
 		if CREW.has_point(p) and D.toggle(s):
@@ -756,6 +769,9 @@ func board(h,s,d):
 			h.draw_circle(p,20,h.INK)
 			h.label(p.x-20,p.y+6,str(j),19,h.GOLD,true,40)
 		else:
+			if target<0 and held<0 and relief and job.help.is_empty():
+				var start := point(g,job.parent)
+				g.north.arrow(h,start.move_toward(p,28.),p.move_toward(start,36.),h.MINT,false)
 			for a in job.help:
 				var inlet := point(g,a)
 				var axis := inlet.direction_to(p)
@@ -819,6 +835,10 @@ func overlay(h) -> Array:
 	board(h,s,d)
 	var help := "Drag the teal hub to a numbered site   •   Numbers show N·m"
 	if n: help = "Drag from a live shaft to a numbered neighbour   •   V to inspect"
+	if not d.queue and n<D.SIZE and D.drains(s)==3 and not D.gates(s):
+		help = "Auto gate unlocked   •   Tap to automate the inlet and drain"
+	elif not d.queue and n<D.SIZE and D.trained(s)==3 and not D.automatic(s):
+		help = "Screen crew ready   •   Tap to recover brass until the Delta is funded"
 	if n==D.SIZE: help = "Delta restored   •   Tap a station and press V to inspect"
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(814,158,"Saltglass Delta",26,h.WHITE,true)
@@ -827,6 +847,15 @@ func overlay(h) -> Array:
 	if target>=0:
 		sub = "%s   •   %dM brass   •   %.1f turns"%[D.TERRAIN[D.SOIL[target]],D.price(target)/1000000,D.turns(s,target)]
 		help = "Drag a pair to the site   •   The next shaft inherits its speed"
+	if target<0 and n<D.SIZE:
+		var drains := D.drains(s)
+		if drains<3:
+			sub = "Finish 3 drained sites for auto gates   •   %d / 3"%drains
+		else:
+			sub = "3 sites per crew" if n<9 else "Lend crew   •   %d / %d"%[d.loans.size(),mini(3,n/9)]
+			var color: Color = h.MINT if D.gates(s) else h.GOLD
+			h.panel(1004,170,204,39,h.PANEL,color,10)
+			h.label(1004,195,"Auto gate   "+("On" if D.gates(s) else "Off"),17,color,true,204)
 	h.label(815,196,sub,17,h.FAINT)
 	for k in 3:
 		var r := card(k)
@@ -864,7 +893,12 @@ func overlay(h) -> Array:
 		var second := false
 		if target<0:
 			if D.progress(s)>=.15 and j.help.size()<2: help = "Drag a teal neighbour to the gold hub to divert water"
-			if d.queue.size()==D.capacity(s) and D.progress(s)<.15: help = "Queue full   •   Return the last pair to free a slot"
+			if D.progress(s)<.15:
+				help = "At 15% drag a teal hub to gold   •   Cut pump load by 23%"
+				if D.gates(s):
+					help = "Auto gate opens at 15%"
+					if d.queue.size()<D.capacity(s) and n+d.queue.size()<D.SIZE: help += "   •   Prepare another shaft"
+				if not D.gates(s) and D.drains(s)==3: help = "Tap Auto gate to divert at 15% and drain at 55%"
 			if j.help.size():
 				help = "Water diverted   •   %d%% less pumping torque"%D.relief(j)
 				if j.help.size()==1:
@@ -874,8 +908,8 @@ func overlay(h) -> Array:
 							help = "Divert a second teal hub to cut the load"
 							break
 			if D.draining(s):
-				help = "Gold hub → arrow   •   Drain for %s brass"%h.amount(D.price(j.site)/5) if D.doubled(s) else "Drag from the pump to a gold arrow to open the drain"
-			if n>=9 and d.loans and D.progress(s)<.15: help = "Loan   •   "+D.WORKS[d.loans[0].x]+" to "+D.WORKS[d.loans[0].y]+"   •   Drag back to return"
+				help = "Gold hub → arrow   •   Fill a %s brass screen"%h.amount(D.price(j.site)/5) if D.doubled(s) else "Drag from the pump to a gold arrow to open the drain"
+			if n>=9 and d.loans and D.progress(s)<.15 and D.gates(s): help = "Loan   •   "+D.WORKS[d.loans[0].x]+" to "+D.WORKS[d.loans[0].y]+"   •   Drag back to return"
 		if j.has("recovered") and target<0:
 			var action := "Crew recovered" if j.has("automatic") else "Recovered"
 			help = "%s %s brass   •   Finish at 1×"%[action,h.amount(j.recovered)]
@@ -889,6 +923,8 @@ func overlay(h) -> Array:
 				var ink: Color = h.CORAL if output.z<=0 else (h.MINT if change else h.GOLD)
 				var text := "%d× %s"%[slot+1,estimate(s,output,change)]
 				h.label(1009+slot*103,158,text,16,ink,true,103)
+			if D.gates(s) and D.doubled(s) and not j.has("outlet") and held<0:
+				hint = "Auto drain at 55%   •   Twin pumps fill the screen"
 			if held!=VALVE and D.automatic(s) and D.screen_ready(j)<1.:
 				hint = "Delta funded   •   Keep both pumps" if D.unfunded(s)==0. else "Crew will collect at %d%%"%ceili(D.screen_ready(j)*100.)
 			var salvage := D.salvage(s)

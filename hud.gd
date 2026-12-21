@@ -4895,7 +4895,7 @@ func controls_menu():
 		elif game.north.coast.inside:
 			control_section(670,423,"Brass screen",[
 				["Gold time","Current pump setting"],
-				["Teal time","Other pump setting"],
+				["3 drained sites","Unlock automatic gates"],
 				["2× and open drain","Fill the outlet ring"],
 				["Full ring","Drag gold hub to arrow"],
 				["Recover 20%","Finish with one pump"],
