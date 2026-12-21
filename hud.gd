@@ -2137,7 +2137,7 @@ func stages(s, region: int):
 func lift_times(s, region: int) -> Vector2:
 	var step: int = s.projects[region-1]
 	var simple: bool = step+1<s.PROJECTS[region-1].size() and s.LIFTS[region-1][step].size()==2
-	var show_next: bool = game.connected_drag==region or (simple and game.region==region and s.jobs.is_empty())
+	var show_next: bool = game.connected_drag==region or (simple and s.jobs.is_empty())
 	# A second grip may unlock while the price and selected gear
 	# stay the same. Invalidate as soon as the next target changes.
 	var target: int = s.next_tool_price(region) if s.order==region else 0
