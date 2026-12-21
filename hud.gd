@@ -4515,7 +4515,7 @@ func controls_menu():
 				["Pair → shaft","Fit or replace the pair"],
 				["First pair","Set speed and torque"],
 				["Shafts 1 → 3","Trace after the first silk"],
-				["Reels 1 → 3","Ease tension after one turn"],
+				["Reels 1 → 3","After a wrap, release on 3"],
 				["Clutch → 1","Weave or queue a silk"],
 				["Weight → reel","After six silks, halve drag"]])
 		elif glass:

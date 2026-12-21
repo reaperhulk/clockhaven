@@ -21,6 +21,9 @@ var drive_phase := 0.
 var gears := []
 var takeoffs := []
 var rolls := []
+var guides := []
+var strands := []
+var weights := []
 var silks := []
 var weave := -1
 var meshes := {}
@@ -135,6 +138,7 @@ func build(map):
 		casting.disk(.15,2.99,.02,Color("a1f9ff"),16,true)
 		casting.attach(roll,c.metal)
 		rolls.append(roll)
+		build_guide(c,bed,roll,i)
 		silks.append([])
 	# Carved enamel apron and brass rails.
 	for side in [-1,1]:
@@ -173,6 +177,33 @@ func build(map):
 		for tint in [c.COPPER,c.BRASS]:
 			meshes[[t,tint]] = c.castings(t*.05,t,N.FACE,tint,true,true)[0]
 
+# A separate travelling eye feeds the front tangent of each reel.
+# Each external gear pair reverses its input. Both take-off meshes
+# together preserve that direction, so the feed side alternates.
+func build_guide(c,bed,roll,i: int):
+	var side := N.direction_at(6)*(1. if i%2==0 else -1.)
+	var foot: Vector3 = roll.position+X*side+Z*.927-UP*2.16
+	c.drum(bed,foot-UP*.22,.17,.26,BLUE)
+	c.drum(bed,foot-UP*.06,.17,.06,GOLD)
+	c.drum(bed,foot+UP*2.46,.054,4.98,GOLD)
+	c.drum(bed,foot+UP*4.98,.097,.10,GOLD,.034)
+	var guide = c.group(root,foot)
+	var eyelet := Metal.new(true)
+	eyelet.ring(.054,.119,0.,.18,Color(BLUE),12)
+	for end in [-.108,.108]:
+		eyelet.ring(.054,.144,end,.036,Color("ffca67"),12)
+	eyelet.attach(guide,c.metal)
+	var silk := Metal.new(true)
+	silk.ring(.119,.13,0.,.077,Color("86fff8"),12)
+	silk.bar(-PI/2*side,.12,1.,.052,0.,.05,Color("86fff8"))
+	strands.append(silk.attach(guide,c.finish_for("54ebed")))
+	var weight := Metal.new(true)
+	weight.ring(.054,.154,-.35,.36,Color("ad5526"),16)
+	for level in [-.50,-.35,-.20]:
+		weight.ring(.154,.183,level,.077,Color("ffca67"),16)
+	weights.append(weight.attach(guide,c.metal))
+	guides.append(guide)
+
 # The active band winds up from its lower edge. Merge finished bands
 # only at a handoff. Each glass pattern controls the brocade highlights.
 func thread(s,i: int,first: int,last: int) -> ArrayMesh:
@@ -209,6 +240,7 @@ func wind(s,c,n: int,fraction: float):
 			live.position.y = .42+n*.178
 		live.visible = fraction>0.
 		live.scale.y = maxf(.001,fraction)
+		guides[i].position.y = rolls[i].position.y+.42+(n+fraction)*.178-.025
 	weave = n
 
 func sync(map,s):
@@ -246,7 +278,13 @@ func sync(map,s):
 	var fraction: float = travel/(job.finish-job.start) if job else 0.
 	coupling.rotation.y = fmod(a,TAU)
 	a = travel*N.direction_at(6)
-	if S.open(s): wind(s,map.city,n,fraction)
+	var open := S.open(s)
+	for i in 3:
+		guides[i].visible = open
+		var order := i if n%2==0 else 2-i
+		strands[i].visible = job and (job.laced or (holding==5 and threaded>order))
+		weights[i].visible = job and job.get("keeper",-1)==i
+	if open: wind(s,map.city,n,fraction)
 	elif weave>=0:
 		for bands in silks:
 			for band in bands: band.visible = false
@@ -342,7 +380,7 @@ func release(game,p: Vector2):
 	if pair==7:
 		changed = S.balance(s,pattern,spool_at(game,p))
 	elif pair==5:
-		changed = threaded==3 and S.lace(s,pattern)
+		changed = threaded==3 and eye(game,2).distance_to(p)<=44 and S.lace(s,pattern)
 	elif pair==6:
 		if threaded==3 and slot==2 and S.editable(s):
 			var parts_to_fit := S.card(pattern,s.shuttle[0])
@@ -501,11 +539,13 @@ func overlay(h) -> Array:
 			help = "Match the three reel speeds while the glass fires   •   Fitting is free"
 	if S.can_lace(s) and holding in [0,5]:
 		lace_marks(h)
-		var guide := "Trace reels 1 → 2 → 3   •   −60% load"
-		if holding==5 and threaded==3: guide = "Release to ease tension"
+		var guide := "Trace reels 1 → 2 → 3"
+		if holding==5 and threaded==3:
+			guide = "Release on 3" if eye(game,2).distance_to(map.pointer)<=44 else "Return to 3 or release to cancel"
 		var y := 335 if enabled else 200
-		h.panel(44,y,305,50,h.INK,h.GOLD,12)
-		h.label(44,y+31,guide,14,h.GOLD,false,305)
+		h.panel(44,y,305,60,h.INK,h.GOLD,12)
+		h.label(44,y+23,guide,15,h.GOLD,false,305)
+		h.label(44,y+45,"%.1f → %.1f N·m   •   −60%% load"%[current.load,.4*current.load],14,h.MINT,false,305)
 	if current and current.has("keeper"):
 		h.ring(spool(game,current.keeper),22,h.GOLD)
 	elif S.can_balance(s) and holding in [0,7]:

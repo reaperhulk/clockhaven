@@ -54,6 +54,18 @@ func check(t):
 			var pin = m.takeoffs[3*i+j]
 			mesh(gear,pin,16 if j==1 else 22,22 if j==1 else 16)
 			gear = pin
+		# The end of the feed faces into the moving surface, even
+		# on a reversed spindle. Its height follows the live edge.
+		var offset: Vector3 = m.guides[i].position-m.rolls[i].position
+		var top: float = m.silks[i][1].position.y+.178*m.silks[i][1].scale.y
+		assert(absf(offset.y+.025-top)<.0002)
+		var tip: AABB = m.strands[i].get_aabb()
+		var end := offset.x+(tip.position.x if offset.x>0 else tip.end.x)
+		assert(absf(end)<.0001 and is_equal_approx(offset.z,.927))
+		assert(offset.x*N.direction_at(6)*(-1 if i%2==0 else 1)<0.)
+		for j in i:
+			assert(absf(m.guides[i].position.x-m.guides[j].position.x)>.366)
+		assert(m.weights[i].visible==(job.get("keeper",-1)==i))
 		var expected: float = rates[i]*travel*(-1 if i%2==0 else 1)
 		assert(absf(angle_difference(expected,m.rolls[i].rotation.y))<.0001)
 
@@ -100,6 +112,9 @@ func help_weave(t):
 		t.wait_for_drive(.65)
 		if index==10: await t.capture("keeper-drag")
 		t.click(to,false,false)
+		m.sync(t.map,s)
+		assert(m.weights[reel].visible)
+		if index==10 and "--check-threads" in flags: await t.capture("balanced")
 		assert(job.keeper==reel and not S.balance(s,index,reel))
 		assert(is_equal_approx(before-job.load,.2*S.DRAG[index]*rates.max()))
 		if index==6:
@@ -118,6 +133,15 @@ func help_weave(t):
 	if not laces:
 		t.pull(m.eye(t.game,0),m.eye(t.game,0))
 		assert(not s.silk[n].laced)
+		if "--check-threads" in flags:
+			var tension: float = s.silk[n].load
+			t.click(m.eye(t.game,0),true,false)
+			t.move_to(m.eye(t.game,2))
+			assert(m.threaded==3)
+			t.click(Vector2.ZERO,false,false)
+			m.sync(t.map,s)
+			assert(not s.silk[n].laced and s.silk[n].load==tension)
+			for strand in m.strands: assert(not strand.visible)
 	var anchor: Vector2 = m.eye(t.game,0)
 	t.click(anchor,true,false)
 	assert(m.holding==5 and m.threaded==1)
@@ -128,12 +152,18 @@ func help_weave(t):
 			return
 		assert(m.eye(t.game,0).distance_to(anchor)<.01)
 		t.move_to(m.eye(t.game,j))
-		assert(m.threaded==j+1)
+		assert(m.threaded==j+1 and not s.silk[n].laced)
+		m.sync(t.map,s)
+		for i in 3:
+			assert(m.strands[i].visible==((i if n%2==0 else 2-i)<=j))
 		if j==1 and laces==0: await t.capture("first-lace")
 		if j==1 and laces==7: await t.capture("thread")
 	var old: float = s.silk[n].load
 	t.click(m.eye(t.game,2),false,false)
 	assert(s.silk[n].laced and is_equal_approx(s.silk[n].load,.4*old) and not S.lace(s,n))
+	m.sync(t.map,s)
+	for strand in m.strands: assert(strand.visible)
+	if not laces and "--check-threads" in flags: await t.capture("threaded")
 	laces += 1
 
 func play(t):
