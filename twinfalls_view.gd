@@ -21,6 +21,8 @@ var heard := -1
 var note := ""
 var pressed_site := -1
 var link_source := -1
+var first_crank := -1
+var remove_side := -1
 var pressed_basin := -1
 var bypass_side := -1
 
@@ -497,7 +499,20 @@ func freight(g,k: int) -> Vector2:
 func head(g) -> Vector2:
 	return g.screen_point(root.to_global(center(g.north.sunline.east,F.site(g.state))+U*2.75))
 
+func crank(g,p: Vector2) -> int:
+	for k in 2:
+		if outlet(g,k).distance_to(p)<58.: return k
+	return -1
+
+func sweep(g,p: Vector2):
+	if link_source>=0 or first_crank>=0 or pressed_site!=F.site(g.state) or not F.can_prime(g.state): return
+	for k in 2:
+		if outlet(g,k).distance_to(p)<38.:
+			first_crank = k
+			return
+
 func press(v,g,p: Vector2):
+	first_crank = -1
 	note = ""
 	link_source = F.link_source(g.state)
 	if v.close==-6 or PLATE.has_point(p): v.held = 35
@@ -512,6 +527,11 @@ func press(v,g,p: Vector2):
 		v.held = 37
 		pressed_site = F.site(g.state)
 	elif F.editable(g.state):
+		for k in 2:
+			if F.draft(g.state)[k]>=0 and socket(g,k).distance_to(p)<60.:
+				remove_side = k
+				v.held = 29
+				return true
 		for i in F.available(F.index(g.state)):
 			if Rect2(tray(i)-Vector2(90,28),Vector2(180,56)).has_point(p): v.held = 30+i
 		if SLIDER.distance_to(p)<40.: v.held = 38 if F.presets(g.state) else 34
@@ -521,6 +541,10 @@ func release(v,g,key: int,p: Vector2):
 	var s = g.state
 	if key==35: view(g,v.close==-5)
 	elif key==36: view(g)
+	elif key==29:
+		if socket(g,remove_side).distance_to(p)<60. and F.remove(s,remove_side):
+			g.play_sound(g.SEAT,-12.,p.x)
+			g.save()
 	elif key==39:
 		if pressed_basin==F.count(s) and outlet(g,bypass_side).distance_to(p)<48 and F.bypass(s,pressed_basin,bypass_side):
 			g.play_sound(HOIST_STOP,-9.,outlet(g,bypass_side).x)
@@ -532,11 +556,14 @@ func release(v,g,key: int,p: Vector2):
 				g.play_sound(PRIME,-7.,target.x)
 				g.save()
 			return
-		for k in 2:
-			if pressed_site==F.site(s) and outlet(g,k).distance_to(p)<58. and F.prime(s,k):
-				g.play_sound(PRIME,-8.,outlet(g,k).x)
-				g.save()
-				return
+		if pressed_site!=F.site(s): return
+		var k := crank(g,p)
+		if k<0: return
+		var both := first_crank>=0 and first_crank!=k
+		if F.prime(s,k,both):
+			g.play_sound(PRIME,-8.,outlet(g,k).x)
+			g.save()
+		elif both: note = "Need 15 Eastworks bonus trade   •   Drag Prime to just one crank"
 	elif key in [34,38]:
 		for turns in [2,4,6,8]:
 			if stop(turns).distance_to(p)>47.: continue
@@ -588,6 +615,50 @@ func bypass_guide(v,h) -> String:
 func estimate(seconds: float) -> String:
 	return "~%.1f s"%seconds if is_finite(seconds) else "Stalled"
 
+func pressure(v,h,t: float) -> String:
+	var g = h.game
+	var s = g.state
+	var point := head(g)
+	var aiming: bool = v.held==37 and pressed_site==F.site(s) and link_source<0
+	var balance: int = s.East.surplus(s)
+	var enough := balance>=F.LINK_COST
+	var left := F.COURSES-F.count(s)%F.COURSES
+	var detail := "%d bonus trade   •   %d %s here"%[balance,left,"basin left" if left==1 else "basins left"]
+	var cue := "Drag Prime to a crank   •   6 trade cuts its load by 75%"
+	var line := "Trace both cranks for 6 trade + 15 bonus" if enough else "Prime one pump for 6 trade"
+	if aiming:
+		var k := crank(g,g.north.pointer)
+		var both := first_crank>=0 and k>=0 and first_crank!=k
+		var start := point
+		if first_crank>=0:
+			start = outlet(g,first_crank)
+			h.draw_line(point,start,DARK,8.,true)
+			h.draw_line(point,start,GOLD,3.,true)
+		h.draw_line(start,g.north.pointer,DARK,8.,true)
+		h.draw_line(start,g.north.pointer,GOLD,3.,true)
+		for j in 2:
+			var p := outlet(g,j)
+			h.draw_arc(p,42,0.,TAU,48,DARK,8.,true)
+			h.draw_arc(p,42,0.,TAU,48,GOLD if first_crank==j else HUES[j],4.,true)
+			if j==k: h.ring(p,48,h.MINT if enough or not both else Color.SALMON)
+		if both and not enough:
+			line = "Need 15 Eastworks bonus trade"
+			cue = "Return to the first crank for one pump   •   Release away to cancel"
+		elif k>=0:
+			var relief := F.prime_relief(s,k)
+			if both: relief += F.prime_relief(s,1-k)
+			var turns: float = s.fleet.falls.live[2]*(1.-t)
+			line = "Both   •   6 trade + 15 bonus   •   %d bonus left"%(balance-F.LINK_COST) if both else "%s pump   •   6 trade"%("West" if k==0 else "East")
+			detail = "−%.2f N·m   •   This fill   %s → %s"%[relief,estimate(F.duration(s,turns,0.)),estimate(F.duration(s,turns,-relief))]
+			cue = "Release to prime both   •   Return to the first crank for one" if both else "Release for one   •   Continue to the other crank for both" if enough else "Release to prime   •   Release away to cancel"
+		else: cue = "Release on a crank to prime   •   Release away to cancel"
+	h.panel(point.x-33,point.y-19,66,38,h.INK,GOLD,13)
+	h.label(point.x-33,point.y+6,"Prime",16,GOLD,true,66)
+	h.panel(387,181,506,64,h.INK,GOLD,12)
+	h.label(387,206,line,17,GOLD,true,506)
+	h.label(387,230,detail,16,h.WHITE,false,506)
+	return cue
+
 func overlay(v,h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -598,30 +669,43 @@ func overlay(v,h) -> Array:
 	var w: Dictionary = s.fleet.get("falls",{})
 	h.panel(1013,615,197,53,h.INK,GOLD,12)
 	h.label(1013,648,"Overview   [V]",17,GOLD,true,197)
-	if F.count(s)==F.SIZE: return [title,"All 28 waterworks restored   •   V to survey the terraces"]
+	if F.count(s)==F.SIZE: return [title,"Hanging Gardens   [4]   •   Your final gear pairs supply the water"]
 	var help := "Drag a gear pair to each marked shaft   •   Each output turn fills one measure"
 	if F.editable(s):
 		var draft := F.draft(s)
 		var goal := F.target(s,i)
 		var turns := 4
 		var saved := F.presets(s)
+		var preview := -1
+		if v.held in [30,31,32,33]:
+			for k in 2:
+				if socket(g,k).distance_to(g.north.pointer)<85.:
+					preview = k
+					draft = draft.duplicate()
+					draft[k] = v.held-30
+					saved = {}
+					break
 		if saved: turns = int(saved.keys().min())
 		if v.held in [34,38] and g.north.pointer.x>SLIDER.x+55.: turns = clampi(roundi((g.north.pointer.x-SLIDER.x)/111.),1,4)*2
+		if not saved and v.held!=34: turns = F.preview_turns(i,goal,draft)
 		if saved.has(turns): draft = saved[turns]
 		for k in 2:
 			var pos := socket(g,k)
 			var tint: Color = HUES[k]
 			h.draw_arc(pos,60,0.,TAU,56,tint,3.,true)
+			if preview==k or (v.held==29 and k==remove_side): h.ring(pos,66,GOLD)
 			var x := 68+904*k
 			var amount := F.volume(draft[k],turns) if draft[k]>=0 else 0
-			h.panel(x,116,240,81,h.INK,tint,13)
-			h.label(x,148,("West" if k==0 else "East")+"   •   Need %d"%goal[k],18,tint,true,240)
-			h.label(x,177,"%s   →   %d at %d turns"%["—" if draft[k]<0 else "%s×"%F.RATIOS[draft[k]],amount,turns],16,h.WHITE,false,240)
+			var dy := 26 if F.active(s) else 0
+			h.panel(x,116,240,81+dy,h.INK,tint,13)
+			if dy: h.label(x,144,"Next   •   Basin %d"%(i+1),15,h.WHITE,false,240)
+			h.label(x,148+dy,("West" if k==0 else "East")+"   •   Need %d"%goal[k],18,tint,true,240)
+			h.label(x,177+dy,"%s   →   %d at %d turns"%["—" if draft[k]<0 else "%s×"%F.RATIOS[draft[k]],amount,turns],16,h.MINT if goal[k]==amount else Color.SALMON if draft[k]>=0 else h.WHITE,false,240)
 		for j in F.available(i):
 			var p := tray(j)
 			h.panel(p.x-90,p.y-28,180,56,h.INK,GOLD if v.held==30+j else h.EDGE,12)
 			h.label(p.x-90,p.y-4,"%s×    %d / %d"%[F.RATIOS[j],F.TEETH[j],60-F.TEETH[j]],17,GOLD,true,180)
-			h.label(p.x-90,p.y+18,"%d per 4 turns"%F.volume(j,4),15,h.WHITE,false,180)
+			h.label(p.x-90,p.y+18,"%d per %d turns"%[F.volume(j,turns),turns],15,h.WHITE,false,180)
 			if v.held==30+j: h.draw_line(p,g.north.pointer,GOLD,3.,true)
 		if saved: h.panel(366,462,548,130,h.INK,h.EDGE,16)
 		else: h.panel(366,526,548,66,h.INK,h.EDGE,16)
@@ -648,13 +732,24 @@ func overlay(v,h) -> Array:
 			h.label(366,488,caption,17,h.MINT,true,548)
 			help = "Pull gold to teal to reuse a finished pair   •   Or fit new gears   •   1.65B brass"
 		elif -1 not in draft:
-			h.panel(461,475,358,40,h.INK,h.EDGE,12)
-			h.label(461,501,"Next basin   •   %d trade at %d turns"%[5+turns*2,turns],16,h.WHITE,true,358)
+			var valid := F.matches(s,i,draft,turns)
+			var text := "%d turns   •   +%d trade   •   %s   •   1.65B brass"%[turns,5+2*turns,estimate(F.seconds(s,draft,turns))] if valid else "Both tanks must match at the same stop"
+			h.panel(423,475,434,40,h.INK,h.EDGE,12)
+			h.label(423,501,text,16,h.MINT if valid else h.WHITE,true,434)
 			help = "Pull the gold handle to a teal turn count   •   1.65B brass" if [2,4,6,8].any(func(t): return F.matches(s,i,draft,t)) else "Adjust the gears until both volumes match"
 			if i<5: help = "Match the tank volumes at 4 turns, then drag the gold handle to 4"
 		if final_pair and -1 not in draft and F.matches(s,i,draft,turns):
 			help = "Final pair   •   Gardens get %.1f measures per turn   •   1.65B brass"%F.flow(draft)
+		if i==0 and -1 in draft:
+			help = "Drag 1× to the %s ring   •   4 turns × 1 = 4 measures"%("west" if draft[0]<0 else "east")
 		if not saved and i>=5 and -1 in draft: help = "Set both ratios   •   Drag the handle to preview 2, 4, 6 or 8 turns"
+		if preview>=0: help = "Release to fit   •   Drag away to cancel   •   Tap a fitted ring to remove it"
+		elif v.held==29: help = "Release on the ring to undo this gear pair"
+		elif not saved and i>=5 and draft!=[-1,-1] and not F.matches(s,i,draft,turns):
+			help = "Match both volumes at the same stop   •   Tap a ring to undo"
+	if n==0 and s.East.surplus(s)>=F.LINK_COST and i<5:
+		h.panel(411,186,458,42,h.INK,h.EDGE,12)
+		h.label(411,213,"%d Eastworks bonus   •   Pump links at site 2"%s.East.surplus(s),16,GOLD,true,458)
 	if F.active(s):
 		var t := F.progress(s)
 		h.panel(387,107,506,71,h.INK,h.EDGE,14)
@@ -663,13 +758,8 @@ func overlay(v,h) -> Array:
 		if w.queue: help = "Basin %d staged   •   Automatic changeover on the next stop"%i
 		var source := F.link_source(s)
 		if F.can_prime(s):
-			var point := head(g)
-			h.panel(point.x-33,point.y-19,66,38,h.INK,GOLD,13)
-			h.label(point.x-33,point.y+6,"Prime",16,GOLD,true,66)
-			if v.held==37:
-				h.draw_line(point,g.north.pointer,GOLD,3.,true)
-				for k in 2: h.draw_arc(outlet(g,k),42,0.,TAU,44,HUES[k],3.,true)
-			if w.queue or v.held==37: help = "Drag Prime to an output   •   Spend 6 trade for 75% less pump load"
+			var cue := pressure(v,h,t)
+			if w.queue or v.held==37: help = cue
 		elif source>=0:
 			var k := source
 			var start := outlet(g,k)

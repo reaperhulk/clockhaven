@@ -2823,6 +2823,7 @@ func input(game, event):
 		if sunline.held==91 and sunline.line.bridge.freight.banner.song.inside:
 			sunline.line.bridge.freight.banner.song.sweep(sunline.line.bridge,sunline.line,sunline,game,pointer)
 		if sunline.held==40: sunline.canopy.sweep(sunline,game,pointer)
+		if sunline.held==37: sunline.falls.sweep(game,pointer)
 		if sunline.held==20: sunline.east.sweep(sunline,game,pointer)
 		if sunline.held==10: sunline.mosaic.sweep(sunline,game,pointer)
 		if pawl_index>=0: track_pawl(game)

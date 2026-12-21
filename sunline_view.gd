@@ -496,7 +496,7 @@ func release(g,p: Vector2):
 	if k>=60: return duet.release(self,g,k,p)
 	if k>=50: return score.release(self,g,k,p)
 	if k>=40: return canopy.release(self,g,k,p)
-	if k>=30: return falls.release(self,g,k,p)
+	if k>=29: return falls.release(self,g,k,p)
 	if k>=20: return east.release(self,g,k,p)
 	if k>=10: return mosaic.release(self,g,k,p)
 	var s = g.state

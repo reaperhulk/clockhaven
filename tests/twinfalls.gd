@@ -221,6 +221,49 @@ func link_pumps(t,v,s,side: int,first: bool):
 		assert(a.fleet.falls==b.fleet.falls and is_equal_approx(a.brass,b.brass))
 
 
+func trace_pressure(t,v,s,k: int,first: bool):
+	var f = v.falls
+	var g = t.game
+	var p := f.head(g) as Vector2
+	var a := f.outlet(g,k) as Vector2
+	var b := f.outlet(g,1-k) as Vector2
+	var before := F.reward(s)
+	var cash: int = s.East.surplus(s)
+	var load := F.load_at(s)
+	var relief := F.prime_relief(s,0)+F.prime_relief(s,1)
+	var prior := F.progress(s)
+	var queue: Array = s.fleet.falls.queue.duplicate()
+	if first:
+		var trial = s.simulation_copy()
+		trial.fleet.east.reward -= cash-F.LINK_COST+1
+		assert(not F.prime(trial,k,true) and F.can_prime(trial))
+		assert(F.reward(trial)==before and trial.East.surplus(trial)==F.LINK_COST-1)
+		trial.fleet.east.reward += 1
+		assert(F.prime(trial,k,true) and not F.prime(trial,k,true))
+		assert(trial.East.surplus(trial)==0)
+		await t.capture("pressure")
+		t.click(p,true,false)
+		t.move_to(a)
+		t.move_to(b)
+		t.click(Vector2.ZERO,false,false)
+		assert(F.can_prime(s) and F.reward(s)==before and s.East.surplus(s)==cash)
+	t.click(p,true,false)
+	assert(v.held==37 and f.first_crank==-1)
+	t.move_to(a)
+	assert(f.first_crank==k)
+	if first: await t.capture("single")
+	t.move_to(b)
+	assert(F.can_prime(s) and s.East.surplus(s)==cash)
+	if first: await t.capture("double")
+	t.click(b,false,false)
+	assert(s.fleet.falls.primed[F.site(s)]==F.BOTH)
+	assert(s.East.surplus(s)==cash-F.LINK_COST and F.reward(s)==before-F.PRIME_COST)
+	assert(is_equal_approx(load-F.load_at(s),relief) and F.progress(s)==prior and s.fleet.falls.queue==queue)
+	if first:
+		f.sync(v,t.map,s)
+		for pump in f.sites[F.site(s)].pumps: assert(pump.valve.visible)
+		await t.capture("twin")
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -236,6 +279,7 @@ func play(t):
 	var linking := "--link" in OS.get_cmdline_user_args()
 	var budget: int = s.East.surplus(s)
 	var linked := 0
+	var checked_empty := false
 	var multiples := 0
 	var recalls := 0
 	var choices := 0
@@ -244,6 +288,12 @@ func play(t):
 		assert(F.index(s)==i)
 		var plan := solution(s,i,fast)
 		assert(plan,str(i))
+		var goal := F.target(s,i)
+		assert(F.preview_turns(i,goal,plan)==plan[2])
+		for k in 2:
+			var one := [-1,-1]
+			one[k] = plan[k]
+			assert(F.preview_turns(i,goal,one)==plan[2])
 		if solution(s,i,not fast)!=plan: multiples += 1
 		var saved := F.presets(s)
 		if i<F.COURSES: assert(saved.is_empty())
@@ -261,6 +311,29 @@ func play(t):
 				t.pull(f.SLIDER,Vector2.ZERO)
 				assert(s.brass==before and F.draft(s)==[-1,-1])
 				await t.capture("falls-recall")
+				var live: Array = s.fleet.falls.live.duplicate()
+				var progress := F.progress(s)
+				var pos := f.socket(g,0) as Vector2
+				t.click(f.tray(0),true,false)
+				t.move_to(pos)
+				await t.capture("preview")
+				assert(F.presets(s)==saved and F.draft(s)==[-1,-1])
+				t.click(Vector2.ZERO,false,false)
+				assert(F.presets(s)==saved)
+				t.click(f.tray(plan[0]),true,false)
+				t.move_to(pos)
+				await t.capture("match")
+				t.click(Vector2.ZERO,false,false)
+				t.pull(f.tray(0),pos)
+				assert(F.draft(s)==[0,-1] and not F.presets(s))
+				t.pull(pos,Vector2.ZERO)
+				assert(F.draft(s)==[0,-1])
+				t.click(pos,true,false)
+				assert(v.held==29)
+				await t.capture("remove")
+				t.click(pos,false,false)
+				assert(F.presets(s)==saved and F.draft(s)==[-1,-1])
+				assert(s.fleet.falls.live==live and F.progress(s)==progress and before==s.brass)
 			t.click(f.SLIDER,true,false)
 			assert(v.held==38)
 			t.move_to(f.stop(plan[2]))
@@ -295,7 +368,28 @@ func play(t):
 			var live: Array = s.fleet.falls.live
 			var side := int(F.RATIOS[live[1]]>F.RATIOS[live[0]])
 			var load_before := F.load_at(s)
-			t.pull(f.head(g),f.outlet(g,side))
+			if linking and linked>0 and s.East.surplus(s)>=F.LINK_COST:
+				await trace_pressure(t,v,s,side,linked==1)
+				linked += 1
+			elif not checked_empty and s.East.surplus(s)<F.LINK_COST:
+				checked_empty = true
+				var before := F.reward(s)
+				var a: Vector2 = f.outlet(g,side)
+				var b: Vector2 = f.outlet(g,1-side)
+				t.click(f.head(g),true,false)
+				t.move_to(a)
+				t.move_to(b)
+				await t.capture("short")
+				t.click(b,false,false)
+				assert(F.can_prime(s) and F.reward(s)==before)
+				t.click(f.head(g),true,false)
+				t.move_to(a)
+				t.move_to(b)
+				t.move_to(a)
+				t.click(a,false,false)
+				assert(F.reward(s)==before-F.PRIME_COST and s.fleet.falls.primed[F.site(s)]==side)
+			else:
+				t.pull(f.head(g),f.outlet(g,side))
 			assert(not F.can_prime(s) and F.load_at(s)<load_before)
 			if linking and F.link_source(s)>=0:
 				await link_pumps(t,v,s,side,linked==0)

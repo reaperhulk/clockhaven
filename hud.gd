@@ -4210,7 +4210,8 @@ func controls_menu():
 				["V / Enter","Inspect / Twinfalls"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-5:
 			control_section(670,175,"Twinfalls   [Enter]",[
-				["Gear card → ring","Set a pump ratio"],
+				["Gear card → ring","Preview and fit a ratio"],
+				["Tap a fitted ring","Undo that pair"],
 				["After five basins","Recall pairs at teal stops"],
 				["Gold handle","Drag to preview turns"],
 				["Teal stop","Release to start or queue"],
@@ -5136,7 +5137,7 @@ func controls_menu():
 			if game.state.Falls.count(game.state)>=5:
 				tip = "Pull the gold handle to reuse a finished pair. Fitting either gear by hand overrides recall."
 			label(147,673,tip,17,WHITE,false,986)
-			label(147,698,"Prime one pump, then drag gold to the other for 15 Eastworks trade. Halfway through long fills, drag crate to crank.",16,MINT,false,986)
+			label(147,698,"Drag Prime to one crank for 6 trade. Trace both for 15 extra Eastworks trade. Drag a crate to bypass a hoist.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.north.sunline.close<=-3:
 			label(147,673,"Hold a tower, +15 or bridge. Drag to Fit to build. Release on empty ground to cancel. A lift locks its route.",17,WHITE,false,986)

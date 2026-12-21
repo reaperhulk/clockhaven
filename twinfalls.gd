@@ -9,6 +9,7 @@ const TEETH := [20,30,40,36]
 const RATIOS := [.5,1.,2.,1.5]
 const BYPASS_COST := 3
 const LINK_COST := 15
+const PRIME_COST := 6
 const PRIME_FACTOR := .25
 const HOIST_SHARE := .6
 const BOTH := 2
@@ -75,6 +76,21 @@ static func fit(s,k: int,gear: int) -> bool:
 	s.fleet.falls.draft[k] = gear
 	return true
 
+static func remove(s,k: int) -> bool:
+	if k not in [0,1] or not editable(s) or draft(s)[k]<0: return false
+	s.fleet.falls.draft[k] = -1
+	return true
+
+# A fitted gear fixes the turn count for its tank. Preview that stop
+# while the other socket is empty so the player can compare ratios.
+static func preview_turns(i: int,goal: Vector2i,pair: Array) -> int:
+	if i<COURSES or pair==[-1,-1]: return 4
+	for turns in [2,4,6,8]:
+		if pair[0]>=0 and volume(pair[0],turns)!=goal.x: continue
+		if pair[1]>=0 and volume(pair[1],turns)!=goal.y: continue
+		return turns
+	return 4
+
 static func matches(s,i: int,pair: Array,turns: int) -> bool:
 	if i>=SIZE or turns not in [2,4,6,8] or (i<COURSES and turns!=4): return false
 	if pair[0] not in range(available(i)) or pair[1] not in range(available(i)): return false
@@ -93,13 +109,36 @@ static func presets(s) -> Dictionary:
 			results[turns] = [job[0],job[1]]
 	return results
 
+static func lesson(s) -> Array:
+	if count(s)==SIZE: return ["Open the Hanging Gardens   [4]","The final gear pairs feed the gardens"]
+	if active(s) and s.Honey.rpm(s)<.01: return ["Shift to Reduction","Stalled pumps keep their fill"]
+	if can_prime(s):
+		if s.East.surplus(s)>=LINK_COST: return ["Drag Prime across both cranks","6 trade and 15 Eastworks bonus"]
+		return ["Drag Prime to either crank","6 trade cuts pump load by 75%"]
+	if link_source(s)>=0: return ["Drag gold to the other crank","Spend 15 Eastworks trade for both"]
+	if can_bypass(s): return ["Drag a crate to its crank","Bypass the hoist for 3 less trade"]
+	if not editable(s): return ["Watch the pumps fill the basin","The next pair is already queued" if index(s)<SIZE else "The last basin opens the gardens"]
+	if presets(s): return ["Pull gold to a teal stop","Recall a pair or fit your own"]
+	if -1 in draft(s):
+		var side := "west" if draft(s)[0]<0 else "east"
+		return ["Drag a gear pair to the %s shaft"%side,"Use four turns here" if index(s)<5 else "Output = ratio × input turns"]
+	for t in [2,4,6,8]:
+		if matches(s,index(s),draft(s),t): return ["Pull gold to %d turns"%t,"Earn %d trade on completion"%(5+2*t)]
+	return ["Change one or both gear pairs","Match both tanks at the same turn count"]
+
 static func can_prime(s) -> bool:
 	return active(s) and site(s)%ROW!=0 and not s.fleet.falls.primed.has(site(s))
 
-static func prime(s,k: int) -> bool:
+static func prime(s,k: int,both := false) -> bool:
 	if not can_prime(s) or k not in [0,1]: return false
+	# A single sweep buys both lines or neither, even when the
+	# Eastworks balance changes between preview and release.
+	if both:
+		if s.East.surplus(s)<LINK_COST: return false
+		s.fleet.east.reward -= LINK_COST
+		k = BOTH
 	s.fleet.falls.primed[site(s)] = k
-	s.fleet.falls.reward -= 6
+	s.fleet.falls.reward -= PRIME_COST
 	s.Honey.tune(s)
 	return true
 
@@ -120,9 +159,12 @@ static func link(s,n: int,k: int) -> bool:
 # Only the unassisted side changes. A bypassed freight hoist already
 # removed part of its load, so apply the relief to what remains.
 static func relief(s,k: int) -> float:
+	return prime_relief(s,1-k)
+
+static func prime_relief(s,k: int) -> float:
 	var w: Dictionary = s.fleet.falls
-	var saving: float = resistance(w.live,1-k,k)*(1.-PRIME_FACTOR)*s.Rime.ratio(s)
-	return saving*(1.-HOIST_SHARE if w.get("bypass",-1)==1-k else 1.)
+	var saving: float = resistance(w.live,k,-1)*(1.-PRIME_FACTOR)*s.Rime.ratio(s)
+	return saving*(1.-HOIST_SHARE if w.get("bypass",-1)==k else 1.)
 
 static func resistance(pair: Array,k: int,primed: int) -> float:
 	return 1.48*RATIOS[pair[k]]*(PRIME_FACTOR if primed==k or primed==BOTH else 1.)
