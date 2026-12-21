@@ -2,6 +2,7 @@ extends "res://tests/industrial_route.gd"
 ## Run the campaign's actual gestures against one shipped chapter save.
 ## The opening view and the entry gesture are part of each test.
 const FOCUSED_SUITES := {
+	"locks": preload("res://tests/locks.gd"),
 	"fleet": preload("res://tests/fleet.gd"),
 	"garden": preload("res://tests/garden.gd"),
 	"gale": preload("res://tests/gale.gd"),
@@ -34,7 +35,7 @@ func run():
 			return
 		DirAccess.make_dir_recursive_absolute(output)
 	game = load("res://main.tscn").instantiate()
-	var fixture: String = {"fleet":"atlas","garden":"atlas","gale":"delta","loom":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
+	var fixture: String = {"locks":"delta","fleet":"atlas","garden":"atlas","gale":"delta","loom":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
 	var index: int = game.chapters.STARTS.find_custom(func(entry): return entry[1]==fixture)
 	var s = game.chapters.load_start(game.survey,index)
 	assert(s!=null)
@@ -42,9 +43,13 @@ func run():
 		s.fleet.clear()
 		s.North.govern(s)
 		assert(s.Air.open(s))
-	if section=="gale":
-		# Back out the three systems installed after the locks in this save.
+	if section in ["locks","gale"]:
 		for subsystem in ["delta","organ","wind"]: s.fleet.erase(subsystem)
+	if section=="locks":
+		for key in ["locks","valves"]: s.fleet.ice.erase(key)
+		s.Honey.tune(s)
+		assert(s.Locks.open(s) and not s.Locks.count(s))
+	if section=="gale":
 		assert(s.Wind.open(s))
 	if section=="garden":
 		for subsystem in ["atlas","hive","water"]: s.fleet.erase(subsystem)
@@ -74,6 +79,7 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	map = game.north
+	if section=="locks": game.survey.visit(game,13)
 	if section=="gale": game.survey.visit(game,14)
 	if section=="crossdrive": game.survey.visit(game,25)
 	if section=="dials": game.survey.visit(game,22)
@@ -100,6 +106,7 @@ func click(point: Vector2,down: bool,shift := true):
 		var s = game.state
 		var completed: int
 		match section:
+			"locks": completed = s.Locks.count(s)
 			"fleet": completed = s.Air.total(s)
 			"garden": completed = s.Water.total(s)
 			"gale": completed = s.Wind.count(s)

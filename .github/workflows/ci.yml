@@ -454,11 +454,12 @@ jobs:
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/lift-order-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/lift-order" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: Highlift swaps" godot --audio-driver Dummy --script tests/lift_order.gd
 
-      - name: Check Highlift geometry, Silk fleet arrivals and Crossdrive speeds
+      - name: Check Highlift, Silk fleet, North Locks and Crossdrive
         if: matrix.suite == 'workshops'
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/lift-geometry-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/lift-geometry" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: Highlift geometry" godot --audio-driver Dummy --script tests/focused_route.gd -- highlift --lift-audit
           XDG_DATA_HOME="$RUNNER_TEMP/fleet-timing-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/fleet-timing" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: silk fleet" godot --audio-driver Dummy --script tests/focused_route.gd -- fleet --explore --check-arrivals
+          XDG_DATA_HOME="$RUNNER_TEMP/lock-cams-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/lock-cams" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: North Locks" godot --audio-driver Dummy --script tests/focused_route.gd -- locks --explore --lock-cams
           XDG_DATA_HOME="$RUNNER_TEMP/crossdrive-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/crossdrive" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: Crossdrive" godot --audio-driver Dummy --script tests/focused_route.gd -- crossdrive --check-plans
 
       - name: High Noon and Double Watch routing, independent medal targets and save recovery

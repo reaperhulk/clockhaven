@@ -55,7 +55,8 @@ func cam_check(t,route: Array):
 	assert(not f.raising.has("cam") and f.raising.trip==stop)
 	t.click(start,true,false)
 	t.move_to(dest)
-	assert(b.held==13)
+	assert(b.held==13 and b.yard.on_socket(b,t.game,t.map.pointer))
+	assert(not b.yard.on_socket(b,t.game,start))
 	await t.capture("cam-aim")
 	t.click(dest,false,false)
 	assert(f.raising.cam==site and L.socket(s)==-1 and not L.set_cam(s,site))
@@ -122,6 +123,60 @@ func pressure(t,k: int):
 		continuity(s)
 		await t.capture("locks-assisted%d"%k)
 
+var quotes := 0
+var sequences := 0
+
+func check_saving(s,site: int):
+	var quote := L.cam_saving(s,site)
+	var trial = s.simulation_copy()
+	var h: Dictionary = trial.fleet.hive
+	var before: float = h.stop
+	assert(L.set_cam(trial,site))
+	var trips := 0
+	while L.active(trial) and trial.fleet.ice.raising.has("cam"):
+		before = h.stop
+		trial.shafts[4] = trial.Honey.limit(trial)
+		trial.Honey.finish(trial)
+		trips += 1
+		assert(trips<14)
+	assert(trial.fleet.ice.valves&(1<<site))
+	assert(quote>0. and absf(quote-(before-h.stop)/TAU)<.00001,str([site,quote,(before-h.stop)/TAU]))
+	quotes += 1
+	if trips>1: sequences += 1
+
+# Park a West draft while the first East lift moves. Operate the real cam,
+# then check both ways back into the same route, including its next hint.
+func switch_check(t,route: Array):
+	var s = t.game.state
+	var b = t.map.ice
+	var y = b.yard
+	var gate: Vector2 = y.button(0).get_center()
+	var other := L.solve(0,0,[],L.LIMIT[0]).slice(0,3)
+	t.pull(gate,gate)
+	for i in other:
+		var p: Vector2 = b.point(t.game,i)
+		t.pull(p,p)
+	t.pull(Vector2(1090,428),Vector2(1090,428))
+	var hint: int = y.hint
+	assert(y.planning and y.draft==other and hint>=0)
+	await t.capture("locks-draft")
+	t.pull(y.LIVE.get_center(),y.LIVE.get_center())
+	assert(not y.planning and y.draft==other)
+	await cam_check(t,route)
+	t.pull(y.RESUME.get_center(),y.RESUME.get_center())
+	assert(y.planning and y.draft==other and y.hint==hint)
+	var active: Vector2 = y.button(2).get_center()
+	t.pull(active,active)
+	assert(not y.planning)
+	t.pull(gate,gate)
+	assert(y.planning and y.draft==other)
+	var next: Vector2 = b.point(t.game,hint)
+	t.pull(next,next)
+	assert(y.draft==other+[hint])
+	await t.capture("locks-resumed")
+	t.pull(active,active)
+	assert(not y.planning)
+
 func play(t):
 	var b = t.map.ice
 	var y = b.yard
@@ -176,7 +231,9 @@ func play(t):
 			if j==11 and k==4: await t.capture("pipeline")
 		assert(L.active(s) and not y.draft and not L.submit(s,g,route))
 		check(t)
-		if not j: await cam_check(t,route)
+		if not j:
+			if cams: await switch_check(t,route)
+			else: await cam_check(t,route)
 		if fast and j in [1,7]:
 			assert(f.has("waiting"))
 			continuity(s)
@@ -188,6 +245,7 @@ func play(t):
 				boosts += 1
 			if cams and L.socket(s)>=0:
 				var socket := L.socket(s)
+				check_saving(s,socket)
 				var source: Vector2 = b.point(game,f.raising.path[0])
 				t.click(source,true,false)
 				assert(b.held==13)
@@ -208,6 +266,9 @@ func play(t):
 				hits += 1
 			t.wait_for_drive(1.0)
 			check(t)
+		if cams and not j:
+			assert(not y.planning and y.draft.size()==4 and y.options)
+			await t.capture("locks-return")
 		print("Lift ",j+1," | ",L.levels(s)," | ",snappedf(t.elapsed-start,.01))
 		if j==11:
 			t.key(KEY_V)
@@ -217,6 +278,8 @@ func play(t):
 			t.settle()
 	print("Valves ",hits," | pressure ",boosts," | time ",t.elapsed-start)
 	if cams:
+		print("Lock cam savings | ",quotes," checked | ",sequences," after earlier trips")
+		assert(quotes>=26 and sequences>0)
 		assert(hits==26 and boosts==33 and absf(t.elapsed-start-891.3)<10.)
 		for gap in t.gaps: assert(gap[0]<60.)
 	else:

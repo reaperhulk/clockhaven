@@ -16,6 +16,8 @@ var options := []
 var hint := -1
 var last := []
 var planning := false
+const LIVE := Rect2(802,238,419,54)
+const RESUME := Rect2(802,306,419,49)
 var cam_lift := -1
 var cam_target := -1
 var pressure_site := -1
@@ -116,6 +118,7 @@ func sync(b,map,s):
 		if installed>0:
 			for cap in collars: cap.hide()
 		installed = 0
+		planning = false
 		last.clear()
 		draft.clear()
 		selected = 0
@@ -182,8 +185,18 @@ func press(b,game,p: Vector2):
 	if s.Wind.open(s) and game.north.gale.LINK.has_point(p):
 		game.north.view_gale(game,false)
 		return
+	if L.active(s):
+		if planning and (LIVE.has_point(p) or button(s.fleet.ice.raising.gate).has_point(p)):
+			planning = false
+			return
+		if not planning and draft and RESUME.has_point(p):
+			planning = true
+			return
 	for g in 3:
 		if button(g).has_point(p) and available(s,g):
+			if g==selected and draft:
+				planning = L.active(s)
+				return
 			selected = g
 			planning = L.active(s)
 			draft.clear()
@@ -241,9 +254,13 @@ func drop_pressure(b,game,p: Vector2):
 		game.play_sound(game.LATCH,-10.,p.x)
 		game.save()
 
+func on_socket(b,game,p: Vector2) -> bool:
+	var s = game.state
+	return cam_lift==L.count(s) and cam_target>=0 and cam_target==L.socket(s) and b.hit(game,p)==cam_target
+
 func drop_cam(b,game,p: Vector2):
 	var s = game.state
-	if cam_lift!=L.count(s) or b.hit(game,p)!=cam_target: return
+	if not on_socket(b,game,p): return
 	if L.set_cam(s,cam_target):
 		sync(b,game.north,s)
 		game.play_sound(game.SEAT,-8.)
@@ -254,6 +271,7 @@ func overlay(b,h) -> Array:
 	var s = game.state
 	var f: Dictionary = s.fleet.ice
 	var busy := L.active(s)
+	var aimed_cam: bool = b.held==13 and on_socket(b,game,game.north.pointer)
 	var n: int = L.levels(s)[selected]
 	var ready := available(s,selected) and (not busy or planning)
 	h.label(805,151,"North Locks",26,h.WHITE,true)
@@ -261,12 +279,24 @@ func overlay(b,h) -> Array:
 	for g in 3:
 		var r := button(g)
 		var ink: Color = h.GOLD if selected==g and ready else (h.WHITE if available(s,g) else h.FAINT)
+		if busy and f.raising.gate==g: ink = h.MINT
+		if busy and draft and g==selected: ink = h.GOLD
 		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,ink,11)
 		h.label(r.position.x,r.position.y+33,"%s  %d/6"%[L.NAME[g],L.levels(s)[g]],17,ink,true,r.size.x)
 	var info := "All three gates are open"
 	if busy: info = "Raising %s   •   %d%%"%[L.NAME[f.raising.gate],L.progress(s,f.raising.gate)*100.]
+	elif ready and draft:
+		var mark := L.next_mark(selected,n,draft)
+		info = "Continue to the gold gate" if mark>=27 else "Continue to marker %d"%(L.MARKS[selected][n].find(mark)+1)
 	elif ready: info = "Start at the teal ring"
 	elif s.Honey.pending(s): info = "Waiting for the bee"
+	if busy and ready:
+		h.panel(LIVE.position.x,LIVE.position.y,LIVE.size.x,LIVE.size.y,h.INK,h.MINT,11)
+		var action := "View lift"
+		if L.socket(s)>=0: action = "Set cam"
+		if L.valve(s)>=0 and L.valve(s)==L.socket(s): action = "Open valve"
+		if L.pressure(s)>0: action = "Use pressure"
+		info += "   •   "+action+"  →"
 	h.label(793,268,info,19,h.MINT,true,442)
 	if busy:
 		h.draw_rect(Rect2(806,282,415,5),h.EDGE)
@@ -277,6 +307,7 @@ func overlay(b,h) -> Array:
 		var marks: Array = L.MARKS[selected][n]
 		title = ("Queue " if busy else "Route to ")+L.NAME[selected]+"   •   %d / %d sites"%[draft.size(),L.LIMIT[n]]
 		help = "Tap or drag through the numbers in order to the gold gate"
+		if draft: help = "Continue through teal rings   •   Retrace one step to undo"
 		h.label(792,323,["West lifts reduce lock torque","Crown lifts reduce turns","East lifts improve trade"][selected],18,h.WHITE,false,444)
 		var preview := "Visit mills to ease the load"
 		if draft: preview = "So far   •   %.1f turns   •   %.1f N·m"%[L.turns(s,selected,draft),L.torque(s,selected,draft)]
@@ -306,7 +337,10 @@ func overlay(b,h) -> Array:
 	elif busy:
 		var desc: String = "Queued   •   "+L.NAME[f.waiting.gate] if f.has("waiting") else "Select another gate to queue a lift"
 		if not f.has("waiting") and not options: desc = "Last gate   •   "+L.NAME[f.raising.gate]
-		h.label(792,337,desc,18,h.WHITE,true,444)
+		if draft:
+			h.panel(RESUME.position.x,RESUME.position.y,RESUME.size.x,RESUME.size.y,h.INK,h.GOLD,11)
+			desc = "Resume %s   •   %d / %d sites"%[L.NAME[selected],draft.size(),L.LIMIT[n]]
+		h.label(792,337,desc,18,h.GOLD if draft else h.WHITE,true,444)
 		h.label(792,389,"Valves opened   •   %d / %d"%[f.raising.hits,f.raising.path.size()-1],18,h.MINT,false,444)
 		var cam: int = f.raising.get("cam",-1)
 		var next := L.socket(s)
@@ -322,8 +356,12 @@ func overlay(b,h) -> Array:
 				detail = "Tap the teal valve now"
 				help = "Once opened, this valve remembers its timing"
 			if b.held==13:
-				help = "Release on teal to set the cam   •   Pull away to cancel" if cam_target==next and cam_lift==L.count(s) else "Pulse passed   •   Release to try again"
+				help = "Move to the teal ring   •   Release elsewhere to cancel"
+				if aimed_cam: help = "Release to open the valve" if L.valve(s)==next else "Release to set the cam"
+				elif cam_target!=next or cam_lift!=L.count(s): help = "Pulse passed   •   Release to try again"
 		var charge := L.pressure(s)
+		if next>=0:
+			title = "Train valve   •   Save %.2f turns   •   Reopens on later lifts"%L.cam_saving(s,next)
 		if charge>0:
 			var choice := aimed(b,game,charge)
 			detail = "Drag the gold gear to T or S"
@@ -369,7 +407,10 @@ func overlay(b,h) -> Array:
 			var origin: Vector2 = b.point(game,route[0] if cam<0 else cam)
 			if cam<0:
 				h.draw_circle(origin,23,h.INK)
-				h.cog(origin,16,h.GOLD)
+				if b.held==13:
+					h.ring(origin,10,h.FAINT)
+					h.draw_circle(origin,4,h.FAINT)
+				else: h.cog(origin,16,h.GOLD)
 			h.ring(origin,23,h.GOLD)
 			if cam>=0:
 				var step := route.find(cam)-1
@@ -380,15 +421,18 @@ func overlay(b,h) -> Array:
 				var live := L.valve(s)==target
 				h.draw_circle(p,30,h.INK,false,8,true)
 				h.draw_circle(p,30,h.MINT,false,3,true)
-				if live:
+				if aimed_cam:
+					h.draw_circle(p,27,h.MINT)
+					h.draw_circle(p,22,h.INK)
+				if live and not aimed_cam:
 					h.draw_circle(p,20,h.INK)
 					h.draw_circle(p,14,h.MINT)
-					h.draw_arc(p,35,-PI/2,-PI/2+TAU*(.92-fmod(at,1.))/.76,48,h.MINT,4,true)
+				if live: h.draw_arc(p,35,-PI/2,-PI/2+TAU*(.92-fmod(at,1.))/.76,48,h.MINT,4,true)
 				if b.held==13 and cam_target==target and cam_lift==L.count(s):
-					var pointer: Vector2 = game.north.pointer
+					var pointer: Vector2 = p if aimed_cam else game.north.pointer
 					if pointer.distance_to(origin)>52: game.north.arrow(h,origin.move_toward(pointer,26),pointer.move_toward(origin,20),h.GOLD,false)
 					h.draw_circle(pointer,17,h.INK)
-					h.cog(pointer,14,h.GOLD)
+					h.cog(pointer,16,h.GOLD)
 		var bank := L.pressure(s)
 		if bank>0:
 			var choice := aimed(b,game,bank)

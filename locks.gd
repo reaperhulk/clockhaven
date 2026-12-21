@@ -76,6 +76,27 @@ static func valve(s) -> int:
 	if at>=job.path.size()-1 or int(at)==job.last or at-int(at)<.16 or at-int(at)>.92: return -1
 	return job.path[int(at)+1]
 
+static func relief(remaining_segments: int) -> float:
+	return .78/remaining_segments
+
+# Turns removed at the target valve. Trained valves between the pulse and
+# the cam each shorten the stroke, so their trips change the scale too.
+static func cam_saving(s,site: int) -> float:
+	if site<0 or not active(s): return 0.
+	var f: Dictionary = s.fleet.ice
+	var job: Dictionary = f.raising
+	var steps: int = job.path.size()-1
+	var target: int = job.path.find(site)-1
+	var at := progress(s,job.gate)*steps
+	if target<=job.last or at>=target+.92 and valve(s)!=site: return 0.
+	var left: float = (s.fleet.hive.stop-s.Honey.travel(s))/TAU
+	if valve(s)==site: return left*relief(steps-target)
+	var per_segment := left/(steps-at)
+	for j in range(job.last+1,target):
+		if f.get("valves",0)&(1<<job.path[j+1]) and j+.2>at:
+			per_segment *= 1.-relief(steps-j)
+	return per_segment*(steps-target-.2)*relief(steps-target)
+
 static func relieve(s,i: int) -> bool:
 	if i<0 or valve(s)!=i: return false
 	var job: Dictionary = s.fleet.ice.raising
@@ -93,7 +114,7 @@ static func relieve(s,i: int) -> bool:
 	h.travel = s.Honey.travel(s)
 	h.anchor = s.shafts[4]
 	h.start = h.travel
-	h.stop = lerpf(h.start,h.stop,1.-.78/(steps-job.last))
+	h.stop = lerpf(h.start,h.stop,1.-relief(steps-job.last))
 	plan_trip(s)
 	s.Honey.tune(s)
 	return true

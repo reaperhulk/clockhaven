@@ -5144,7 +5144,7 @@ func controls_menu():
 			return
 		if ice and game.state.Locks.open(game.state):
 			label(147,673,"Opened valves store one pressure charge. Drag the gold gear toward T or S to preview the effect.",17,WHITE,false,986)
-			label(147,698,"Pull away to keep the charge. Trained valves open automatically, even while you plan the next lift.",16,MINT,false,986)
+			label(147,698,"Pull away to keep the charge. Tap Raising to work the lift, then Resume to keep tracing your pipe.",16,MINT,false,986)
 			return
 		if ice:
 			label(147,673,"Assign three Atlas keys between routes. Each extra stop on a route saves 9% more heat.",17,WHITE,false,986)

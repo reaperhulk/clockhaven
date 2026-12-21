@@ -391,11 +391,13 @@ Each West lift trims five percentage points from lift torque. Each Crown lift tr
 
 A valve accepts a tap between 16% and 92% of its segment. Opening it trims four percentage points from the lift load and saves 78% of the remaining turns divided by the number of segments left, including the current one. The valve remembers its timing on every later route in the era. Automatic opening at 20% of the segment is a shaft event. Speed changes, offline catch-up and queue transitions use the same event.
 
-The active simulation alternates Crown, West and East, queues lifts and teaches 26 valves in 10:04. The exploratory simulation finishes East first, then Crown and West, and taps out each route without valve assistance in 27:56. These policies vary several choices together. The times measure the combined effects.
+The active simulation alternates Crown, West and East, queues lifts and teaches 26 valves in 8:51 with 35 pressure assists. The exploratory simulation finishes East first, then Crown and West, and taps out each route without valve assistance in 27:56. These policies vary several choices together. The times measure the combined effects.
 
 Drag the reusable cam from the pipe inlet to the next untrained valve to set it before the pulse arrives. It triggers at the same 20% shaft position as a trained valve. A drop during the manual timing window opens the valve directly. Recall an armed cam by tapping it. Setting or recalling it early consumes no turns. A brass collar stays on each trained spindle.
 
-Run `godot --headless --script tests/industrial_route.gd -- --explore --lock-cams` to compare the same East-first route with early cam placement. The replay checks the next socket every second and spends 0.55 seconds on each drag. It trained 26 valves and finished in 15:50. The longest input gap fell from 138 to 55 seconds. The standard exploratory route still measures unattended lifts.
+Use the Raising bar to return to a moving lift without losing a partial route. Resume brings back the pipe and its next hint. The draft lasts until you clear it, start a different route or leave the session. The cam preview shows pump turns removed at that valve. It accounts for trained valves that will shorten the stroke before the pulse arrives. The preview assumes no intervening input.
+
+Run `godot --headless --script tests/focused_route.gd -- locks --explore --lock-cams` for the East-first route with early cam placement and pressure assistance. The replay checks the next socket every second and spends 0.55 seconds on each cam drag. It trained 26 valves and used 33 charges in 14:51. The longest input gap was 34 seconds. It also compares each preview with the actual change in the shaft stop on a simulation copy. Omit `--lock-cams` for unattended lifts.
 
 ## Gale Reach
 
