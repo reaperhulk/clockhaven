@@ -44,6 +44,8 @@ func check_previews():
 						s.brass = s.cost(id) if paid else 0
 						var rows := s.workshop_preview(id,bridge)
 						var routes: Array = game.hud.sunwheel_times(s)
+						var rewards := s.sunwheel_outcomes()
+						assert(rewards.size()==(2 if levels[0]==2 else 0))
 						var fork: bool = levels[0]==2 and levels[1]==0
 						assert(bridge.size()==(1+id if fork else 0))
 						assert(s.drive==drive and s.reserve==charge and s.levels==levels)
@@ -62,7 +64,10 @@ func check_previews():
 							assert(actual.levels[id]>levels[id])
 							var error := maxf(absf(rows[gear].x-funded),absf(rows[gear].y-elapsed))
 							assert(error<0.05,"%s %s %s %s" % [levels,rows[gear],funded,elapsed])
-							if levels[1]: assert(absf(routes[id][gear]-elapsed)<.05)
+							if levels[1]:
+								assert(absf(routes[id][gear]-elapsed)<.05)
+								if actual.drive==drive:
+									check_outcome(rewards[id],actual,s.cost(id))
 							worst = maxf(worst,error)
 							count += 1
 							for next in bridge:
@@ -74,6 +79,8 @@ func check_previews():
 									leg.advance(0.02)
 									time += 0.02
 								assert(leg.region_open(1))
+								if leg.drive==drive:
+									check_outcome(rewards[mini(id,next)],leg,s.cost(id)+actual.cost(next))
 								var delta := absf(time-bridge[next][gear])
 								assert(absf(routes[0 if id==0 else 1+next][gear]-time)<.08)
 								bridge_error = maxf(bridge_error,delta)
@@ -82,6 +89,10 @@ func check_previews():
 	assert(bridge_count==72)
 	print("Sunwheel | ",bridge_count," two-lift runs | worst error ",bridge_error)
 	print("PASS: workshop previews | %d purchases | worst error %.4f s" % [count,worst])
+
+func check_outcome(reward: Vector3, actual, price: int):
+	actual.reserve = 0
+	assert(reward.is_equal_approx(Vector3(price,actual.shaft_capacity(actual.drive),actual.forecast(actual.drive))))
 
 func sunwheel_routes():
 	var times := {}

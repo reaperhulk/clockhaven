@@ -1070,6 +1070,23 @@ func sunwheel_partner() -> int:
 func sunwheel_choice() -> bool:
 	return levels[0]==2 and not region_open(1) and jobs.is_empty() and planned_job()<0
 
+# Two build orders end at the same mixed workshops. Quote the two
+# distinct outcomes at steady load, independent of any spring charge.
+func sunwheel_outcomes() -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	if not sunwheel_choice(): return result
+	var trial = simulation_copy()
+	var common := 0
+	if levels[1]==0:
+		common = cost(1)
+		trial.levels[1] += 1
+	for id in 2:
+		var price: int = common+trial.cost(id)
+		trial.levels[id] += 1
+		result.append(Vector3(price,trial.base_shaft_capacity(),trial.branch_rate()))
+		trial.levels[id] -= 1
+	return result
+
 func next_goal() -> String:
 	if not levels[0]: return "Wind for your first Gearmill"
 	if levels[0] < 2: return "Upgrade the Gearmill to Lv. 2"

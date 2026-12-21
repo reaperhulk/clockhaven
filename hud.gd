@@ -38,6 +38,7 @@ var preview_key := []
 var preview_rows: Array[Vector2] = []
 var bridge_times := {}
 var route_times: Array[Vector2] = []
+var route_rewards: Array[Vector3] = []
 var workshop_saved := 0.0
 var powered_savings := Vector3(-1,-1,-1)
 var workshop_age := INF
@@ -1514,7 +1515,7 @@ func first_pair_arrow(start: Vector2, outline: PackedVector2Array, end: Vector2,
 func lift_income(brass: float, seconds: float) -> String:
 	var rate := brass/maxf(seconds,0.000001)
 	var rate_text: String = amount(roundf(rate)) if rate>=100 else "%.1f" % rate
-	return "≈ %s brass/s" % rate_text
+	return "Lift · %s brass/s" % rate_text
 
 # Clip the guide against every gear face, even when a low camera angle
 # projects one fork onto the other. Keep the actual drop target intact.
@@ -2261,7 +2262,7 @@ func placement_outline(id: int) -> PackedVector2Array:
 func project_summary(s, region: int) -> String:
 	var k := region-1
 	var step: int = s.projects[k]
-	return "%s   •   %d brass   •   +%.1f%% brass/turn" % [
+	return "%s   •   %d brass   •   Then +%.1f%% brass/turn" % [
 		s.PROJECTS[k][step],s.PROJECT_COSTS[k][step],s.yield_bonus(region)]
 
 func tool_hint(s, region: int, price: int) -> String:
@@ -2710,22 +2711,27 @@ func sunwheel_times(s) -> Array[Vector2]:
 	return rows
 
 func preview_sunwheel(s):
-	var width := 300 if s.levels[1] else 362
-	var area := Rect2(1257-width,107,width,140 if s.levels[1] else 168)
+	var width := 300 if s.levels[1] else 375
+	var area := Rect2(1257-width,107,width,188 if s.levels[1] else 214)
 	if game.placing: reserve_controls()
 	if not preview_space(area):
 		area.position.x = 23
-		if not preview_space(area): return
+		if not preview_space(area):
+			area = Rect2(1257-width,107,width,140 if s.levels[1] else 168)
+			if not preview_space(area): area.position.x = 23
+			if not preview_space(area): return
+	var expanded := area.size.y>168
 	var key := ["routes",s.levels[1],s.drive,s.seated[0],s.seated[1],s.queued_winds,s.motor_torque(),s.brass>=s.cost(0),s.brass>=s.cost(1)]
 	if preview_age>=.1 or key!=preview_key:
 		route_times = sunwheel_times(s)
+		route_rewards = s.sunwheel_outcomes()
 		preview_key = key
 		preview_age = 0
 	workshop_area = area
 	var x := area.position.x
 	panel(x,107,width,area.size.y,INK,EDGE,16)
-	label(x+15,134,"Time to Sunwheel",18,GOLD,true)
-	label(x+width-125,134,"Shift  [X]",15,MINT,false,110)
+	label(x+15,134,"Sunwheel" if s.levels[1] else "Time to Sunwheel",18,GOLD,true)
+	label(x+width-170,134,("Speed" if s.drive else "Torque")+"   ·   Shift  [X]",15,MINT,false,156)
 	if not game.placing: mark_selector()
 	label(x+15,159,"Fit in order" if not s.levels[1] else "Fit either",14,FAINT)
 	for j in 2:
@@ -2735,7 +2741,15 @@ func preview_sunwheel(s):
 	var best := INF
 	for pair in route_times: best = minf(best,minf(pair.x,pair.y))
 	for i in route_times.size():
-		var y := 193+28*i
+		var last := i==route_times.size()-1
+		var y := 193+26*i
+		if expanded:
+			y += 60 if last else 26
+			if i==0 or last:
+				var reward := route_rewards[int(last)]
+				if last: draw_line(Vector2(x+13,y-46),Vector2(x+width-13,y-46),EDGE,1)
+				label(x+15,y-25,"%d brass"%reward.x,15,GOLD,true)
+				label(x+89,y-25,"%.0f N·m max    ·    %.2f brass/s"%[reward.y,reward.z],14,MINT,false,width-96)
 		label(x+15,y,names[i],15,WHITE)
 		for j in 2:
 			var t := route_times[i][j]
@@ -2749,7 +2763,7 @@ func preview_workshop(s):
 	if not s.levels[0] or s.region_open(1) or not s.jobs.is_empty() or s.planned_job()>=0 or game.ledger: return
 	if not game.placing and (game.dragging or game.panning): return
 	var id = game.mount_at(game.pointer) if game.placing else target(mouse)
-	if s.sunwheel_choice() and (is_same(id,"driver") or (game.placing and id==-1)):
+	if s.sunwheel_choice() and not is_same(id,0) and not is_same(id,1):
 		preview_sunwheel(s)
 		return
 	if game.first_roof_fit():
@@ -3070,9 +3084,9 @@ func world():
 		help = "Turn clockwise to catch the ratchet   •   Your progress is held"
 	if s.sunwheel_choice() and not game.region:
 		help = choice_tip(s)
-		if is_same(target(mouse),"driver") and workshop_area.has_area():
-			goal = "Gearmill for torque   •   Brassworks for income"
-			help = "Drag to either site   •   Times assume no extra winding"
+		if workshop_area.size.y>168 and not preview_key.is_empty() and is_same(preview_key[0],"routes"):
+			goal = "Drag to either site   •   Skyport needs two presses"
+			help = "Steady output in %s   •   Times assume no extra winding"%("Speed" if s.drive else "Torque")
 	if s.levels[0]==1 and not game.region:
 		help = "Drag the center gear onto the mill roof"
 		if s.brass<s.cost(0): help += "   •   Builds at %d brass"%s.cost(0)
@@ -3184,7 +3198,7 @@ func world():
 				draw_rect(Rect2(436+390*limit,766,3,9),GOLD)
 		var partner: int = s.sunwheel_partner()
 		if partner>=0 and game.offer_driver() and not game.dragging and not game.roof_focused:
-			help = "Drag the center gear to %s during this lift" % s.NAMES[partner]
+			help = "Drag to Gearmill now or fit a second press after this lift" if partner==0 else "Drag the center gear to Brassworks during this lift"
 	if planning:
 		var id: int = s.workshop_order
 		var stop := grip_stop(s,id)

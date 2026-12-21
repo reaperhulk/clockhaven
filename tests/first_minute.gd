@@ -130,7 +130,7 @@ func place(id: int):
 			await capture("03-carry" if game.state.starting() else "04-carry")
 	assert(game.hud.first_fit_path(true).is_empty())
 	assert(game.mount_at(end)==id)
-	if id==1 and OS.get_environment("CAPTURE_DIR"):
+	if id==1 and not game.state.levels[1] and OS.get_environment("CAPTURE_DIR"):
 		await capture("06-drop")
 		assert(game.hud.bridge_times.size()==2 and game.hud.workshop_area.size.y>141)
 		var prior: Dictionary = game.hud.bridge_times.duplicate()
@@ -380,7 +380,27 @@ func run():
 	await early_fit(1)
 	await wait_for_level(1,1)
 	await capture("07-brassworks")
-	if OS.get_environment("CAPTURE_DIR"): await compare_routes(2)
+	if OS.get_environment("CAPTURE_DIR"):
+		await compare_routes(2)
+		var expected: Vector3 = game.hud.route_rewards[1]
+		await place(1)
+		await capture("12-press")
+		await wait_for_level(1,2)
+		assert(s.region_open(1) and s.levels[0]==2)
+		assert(is_equal_approx(expected.y,s.base_shaft_capacity()) and is_equal_approx(expected.z,s.branch_rate()))
+		assert(game.bridge_connecting())
+		for j in 1200:
+			game._process(DT)
+			if not game.bridge_connecting(): break
+			if game.hud.bridge_percent(s,1)>=75:
+				await capture("13-bridge")
+				break
+		assert(game.bridge_connecting() and game.hud.bridge_percent(s,1)>=75)
+		for j in 400:
+			game._process(DT)
+			if not game.bridge_connecting(): break
+		assert(not game.bridge_connecting() and game.region==1)
+		await capture("14-sunwheel")
 	print("PASS: first minute | six crank grips, first socket, roof plan and Brassworks")
 	quit()
 
@@ -389,6 +409,10 @@ func compare_routes(count: int):
 	var s = game.state
 	var source: Vector2 = game.screen_point(game.bench_source())
 	var original: float = s.brass
+	hud.mouse = Vector2.ZERO
+	await capture("idle-%d"%count)
+	assert(hud.workshop_area.size.y>168 and hud.route_rewards==s.sunwheel_outcomes())
+	for rect in hud.pins.values(): assert(not hud.workshop_area.intersects(rect))
 	hud.mouse = source
 	await capture("routes-%d"%count)
 	assert(hud.route_times.size()==count and hud.workshop_area.has_area())
