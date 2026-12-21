@@ -275,7 +275,7 @@ func sync_water(map,s):
 	var amount := float(B.reserves(s))
 	if s.fleet.ballast.has("water"): amount += 1.-fraction
 	column.visible = amount>.001
-	column.scale.y = maxf(.001,.399*amount)
+	column.scale.y = maxf(.001,.798*amount/maxi(2,B.capacity(s,n)))
 	column.position.y = high+.432+column.scale.y*.5
 	var base: float = bays[n].trays[1].position.y-cistern.position.y+.284
 	water.visible = fraction>.001
@@ -546,7 +546,8 @@ func overlay(h) -> Array:
 	var drive: Vector3 = s.Honey.forecast(s,s.Honey.gear(s)) if live else Vector3.ZERO
 	var can: bool = next<5 and b.queue.size()<B.depth(s)
 	var p := target(g)
-	var current := [done,next,B.free_water(s),s.Honey.gear(s),s.Honey.shifting(s),s.couplings[4],s.governor,s.drive,b.load,b.picks.duplicate(),b.queue.duplicate(),b.get("bookings",0),s.Rime.ratio(s),s.Honey.torque(s)]
+	var maximum := B.limit(s,n)
+	var current := [done,next,B.free_water(s),maximum,s.Honey.gear(s),s.Honey.shifting(s),s.couplings[4],s.governor,s.drive,b.load,b.picks.duplicate(),b.queue.duplicate(),b.get("bookings",0),s.Rime.ratio(s),s.Honey.torque(s)]
 	if key!=current:
 		key = current
 		plans.clear()
@@ -583,7 +584,7 @@ func overlay(h) -> Array:
 	var prompt := "Drag between staged loads to swap" if sorting else "Freight load and travel   •   18M per trip"
 	if live:
 		var dry := B.weight(n,j)-int(B.ORE[b.queue[0]])
-		var water_load: float = B.RELIEF*b.get("ports",0)/B.PORTS
+		var water_load: float = B.current_relief(s)*b.get("ports",0)/B.PORTS
 		prompt = "Screw   %d − %d ore"%[B.weight(n,j),B.ORE[b.queue[0]]]
 		if water_load>0.: prompt += " − %.2f water"%water_load
 		prompt += " = %.2f N·m"%(dry-water_load)
@@ -708,6 +709,8 @@ func overlay(h) -> Array:
 		if preview>=0:
 			var input := B.starting_drive(s,tower,begin,preview)
 			h.label(813,624,"Start   %d N·m at screw   •   %.1f / %.1f at drive"%[B.weight(tower,begin)-B.ORE[preview],input.x,input.y],16,h.MINT)
+		elif not done and s.Rain.extra_fills(s)>0:
+			h.label(813,624,"Rainworks   •   +%d fills across ridges 3–6"%s.Rain.extra_fills(s),16,h.GOLD)
 		else: h.label(813,624,"Ore reduces the load on the lift screw",16,h.MINT)
 	var hover_rack := rack_slot(g,h.mouse)
 	for i in b.queue.size()-1:
@@ -734,8 +737,14 @@ func overlay(h) -> Array:
 		h.ring(v,35,h.MINT)
 		if pour: h.ring(p,34,h.MINT)
 		var y := maxf(106.,v.y-87)
-		h.panel(v.x-88,y,176,36,h.INK,h.MINT,10)
-		h.label(v.x-88,y+24,"Water   %d   •   −9 N·m"%B.free_water(s),16,h.MINT,true,176)
+		var bonus: bool = s.Rain.supplies(s,n)
+		var tint = h.GOLD if bonus else h.MINT
+		var label := "Water   %d   •   −9 N·m"%B.free_water(s)
+		if maximum>B.RELIEF: label = "Water %d   •   up to %d N·m"%[B.free_water(s),maximum]
+		if bonus: label += "   •   " + ("Full terrace" if maximum>B.RELIEF else "Gold pair")
+		var width := 308 if bonus else 176
+		h.panel(v.x-width/2,y,width,36,h.INK,tint,10)
+		h.label(v.x-width/2,y+24,label,16,tint,true,width)
 		if held==7:
 			var dest: Vector2 = g.north.pointer
 			if drop>=0 and over<0: dest = Vector2(811,card(drop).get_center().y)
@@ -748,9 +757,9 @@ func overlay(h) -> Array:
 		if drop>=0: hint = "Release to reserve water   •   Tap the carrier to cancel"
 		elif held==7 and trip!=done: hint = "Delivery changed   •   Drag again for this trip"
 	if b.has("water"):
-		var relief := "Valve open" if not b.ports else "−%.2f N·m"%(B.RELIEF*b.ports/B.PORTS)
+		var relief := "Valve open" if not b.ports else "−%.2f N·m"%(B.current_relief(s)*b.ports/B.PORTS)
 		title = "Tower %d   •   Water   %d / %d ports   •   %s"%[n+1,b.ports,B.PORTS,relief]
-		if b.ports<B.PORTS and held!=7: hint = "Each 1/16 turn opens a port   •   2.25 N·m less per port"
+		if b.ports<B.PORTS and held!=7: hint = "Each 1/16 turn opens a port   •   %.2f N·m less per port"%(B.current_relief(s)/B.PORTS)
 	if forward_times and held==-1 and not card(6).has_point(h.mouse):
 		if ahead>=0:
 			hint = "Tap a different carrier to switch   •   Tap the sent carrier for a full refund"

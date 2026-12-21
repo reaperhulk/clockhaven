@@ -41,6 +41,8 @@ func run():
 		DirAccess.make_dir_recursive_absolute(output)
 	game = load("res://main.tscn").instantiate()
 	var fixture: String = {"silk":"atlas","organ":"delta","skyway":"atlas","locks":"delta","fleet":"atlas","garden":"atlas","gale":"delta","loom":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
+	var carry := section=="highlift" and "--carry-water" in args
+	if carry: fixture = "rain"
 	var index: int = game.chapters.STARTS.find_custom(func(entry): return entry[1]==fixture)
 	var s = game.chapters.load_start(game.survey,index)
 	assert(s!=null)
@@ -81,7 +83,7 @@ func run():
 		for subsystem in ["rain","dials"]: s.fleet.erase(subsystem)
 		assert(s.Dial.open(s))
 	s.muted = true
-	set_meta("chapter",[-1 if section!=fixture else index,s,""])
+	set_meta("chapter",[-1 if section!=fixture and not carry else index,s,""])
 	set_meta("playtest",true)
 	root.add_child(game)
 	game.set_process(false)
@@ -100,11 +102,18 @@ func run():
 	settle()
 	# Replay the prerequisite so ship roles and tower ratios match the policy.
 	var prerequisite := {"skyway":"fleet","organ":"gale"}
+	if carry:
+		prerequisite.highlift = "rain"
+		decision = 4.
 	if section in prerequisite:
 		var requested := section
 		section = prerequisite[requested]
 		await chapter(FOCUSED_SUITES[section])
 		section = requested
+		if carry:
+			key(KEY_ESCAPE)
+			settle()
+			decision = 1.
 	await chapter(FOCUSED_SUITES[section])
 	report_captures()
 	game.free()

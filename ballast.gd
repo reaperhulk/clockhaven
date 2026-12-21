@@ -112,18 +112,32 @@ static func undo(s) -> bool:
 	s.brass += COST
 	return true
 
-# Rainworks supplies two cisterns per tower. The screw opens four
+# Gold pairs add a third fill. The screw opens four
 # metering ports in a quarter turn, including when advancing offline.
 const RELIEF := 9.
 const PORTS := 4
 const STROKE := TAU*.25
 
-static func capacity(n: int) -> int:
-	return clampi(n-4,0,2)
+# Five connected stations feed a larger ballast chamber on the ridge.
+# The float valve always leaves at least 1 N·m on the driving screw.
+static func limit(s,n: int) -> float:
+	return 16. if s.Rain.supplies(s,n/6*6+5) else RELIEF
+
+static func relief(s,n: int,j: int,k: int) -> float:
+	return minf(limit(s,n),weight(n,j)-ORE[k]-1.)
+
+static func current_relief(s) -> float:
+	var b: Dictionary = s.fleet.ballast
+	# A pour in progress retains its calibration across save upgrades.
+	if b.has("water"): return b.get("relief",RELIEF)
+	return relief(s,bay(s),count(s)%5,b.queue[0])
+
+static func capacity(s,n: int) -> int:
+	return clampi(n-4,0,2)+int(s.Rain.supplies(s,n))
 
 static func reserves(s) -> int:
 	if count(s)<25 or count(s)>=SIZE*5: return 0
-	return capacity(bay(s))-s.fleet.ballast.get("spent",0)
+	return capacity(s,bay(s))-s.fleet.ballast.get("spent",0)
 
 # A carrier is unique within a tower. Its reservation follows it when
 # earlier trips finish, without drawing down the visible tank.
@@ -165,8 +179,9 @@ static func estimate(s,n: int,j: int,k: int,wet: bool,rates: Dictionary) -> floa
 	var ratio: float = s.Rime.ratio(s)
 	var left := turns(n,j)
 	var seconds := 0.
+	var offset := relief(s,n,j,k) if wet else 0.
 	for i in (PORTS+1 if wet else 1):
-		var load: float = weight(n,j)-ORE[k]-RELIEF*i/PORTS
+		var load: float = weight(n,j)-ORE[k]-offset*i/PORTS
 		if not rates.has(load):
 			var delta: float = load*ratio-s.fleet.ballast.load
 			rates[load] = s.Rain.forecast(s,delta).z*ratio
@@ -191,7 +206,7 @@ static func orders(s,ahead: bool,use_water := true) -> Dictionary:
 	if not ahead:
 		for k in b.picks: available_mask &= ~(1<<k)
 		for k in b.queue: available_mask &= ~(1<<k)
-	var budget := capacity(n) if ahead else free_water(s)
+	var budget := capacity(s,n) if ahead else free_water(s)
 	if not use_water: budget = 0
 	var trips := {}
 	var rates := {}
@@ -272,12 +287,14 @@ static func dry_rpm(s) -> float:
 
 static func filled_rpm(s) -> float:
 	var ratio: float = s.Rime.ratio(s)
-	return s.Rain.forecast(s,-RELIEF*ratio).z*ratio
+	var left: int = PORTS-s.fleet.ballast.get("ports",0)
+	return s.Rain.forecast(s,-current_relief(s)*ratio*left/PORTS).z*ratio
 
 static func fill(s) -> bool:
 	if not can_fill(s): return false
 	var b: Dictionary = s.fleet.ballast
 	b.spent = b.get("spent",0)+1
+	b.relief = current_relief(s)
 	b.water = s.Honey.travel(s)
 	b.ports = 0
 	return true
@@ -295,13 +312,14 @@ static func next_port(s) -> float:
 static func meter(s):
 	var b: Dictionary = s.fleet.ballast
 	b.ports += 1
-	b.load = load_for(s,bay(s),count(s)%5,b.queue[0])-RELIEF*b.ports/PORTS*s.Rime.ratio(s)
+	b.load = load_for(s,bay(s),count(s)%5,b.queue[0])-current_relief(s)*b.ports/PORTS*s.Rime.ratio(s)
 	s.Honey.tune(s)
 
 static func finish(s):
 	var b: Dictionary = s.fleet.ballast
 	b.erase("water")
 	b.erase("ports")
+	b.erase("relief")
 	b.picks.append(b.queue.pop_front())
 	b.done += 1
 	b.load = 0.
@@ -336,9 +354,11 @@ static func freight_spans(s) -> Array[Vector3]:
 			load = b.load
 			ports = PORTS-b.ports if b.has("water") else 0
 			if ports: step = maxf(0.,(next_port(s)-s.Honey.travel(s))*ratio/TAU)
+		var per_fill := 0.
+		if ports: per_fill = current_relief(s) if offset==0 else relief(s,n,j,k)
 		for port in ports:
 			spans.append(Vector3(step,load,0.))
-			load -= RELIEF*ratio/PORTS
+			load -= per_fill*ratio/PORTS
 			left -= step
 			step = STROKE/(TAU*PORTS)
 		spans.append(Vector3(maxf(0.,left),load,float(offset==0)))

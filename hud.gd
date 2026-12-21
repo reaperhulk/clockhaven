@@ -4330,7 +4330,7 @@ func controls_menu():
 				["Carrier → gold tray","Send the next load"],
 				["Hover over ore","H₂O suggests a fill"],
 				["After 1 tower","Stage a second load"],
-				["Tower 6 onward","Cistern → tray for −9 N·m"],
+				["Tower 6 onward","Cistern → tray for ballast"],
 				["Tap shelf or carrier","Reserve or release water"],
 				["Used ore → roof","Start next tower on delivery"],
 				["After 6 towers","Queue five  •  F for gears"],

@@ -583,8 +583,8 @@ func overlay(h) -> Array:
 	var paired := joining and dest_id>=0
 	var pair_rpm := comparison(s,lower,kit,upper).z if paired else 0.
 	if n==R.SIZE:
-		h.label(812,191,"All 180 flowers in bloom",18,h.GOLD,true)
-		tip = "Six terraces restored   •   V for the aqueducts"
+		h.label(812,191,"180 blooms   •   +%d Highlift fills"%R.extra_fills(s),18,h.GOLD,true)
+		tip = "Each gold pair feeds a tower   •   Full terraces give up to 16 N·m"
 	else:
 		var terrain: String = ["Marsh","Meadow","Ridge"][R.terrain(n)]
 		var subtitle := "%s   •   12M brass per bed"%terrain
@@ -862,12 +862,13 @@ func overlay(h) -> Array:
 			footer = "After lift   •   %d → %d saves ~%.1fs"%[teeth,64-teeth,saved]
 			tip = "Wait to refit for speed or link now to queue with this set"
 	if offer:
+		var tower := n/5*6+n%5+1
 		if paired and R.in_range(n,pair_rpm) and s.brass>=2*R.SEED:
-			footer = "Gold at launch   •   +1 drop per flower"
+			footer = "Gold   •   +1 drop each   •   +1 fill at tower %d"%tower
 		elif not R.active(s) and held<0 and forecast_id<0:
 			if pick<0:
-				tip = "Tap one bed per bank to find a gold forecast"
-				footer = "Gold adds one drop per flower"
+				tip = "Tap one bed per bank   •   Five pairs boost all six lifts to 16 N·m"
+				footer = "Gold feeds Highlift tower %d   •   +1 fill"%tower
 			elif pair<0: tip = "Tap a bed on the opposite bank to compare"
 			elif kit<0: tip = "Fit a set marked Gold or try another pair"
 			elif R.in_range(n,comparison(s,pick,kit,pair).z): tip = "Drag between the pinned beds for gold"

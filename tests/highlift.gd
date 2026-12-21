@@ -76,6 +76,8 @@ func continuity(s):
 		assert(b.fleet.ballast.get("ahead",-1)==s.fleet.ballast.get("ahead",-1))
 		assert(b.fleet.ballast.get("bookings",0)==s.fleet.ballast.get("bookings",0))
 		assert(is_equal_approx(b.fleet.ballast.load,s.fleet.ballast.load))
+		assert(B.free_water(b)==B.free_water(s))
+		if s.fleet.ballast.has("water"): assert(B.current_relief(b)==B.current_relief(s))
 		assert(absf(B.arc(b)-B.arc(s))<.00001)
 	var idle = s.simulation_copy()
 	idle.couplings[4] = 0
@@ -300,6 +302,30 @@ func audit(t):
 		print("Highlift geometry | %s | %d calls | %d primitives"%[pose,calls,faces])
 	print("PASS: Highlift geometry")
 
+func check_terraces(s):
+	var clone = s.simulation_copy()
+	var r: Dictionary = clone.fleet.rain
+	for row in range(2,6):
+		for slot in 5:
+			var station := row*5+slot
+			var tower := row*6+slot
+			var end := row*6+5
+			assert(B.capacity(clone,tower)==3 and B.capacity(clone,end)==3)
+			assert(B.limit(clone,tower)==16.)
+			# The badge is recorded at launch. The second bloom earns water.
+			var mask: int = r.gilded[station]
+			r.beds[station] ^= mask & -mask
+			assert(B.capacity(clone,tower)==2 and B.capacity(clone,end)==2)
+			assert(B.capacity(clone,row*6+(slot+1)%5)==3)
+			assert(B.limit(clone,tower)==9. and clone.Rain.extra_fills(clone)==22)
+			r.beds[station] ^= mask & -mask
+			for j in 5:
+				for k in 5:
+					var dry: int = B.weight(tower,j)-B.ORE[k]
+					if dry>B.RELIEF: assert(B.relief(s,tower,j,k)==mini(16,dry-1))
+	r.erase("gilded")
+	assert(not clone.Rain.extra_fills(clone) and B.capacity(clone,35)==2)
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -328,6 +354,12 @@ func play(t):
 	assert(not B.assign(poor,0) and not B.assign(s,5))
 	check(t)
 	await t.capture("highlift")
+	var extra: int = s.Rain.extra_fills(s)
+	if "--carry-water" in OS.get_cmdline_user_args():
+		if "--gold" in OS.get_cmdline_user_args():
+			assert(extra==24)
+			check_terraces(s)
+		else: assert(extra>0)
 	var glass := false
 	var incoming := {}
 	var optimize: bool = fast and (t.hands_on or "--plan-water" in OS.get_cmdline_user_args())
@@ -385,6 +417,7 @@ func play(t):
 					var arc := B.arc(s)
 					assert(B.saving(s,k)>0.)
 					if not bookings: await t.capture("water-offer")
+					if n==12 and extra and free==2: await t.capture("gold-offer")
 					t.pull(from,from)
 					assert(B.booked(s,k) and B.free_water(s)==free-1 and B.reserves(s)==amount)
 					assert(b.load==load and B.arc(s)==arc and s.brass==cost)
@@ -518,6 +551,9 @@ func play(t):
 				if not n: check(t)
 			if n==7 and tick==12 and fast and OS.get_environment("LIFT_FILM"):
 				await film(t,OS.get_environment("LIFT_FILM"))
+			if n in [12,17] and tick==1 and extra:
+				continuity(s)
+				await t.capture("gold-tower-%d"%(n+1))
 			if n==14 and tick==40: await t.capture("climb")
 		assert(B.count(s)==(n+1)*5 and sent==5 and not b.has("ahead") and B.active(s)==dispatched)
 		if t.map.junction.inside:
@@ -526,7 +562,8 @@ func play(t):
 		check(t)
 		if n%6==5: print("Highlift row ",n/6+1," | ",t.elapsed-start," | ",s.brass)
 	if optimize:
-		assert(sent_ahead==34 and bookings+fills==61)
+		print("Highlift water | ",extra," bonus | ",bookings+fills," used | ",sent_ahead," ahead")
+		assert(sent_ahead==34 and bookings+fills==61+extra)
 	if fast:
 		assert(sent_ahead>=24)
 		assert(s.Cross.count(s)>0)

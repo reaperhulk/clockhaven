@@ -313,6 +313,8 @@ func goal(s,site: int,route: int) -> Array:
 		if rain.done>=5 and not rain.beds[rain.done]: return ["Drag between opposite empty beds","Queue the next pair while water flows"]
 		return ["Return a flower to its pump at 50%","Cut remaining load by 32% or save runoff"]
 	if site==25:
+		if s.Ballast.can_fill(s):
+			return ["Drag the tank to the descending tray","Water offsets %d N·m on this trip"%s.Ballast.current_relief(s)]
 		if not s.Cross.open(s): return [work,"%d / 30 deliveries   •   Opens Crossdrive"%s.Ballast.count(s)]
 		if s.Cross.count(s)==s.Cross.SIZE: next = "Luminarium"
 		else: return [work,"Raise tower %d to fit its Crossdrive pairs"%(s.Cross.tower(s)+1)]

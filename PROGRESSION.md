@@ -694,7 +694,16 @@ Hover over or drag a carrier to compare the next trip and all remaining unassign
 
 In a dry run on tower seven of the chapter save, 20 N·m of ore makes the opening trip in about 14 seconds. Saving that carrier and starting with 9 N·m takes about 21 seconds, but cuts the full tower from 93.1 to 89.0 seconds. The largest error across five starting choices was 0.06 seconds at 0.1-second sampling. With two charges, those opening choices take about 74.8 and 74.7 seconds for the tower. Peak prediction error across the five wet orders was also under 0.06 seconds.
 
-The sixth tower has one charge of water from Rainworks. Each subsequent tower gets two. Drag from the roof cistern to the descending tray on an active trip. A trip can take one charge, provided it has more than a quarter turn left and the remaining load exceeds 9 N·m at the screw. Water opens four ports at sixteenth-turn intervals. Each offsets 2.25 N·m before reflection to the drive. The charge drains at delivery. No extra travel is granted. Crossdrive shows the estimated speed with water when the gears are fitted and freight is still moving.
+The sixth tower has one charge of water from Rainworks. Each subsequent tower gets two by default. Drag from the roof cistern to the descending tray on an active trip. A trip can take one charge, provided it has more than a quarter turn left and the remaining load exceeds 9 N·m at the screw. Water opens four ports at sixteenth-turn intervals. Each offsets a quarter of the fill’s torque, normally 2.25 N·m, before reflection to the drive. The charge drains at delivery. No extra travel is granted. Crossdrive shows the estimated speed with water when the gears are fitted and freight is still moving.
+
+On terraces three through six each gold pair supplies a third fill to the matching tower on its ridge. All five pairs supply the sixth tower too and raise the whole ridge’s limit from 9 to 16 N·m per fill. The valve leaves at least 1 N·m after ore and water. Forecasts use the same four steps as the lift. The supply depends on both flowers blooming and survives spending their local runoff. A fill already underway when loading an older save still offsets 9 N·m.
+
+Run `godot --headless --script tests/focused_route.gd -- highlift --carry-water --plan-water --pairs --high --gold --refit` to carry all 20 pairs across chapters. Remove `--gold --refit` to compare the fixed gear route. Both use four-second decisions in Rainworks and one-second decisions in Highlift. These simulations time the two chapters together.
+
+| Rainworks route | Rainworks | Highlift | Fills used | Combined |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed gears, seven pairs | 45m37s | 52m37s | 68 | 98m14s |
+| Refit, twenty pairs | 51m21s | 45m36s | 85 | 96m57s |
 
 The rack between the screws holds the waiting ore in delivery order, starting at the top. Drag between occupied shelves to compare and exchange their loads. Drag from the cistern to a shelf or staged carrier, or tap either to reserve one charge. Tap the reservation to cancel. The tank holds reserved water until the carrier engages. Recalling the carrier releases the charge. The gold offers compare steady travel times with the current external load, including each of the four metering intervals. The first sixteenth of a turn always runs dry. A stalled shaft needs reduction before it can open a port.
 
