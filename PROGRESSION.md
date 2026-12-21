@@ -982,6 +982,10 @@ The first Brassworks and Skyport shafts reach the socket at 16%. At half price a
 
 Across 27 hand-only simulations, the average longest pause on Brassworks fell from 19.08 to 14.83 seconds. The player reached the ring in all 27 runs. On Skyport the player reached it before payment in 13 runs and the average longest pause fell from 14.18 to 13.07 seconds across all 27. Mean time to the Eternal Sun changed from 803.56 to 802.78 seconds. These timings include a one-second response delay.
 
+## Reading the first lift
+
+The Gearmill shaft panel compares finishing as is, adding one spring click and shifting the main gear. Each trial starts at the same angle with the current motor speed, spring reserve and queued handle movement. A full queue shows “At limit”. The compact layout keeps the torque gauge when the camera leaves too little room for the comparison. Run `godot --script tests/first_minute.gd -- --edge --lift-actions` to check the Space and X inputs against the forecast. The test also compares both gears and partial and full queues with a 240 Hz replay.
+
 ## Driving the first lifting rings
 
 At 25% the shutter covers the bearing. A one-way clutch lets the outer ring run ahead of the motor until 50%. Only the excess angle advances the walls. The feed shaft, income and other buildings continue at motor speed. Each ring keeps its angular lead on release and reload.

@@ -2271,10 +2271,10 @@ func workshop_goal(s, id: int, stop: float) -> String:
 	if workshop_saved>=.05: text += " • "+duration_text(workshop_saved)+" saved"
 	return text
 
-func update_workshop_times(s, id: int):
+func update_workshop_times(s, id: int, single_wind := false):
 	var planned: bool = s.workshop_order==id
 	var target: int = s.next_workshop_grip(id) if planned and s.seated[id]>=s.seat_limit(id) else 0
-	var slots: int = s.wind_slots()
+	var slots: int = mini(1,s.wind_slots()) if single_wind else s.wind_slots()
 	var hand: float = s.workshop_hand(id)
 	var key := [id,planned,hand>0,slots,s.queued_winds,s.levels[id],s.drive,s.seated[id],s.accepts_wind(),s.planned_job(),
 		s.brass<target,s.jobs.size(),s.motor_torque(),s.gravity(),s.drag()]
@@ -2538,6 +2538,22 @@ func drum_readings(s,x: float,regions: Array[int]):
 	label(x,y+18,note,14,FAINT,false,344)
 	label(x,y+40,"%s   %.2f × %d/%d ≈ %.2f N·m"%[s.REGIONS[selected],left,teeth.y,teeth.x,s.drum_capacity(selected,slot)],15,GOLD,false,344)
 
+# The first Space press winds one click. Later workshop comparisons
+# let the player decide whether to fill all the available slots.
+func first_lift_choices(s,x: float):
+	update_workshop_times(s,0,true)
+	draw_line(Vector2(x+14,267),Vector2(x+330,267),EDGE,1)
+	var best: int = s.workshop_advice(workshop_rows,.1)
+	var actions := ["Finish in","Wind once","Torque [X]" if s.drive else "Speed [X]"]
+	for i in 3:
+		var left := x+7+110*i
+		var seconds := workshop_rows[i].y
+		var text := "%.2f s"%seconds if is_finite(seconds) else "Stall"
+		if seconds<0.: text = "At limit"
+		var tint := MINT if best==i and i>0 else WHITE
+		label(left,291,actions[i],15,FAINT,false,110)
+		label(left,317,text,17,tint,true,110)
+
 func shaft_readings(s):
 	var area := Rect2(912,115,344,373 if game.inspecting else 154)
 	var regions: Array[int] = []
@@ -2553,7 +2569,12 @@ func shaft_readings(s):
 			if not area.intersects(gears) and forecast_clear(area): break
 			if not regions: return
 			regions.clear()
-	elif area.grow(900/game.zoom).has_point(game.screen_point(game.mount_point(0))) or not forecast_clear(area): return
+	else:
+		var mount: Vector2 = game.screen_point(game.mount_point(0))
+		var extended := Rect2(area.position,Vector2(344,222))
+		if not extended.grow(900/game.zoom).has_point(mount) and forecast_clear(extended):
+			area = extended
+		elif area.grow(900/game.zoom).has_point(mount) or not forecast_clear(area): return
 	workshop_area = area
 	var x := area.position.x
 	panel(x,115,344,area.size.y,INK,EDGE,16)
@@ -2580,7 +2601,9 @@ func shaft_readings(s):
 	label(x+15,233,"Max  %.2f N·m"%lines.x,15,WHITE)
 	label(x+140,233,status,15,CORAL if lines.y>=lines.x else WHITE,false,193)
 	label(x,256,hint,14,FAINT,false,344)
-	if not game.inspecting: return
+	if not game.inspecting:
+		if area.size.y>154: first_lift_choices(s,x)
+		return
 	shaft_graph(x,lines,speed)
 	draw_line(Vector2(x+14,378),Vector2(x+330,378),EDGE,1)
 	label(x+15,401,"Teeth",14,FAINT)

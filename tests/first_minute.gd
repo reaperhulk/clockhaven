@@ -152,14 +152,75 @@ func check_lift_readings():
 		print("First shaft ",1+slot,":1 | %.2f average rpm | %.2f s"%[measured,elapsed])
 	assert(is_equal_approx(hud.prime_torque.x,2.*hud.prime_torque.y))
 
+# Compare each reading with small steps of the real motor, including
+# the time to play queued clicks and the momentum lost in a shift.
+func check_live_choices(s):
+	var hud = game.hud
+	hud.workshop_age = INF
+	hud.update_workshop_times(s,0,true)
+	var times: Array = hud.workshop_rows
+	for i in 3:
+		var sim = s.simulation_copy()
+		if i==1 and not sim.queue_wind():
+			assert(times[i].y==-1.)
+			continue
+		if i==2: sim.shift(not sim.drive)
+		var ticks := 0
+		while not sim.levels[0] and ticks<2400:
+			sim.advance(1./240.)
+			ticks += 1
+		assert(sim.levels[0] and absf(ticks/240.-times[i].y)<.005)
+	print("Live lift | ",s.drive," | queued ",s.queued_winds," | ",times)
+
+func lift_key(code: Key):
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	game._input(event)
+	event.pressed = false
+	game._input(event)
+
+func assist_lift():
+	var s = game.state
+	var hud = game.hud
+	assert(not s.drive and not s.reserve and not s.queued_winds)
+	var wound: float = hud.workshop_rows[1].y
+	lift_key(KEY_SPACE)
+	assert(s.queued_winds==1 and not s.reserve)
+	for j in 8: game._process(DT)
+	assert(not s.queued_winds and s.reserve>0.)
+	await capture("03-wound")
+	hud.update_workshop_times(s,0,true)
+	assert(absf(hud.workshop_rows[0].y+8.*DT-wound)<.11)
+	var shifted: float = hud.workshop_rows[2].y
+	lift_key(KEY_X)
+	assert(s.drive)
+	var ticks := 0
+	while not s.levels[0] and ticks<240:
+		game._process(DT)
+		ticks += 1
+		if ticks==5: await capture("03-speed")
+	assert(s.levels[0] and absf(ticks*DT-shifted)<DT+.001)
+	print("Keyboard shift | predicted %.3f s | measured %.3f s"%[shifted,ticks*DT])
+
 func wait_for_level(id: int, level: int):
 	for j in 1200:
 		await record(Vector2(194,612),false)
 		if id==0 and level==1 and not recording and j==48:
+			var s = game.state
+			for fast in [true,false]:
+				var sim = s.simulation_copy()
+				sim.shift(fast)
+				assert(sim.queue_wind())
+				check_live_choices(sim)
+				while sim.queue_wind(): pass
+				check_live_choices(sim)
+			check_live_choices(s)
 			await capture("03-drive")
 			if OS.get_environment("CAPTURE_DIR"):
-				assert(game.hud.workshop_area.has_area())
+				assert(game.hud.workshop_area.size.y>154)
 				for rect in game.hud.controls: assert(not game.hud.workshop_area.intersects(rect))
+			if "--lift-actions" in OS.get_cmdline_user_args(): await assist_lift()
 		if game.state.levels[id]>=level: return
 	assert(false,"Opening stalled")
 
@@ -221,6 +282,10 @@ func run():
 	assert(s.rate()>0 and s.brass<s.cost(0))
 	check_projection()
 	await capture("04-roof")
+	if "--lift-actions" in OS.get_cmdline_user_args():
+		print("PASS: first minute | winding and shift forecasts")
+		quit()
+		return
 	await place(0)
 	assert(s.workshop_order==0)
 	await capture("05-plan")
