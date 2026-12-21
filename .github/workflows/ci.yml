@@ -493,6 +493,11 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection/skyport-assist" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Skyport assist" godot --audio-driver Dummy --script tests/jack_assist.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/winder.gd
 
+      - name: Check Skyway harness seating, camera clearance and hoist speed
+        if: matrix.suite == 'motion'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/sky-harness-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/sky-harness" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: skyway" godot --audio-driver Dummy --script tests/focused_route.gd -- skyway --check-harness
+
       - name: Measure both gearbox shafts through two clutch changes
         if: matrix.suite == 'motion'
         run: |

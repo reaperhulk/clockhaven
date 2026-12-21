@@ -1014,7 +1014,7 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 		pos = bridge.focus(yard,game.state)
 		size = maxf(21.,bridge.end(game.state,game.state.Skyway.spans(game.state).size()).length()*.76+10.) if bridge.wide else 19.
 		tilt = .87 if bridge.wide else 1.
-		yaw = 0.
+		yaw = 0. if bridge.wide else bridge.heading(game.state.Skyway.count(game.state))
 	if lathe.inside:
 		pos = lathe.origin(self,game.state)+UP*.91+Vector3.RIGHT*(0. if lathe.close else 6.35)
 		size = 16.6 if lathe.close else 21.

@@ -20,6 +20,11 @@ var ropes := []
 var block: Node3D
 var cable: Node3D
 var crossed := 0
+var reverse := false
+var braces := []
+# The mast lantern runs from 0.15 to 0.39 above the beacon base.
+const SOCKET := 4.15
+const FORMATION := [Vector3(-2.48,0,-1.55),Vector3(0,0,-3.),Vector3(2.48,0,-1.55)]
 var seated := false
 var testing := false
 var bed: Node3D
@@ -29,6 +34,10 @@ var approach := [0.,0.,0.]
 
 static func bearing(n: int) -> float:
 	return PI/2-S.COURSE[n]
+
+# Keep the working span horizontal and the fleet behind it on bends.
+static func heading(n: int) -> float:
+	return bearing(mini(n,S.LOAD.size()-1))-PI/2
 
 static func length_of(k: int) -> float:
 	return .1*(32+S.TEETH[k])
@@ -43,7 +52,7 @@ func focus(yard,s) -> Vector3:
 	var n := S.count(s)
 	if wide: return yard.origin()+end(s,S.spans(s).size())*.5
 	var j := mini(n,S.LOAD.size()-1)
-	return yard.origin()+end(s,j)+Vector3.BACK.rotated(UP,bearing(j))*3.8+X*4.65
+	return yard.origin()+end(s,j)+X.rotated(UP,heading(j))*8.6+UP*1.3
 
 func pier(c,parent,p: Vector3,high: float,shade: String):
 	var h = c.group(parent,p)
@@ -97,6 +106,28 @@ func create(map):
 		ships.append(ship)
 		ropes.append(c.drum(root,Vector3.ZERO,.036,1.,GILT))
 
+	# One turned brass tie per gap. The narrow ends seat inside the
+	# lantern collars. Neither the barrel nor the ferrules touch the silk.
+	var m := Metal.new()
+	var gold := Color(GILT)
+	var blue := Color(SEA)
+	var mint := Color("74ffee")
+	var half := FORMATION[0].distance_to(FORMATION[1])*.5
+	m.shell([[.056,-half+.18,gold],[.056,-half+.31,gold],[.112,-half+.31,gold],
+		[.112,-half+.43,blue],[.056,-half+.47,gold],[.056,-.39,gold],
+		[.13,-.32,gold],[.13,-.24,gold],[.105,-.24,blue],[.105,-.075,blue],
+		[.105,.075,mint],[.105,.24,blue],[.13,.24,gold],[.13,.32,gold],
+		[.056,.39,gold],[.056,half-.47,gold],[.112,half-.43,gold],
+		[.112,half-.31,blue],[.056,half-.31,gold],[.056,half-.18,gold]],12)
+	var mesh := m.bake()
+	for i in 2:
+		var tie := MeshInstance3D.new()
+		tie.mesh = mesh
+		tie.material_override = c.metal
+		tie.hide()
+		root.add_child(tie)
+		braces.append(tie)
+
 func stretch(rope: Node3D,bolt: Vector3,tip: Vector3):
 	var span := tip-bolt
 	rope.position = bolt+span*.5
@@ -108,6 +139,9 @@ func flight(s,delta: float):
 	var mask: int = S.spans(s).back().mask if S.working(s) else 0
 	for i in 3:
 		approach[i] = move_toward(approach[i],1. if mask & (1<<i) else 0.,delta/.55)
+
+static func station(n: int,i: int) -> Vector3:
+	return (FORMATION[i]-Vector3.BACK*.85).rotated(UP,heading(n))+UP*1.35
 
 func rig(map,s):
 	var line := S.spans(s)
@@ -130,13 +164,31 @@ func rig(map,s):
 			if tied: ship.get_child(j).mesh = part.mesh
 		if not ship.visible: continue
 		var deck: Vector3 = decks.back().out.position
-		var offset := Vector3(2.48*(i-1),0.,-1.55 if i!=1 else -3.)
+		var offset := station(decks.size()-1,i)
 		var rise := 11.*(1.-smoothstep(0.,1.,approach[i]))
-		ship.position = deck+offset+UP*(1.35+S.fraction(s)+rise)
+		ship.position = deck+offset+UP*(S.fraction(s)+rise)
 		stretch(rope,block.position,ship.position)
 
+	# A half-traced harness is a preview. Only release applies its load.
+	for i in 2:
+		var tie: MeshInstance3D = braces[i]
+		var preview := held==7 and S.can_link(s) and crossed>(2-i if reverse else i+1)
+		tie.visible = active and (line.back().harness or preview) and approach[i]==approach[i+1]
+		if tie.visible:
+			var direction: Vector3 = ships[i+1].position-ships[i].position
+			tie.basis = Basis(Quaternion(UP,direction.normalized()))
+			tie.position = ships[i].position+direction*.5+UP*SOCKET
+
 func eye(game,i: int) -> Vector2:
-	return game.screen_point(ships[i].global_position+UP*2.6)
+	return game.screen_point(ships[i].global_position+UP*SOCKET)
+
+func catches(game,i: int,p: Vector2) -> bool:
+	# Both the mast and the envelope accept touch input.
+	var body: Vector2 = game.screen_point(ships[i].global_position+UP*2.6)
+	return Geometry2D.get_closest_point_to_segment(p,eye(game,i),body).distance_to(p)<42.
+
+func ship_at(step: int) -> int:
+	return 2-step if reverse else step
 
 func trace(game,p: Vector2):
 	if inside and held in range(3) and not seated and S.trained(game.state):
@@ -145,7 +197,7 @@ func trace(game,p: Vector2):
 			game.play_sound(game.SEAT,-13.)
 		return
 	if held!=7 or crossed>=3 or not S.can_link(game.state): return
-	if eye(game,crossed).distance_to(p)<=42:
+	if catches(game,ship_at(crossed),p):
 		crossed += 1
 		game.play_sound(game.SEAT,-13.)
 
@@ -303,6 +355,7 @@ func sync(map,s):
 		# The fleet still owns the beacon meshes until all are seated.
 		block.hide()
 		cable.hide()
+		for tie in braces: tie.hide()
 		for i in 3:
 			ships[i].hide()
 			ropes[i].hide()
@@ -342,7 +395,8 @@ func press(game,p: Vector2) -> bool:
 			for k in 3:
 				if card(k).has_point(p): held = k
 		elif S.working(s):
-			if S.can_link(s) and eye(game,0).distance_to(p)<42:
+			if S.can_link(s) and (catches(game,0,p) or catches(game,2,p)):
+				reverse = catches(game,2,p)
 				held = 7
 				crossed = 1
 			for i in 3:
@@ -372,7 +426,7 @@ func release(game,p: Vector2):
 			ok = S.place(s,k)
 			if not ok: toast = "Save more brass or refit a ship for Trade"
 	elif from==7:
-		if crossed==3: ok = S.link(s)
+		if crossed==3 and catches(game,ship_at(2),p): ok = S.link(s)
 	elif from<3:
 		for wheel in samples: wheel.hide()
 		var distance := p.distance_to(point(game,from))
@@ -397,8 +451,8 @@ func target(h,p: Vector2,label: String):
 	h.ring(p,27,h.GOLD)
 	h.label(p.x-34,p.y+6,label,17,h.WHITE,true,68)
 
-func estimate(n: int,rpm: float) -> String:
-	return "~%ds"%ceili(60.*S.TURNS[n]/rpm) if rpm>.01 else "stall"
+func estimate(n: int,rpm: float,remaining := 1.) -> String:
+	return "~%ds"%maxi(1,ceili(60.*S.TURNS[n]*remaining/rpm)) if rpm>.01 else "stall"
 
 func overlay(h) -> Array:
 	var game = h.game
@@ -427,10 +481,10 @@ func overlay(h) -> Array:
 		h.label(798,285,"The causeway is turning",24,h.GOLD,true,424)
 		h.label(798,326,"All twelve spans share the Harbor drive",17,h.WHITE,false,424)
 		return [title,help]
-	var heading: String = S.NAMES[n]+"   •   "
+	var span_name: String = S.NAMES[n]+"   •   "
 	if line.size()==n:
 		var trained := S.trained(s)
-		title = heading+"Drag a wheel onto the bearing"
+		title = span_name+"Drag a wheel onto the bearing"
 		help = "Link three towing ships once to reuse their harness" if not trained else "Drag through the bearing to the outer hook to call the fleet"
 		for k in 3:
 			var y := card(k).position.y
@@ -483,20 +537,31 @@ func overlay(h) -> Array:
 		var f := S.forecast(s,a.gear,a.mask)
 		var p := point(game,a.gear,true)
 		target(h,p,"%d%%"%int(S.fraction(s)*100.))
-		title = heading+"Tow the rising pier"
+		var left := 1.-S.fraction(s)
+		var linked := S.linked(s,a.gear)
+		var comparison := "%s   •   Linked %s"%[estimate(n,f.z,left),estimate(n,linked.z,left)]
+		title = span_name+("Solo " if a.mask==0 else "Towing ")+comparison
 		help = "Drag a ship to the pier to reduce the load"
 		if not f.z: help = "Tow with Lift ships, switch to Torque [X] and Reduction [1]"
 		if S.can_link(s):
-			title = "Join the tow lines   •   Ease the load by 58%"
-			help = "Drag across the three balloons from left to right in one stroke"
-			for i in 3:
+			title = "Join the lines   •   "+comparison
+			help = "Start at either end and drag through all three beacons to cut load by 58%"
+			for j in 3:
+				var i := ship_at(j)
 				var eyelet := eye(game,i)
-				target(h,eyelet,str(i+1))
-				if held==7 and i<crossed: h.ring(eyelet,32,h.MINT)
-			if held==7: game.north.arrow(h,eye(game,crossed-1),game.north.pointer)
+				var done := held==7 and j<crossed
+				h.ring(eyelet,15 if done else 19,h.MINT if done else h.GOLD)
+			if held==7:
+				var start := eye(game,ship_at(crossed-1))
+				if crossed<3:
+					var end := eye(game,ship_at(crossed))
+					game.north.arrow(h,start.move_toward(end,19),end.move_toward(start,25),h.MINT,false)
+					help = "Pass through the middle beacon" if crossed==1 else "Drag to the last beacon"
+				else:
+					help = "Release to link all three ships" if catches(game,ship_at(2),game.north.pointer) else "Return to the last beacon or release to cancel"
 		elif a.harness:
-			title = heading+"The ships are pulling together"
-			help = "Fit the output wheel when the pier reaches the top"
+			title = span_name+("Fleet linked   •   "+estimate(n,f.z,left)+" left" if f.z else "Fleet linked   •   Stalled")
+			if f.z: help = "Fit the output wheel when the pier reaches the top"
 		for i in 3:
 			var tied: bool = a.mask & (1<<i) != 0
 			var y := card(i).position.y
@@ -507,11 +572,13 @@ func overlay(h) -> Array:
 			var label := "Linked" if a.harness else "Towing"
 			if not tied:
 				var next := S.project(s,a.gear,S.effort(s,a.gear,a.mask | (1<<i)))
-				label = "Tow   •   %.1f N·m   •   %.1f → %.1f rpm"%[next.x,f.z,next.z]
+				label = "Tow   •   %.1f N·m   •   %.1f rpm   •   %s"%[next.x,next.z,estimate(n,next.z,left)]
 			h.label(832,y+55,label,16,h.WHITE)
-		h.label(798,486,"%.1f / %.1f N·m   •   %.1f hoist rpm"%[f.x,f.y,f.z],18,h.MINT if f.z else h.CORAL,false,424)
+		var rpm := S.hoist_rpm(s)
+		h.label(798,473,"%.1f / %.1f N·m   •   %.1f hoist rpm"%[f.x,f.y,rpm],18,h.MINT if f.z else h.CORAL,false,424)
+		h.label(798,503,"%.1f turns left   •   %.1f rpm at steady speed"%[S.TURNS[n]*left,f.z],16,h.FAINT,false,424)
 	else:
-		title = heading+"Connect the next axle"
+		title = span_name+"Connect the next axle"
 		help = "Drag the brass wheel onto the outer pier"
 		target(h,point(game,line.back().gear,true),"32")
 		h.panel(808,195,406,74,h.INK,h.GOLD,12)

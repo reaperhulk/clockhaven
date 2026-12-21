@@ -5172,7 +5172,7 @@ func controls_menu():
 			return
 		if skyway:
 			label(147,673,"The first number is the required torque. The second is the available torque.",17,WHITE,false,986)
-			label(147,698,"Link all three ships once. On later spans, drag the gear through its bearing to Tow.",16,MINT,false,986)
+			label(147,698,"Drag from either outer beacon through the middle to the far beacon. Later, pull a gear through its bearing to Tow.",16,MINT,false,986)
 			return
 		if fleet:
 			label(147,673,"Rows show time left. The footer compares when all docks finish with and without extra springs.",17,WHITE,false,986)

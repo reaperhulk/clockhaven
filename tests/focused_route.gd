@@ -2,6 +2,7 @@ extends "res://tests/industrial_route.gd"
 ## Run the campaign's actual gestures against one shipped chapter save.
 ## The opening view and the entry gesture are part of each test.
 const FOCUSED_SUITES := {
+	"skyway": preload("res://tests/skyway.gd"),
 	"locks": preload("res://tests/locks.gd"),
 	"fleet": preload("res://tests/fleet.gd"),
 	"garden": preload("res://tests/garden.gd"),
@@ -35,11 +36,11 @@ func run():
 			return
 		DirAccess.make_dir_recursive_absolute(output)
 	game = load("res://main.tscn").instantiate()
-	var fixture: String = {"locks":"delta","fleet":"atlas","garden":"atlas","gale":"delta","loom":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
+	var fixture: String = {"skyway":"atlas","locks":"delta","fleet":"atlas","garden":"atlas","gale":"delta","loom":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
 	var index: int = game.chapters.STARTS.find_custom(func(entry): return entry[1]==fixture)
 	var s = game.chapters.load_start(game.survey,index)
 	assert(s!=null)
-	if section=="fleet":
+	if section in ["fleet","skyway"]:
 		s.fleet.clear()
 		s.North.govern(s)
 		assert(s.Air.open(s))
@@ -85,11 +86,16 @@ func run():
 	if section=="dials": game.survey.visit(game,22)
 	if section=="loom": game.survey.visit(game,21)
 	if section=="garden": game.survey.visit(game,8)
-	if section=="fleet": game.survey.visit(game,6)
+	if section in ["fleet","skyway"]: game.survey.visit(game,6)
 	settle()
 	decision = 4. if "--explore" in args else 1.
 	key(KEY_ESCAPE)
 	settle()
+	# Ship roles, torque and the trial wheel all carry over from the fleet.
+	if section=="skyway":
+		section = "fleet"
+		await chapter(FOCUSED_SUITES[section])
+		section = "skyway"
 	await chapter(FOCUSED_SUITES[section])
 	report_captures()
 	game.free()
@@ -107,6 +113,7 @@ func click(point: Vector2,down: bool,shift := true):
 		var completed: int
 		match section:
 			"locks": completed = s.Locks.count(s)
+			"skyway": completed = s.Skyway.count(s)
 			"fleet": completed = s.Air.total(s)
 			"garden": completed = s.Water.total(s)
 			"gale": completed = s.Wind.count(s)

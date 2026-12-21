@@ -50,6 +50,10 @@ static func fraction(s) -> float:
 	var a: Dictionary = spans(s).back()
 	return inverse_lerp(a.start,a.stop,s.shafts[4])
 
+static func hoist_rpm(s) -> float:
+	if not working(s): return 0.
+	return s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*ratio(spans(s).back().gear)*60./TAU
+
 static func price(s,k: int) -> int:
 	return (3+k*2)*(4+count(s))*50000*(10-s.fleet.get("roles",[]).count(1)*2)/10
 

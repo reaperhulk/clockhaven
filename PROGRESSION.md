@@ -300,6 +300,10 @@ The faster route starts with one Lift and two Trade ships, then changes one Trad
 
 Completing a span with three linked ships teaches the formation until rewind. On subsequent spans, drag a gear through its bearing to the outer Tow marker to start with the fleet. Only the gear costs brass. The estimate uses current ship roles and governor settings. It divides required turns by the steady hoist speed, so acceleration and the time spent fitting ships by hand can change the actual time.
 
+While towing, drag from either outer ship through the centre to the other end. The first tie is visible after crossing the centre. The second appears at the last beacon. Both remain previews until release on that ship. Releasing elsewhere removes both ties without changing the load. The live hoist speed follows the shaft through acceleration and gear changes. Time estimates use the remaining turns at steady speed.
+
+Run `godot --headless --script tests/focused_route.gd -- skyway --check-harness` to build the fleet and check all twelve spans. The replay checks both drag directions, cancellation, attachment positions and the 58% load reduction. It projects three wheel sizes at every bearing, checking the fleet at both ends of the lift against the HUD and the largest drum silhouette. It samples screw rotation over 1/120 second and compares it to the mean of the live speed readings at either end of that step.
+
 The lead screw turns with the chosen wheel for the specified number of revolutions. Its pitch is four world units divided by the number of turns. The carriage rises by one pitch per revolution. At the upper stop a clutch separates the screw from the wheel so the next axle can run without driving the carriage farther.
 
 For four-second decisions use `--explore --fleet-thread` with `tests/industrial_route.gd`. Add `--sky-harness --wide-spans` to keep the same gear choices while linking the fleet on span three and recalling it thereafter. Remove `--wide-spans` to compare the fastest linked gear at each subsequent bearing. The harness gesture takes an additional 0.75 seconds in the replay.

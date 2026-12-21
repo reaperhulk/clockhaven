@@ -5,12 +5,77 @@ var train = preload("res://tests/silk.gd").new()
 # Contact phase alone cannot detect a jump by an integer tooth count.
 # Check the actual hub angle against the input across complete turns.
 var offsets := []
+var audit := "--check-harness" in OS.get_cmdline_user_args()
+var views := 0
+var samples := 0
+var clearance := INF
+var rpm_error := 0.
+
+# Exercise every gear size at each bend, including the top and bottom
+# stops. Fit the entire envelope and beacon inside the playable area.
+func check_view(t,n: int):
+	var b = t.map.bridge
+	var g = t.game
+	var origin: Vector3 = b.root.global_position+b.end(g.state,n)
+	var direction := Vector3.BACK.rotated(Vector3.UP,b.bearing(n))
+	var back: Vector3 = g.camera.global_basis.z.slide(Vector3.UP).normalized()
+	for k in 3:
+		var seat: Vector3 = origin+direction*b.length_of(k)
+		var hub := origin.lerp(seat,.5)
+		var edge: Vector2 = g.screen_point(hub-back*(S.TEETH[k]*.05+.12)+Vector3.UP*.09)
+		for i in 3:
+			var ship: Vector3 = seat+b.station(n,i)
+			var keel: Vector2 = g.screen_point(ship+back*.36)
+			clearance = minf(clearance,edge.y-keel.y)
+			for lift in [0.,1.]:
+				var eye: Vector2 = g.screen_point(ship+Vector3.UP*(lift+b.SOCKET))
+				var body: Vector2 = g.screen_point(ship+Vector3.UP*(lift+2.6))
+				assert(Rect2(25,124,732,515).has_point(eye),str([n,k,i,eye]))
+				assert(Rect2(52,153,682,463).has_point(body),str([n,k,i,body]))
+		views += 1
+	assert(clearance>9.,str([n,clearance]))
+
+# Compare the live readout with the visible screw over a short step.
+func check_rate(t):
+	var s = t.game.state
+	var b = t.map.bridge
+	var screw: Node3D = b.decks.back().screw
+	var start := S.hoist_rpm(s)
+	var angle := screw.rotation.y
+	var slot: int = s.couplings[4]
+	var dt := 1./120.
+	t.wait_for_drive(dt)
+	if S.working(s) and slot==s.couplings[4]:
+		var rpm := -angle_difference(angle,screw.rotation.y)*60./(TAU*dt)
+		var mean := (start+S.hoist_rpm(s))*.5
+		rpm_error = maxf(rpm_error,absf(rpm-mean))
+		samples += 1
+		assert(rpm_error<.05,str([rpm,mean]))
+	t.wait_for_drive(.25-dt)
+
+func check_braces(t,mask: int):
+	var b = t.map.bridge
+	for i in 2:
+		var tie: MeshInstance3D = b.braces[i]
+		assert(tie.visible==bool(mask&(1<<i)))
+		if not tie.visible: continue
+		var bounds := tie.get_aabb()
+		for j in 2:
+			var ship: Node3D = b.ships[i+j]
+			var joint: Vector3 = ship.get_child(3).to_global(Vector3.UP*.27)
+			var end := tie.to_global(Vector3.UP*(bounds.position.y if not j else bounds.end.y))
+			assert(absf(end.distance_to(joint)-.18)<.00005)
+			assert(absf(end.y-joint.y)<.00003)
+			assert(tie.global_position.y-bounds.size.x*.5>ship.global_position.y+3.89)
+
 func check(t):
 	var b = t.map.bridge
 	var previous = t.map.yard.fixed.back()
 	for wheel in b.inlet:
 		train.mesh(previous,wheel,32,32)
 		previous = wheel
+	if not S.working(t.game.state): check_braces(t,0)
+	elif S.spans(t.game.state).back().harness and b.approach.min()==1.: check_braces(t,3)
 	if b.block.visible:
 		var d: Dictionary = b.decks.back()
 		var cable: Node3D = b.cable
@@ -77,6 +142,47 @@ func try_recall(t,k: int,save: bool):
 	assert(absf(angle_difference(angle,b.decks.back().drum.rotation.y))<.00001)
 	for wheel in b.samples: assert(not wheel.visible)
 
+func join(t,n: int):
+	var b = t.map.bridge
+	var s = t.game.state
+	var first := 0 if n%2 else 2
+	var last := 2-first
+	var load := S.load_at(s)
+	var gestures: int = t.gaps.size()
+	var released: float = t.released
+	for j in 3: assert(Rect2(30,108,728,540).has_point(b.eye(t.game,j)),str(b.eye(t.game,j)))
+	# Skipping the central beacon, or leaving the final eye before
+	# release, must not grant a load reduction or teach the harness.
+	t.click(b.eye(t.game,first),true,false)
+	t.click(b.eye(t.game,last),false,false)
+	assert(S.can_link(s))
+	t.click(b.eye(t.game,first),true,false)
+	t.move_to(b.eye(t.game,1))
+	t.move_to(b.eye(t.game,last))
+	assert(b.crossed==3)
+	t.click(Vector2(66,600),false,false)
+	t.game._process(0.)
+	assert(S.can_link(s) and S.load_at(s)==load)
+	check_braces(t,0)
+	t.gaps.resize(gestures)
+	t.released = released
+	if n in [2,3]: await t.capture("before-link%d"%n)
+	t.click(b.eye(t.game,first),true,false)
+	t.move_to(b.eye(t.game,1))
+	t.game._process(0.)
+	assert(S.load_at(s)==load)
+	check_braces(t,1 if first==0 else 2)
+	if n in [2,3,11]: await t.capture("join%d"%n)
+	t.move_to(b.eye(t.game,last))
+	t.game._process(0.)
+	check_braces(t,3)
+	assert(S.load_at(s)==load)
+	t.click(b.eye(t.game,last),false,false)
+	t.game._process(0.)
+	assert(S.spans(s).back().harness and is_equal_approx(S.load_at(s),load*S.LINKED))
+	check_braces(t,3)
+	if n in [2,3,11]: await t.capture("linked%d"%n)
+
 func play(t):
 	var b = t.map.bridge
 	var s = t.game.state
@@ -98,6 +204,7 @@ func play(t):
 	assert(not S.place(empty,0))
 	for n in S.LOAD.size():
 		assert(S.count(s)==n)
+		if audit: check_view(t,n)
 		if fast and n==6:
 			t.visit(b.LINK.get_center())
 			var y = t.map.yard
@@ -175,15 +282,7 @@ func play(t):
 		if S.can_link(s) and (fast or assist):
 			t.wait_for_drive(t.decision)
 			if S.can_link(s):
-				t.pull(b.eye(t.game,2),b.eye(t.game,0))
-				assert(S.can_link(s))
-				for j in 3: assert(Rect2(30,108,728,540).has_point(b.eye(t.game,j)),str(b.eye(t.game,j)))
-				t.click(b.eye(t.game,0),true,false)
-				t.move_to(b.eye(t.game,1))
-				if n==3 or n==11: await t.capture("join%d"%n)
-				t.move_to(b.eye(t.game,2))
-				t.click(b.eye(t.game,2),false,false)
-				assert(S.spans(s).back().harness)
+				await join(t,n)
 		if n==6:
 			if OS.get_environment("NORTH_SAVE_TEST")=="1":
 				assert(s.save_game()==OK)
@@ -204,9 +303,10 @@ func play(t):
 			assert(is_equal_approx(copy.shafts[4],sample.shafts[4]))
 		for frame in 1200:
 			if not S.working(s): break
-			t.wait_for_drive(.25)
+			if audit and frame<12: check_rate(t)
+			else: t.wait_for_drive(.25)
 			if frame%20==0: check(t)
-		assert(not S.working(s))
+		assert(not S.working(s) and S.hoist_rpm(s)==0.)
 		if n==7: await t.capture("latch")
 		t.wait_for_drive(t.decision)
 		t.pull(b.card(0).get_center(),b.point(t.game,k,true))
@@ -215,6 +315,9 @@ func play(t):
 		assert(S.count(s)==n+1 and not S.latch(s))
 		check(t)
 		if n==6: await t.capture("choose")
+	if audit:
+		print("Skyway view | ",views," layouts | minimum projected clearance ",clearance," px | ",samples," screw steps | peak rpm error ",rpm_error)
+		assert(views==36 and samples>=100)
 	assert(b.wide and not S.place(s,2))
 	if assist: assert(S.trained(s) and S.spans(s)[4].harness)
 	await t.capture("panorama")
