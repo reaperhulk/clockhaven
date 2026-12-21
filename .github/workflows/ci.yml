@@ -610,7 +610,7 @@ jobs:
       - name: Verify Astrolabe torque, gear selection and live planetary speeds
         if: matrix.suite == 'chapters'
         run: |
-          XDG_DATA_HOME="$RUNNER_TEMP/dials-route-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/dials" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Astrolabes" godot --audio-driver Dummy --script tests/focused_route.gd -- dials --check-drives --link-drives
+          XDG_DATA_HOME="$RUNNER_TEMP/dials-route-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/dials" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Astrolabes" godot --audio-driver Dummy --script tests/focused_route.gd -- dials --check-drives --link-drives --plan-stars
       - name: Check Rainworks crossflow and inspect both banks
         if: matrix.suite == 'chapters'
         run: |

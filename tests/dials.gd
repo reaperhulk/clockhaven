@@ -130,8 +130,49 @@ func offline(s):
 	assert(not A.active(a) and not A.active(b) and A.count(a)==A.count(b))
 	for j in 3: assert(absf(A.angles(a,i)[j]-A.angles(b,i)[j])<.00001)
 	assert(is_equal_approx(a.brass,b.brass))
+	if A.balanced(s): assert(A.count(b)==A.count(s)+1)
+	if A.planned(s)>=0: assert(A.count(b)==A.count(s)+1+int(A.automatic(s)))
 	a.rewind()
 	assert(not A.open(a) and not A.count(a))
+
+func choose(t,eta: Array,n: int) -> int:
+	return int(eta[1]<eta[0]) if t.decision==1. else n%2
+
+func selector(t,n: int,k: int):
+	var g = t.game
+	var b = t.map.dial
+	var s = g.state
+	var p: Vector2 = b.target(g,1)
+	var cash: float = s.brass
+	var phase := A.angles(s,A.bay(s))
+	assert(A.can_plan(s) and A.planned(s)==-1)
+	if n==36:
+		await t.capture("teal")
+		t.pull(b.port(g,k),p)
+		assert(A.planned(s)==k)
+		t.pull(b.port(g,1-k),p)
+		assert(A.planned(s)==1-k)
+		t.pull(p,p)
+		assert(A.planned(s)==-1)
+	t.click(b.port(g,k),true,false)
+	t.move_to(p)
+	if n==37: await t.capture("select")
+	t.click(p,false)
+	assert(A.planned(s)==k and phase==A.angles(s,A.bay(s)) and cash==s.brass)
+	if n==36:
+		await t.capture("planned")
+		offline(s)
+		var poor = s.simulation_copy()
+		poor.brass = 0
+		A.finish(poor)
+		assert(not A.active(poor) and poor.brass==0 and A.count(poor)==n+1)
+		var stalled = s.simulation_copy()
+		stalled.couplings[4] = 0
+		A.finish(stalled)
+		assert(not A.active(stalled) and stalled.brass==cash)
+		var paid = s.simulation_copy()
+		A.finish(paid)
+		assert(paid.fleet.dials.mode==k and is_equal_approx(paid.brass,cash-A.PRICE))
 
 func play(t):
 	var start: float = t.elapsed
@@ -152,6 +193,10 @@ func play(t):
 	var auto := 0
 	var strokes := 0
 	var link := "--link-drives" in OS.get_cmdline_user_args()
+	var ahead := "--plan-stars" in OS.get_cmdline_user_args()
+	var handoffs := 0
+	var queued := -1
+	var predicted := 0.
 	var closest := INF
 	var error := []
 	await t.capture("dial")
@@ -166,23 +211,28 @@ func play(t):
 		if automatic: select_pair(t,7)
 		assert(s.Honey.shifting(s)==automatic and s.Honey.gear(s)==previous)
 	for n in 72:
-		assert(n==d.done and not d.trim and not A.active(s))
-		assert(not A.engage(s,2) and not A.arm(s))
+		assert(n==d.done and not d.trim and A.active(s)==(queued>=0))
+		assert(A.planned(s)==-1)
+		assert(not A.engage(s,2) and (queued>=0 or not A.arm(s)))
 		assert(Rect2(54,98,709,558).has_point(b.target(g)),str([n,b.target(g)]))
 		for j in 2:
 			assert(b.hit(g,b.port(g,j))==j)
-			check_path(t,j)
+			if queued<0 or j==queued: check_path(t,j)
 			assert(b.hit(g,b.port(g,j)-Vector2(68,0))==j)
 			closest = minf(closest,b.port(g,j).distance_to(b.target(g)))
-		motion(t,t.decision)
-		var k := int(A.estimate(s,1)<A.estimate(s,0)) if fast else n%2
+		if queued<0: motion(t,t.decision)
+		var k := queued if queued>=0 else choose(t,[A.estimate(s,0),A.estimate(s,1)],n)
 		picks[k] += 1
 		var before: float = s.brass
-		var guess := A.estimate(s,k)
+		var guess := predicted if queued>=0 else A.estimate(s,k)
 		var began: float = t.elapsed
-		var linked := link and A.can_link(s)
+		var linked := link and queued<0 and A.can_link(s)
 		if n in [0,48] and not linked and not A.can_link(s): assert(not A.engage(s,k,true))
-		if linked:
+		if queued>=0:
+			assert(d.mode==queued)
+			handoffs += 1
+			if n==37: await t.capture("handoff")
+		elif linked:
 			if n==12:
 				await t.capture("unlock")
 				t.pull(b.port(g,k)-Vector2(68,0),b.port(g,1-k)-Vector2(68,0))
@@ -215,7 +265,7 @@ func play(t):
 			await t.capture("aim%d"%k)
 			t.click(b.target(g),false)
 		else: t.pull(b.port(g,k),b.target(g))
-		assert(d.mode==k and absf(s.brass-before+A.PRICE)<.1,str([d.mode,k,n,b.port(g,k),b.target(g)]))
+		assert(d.mode==k and (queued>=0 or absf(s.brass-before+A.PRICE)<.1),str([d.mode,k,n,b.port(g,k),b.target(g)]))
 		assert(not A.engage(s,1-k))
 		motion(t,.1)
 		if d.mode==k: check_path(t,k)
@@ -245,22 +295,46 @@ func play(t):
 		assert(d.mode==2)
 		var next := [A.upcoming(s,0),A.upcoming(s,1)]
 		check_path(t,2)
+		queued = -1
+		if ahead and n%12==11:
+			motion(t,t.decision)
+			assert(A.last_lift(s) and not A.balanced(s) and not A.plan(s,0))
+			var load := A.load_at(s)
+			var phase := A.angles(s,n/12)
+			if n==59: await t.capture("counterweight")
+			t.pull(b.weight(g),b.target(g))
+			assert(A.balanced(s) and not A.balance(s))
+			assert(is_equal_approx(A.load_at(s),load*.4))
+			for j in 3: assert(is_equal_approx(phase[j],A.angles(s,n/12)[j]))
+			if n==59:
+				await t.capture("balanced")
+				offline(s)
+		elif ahead and n>=36:
+			motion(t,t.decision)
+			queued = choose(t,next,n+1)
+			predicted = next[queued]
+			await selector(t,n,queued)
+		elif n%12==11 or n<36: assert(not A.plan(s,0))
 		if n==2:
 			offline(s)
 			await t.capture("fine")
 		for tick in 120:
-			if not A.active(s): break
+			if n!=A.count(s): break
 			motion(t,.5)
-		assert(n+1==A.count(s))
+		assert(n+1==A.count(s) and not d.has("balanced"))
 		for j in 2:
 			if n%12==11: assert(is_inf(next[j]))
-			else: assert(absf(next[j]-A.estimate(s,j))<.001,str([n,j,next[j],A.estimate(s,j)]))
+			elif queued<0: assert(absf(next[j]-A.estimate(s,j))<.001,str([n,j,next[j],A.estimate(s,j)]))
 		var theta: float = A.angles(s,n/12)[2]
+		if queued>=0: theta -= (s.Honey.travel(s)-s.fleet.hive.start)*A.gain(s,queued)
 		assert(absf(angle_difference(theta,A.socket(n)*TAU/12.))<.00001)
 	assert(not A.engage(s,0) and not A.active(s))
-	assert(not fast or (armed==(0 if link else 24) and auto==24))
+	if ahead:
+		assert(handoffs==33)
+		print("Astrolabe handoffs | ",handoffs)
+	assert(not fast or (armed==((11 if ahead else 0) if link else 24) and auto==24))
 	if link:
-		assert(strokes>=36)
+		assert(strokes>=(25 if ahead else 36))
 		print("Linked approaches | ",strokes)
 	assert(closest>40.)
 	error.sort()

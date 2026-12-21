@@ -68,8 +68,25 @@ static func remaining(s,mode: int) -> float:
 	if active(s): return (s.fleet.hive.stop-s.Honey.travel(s))*gain(s,mode)
 	return distance(s,mode)*signf(gain(s,mode))
 
+static func last_lift(s) -> bool:
+	return active(s) and count(s)%12==11 and s.fleet.dials.trim
+
+static func balanced(s) -> bool:
+	return last_lift(s) and s.fleet.dials.get("balanced",false)
+
+static func balance(s) -> bool:
+	if not last_lift(s) or balanced(s): return false
+	s.fleet.dials.balanced = true
+	s.Honey.tune(s)
+	return true
+
+static func lift_load(s) -> float:
+	return 242.+16.*bay(s)
+
 static func demand(s,mode: int) -> float:
-	return absf(gain(s,mode))*((242.+16.*bay(s)) if mode==2 else (29.+3.*bay(s)))
+	var load := 29.+3.*bay(s)
+	if mode==2: load = lift_load(s)*(.4 if balanced(s) else 1.)
+	return absf(gain(s,mode))*load
 
 static func load_at(s) -> float:
 	return demand(s,s.fleet.dials.mode)
@@ -140,9 +157,24 @@ static func arm(s) -> bool:
 	s.fleet.dials.armed = true
 	return true
 
+# One selector per dial. It stores only a clutch choice, never power or money.
+static func can_plan(s) -> bool:
+	if not active(s) or count(s)<36 or count(s)>=SIZE or count(s)%12==11: return false
+	return s.fleet.dials.trim or s.fleet.dials.armed
+
+static func planned(s) -> int:
+	return s.fleet.dials.get("next_drive",-1) if can_plan(s) else -1
+
+static func plan(s,mode: int) -> bool:
+	if not can_plan(s) or mode not in [-1,0,1] or mode==planned(s): return false
+	if mode<0: s.fleet.dials.erase("next_drive")
+	else: s.fleet.dials.next_drive = mode
+	return true
+
 static func finish(s):
 	var h: Dictionary = s.fleet.hive
 	var d: Dictionary = s.fleet.dials
+	var queued := planned(s) if d.trim else -1
 	var delta: float = (h.stop-h.start)*s.Rime.ratio(s)
 	for j in 2: d.inputs[bay(s)][j] += delta*input(d.mode,j)
 	h.travel = h.stop
@@ -153,6 +185,11 @@ static func finish(s):
 	if not d.trim:
 		if d.efficient: d.lessons = mini(LEARN,d.lessons+1)
 		d.done += 1
+		d.erase("next_drive")
+		d.erase("balanced")
+		# Ratios and funds can change between the gesture and the handoff.
+		if queued in [0,1] and is_finite(estimate(s,queued)) and is_finite(estimate(s,2)):
+			if engage(s,queued): return
 	if d.armed:
 		d.armed = false
 		engage(s,2)

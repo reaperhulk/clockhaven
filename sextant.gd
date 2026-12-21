@@ -213,9 +213,13 @@ func port(g,j: int) -> Vector2:
 	var i := A.bay(g.state)
 	return g.screen_point(root.global_position+pin(g.north,i,j)+U*(1.48 if j else .94))
 
-func target(g) -> Vector2:
-	var n := A.count(g.state)
+func target(g,ahead := 0) -> Vector2:
+	var n := A.count(g.state)+ahead
 	return g.screen_point(units[n/12].stars[A.socket(n)].global_position)
+
+func weight(g) -> Vector2:
+	var n := A.count(g.state)
+	return g.screen_point(units[n/12].stars[(A.socket(n)+6)%12].global_position)
 
 func hit(g,p: Vector2) -> int:
 	for j in 2:
@@ -247,7 +251,10 @@ func press(g,p: Vector2) -> bool:
 		return true
 	for k in 4:
 		if g.north.organ.button(k+4).has_point(p): held = 30+k
-	if held<0 and stamp<A.SIZE: held = hit(g,p)
+	if held<0 and stamp<A.SIZE:
+		held = hit(g,p)
+		if A.last_lift(g.state) and not A.balanced(g.state) and p.distance_to(weight(g))<30: held = 21
+		if A.planned(g.state)>=0 and p.distance_to(target(g,1))<23: held = 20
 	return true
 
 func release(g,p: Vector2):
@@ -261,7 +268,11 @@ func release(g,p: Vector2):
 		g.north.view_dial(g)
 		return
 	if not inside or k<0 or stamp!=A.count(s): return
-	if k>=30:
+	if k==21:
+		if target(g).distance_to(p)>32 or not A.balance(s): return
+	elif k==20:
+		if A.planned(s)<0 or p.distance_to(target(g,1))>=23 or not A.plan(s,-1): return
+	elif k>=30:
 		if not g.north.organ.button(k-26).has_point(p): return
 		if k==33: s.Honey.allocate(s,0)
 		else:
@@ -270,7 +281,9 @@ func release(g,p: Vector2):
 	else:
 		var d: Dictionary = s.fleet.dials
 		var join := hit(g,p)==1-k
-		if join and A.active(s):
+		if A.can_plan(s) and p.distance_to(target(g,1))<29:
+			if not A.plan(s,k): return
+		elif join and A.active(s):
 			if not A.arm(s): return
 		elif d.trim:
 			if not join or not A.engage(s,2): return
@@ -327,6 +340,10 @@ func overlay(h) -> Array:
 		if d.armed: tip = "Fine motion armed   •   Both drives will engage at the stop"
 		elif d.trim: tip = "Setting the star   •   The opposing drives slow the pointer"
 		elif setting: tip = "Drag between the two drives to queue fine motion"
+		if A.can_plan(s):
+			tip = "Drag Sun or Ring to teal to queue the next star for 24M"
+			if A.planned(s)>=0:
+				tip = "%s next   •   Tap teal to cancel or drag to replace"%["Sun","Ring"][A.planned(s)]
 	elif d.trim: tip = "Drag from one drive to the other to set the star"
 	if n==A.SIZE: tip = "All 72 stars lit   •   V for the six dials"
 	elif not A.active(s) and not d.trim:
@@ -346,9 +363,25 @@ func overlay(h) -> Array:
 			var path := route(g,mode)
 			if path[0].distance_to(path[-1])>15.: h.arc_guide(path)
 		if planning:
-			var star = units[A.bay(s)].stars[A.socket(n+1)]
-			h.ring(g.screen_point(star.global_position),13,h.MINT)
+			var slot := target(g,1)
+			h.ring(slot,19 if A.can_plan(s) else 13,h.MINT)
+			if A.can_plan(s):
+				h.draw_circle(slot,16,h.INK)
+				var queued := A.planned(s)
+				h.label(slot.x-16,slot.y+6,["S","R"][queued] if queued>=0 else "+",18,h.MINT,true,32)
+				if held in [0,1] and g.north.pointer.distance_to(slot)<29: h.ring(slot,24,h.MINT)
 		var end := target(g)
+		if A.last_lift(s):
+			var anchor := weight(g)
+			h.ring(anchor,22,h.MINT)
+			if A.balanced(s):
+				h.draw_line(anchor,end,Color(h.MINT,.65),3,true)
+				tip = "Counterweight engaged   •   60% less lift torque"
+			else:
+				tip = "Drag the teal star to gold to balance the last lift"
+				if held==21:
+					if anchor.distance_to(g.north.pointer)>5: g.north.arrow(h,anchor,g.north.pointer,h.MINT)
+				else: g.north.arrow(h,anchor,anchor.lerp(end,.24),h.MINT)
 		h.draw_circle(end,23,Color(1.,.72,.16,.23))
 		h.ring(end,17,h.GOLD)
 		h.draw_circle(end,6,h.GOLD)
@@ -423,6 +456,14 @@ func overlay(h) -> Array:
 				var eta := A.upcoming(s,j)
 				times.append("~%.1fs"%eta if is_finite(eta) else "stall")
 			text = "Next (teal)   •   Sun %s   •   Ring %s"%times
+			if A.planned(s)>=0:
+				if s.brass<A.PRICE: tip = "Need 24M at the stop   •   Tap teal to cancel"
+				elif not is_finite(A.upcoming(s,A.planned(s))) or not is_finite(A.estimate(s,2)):
+					tip = "Next drive would stall   •   Shift or tap teal to cancel"
+		if A.last_lift(s):
+			var load := A.lift_load(s)
+			var status := "Balanced" if A.balanced(s) else "With counterweight"
+			text = "Lift   %.0f → %.1f N·m   •   %s"%[load,load*.4,status]
 		if not s.couplings[4] or v.z<=0.: tip = "Stalled   •   Shift to 24 → 40 and press 1"
 	elif n==A.SIZE: text = "All stars seated"
 	elif d.trim: text = "Connect both drives to finish"
@@ -436,6 +477,7 @@ func overlay(h) -> Array:
 	if n>=24 and n<A.SIZE:
 		var lesson := "Faster routes   %d / 12   •   Auto from dial 5"%d.lessons
 		if A.automatic(s): lesson = "Fine motion runs automatically"
+		elif n<36 and d.lessons==12: lesson = "Dial 4   •   Queue the next star on teal"
 		elif d.lessons==12: lesson = "Auto fine motion unlocks at dial 5"
 		h.label(812,572,lesson,16,h.GOLD)
 	for k in 4:

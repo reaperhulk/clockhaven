@@ -282,6 +282,11 @@ func goal(s,site: int,route: int) -> Array:
 		if not s.couplings[4]: return ["Press 1 to engage reduction","Reconnect the drive to the dial"]
 		if s.Dial.active(s):
 			if not s.Honey.forecast(s,s.Honey.gear(s)).z: return ["Shift to 24 → 40 and press 1","Restore torque to the pointer"]
+			if s.Dial.last_lift(s) and not s.Dial.balanced(s):
+				return ["Drag the teal star to gold","Balance the lift for 60% less torque"]
+			if s.Dial.can_plan(s):
+				if s.Dial.planned(s)>=0: return ["Tap teal to cancel or drag to replace","Pay 24M only when the next drive starts"]
+				return ["Drag Sun or Ring to the teal socket","Queue the next star on this dial"]
 			if dial.trim or dial.armed: return ["Watch the pointer set the star","Each star earns more brass per turn"]
 			if dial.done>=24: return ["Drag between drives while aiming","Queue fine motion before the stop"]
 			return ["Wait for the pointer to stop","Then drag between drives to set the star"]
