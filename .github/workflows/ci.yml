@@ -228,6 +228,13 @@ jobs:
           cp "$RUNNER_TEMP/sound/lift.wav" "$RUNNER_TEMP/inspection/lift.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/lift.wav"
 
+      - name: Trace the Belfry scores and record High tide
+        if: matrix.suite == 'audio'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/belfry-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/belfry" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Belfry sweep" godot --audio-driver Dummy --script tests/belfry_capture.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/peal-saves" xvfb-run -a python3 tools/check_godot.py --timeout 210 --expect "PASS: High tide" godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/belfry.png" --script tests/belfry_capture.gd -- --listen
+          cp "$RUNNER_TEMP/sound/belfry.wav" "$RUNNER_TEMP/inspection/belfry.wav"
+
       - name: Record a mechanism listening reference
         if: matrix.suite == 'audio'
         run: |

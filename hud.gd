@@ -4281,7 +4281,8 @@ func controls_menu():
 		elif game.north.choir.inside:
 			control_section(670,175,"Belfry   [5]",[
 				["Gold → ratio","Match the common shaft"],
-				["Tap or drag a pin","One per lit number"],
+				["Sweep the score","One pin per lit number"],
+				["Tap a drum socket","Set a single pin"],
 				["Gold beat","Heavier, more trade"],
 				["Teal offbeat","Lighter load"],
 				["Tap a seated pin","Remove it before casting"],

@@ -26,6 +26,10 @@ var until := 0
 var players := []
 var beat := -1
 var heard := -1
+var draft := 0
+var previous := Vector2.ZERO
+const STRIP := Rect2(891,473,306,88)
+const SWEEP := 14
 
 var rotating := []
 var batches := []
@@ -226,18 +230,23 @@ func sync(map,s):
 		for batch in batches: batch.sync_group(true)
 	elif batches: ungroup()
 
-func sound(g,i: int):
+func sound(g,i: int,j: int):
 	if g.state.muted: return
 	g.chamber.feature()
-	while players.size()<5:
+	# Keep separate tails so a light offbeat cannot lower the volume
+	# of a strong strike that is still ringing.
+	# A gold hammer excites the upper octave as well as the body.
+	while players.size()<15:
 		var channel := AudioStreamPlayer.new()
 		channel.bus = g.effects_bus
-		channel.stream = g.BELL
-		channel.volume_db = -14.
-		channel.pitch_scale = pow(2.,P.NOTES[players.size()]/12.)
+		channel.stream = g.BELL if players.size()<10 else preload("res://audio/sky_bell0.wav")
+		channel.max_polyphony = 2
+		channel.volume_db = -14. if players.size()<5 else -20.
+		channel.pitch_scale = pow(2.,P.NOTES[players.size()%5]/12.)
 		g.add_child(channel)
 		players.append(channel)
-	players[i].play()
+	players[i+5*(j%2)].play()
+	if j%2==0: players[10+i].play()
 
 func tick(g,delta: float):
 	var s = g.state
@@ -252,8 +261,10 @@ func tick(g,delta: float):
 		if not wide and focus!=P.row(s): g.north.view_belfry(g)
 	var now := floori(P.phase(s)/P.STEP)
 	if P.active(s) and beat>=0 and now>beat and delta>0 and delta<.18:
-		for i in drums.size():
-			if P.voice(s,i)&(1<<posmod(now,12)): sound(g,i)
+		for index in range(maxi(beat+1,now-1),now+1):
+			var j := posmod(index,12)
+			for i in drums.size():
+				if P.voice(s,i)&(1<<j): sound(g,i,j)
 	beat = now
 
 func center(g) -> Vector2:
@@ -286,6 +297,26 @@ func card(k: int) -> Rect2:
 func score_card(k: int) -> Rect2:
 	return Rect2(830+186*(k%2),227+62*(k/2),173,50)
 
+func cell(j: int) -> Vector2:
+	return STRIP.position+Vector2(25.5+51*(j/2),22+44*(j%2))
+
+func mark(g,p: Vector2):
+	var j := 2*floori((p.x-STRIP.position.x)/51.)+int(p.y>=STRIP.get_center().y)
+	if not P.pairs(stage)&(1<<j) or draft&(1<<j): return
+	draft = (draft & ~(3<<(j/2*2))) | (1<<j)
+
+func sweep(g,p: Vector2):
+	if stage!=P.count(g.state) or not inside or wide: return
+	var before := draft
+	# Interpolate even when the pointer jumps several columns in one event.
+	if STRIP.has_point(previous) and STRIP.has_point(p):
+		var steps := ceili(previous.distance_to(p)/12.)
+		for i in range(1,steps): mark(g,previous.lerp(p,float(i)/steps))
+	if STRIP.has_point(p):
+		mark(g,p)
+		if before!=draft: sound(g,focus,int(p.y>=STRIP.get_center().y))
+	previous = p
+
 func press(g,p: Vector2) -> bool:
 	held = -1
 	var s = g.state
@@ -310,6 +341,12 @@ func press(g,p: Vector2) -> bool:
 			if score_card(i).has_point(p): held = 30+i
 	elif P.built(s)<=focus:
 		if handle(g).distance_to(p)<54: held = 12
+	elif STRIP.has_point(p):
+		held = SWEEP
+		until = 0
+		draft = s.fleet.peal.pins
+		previous = p
+		sweep(g,p)
 	elif center(g).distance_to(p)<58: held = 13
 	else: held = socket(g,p)
 	return true
@@ -323,7 +360,15 @@ func release(g,p: Vector2):
 		return
 	if action<0 or not inside or stage!=P.count(s) or P.active(s): return
 	until = 0
-	if action>=30:
+	if action==SWEEP:
+		if not STRIP.has_point(p): return
+		sweep(g,p)
+		if draft==s.fleet.peal.pins: return
+		if not P.arrange(s,draft):
+			notice = "Finish the Apiary queue"
+			until = Time.get_ticks_msec()+1800
+			return
+	elif action>=30:
 		if not score_card(action-30).has_point(p) or not P.replay(s,action-30): return
 	elif action==12:
 		var k := -1
@@ -342,7 +387,7 @@ func release(g,p: Vector2):
 			notice = "Finish the Apiary queue" if s.Honey.pending(s) else "Choose a lit socket"
 			until = Time.get_ticks_msec()+1800
 			return
-		if P.voice(s,focus)&(1<<j): sound(g,focus)
+		if P.voice(s,focus)&(1<<j): sound(g,focus,j)
 	g.play_sound(g.SEAT,-11.)
 	g.save()
 
@@ -364,6 +409,7 @@ func overlay(h) -> Array:
 			var r := score_card(i)
 			h.panel(r.position.x,r.position.y,r.size.x,50,h.INK,h.EDGE,10)
 			h.label(r.position.x,r.position.y+32,P.NAMES[i],17,h.WHITE,true,r.size.x)
+		h.label(812,629,"+%d trade   •   Celestial engraver unlocked"%P.reward(s),17,h.MINT,false,396)
 		return ["Belfry complete   •   11 scores","6 for the celestial engraver   •   V for overview"]
 	if P.built(s)<=focus:
 		var power := P.input(s,focus)
@@ -387,32 +433,36 @@ func overlay(h) -> Array:
 		h.label(817,211,"%02d   •   %s"%[score+1,P.NAMES[score]],23,h.GOLD,true,388)
 		for i in 5:
 			var y := 262+i*45
-			var mask := P.voice(s,i)
+			var mask := draft if i==focus and held==SWEEP else P.voice(s,i)
 			h.label(822,y,"Bell %d"%(i+1),16,h.WHITE if i==focus else h.FAINT)
 			for j in 12:
 				var pos := Vector2(901+24*j,y-6)
 				var tint: Color = h.GOLD if j%2==0 else h.MINT
 				h.draw_circle(pos,6,tint if mask&(1<<j) else h.EDGE)
 				if i==focus and not live and P.missing(n,mask)&(1<<j): h.ring(pos,8,tint)
-				if i==focus and live and posmod(beat,12)==j: h.ring(pos,10,h.WHITE)
+				if live and posmod(beat,12)==j: h.ring(pos,10,h.WHITE if mask&(1<<j) else h.FAINT)
 		if live:
 			var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 			h.label(818,512,"%.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,s.Honey.rpm(s)*s.Rime.ratio(s)],18,h.MINT,false,386)
 			h.draw_rect(Rect2(835,544,350,7),h.EDGE)
 			h.draw_rect(Rect2(835,544,350*P.progress(s),7),h.GOLD)
-			h.label(817,602,"Playing" if n==P.SIZE else "Casting bell %d"%(focus+1),20,h.WHITE,true,386)
+			h.label(817,602,"Playing" if n==P.SIZE else "Bell %d   •   +%d trade"%[focus+1,2+P.accents(s.fleet.peal.pins)],20,h.WHITE,true,386)
 			help = "Stalled   •   Press 1 for Reduction or A for governor" if v.z<=0. else "Each pin lifts the hammer   •   V for overview"
 			if P.ready(s):
 				var target := hammer(g)
 				h.ring(target,30,h.MINT if P.contact(s) else h.GOLD)
 				help = "Tap the hammer on teal to lighten the load   •   V for overview"
 			elif n<P.SIZE and v.z>0. and s.fleet.peal.assisted:
-				help = "Counterweight engaged   •   V for overview"
+				help = "Counterweight engaged   •   48% less drum load"
 		else:
-			var missing := P.missing(n,s.fleet.peal.pins)
+			var pins: int = draft if held==SWEEP else s.fleet.peal.pins
+			var missing := P.missing(n,pins)
 			for j in 12:
-				if not (missing&(1<<j)): continue
 				var p := hole(g,j)
+				if held==SWEEP and pins&(1<<j):
+					h.draw_circle(p,17,h.GOLD if j%2==0 else h.MINT)
+					h.label(p.x-16,p.y+6,str(1+j/2),16,h.INK,true,32)
+				if not (missing&(1<<j)): continue
 				h.draw_circle(p,17,h.INK)
 				h.ring(p,20,h.GOLD if j%2==0 else h.MINT)
 				h.label(p.x-16,p.y+6,str(1+j/2),16,h.WHITE,true,32)
@@ -420,9 +470,25 @@ func overlay(h) -> Array:
 			h.draw_circle(a,31,h.INK)
 			h.cog(a,21,h.GOLD)
 			if held==13: g.north.arrow(h,a,g.north.pointer)
-			h.label(817,504,"One pin per lit number",20,h.WHITE,true,386)
-			h.label(817,553,"Gold   •   Strong beat, +1 trade point",17,h.GOLD,false,386)
-			h.label(817,590,"Teal   •   Offbeat, lighter load",17,h.MINT,false,386)
-			help = "Tap a lit socket or drag from gold   •   Tap a pin to remove"
+			h.label(814,493,"+1 trade",16,h.GOLD,true,76)
+			h.label(814,537,"Light",16,h.MINT,true,76)
+			var needed := P.pairs(n)
+			for j in 12:
+				var q := cell(j)
+				var tint: Color = h.GOLD if j%2==0 else h.MINT
+				if not needed&(1<<j):
+					h.draw_circle(q,3,h.EDGE)
+					continue
+				var on := bool(pins&(1<<j))
+				h.panel(q.x-23,q.y-20,46,40,tint if on else h.INK,tint,9)
+				h.label(q.x-23,q.y+6,str(1+j/2),18,h.INK if on else tint,true,46)
+			var quote := P.quote(s,pins)
+			var estimate := "If the rest are teal" if missing else "Ready to cast"
+			h.label(812,589,"%s   •   +%d trade"%[estimate,2+P.accents(pins)],17,h.WHITE,true,396)
+			h.label(812,620,"%.1f / %.1f N·m   •   %s"%[quote.x,quote.y,"%.1f rpm"%(quote.z*s.Rime.ratio(s)) if quote.z>0 else "Would stall"],17,h.MINT if quote.z>0 else h.GOLD,false,396)
+			help = "Sweep one pin per number or tap the drum   •   Gold adds trade, teal saves torque"
+			if held==SWEEP:
+				help = "Release to set pins   •   Pull away to cancel" if missing else "Release to cast   •   Pull away to cancel"
+				if not STRIP.has_point(g.north.pointer): help = "Release to cancel"
 	if Time.get_ticks_msec()<until: help = notice
 	return [title,help]

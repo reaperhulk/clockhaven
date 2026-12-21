@@ -785,6 +785,8 @@ Each of the five gallery outputs feeds a pin drum. Fit the pair that brings its 
 
 Pin two to five beats per voice. Each number offers a gold downbeat or a teal offbeat. Each completed voice adds two trade points plus one for every gold pin. Each gold pin adds 1.65 N·m at the drum before reflection through the gearing. A voice takes two to three and a quarter revolutions. Catch the hammer on a pinned beat to engage the counterweight once and cut the reflected Belfry load by 48%. A stalled shaft needs a lower gear before you can catch it.
 
+The stationary score accepts taps and sweeps in either direction. Draft pins appear on the drum and score while the shaft turns. The last selection for a number wins. Releasing within the two rows commits the arrangement. Moving outside before release cancels it. The forecast uses teal for unfilled positions and shows the trade reward, torque and steady rpm before a counterweight assist. Gold excites a short bronze octave above the bell. Teal plays the fundamental 6 dB softer without that octave. The two strikes have independent decays.
+
 Both campaign checks play all eleven scores and replay Comets once. The active route drags to the lighter offbeats and catches each hammer. The exploratory route taps the heavier downbeats and lets the shaft carry the load. Replays preserve the pin arrangements and grant no extra trade.
 
 ## Celestial engraver

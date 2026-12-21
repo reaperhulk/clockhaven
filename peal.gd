@@ -76,12 +76,28 @@ static func voice(s,i: int) -> int:
 	var last := n-1-posmod(n-1-i,ROWS)
 	return p.scores[last] if last>=0 else 0
 
+static func demand(s,score: int,strong: int) -> float:
+	return (9.+.86*score+1.65*strong)*s.Rime.ratio(s)
+
+static func quote(s,pins: int) -> Vector3:
+	return s.Rain.forecast(s,demand(s,count(s)/ROWS,accents(pins)))
+
+static func lesson(s) -> Array:
+	var n := count(s)
+	if n==SIZE: return ["Play a score or open the engraver","Eleven scores   •   +%d trade"%reward(s)]
+	if built(s)<=row(s): return ["Drag gold to the pair giving 1×","Connect bell %d to the common shaft"%(row(s)+1)]
+	if not active(s): return ["Trace one pin per number","Gold adds trade   •   Teal needs less torque"]
+	if not s.couplings[4] or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.:
+		return ["Press 1 for Reduction","Restart the drum before catching the hammer"]
+	if not s.fleet.peal.assisted: return ["Tap the hammer on teal","Cut the drum load by 48%"]
+	return ["Casting bell %d"%(row(s)+1),"%d%%   •   Earn +%d trade"%[100*progress(s),2+accents(s.fleet.peal.pins)]]
+
 static func run(s,score: int,strong: int):
 	var p: Dictionary = s.fleet.peal
 	p.assisted = false
 	p.start = s.Honey.travel(s)
 	p.stop = p.start+TAU*(2.+.125*score)/s.Rime.ratio(s)
-	p.load = (9.+.86*score+1.65*strong)*s.Rime.ratio(s)
+	p.load = demand(s,score,strong)
 	s.Honey.tune(s)
 
 # Catch a pinned beat at the hammer to engage its counterweight.
@@ -105,14 +121,20 @@ static func assist(s) -> bool:
 
 static func pin(s,beat: int) -> bool:
 	var n := count(s)
-	if n>=SIZE or beat not in range(12) or active(s) or row(s)>=built(s) or s.Honey.pending(s): return false
+	if n>=SIZE or beat not in range(12) or row(s)>=built(s): return false
 	var p: Dictionary = s.fleet.peal
 	if not (pairs(n)&(1<<beat)): return false
-	if p.pins&(1<<beat):
-		p.pins ^= 1<<beat
-		return true
-	p.pins = (p.pins & ~(3<<(beat/2*2))) | (1<<beat)
-	if not missing(n,p.pins): run(s,n/ROWS,accents(p.pins))
+	if p.pins&(1<<beat): return arrange(s,p.pins^(1<<beat))
+	return arrange(s,(p.pins & ~(3<<(beat/2*2))) | (1<<beat))
+
+# A sweep may cross the final empty column before it ends. Start
+# the clutch only on release, with one validated mask for the drum.
+static func arrange(s,pins: int) -> bool:
+	var n := count(s)
+	if n>=SIZE or active(s) or row(s)>=built(s) or s.Honey.pending(s): return false
+	if pins & ~pairs(n) or pins & (pins>>1) & 0x555: return false
+	s.fleet.peal.pins = pins
+	if not missing(n,pins): run(s,n/ROWS,accents(pins))
 	return true
 
 static func replay(s,score: int) -> bool:
