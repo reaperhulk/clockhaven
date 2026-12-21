@@ -169,11 +169,68 @@ static func collect(s):
 static func advance_job(o: Dictionary,i: int,dest: int):
 	var job: Dictionary = o.jobs[i]
 	o.jobs.erase(i)
+	place(o,job,dest)
+
+static func place(o: Dictionary,job: Dictionary,dest: int):
 	job.step += 1
 	job.angle = 0.
 	job.ready = false
 	job.path.append(dest)
 	o.jobs[dest] = job
+
+# Each gallery has one exchange carriage. Keep the two finished cuts
+# on their old spindles until the cam reaches its angular stop.
+static func waiting(o: Dictionary,i: int) -> bool:
+	if not o.jobs.has(i) or not o.jobs[i].ready: return false
+	return not o.has("carriage") or (i!=o.carriage.a and i!=o.carriage.b)
+
+static func pair_key(i: int,j: int) -> int:
+	return 6*mini(i,j)+maxi(i,j)
+
+static func exchangeable(o: Dictionary,i: int,j: int) -> bool:
+	return not o.has("carriage") and i!=j and waiting(o,i) and waiting(o,j)
+
+static func partner(o: Dictionary,i: int) -> int:
+	if o.has("carriage") or not waiting(o,i): return -1
+	var other := -1
+	for j in 6:
+		if i==j or not waiting(o,j): continue
+		if o.auto and planned(o.jobs[i],j): return j
+		if other<0 or (o.auto and planned(o.jobs[j],i)): other = j
+	return other
+
+static func exchange_hint(o: Dictionary,i: int,j: int) -> Array:
+	var keep: bool = (planned(o.jobs[i],j) or o.jobs[i].route.size()<=o.jobs[i].step+1) and (planned(o.jobs[j],i) or o.jobs[j].route.size()<=o.jobs[j].step+1)
+	return ["Drag %d to %d to swap lenses"%[i+1,j+1],"Teach a two-way transfer" if keep else "This replaces a queued cut"]
+
+static func begin_exchange(s,i: int,j: int,automatic: bool):
+	var o: Dictionary = s.fleet.optics
+	var turns := .22+.06*absi(i-j)
+	o.carriage = {"a":i,"b":j,"start":o.start,"stop":o.start+turns*TAU/s.Rime.ratio(s),"auto":automatic}
+
+static func exchange(s,i: int,j: int) -> bool:
+	if not s.fleet.has("optics") or not exchangeable(s.fleet.optics,i,j): return false
+	collect(s)
+	begin_exchange(s,i,j,false)
+	plan(s)
+	return true
+
+static func exchange_fraction(s) -> float:
+	var c: Dictionary = s.fleet.optics.carriage
+	return clampf(inverse_lerp(c.start,c.stop,s.Honey.travel(s)),0.,1.)
+
+static func land(o: Dictionary):
+	var c: Dictionary = o.carriage
+	var a: Dictionary = o.jobs[c.a]
+	var b: Dictionary = o.jobs[c.b]
+	# A manual detour only rewrites the path of the redirected lens.
+	if not planned(a,c.b): a.route = []
+	if not planned(b,c.a): b.route = []
+	place(o,a,c.b)
+	place(o,b,c.a)
+	o.exchanges = o.get("exchanges",0) | (1<<pair_key(c.a,c.b))
+	if c.auto: o.routed += 2
+	o.erase("carriage")
 
 static func cycle_pads(s) -> bool:
 	if not pads_learned(s): return false
@@ -219,18 +276,22 @@ static func plan(s):
 			for i in 6:
 				if not o.jobs.has(i): continue
 				var job: Dictionary = o.jobs[i]
-				if not job.ready or job.route.size()<=job.step+1: continue
+				if not waiting(o,i) or job.route.size()<=job.step+1: continue
 				var dest: int = job.route[job.step+1]
-				if o.jobs.has(dest): continue
+				if o.jobs.has(dest):
+					if exchangeable(o,i,dest) and planned(o.jobs[dest],i) and o.get("exchanges",0)&(1<<pair_key(i,dest)):
+						begin_exchange(s,i,dest,true)
+					continue
 				advance_job(o,i,dest)
 				o.routed += 1
 				moved = true
 			if not moved: break
-	o.load = 0.
+	o.load = 3.*s.Rime.ratio(s) if o.has("carriage") else 0.
 	for i in o.jobs:
 		var job: Dictionary = o.jobs[i]
 		if running(job): o.load += torque(s,i,job.step)*faces(job)
 	o.stop = set_pads(s)
+	if o.has("carriage"): o.stop = minf(o.stop,o.carriage.stop)
 	for i in o.jobs:
 		var job: Dictionary = o.jobs[i]
 		if not running(job): continue
@@ -274,7 +335,29 @@ static func lesson(s) -> Array:
 		return ["Drag from spindle %d"%(path.back()+1),"Plan the "+TASK[path.size()].to_lower()+" before the last delivery"]
 	if count(s)==1 and not o.jobs and o.auto and o.paths:
 		return ["Load spindle %d to replay the route"%(o.paths.keys()[0]+1),"Second lens slot unlocked"]
-	if count(s): return []
+	if count(s):
+		if o.has("carriage"):
+			if not s.couplings[4] or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.:
+				return ["Engage reduction to restart","The exchange holds both lenses"]
+			return ["Exchanging lenses   •   %d%%"%(100*exchange_fraction(s)),"Both tools restart when the arms land"]
+		if o.auto and o.get("exchanges",0) and not o.jobs and o.done%12<=10:
+			for a in 6:
+				if not o.paths.has(a): continue
+				var b: int = o.paths[a][1]
+				if o.paths.has(b) and o.paths[b][1]==a and o.exchanges&(1<<pair_key(a,b)):
+					return ["Load spindles %d and %d together"%[a+1,b+1],"The lenses will swap automatically"]
+		for source in 6:
+			if not waiting(o,source): continue
+			var dest := partner(o,source)
+			if dest>=0: return exchange_hint(o,source,dest)
+			if o.auto and o.jobs[source].route.size()>o.jobs[source].step+1:
+				var next: int = o.jobs[source].route[o.jobs[source].step+1]
+				if o.jobs.has(next) and o.jobs[next].brake:
+					return ["Tap spindle %d to resume"%(next+1),"Spindle %d is waiting for it"%(source+1)]
+				if o.jobs.has(next) and o.jobs[next].step<2 and not o.has("carriage"):
+					return ["Spindle %d needs %d"%[source+1,next+1],"Swap when both cuts finish or redirect now"]
+			return ["Drag lens %d to a free spindle"%(source+1),"Start the "+TASK[o.jobs[source].step+1].to_lower()]
+		return []
 	if not o.get("jobs",{}):
 		return ["Drag a blank onto a spindle","Finish one lens to unlock a second slot"]
 	var i: int = o.jobs.keys()[0]
@@ -313,7 +396,7 @@ static func handoff(s,i: int,dest: int) -> Vector3:
 static func transfer(s,i: int,dest: int) -> bool:
 	if not s.fleet.has("optics") or dest not in range(6): return false
 	var o: Dictionary = s.fleet.optics
-	if not o.jobs.has(i) or not o.jobs[i].ready or o.jobs.has(dest): return false
+	if not waiting(o,i) or o.jobs.has(dest): return false
 	collect(s)
 	o.jobs[i].route = []
 	advance_job(o,i,dest)
@@ -412,7 +495,9 @@ static func finish(s):
 			o.paths[job.path[0]] = job.path.duplicate()
 			o.jobs.erase(i)
 			o.done += 1
+	if o.has("carriage") and o.start>=o.carriage.stop-.000001: land(o)
 	if row(s)!=r:
 		o.paths.clear()
+		o.erase("exchanges")
 		if engage_first(s): return
 	plan(s)

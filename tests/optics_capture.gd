@@ -13,7 +13,8 @@ func run():
 	settle()
 	key(KEY_ESCAPE)
 	settle()
-	await chapter(preload("res://tests/optics.gd"))
+	if "--exchange" in OS.get_cmdline_user_args(): await exchange()
+	else: await chapter(preload("res://tests/optics.gd"))
 	report_captures()
 	for player in game.sounds: player.stop()
 	game.queue_free()
@@ -21,3 +22,137 @@ func run():
 	await create_timer(.35).timeout
 	await process_frame
 	quit()
+
+const O = preload("res://optics.gd")
+
+func exchange():
+	var s = game.state
+	key(KEY_S)
+	settle()
+	var v = map.gallery
+	var o: Dictionary = s.fleet.optics
+	var rack: Vector2 = v.RACK.get_center()
+	var a: Vector2 = v.point(game,0)
+	var b: Vector2 = v.point(game,1)
+	# Teach 2 → 1 → 3. Then occupy 1 while the second copy is grinding.
+	pull(rack,b)
+	pull(b,a)
+	for tick in 180:
+		if o.jobs.has(0): break
+		wait_for_drive(.25)
+	pull(a,v.point(game,2))
+	for tick in 360:
+		if o.done: break
+		wait_for_drive(.25)
+	assert(o.paths[1]==[1,0,2])
+	pull(rack,b)
+	pull(rack,a)
+	var blocked := false
+	for tick in 400:
+		if O.exchangeable(o,0,1): break
+		assert(not O.exchange(s,0,1))
+		if not blocked and o.jobs[1].ready:
+			blocked = true
+			await capture("blocked")
+		wait_for_drive(.1)
+	assert(blocked and O.exchangeable(o,0,1) and not O.active(s))
+	var expected: Vector3 = s.Rain.forecast(s,O.torque(s,0,1)+O.torque(s,1,1))
+	assert(game.survey.goal(s,27,-1)[0].contains("swap"))
+	await capture("ready")
+	var funds: float = s.brass
+	var old: Dictionary = o.jobs.duplicate(true)
+	pull(a,Vector2(540,540))
+	assert(o.jobs==old and not o.has("carriage"))
+	click(a,true,false)
+	move_to(b)
+	await capture("preview")
+	click(b,false,false)
+	assert(o.has("carriage") and not o.carriage.auto and s.brass==funds)
+	assert(not O.exchange(s,0,1) and not O.transfer(s,1,3))
+	var first := O.phase(s,0)
+	var second := O.phase(s,1)
+	var entered := elapsed
+	var sampled := 0
+	var distance := INF
+	for tick in 800:
+		if not o.has("carriage"): break
+		var f := O.exchange_fraction(s)
+		assert(is_equal_approx(first,O.phase(s,0)) and is_equal_approx(second,O.phase(s,1)))
+		var p: Vector3 = v.stations[0].blank.global_position
+		distance = minf(distance,p.distance_to(v.stations[1].blank.global_position))
+		if sampled<3 and f>=[.29,.49,.73][sampled]:
+			await capture(["pickup","passing","landing"][sampled])
+			sampled += 1
+			if sampled==2:
+				var copy = s.simulation_copy()
+				if OS.get_environment("NORTH_SAVE_TEST")=="1":
+					assert(s.save_game()==OK)
+					copy = s.get_script().new()
+					copy.restore(0.)
+				assert(is_equal_approx(f,O.exchange_fraction(copy)))
+				var link: int = copy.couplings[4]
+				copy.couplings[4] = 0
+				copy.advance_offline(300.)
+				assert(is_equal_approx(f,O.exchange_fraction(copy)))
+				copy.couplings[4] = link
+				copy.advance_offline(300.)
+				assert(copy.Optics.count(copy)==2 and copy.fleet.optics.jobs[1].ready)
+		wait_for_drive(.025)
+	assert(sampled==3 and distance>1.8 and not o.has("carriage"))
+	print("Exchange | ",elapsed-entered," seconds | min separation ",distance)
+	assert(o.jobs[0].id==old[1].id and o.jobs[1].id==old[0].id and o.jobs[0].route==[1,0,2])
+	assert(o.jobs[1].path==[0,1] and o.jobs[0].path==[1,0])
+	assert(expected.is_equal_approx(s.Rain.forecast(s,0.)))
+	await capture("swapped")
+	pull(b,v.point(game,3))
+	for tick in 400:
+		if o.done==3: break
+		wait_for_drive(.25)
+	assert(o.done==3 and o.paths[0]==[0,1,3] and o.paths[1]==[1,0,2])
+	assert(O.lesson(s)[0].contains("1 and 2"))
+	await capture("learned-pair")
+	pull(rack,a)
+	click(rack,true,false)
+	move_to(b)
+	await capture("matched")
+	click(b,false,false)
+	var off = s.simulation_copy()
+	assert(O.toggle(off))
+	off.advance_offline(300.)
+	assert(O.exchangeable(off.fleet.optics,0,1) and not O.active(off))
+	assert(O.toggle(off))
+	assert(off.fleet.optics.carriage.auto)
+	var routed: int = o.routed
+	var idle = s.simulation_copy()
+	idle.advance_offline(300.)
+	var seen := false
+	for tick in 400:
+		if o.done==5: break
+		wait_for_drive(.25)
+		if not seen and o.has("carriage") and O.exchange_fraction(s)>=.4:
+			assert(o.carriage.auto)
+			seen = true
+			await capture("automatic")
+	assert(seen and o.done==5 and o.routed==routed+4)
+	assert(idle.fleet.optics.paths==o.paths and idle.fleet.optics.routed==o.routed)
+	await capture("paired")
+	# Sweep the actual rigs, including the longest throw over four tools.
+	var closest := INF
+	for i in 6:
+		for j in 6:
+			if i==j: continue
+			for frame in 201:
+				var t := frame/200.
+				v.carry(s,i,j,0,t)
+				v.carry(s,j,i,1,t)
+				var p: Vector3 = v.stations[i].blank.global_position
+				var q: Vector3 = v.stations[j].blank.global_position
+				closest = minf(closest,p.distance_to(q))
+				if frame in [0,200]:
+					var at: Vector3 = v.stations[i if frame==0 else j].home
+					assert(p.distance_to(v.root.to_global(at+Vector3.UP*.712))<.001)
+				if frame>=70 and frame<=130:
+					assert(v.root.to_local(p).y>v.stations[i].home.y+2.8)
+	assert(closest>1.8)
+	print("Exchange | 30 throws × 201 poses | min separation ",closest)
+	print("PASS: Luminarium exchange | ",o.done," lenses | ",o.routed-routed," automatic transfers")

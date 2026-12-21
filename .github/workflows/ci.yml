@@ -630,6 +630,7 @@ jobs:
         if: matrix.suite == 'chapters'
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/grinder-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/grinders" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Luminarium" godot --audio-driver Dummy --script tests/optics_capture.gd -- --hands-on --rest
+          XDG_DATA_HOME="$RUNNER_TEMP/exchange-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/exchange" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Luminarium exchange" godot --audio-driver Dummy --script tests/optics_capture.gd -- --exchange
 
       - name: Replay Crown Line shaft gestures and reservations
         if: matrix.suite == 'chapters'

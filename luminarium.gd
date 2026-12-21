@@ -21,6 +21,7 @@ const ROUTE := Rect2(996,589,224,71)
 const RECOVER := Rect2(490,590,300,66)
 var root: Node3D
 var stations := []
+var arms := []
 var batches := []
 var row := -1
 var inside := false
@@ -28,6 +29,8 @@ var wide := false
 var heard := -1
 var heard_pads := -1
 var held := -1
+var picked_up_ready := false
+var teaching := false
 var stage := -1
 var serial := -1
 var notice := ""
@@ -173,6 +176,52 @@ func build(map,n: int):
 	var shoes := part(root,a,11,true)
 	stations.append({"shoes":shoes,"head":head,"cap":cap,"reach":0.,"home":a,"pad":pad,"cut":cut,"rotor":rotor,"blank":blank,"panes":panes,"last":-1.})
 
+# Extend from the opposed bearing caps. The two jaws travel on
+# separate sides of the spindle line above the polishing slides.
+func make_arm(c):
+	var frame = c.group(root,Vector3.ZERO)
+	arms.append({"frame":frame,
+		"mast":c.drum(frame,Vector3.ZERO,.079,1.,GOLD),
+		"joint":c.drum(frame,Vector3.ZERO,.153,.26,TEAL),
+		"beam":c.box(frame,Vector3.ZERO,Vector3(.14,.155,1.),GOLD),
+		"slide":c.drum(frame,Vector3.ZERO,.095,1.,PALE),
+		"jaw":c.drum(frame,Vector3.ZERO,.212,.13,TEAL,.14),
+		"pin":c.drum(frame,Vector3.ZERO,.115,.22,GLOW)})
+
+func carry(s,n: int,dest: int,side: int,t: float):
+	var b: Dictionary = stations[n]
+	var arm: Dictionary = arms[side]
+	arm.frame.visible = true
+	var dir := Z*(1. if side==0 else -1.)
+	var base: Vector3 = b.home+dir*1.52+U*.766
+	var rise := smoothstep(.0,.085,t)*(1.-smoothstep(.915,1.,t))
+	var reach := smoothstep(.085,.15,t)*(1.-smoothstep(.85,.915,t))
+	var clamp_down := smoothstep(.15,.215,t)*(1.-smoothstep(.785,.85,t))
+	var lift := smoothstep(.215,.35,t)*(1.-smoothstep(.65,.785,t))
+	var across := smoothstep(.35,.65,t)
+	var offset: Vector3 = (stations[dest].home-b.home)*across+dir*(1.08*sin(PI*across))+U*lift*2.14
+	b.blank.position = U*.712+b.rotor.basis.inverse()*offset
+	b.blank.rotation.y = angle_difference(b.last,stations[dest].last)*across
+	var head := base+U*maxf(.001,3.08*rise)
+	var lens: Vector3 = b.home+offset
+	var end := head.lerp(Vector3(lens.x,head.y,lens.z),reach)
+	var drop := maxf(.001,(end.y-lens.y-.712-.5995*b.blank.scale.y-.065)*clamp_down)
+	arm.mast.position = (head+base)*.5
+	arm.mast.scale.y = head.y-base.y
+	arm.joint.position = head
+	arm.joint.scale = Vector3.ONE*maxf(.001,rise)
+	arm.beam.visible = reach>.001
+	if arm.beam.visible:
+		arm.beam.position = (head+end)*.5
+		arm.beam.rotation.y = atan2(end.x-head.x,end.z-head.z)
+		arm.beam.scale.z = head.distance_to(end)
+	arm.pin.position = end
+	arm.pin.visible = reach>.01
+	arm.slide.position = end-U*drop*.5
+	arm.slide.scale.y = drop
+	arm.jaw.position = end-U*drop
+	arm.jaw.scale = Vector3.ONE*maxf(.001,clamp_down)
+
 func ungroup():
 	for batch in batches:
 		batch.enable(false)
@@ -186,6 +235,7 @@ func sync(map,s):
 			root.queue_free()
 			root = null
 			stations.clear()
+			arms.clear()
 		return
 	O.init(s)
 	if not root:
@@ -211,6 +261,9 @@ func sync(map,s):
 		var working: bool = r==n/6 and o.jobs.has(i)
 		var staged: bool = o.has("layout") and n==last*6+o.layout[0]
 		b.blank.visible = working or staged
+		if b.blank.visible and not arms.is_empty():
+			b.blank.position = U*.712
+			b.blank.rotation.y = 0.
 		b.shoes.visible = working and o.jobs[i].brake
 		var polishing: bool = working and o.jobs[i].step==2
 		var reach: float = smoothstep(0.,.16,O.fraction(s,i)) if polishing else 0.
@@ -243,6 +296,19 @@ func sync(map,s):
 			b.panes[k].visible = fill>.01
 			if fill>.01 and not is_equal_approx(b.panes[k].scale.x,fill):
 				b.panes[k].scale = Vector3.ONE*fill
+	if o.has("carriage"):
+		while arms.size()<2: make_arm(map.city)
+		var a: int = r*6+o.carriage.a
+		var b: int = r*6+o.carriage.b
+		var t := O.exchange_fraction(s)
+		teaching = not o.carriage.auto
+		carry(s,a,b,0,t)
+		carry(s,b,a,1,t)
+	elif arms:
+		if teaching and inside and o.get("exchanges",0):
+			explain("Swap learned   •   Auto routing can now repeat this exchange")
+		teaching = false
+		for arm in arms: arm.frame.visible = false
 	if ((inside and wide) or (map.span.inside and map.span.wide) or (map.choir.inside and map.choir.wide)) and o.done==O.SIZE:
 		if not batches: batches = map.Instances.districts(map,[root],true)
 		for batch in batches: batch.sync_group(true)
@@ -341,8 +407,10 @@ func press(g,p: Vector2) -> bool:
 	else:
 		var i := hit(g,p)
 		if s.fleet.optics.jobs.has(i):
+			if s.fleet.optics.jobs[i].ready and not O.waiting(s.fleet.optics,i): return true
 			if (O.pad_ready(s,i) or O.can_rest(s,i)) and p.distance_to(pad_point(g,i))<26.: return true
 			held = i
+			picked_up_ready = O.waiting(s.fleet.optics,i)
 			serial = 3*s.fleet.optics.jobs[i].id+s.fleet.optics.jobs[i].step
 	return true
 
@@ -418,6 +486,10 @@ func release(g,p: Vector2):
 				return
 			var job: Dictionary = o.jobs[k]
 			explain("Remaining route cleared" if not job.route else "%s queued on spindle %d"%[O.TASK[job.step+1],dest+1])
+		elif picked_up_ready and O.exchange(s,k,dest):
+			g.play_sound(g.LATCH,-7.,p.x,.83)
+			g.save()
+			return
 		elif not O.transfer(s,k,dest):
 			explain("Choose an empty spindle" if o.jobs[k].ready else "Wait for the cut to finish")
 			return
@@ -461,10 +533,10 @@ func overlay(h) -> Array:
 	var target := hit(g,pointer)
 	var queuing := O.can_queue(s,held)
 	var clearing := queuing and O.planned(jobs[held],target)
-	if held in range(6) and jobs.has(held) and (jobs[held].ready or queuing): source = held
+	if held in range(6) and jobs.has(held) and (O.waiting(o,held) or queuing): source = held
 	if held<0:
 		for i in 6:
-			if jobs.has(i) and jobs[i].ready:
+			if O.waiting(o,i):
 				source = i
 				break
 	if source>=0:
@@ -482,9 +554,14 @@ func overlay(h) -> Array:
 				if O.can_queue(s,i) and jobs[i].route.size()<=jobs[i].step+1:
 					tip = "Drag a turning lens to a free spindle to queue its next cut"
 					break
-	if held<0 and done<=1:
+	if held<0 and (done<=1 or source>=0 or not jobs):
 		var lesson := O.lesson(s)
 		if lesson: tip = lesson[0]+"   •   "+lesson[1]
+	var swap := O.partner(o,source) if source>=0 else -1
+	var exchanging := picked_up_ready and held==source and source>=0 and O.exchangeable(o,source,target)
+	if swap>=0:
+		var lesson := O.exchange_hint(o,source,swap)
+		tip = lesson[0]+"   •   "+lesson[1]
 	var suggested := pause_hint(s) if done>=24 and held<0 and source<0 and not can else -1
 	var rest_preview := -1
 	var pad_preview := -1
@@ -502,7 +579,13 @@ func overlay(h) -> Array:
 			var f := O.fraction(s,i)
 			label = O.TASK[job.step]+"  %d%%"%(100 if job.ready else int(f*100))
 			status = "%.1f rpm"%(s.Honey.rpm(s)*O.gain(s,i))
-			if job.ready: status = "Move to "+O.TASK[job.step+1]
+			if job.ready:
+				status = "Move to "+O.TASK[job.step+1]
+				if not O.waiting(o,i): status = "Exchanging"
+				elif exchanging and i in [source,target]:
+					status = "Receive "+O.TASK[jobs[target if i==source else source].step+1]
+				elif i==swap: status = "Swap with %d"%(source+1)
+				elif o.auto and job.route.size()>job.step+1: status = "Waiting for %d"%(job.route[job.step+1]+1)
 			elif o.get("rest",-1)==i:
 				status = "Until next cut"
 				label = "Paused  %d%%"%int(f*100)
@@ -537,7 +620,7 @@ func overlay(h) -> Array:
 					tip = "Pull the lens to 2×   •   Two pads double polishing torque and work per turn"
 					if job.get("pad_checked",false): tip = "One pad   •   Pull the lens toward 2× to check the new gallery rate"
 			h.draw_arc(p,53,-PI/2,-PI/2+TAU*f,48,col,4,true)
-			if job.ready: h.ring(p,58,h.MINT)
+			if O.waiting(o,i): h.ring(p,58,h.MINT)
 			label = "%d · %s"%[i+1,label]
 		elif source>=0 or can:
 			var test: Vector3 = O.handoff(s,source,i) if queuing else s.Rain.forecast(s,O.torque(s,i,step))
@@ -555,6 +638,14 @@ func overlay(h) -> Array:
 			elif target==i:
 				prospective = i
 				forecast = test
+				if held==6 and can and o.auto and rpm>0.:
+					for j in jobs:
+						if not O.planned(jobs[j],i): continue
+						if o.paths.has(i) and o.paths[i][1]==j and o.get("exchanges",0)&(1<<O.pair_key(i,j)):
+							tip = "Paired routes   •   These lenses will swap automatically"
+						else:
+							tip = "Spindle %d needs this tool   •   Swap when both cuts finish"%(j+1)
+						break
 				if queuing:
 					tip = "Queue %s on spindle %d   •   Other loads held steady"%[O.TASK[step].to_lower(),i+1]
 					if rpm<=0.: tip = "Would stall at current loads   •   Choose a slower spindle"
@@ -601,7 +692,14 @@ func overlay(h) -> Array:
 		g.north.arrow(h,a,pad_point(g,held).move_toward(a,26.),h.MINT)
 	elif held==6 or (source>=0 and held==source):
 		var a: Vector2 = RACK.get_center() if held==6 else point(g,held)
-		if queuing and target>=0 and (clearing or not jobs.has(target)):
+		if exchanging:
+			var load := O.torque(s,source,jobs[target].step+1)+O.torque(s,target,jobs[source].step+1)
+			forecast = s.Rain.forecast(s,load)
+			prospective = target
+			draw_route(h,[source,target,source])
+			var keep: String = O.exchange_hint(o,source,target)[1]
+			tip = "Release to exchange   •   "+keep if forecast.z>0. else "Both cuts would stall   •   Try a free tool"
+		elif queuing and target>=0 and (clearing or not jobs.has(target)):
 			draw_route(h,[held,target])
 		elif a.distance_to(pointer)>8.: g.north.arrow(h,a,pointer,h.MINT)
 	h.panel(47,575,1186,99,h.INK,h.EDGE,18)
@@ -634,6 +732,10 @@ func overlay(h) -> Array:
 	h.label(996,618,"Auto routing" if done else "Route memory",18,h.MINT if done and o.auto else h.FAINT,true,224)
 	h.label(996,643,("%s   •   %d/6 learned"%["On" if o.auto else "Off",o.paths.size()]) if done else "Finish a lens",16,h.FAINT,false,224)
 	if held<0 and rest_preview<0 and Time.get_ticks_msec()<until: tip = notice
+	if o.has("carriage") and held<0 and not stalled(s):
+		var c: Dictionary = o.carriage
+		title = "%s   •   %d ↔ %d   •   %d%%"%["Auto exchange" if c.auto else "Teaching exchange",c.a+1,c.b+1,100*O.exchange_fraction(s)]
+		tip = "Both cuts begin when the arms land   •   The shaft drives the exchange"
 	if can and source<0 and s.brass<O.COST: tip = "Need 48M brass for a blank"
 	return [title,tip]
 

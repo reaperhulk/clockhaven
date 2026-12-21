@@ -4302,7 +4302,7 @@ func controls_menu():
 				["Glass blank","Drag to a spindle"],
 				["Plan first lens","Drag between spindles"],
 				["Tap last stop","Undo a planned step"],
-				["Finished cut","Drag to a free spindle"],
+				["Finished cut","Drag to free tool or swap cuts"],
 				["Working spindle","Tap to brake or resume"],
 				["Drag while cutting","Queue or clear a handoff"],
 				["Auto routing","Repeat a learned path"],
