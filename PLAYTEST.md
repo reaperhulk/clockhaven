@@ -343,8 +343,9 @@ Compare the three plinth times. Which is the quickest route that still earns a s
 4. Check that the first station earns a seal. On the next street, try prioritizing speed. Was it clear which earlier choices would cost a seal?
 5. Earn the seal at station 3. During the fifth beacon lift, follow the gold ring to Street 2 and tap **Copy plan 03**. What will run automatically? Which lift would you use the wide drum on?
 6. Reserve the plan on the new socket. Check the refund before and after the plinth starts. Can you take back control of the gallery while the plinth keeps turning?
-7. Press **V** and trace the turning wheels back to Eastworks. Report any gaps or jumps.
-8. While beacon 42 rises, choose **First bridge**. Fit drums that match rim speeds. Is it clear when you can pull the belt and what the haul will cost?
+7. With station 6 running from a complete plan, open **Plan station 07**. Does dragging between Gallery and Plinth change the projected time? Which station is still running? Reserve the train, then refund only station 7. Did the remaining queue match your expectation?
+8. Press **V** and trace the turning wheels back to Eastworks. Report any gaps or jumps.
+9. While beacon 42 rises, choose **First bridge**. Fit drums that match rim speeds. Is it clear when you can pull the belt and what the haul will cost?
 
 ### Recovering a gallery seal
 

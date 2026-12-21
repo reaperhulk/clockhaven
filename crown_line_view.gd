@@ -26,6 +26,7 @@ var contours = preload("res://song_map.gd").new()
 const LAYER := Rect2(259,126,162,47)
 var bridge := preload("res://skybridge_view.gd").new()
 var tuning := -1
+var planning := -1
 var return_to_lift := false
 var draft := []
 var source := -1
@@ -339,6 +340,7 @@ func enter(v,g,overview := false):
 	scouting = false
 	notice = ""
 	tuning = -1
+	planning = -1
 	return_to_lift = false
 	source = -1
 	parade.inside = false
@@ -373,11 +375,12 @@ func latest_missed(s) -> int:
 		if L.missed(s,n): return n
 	return -1
 
-func open_refit(v,g,n: int):
+func open_refit(v,g,n: int,destination := -1):
 	if g.state.Skybridge.busy(g.state):
 		notice = "Finish the current haul first"
 		return
 	tuning = n
+	planning = destination
 	draft = L.installed(g.state,n)
 	source = -1
 	return_to_lift = L.active(g.state)
@@ -599,6 +602,13 @@ func release(v,g,p: Vector2):
 		if not scouting: return
 	if L.next_stage(s)==3: return
 	if L.queued(s):
+		if pick==2 and plate(2).has_point(p):
+			if L.unbook(s):
+				g.play_sound(g.SEAT,-14.)
+				g.save()
+			else:
+				var donor := L.workbench(s)
+				if donor>=0: open_refit(v,g,donor,L.site(s)+1)
 		if pick==1 and plate(1).has_point(p) and L.cancel(s):
 			g.play_sound(g.SEAT,-14.)
 			g.save()
@@ -731,7 +741,13 @@ func overlay(v,h) -> Array:
 		h.panel(511,577,258,93,h.INK,h.GOLD,14)
 		var pending := L.reserved(s)
 		h.label(511,606,"%d queued   •   %s next"%[pending,L.NAMES[s.fleet.line.next]],17,GOLD,true,258)
-		h.label(511,641,"Tap to refund %dM"%(65*pending),17,h.WHITE,false,258)
+		h.label(511,641,"Refund all   •   %dM"%(65*pending),17,h.WHITE,false,258)
+		var donor := L.workbench(s)
+		var booked := L.booked(s)
+		if donor>=0 or booked:
+			h.panel(781,577,258,93,h.INK,MINT,14)
+			h.label(781,606,("Reserved %02d" if booked else "Plan station %02d")%(n+2),17,MINT,true,258)
+			h.label(781,641,"Refund only this   •   195M" if booked else "Tune a copy of %02d"%(donor+1),16,h.WHITE,false,258)
 	elif L.next_stage(s)<3:
 		var step := L.next_stage(s)
 		if live: help = "Queue "+L.PART[step]+"   •   "+help
@@ -835,6 +851,14 @@ func adjust(v,g,p: Vector2,pick: int):
 		source = -1
 		return
 	if pick==8 and plate(1).has_point(p):
+		if planning>=0:
+			if not L.plan_ahead(g.state,planning,draft):
+				notice = "Need 195M brass" if g.state.brass<3*L.COST else "Finish the other job first"
+				return
+			g.play_sound(g.LATCH,-9.)
+			g.save()
+			enter(v,g)
+			return
 		if L.refit(g.state,tuning,draft):
 			g.play_sound(g.FINISH,-8.)
 			g.save()
@@ -852,6 +876,9 @@ func adjust(v,g,p: Vector2,pick: int):
 			return
 		start = source
 	source = -1
+	if planning>=0 and (start==2 or dest==2):
+		notice = "Keep the seal   •   Move teeth between plinth and gallery"
+		return
 	var trial := L.transfer(draft,start,dest)
 	if trial.is_empty():
 		notice = "Out of range   •   Move from a larger driver to a smaller one"
@@ -874,17 +901,23 @@ func bench(v,h,title: String) -> Array:
 	var target := L.seal(tuning)
 	var ready := e==target
 	h.panel(264,110,752,85,h.INK,h.EDGE,14)
-	h.label(264,143,"Refit   •   "+g.survey.PLACE[tuning],22,GOLD,true,752)
-	h.label(264,174,"Gallery   %s → %s     •     Beacon locked at %s"%[label_ratio(e),label_ratio(target),label_ratio(L.target(tuning))],18,MINT if ready else h.WHITE,false,752)
+	if planning>=0:
+		h.label(264,143,"Plan %02d   •   %s   •   Copy of %02d"%[planning+1,g.survey.PLACE[planning],tuning+1],21,GOLD,true,752)
+		h.label(264,174,"Seal locked at %s   •   Beacon %s   •   +126 trade"%[label_ratio(target),label_ratio(L.target(planning))],18,MINT,false,752)
+	else:
+		h.label(264,143,"Refit   •   "+g.survey.PLACE[tuning],22,GOLD,true,752)
+		h.label(264,174,"Gallery   %s → %s     •     Beacon locked at %s"%[label_ratio(e),label_ratio(target),label_ratio(L.target(tuning))],18,MINT if ready else h.WHITE,false,752)
 	for i in 3:
 		var p := marker(v,g,i,false)
 		var tint: Color = GOLD if source==i or held==5+i else MINT
+		if planning>=0 and i==2: tint = h.FAINT
 		h.draw_circle(p,43.,tint,false,3.,true)
 		h.draw_circle(p,22.,INK)
 		h.label(p.x-22,p.y+7,str(L.TEETH[draft[i]]),18,tint,true,44)
 		h.panel(p.x-52,p.y+48,104,31,INK,tint,10)
 		h.label(p.x-52,p.y+70,L.PART[i],16,h.WHITE,false,104)
-		if held==5+i: h.draw_line(p,h.mouse,GOLD,3.,true)
+		if held==5+i: h.draw_line(p,g.north.pointer,GOLD,3.,true)
+	if planning>=0: return plan_panel(h,g.state)
 	for i in 2:
 		var r := plate(i)
 		var color: Color = h.WHITE if not i else GOLD if ready else h.FAINT
@@ -896,6 +929,34 @@ func bench(v,h,title: String) -> Array:
 	var help := "Drag a step to the beacon to slow the gallery" if e>target else "Drag a step from the beacon to speed up the gallery"
 	if ready: help = "Speeds matched   •   Fit the seal or press V to discard"
 	return [title,notice if notice else help]
+
+func plan_panel(h,s) -> Array:
+	# Both downstream speeds are fixed. Compare all valid first lifts
+	# with the same reflected load replacement used on the live picker.
+	var base := L.installed(s,tuning)
+	var speeds := []
+	var best: int = draft[0]
+	var minimum := INF
+	for k in 3:
+		var rpm := L.projection(s,planning,0,k-1).y
+		var seconds := 60.*L.lift_turns(planning,0)/rpm if rpm>.001 else INF
+		speeds.append("%.1f s"%seconds if is_finite(seconds) else "Stall")
+		if L.seal_pair(planning,k-1)>=0 and seconds<minimum:
+			minimum = seconds
+			best = k
+	var action := "Reserve" if L.active(s) else "Fit"
+	h.panel(241,577,258,93,h.INK,h.WHITE,14)
+	h.label(241,608,"Original   •   %s"%speeds[base[0]],18,h.WHITE,true,258)
+	h.label(241,641,"Reset preview",16,h.WHITE,false,258)
+	h.panel(511,577,258,93,h.INK,GOLD,14)
+	h.label(511,608,"%s   •   195M brass"%action,18,GOLD,true,258)
+	h.label(511,641,"Three pairs   •   +126 trade",16,h.WHITE,false,258)
+	h.panel(781,577,258,93,h.INK,MINT,14)
+	h.label(781,608,"Plinth   •   %s"%speeds[draft[0]],18,MINT,true,258)
+	h.label(781,641,"Fastest   •   %d teeth"%L.TEETH[best] if is_finite(minimum) else "Check drive",16,h.WHITE,false,258)
+	var help := "Drag from Gallery to Plinth to increase the driver by six teeth" if best>draft[0] else "Drag from Plinth to Gallery to reduce the driver by six teeth"
+	if best==draft[0]: help = "Fastest sealed plinth   •   V to discard" if is_finite(minimum) else "Drive stopped   •   Check the coupling and torque"
+	return ["Tune the plinth   •   Original station stays intact",notice if notice else help]
 
 func open_song(g,i: int):
 	parade.inside = false

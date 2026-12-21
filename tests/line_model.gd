@@ -119,6 +119,56 @@ func check_drum(s):
 	assert(is_equal_approx(loaded.brass,stepped.brass))
 	print("Drum trip ",id," predicted ",eta.z," measured ",time)
 
+func check_ahead(s):
+	var donor := L.workbench(s)
+	var n := L.site(s)+1
+	if n==L.SIZE:
+		assert(donor==-1)
+		return
+	assert(donor>=0)
+	var gears := L.installed(s,donor)
+	var trial = s.simulation_copy()
+	var funds: float = trial.brass
+	var before := L.limit(trial)
+	var load := L.load_at(trial)
+	assert(not L.plan_ahead(trial,n+1,gears))
+	assert(not L.plan_ahead(trial,n,[1,1,1]))
+	assert(not L.plan_ahead(trial,n,[0,1,3]))
+	assert(L.plan_ahead(trial,n,gears) and L.booked(trial))
+	assert(not L.plan_ahead(trial,n,gears) and L.workbench(trial)==-1)
+	assert(L.limit(trial)==before and L.load_at(trial)==load)
+	assert(L.unbook(trial) and not L.unbook(trial))
+	assert(trial.brass==funds and trial.fleet.line==s.fleet.line)
+	if n==6:
+		gears = L.transfer(gears,1,0)
+		assert(gears==[1,0,1])
+		var idle = s.simulation_copy()
+		idle.advance_offline(240.)
+		for design in [L.installed(s,donor),gears]:
+			var clock = idle.simulation_copy()
+			var estimate := L.plan_times(s,design,n)[0].x
+			assert(L.plan_ahead(clock,n,design) and L.reserved(clock)==2)
+			var elapsed := 0.
+			while L.stage(clock)==0 and elapsed<60.:
+				clock.advance(.1)
+				elapsed += .1
+			print("Plinth ",design," forecast ",estimate," actual ",elapsed)
+			assert(absf(elapsed-estimate)<.5)
+	assert(L.plan_ahead(trial,n,gears))
+	if n==6:
+		assert(trial.save_game()==OK)
+		trial = preload("res://kingdom.gd").new()
+		trial.restore(0.)
+		assert(L.booked(trial))
+		var slot: int = trial.couplings[4]
+		trial.couplings[4] = 0
+		trial.advance_offline(400.)
+		assert(L.count(trial)==15 and L.reserved(trial)==5)
+		trial.couplings[4] = slot
+	trial.advance_offline(400.)
+	assert(L.installed(trial,n)==gears and L.installed(trial,donor)==L.installed(s,donor))
+	assert(L.count(trial)==3*(n+1) and L.stars(trial)==n+1 and not L.active(trial))
+
 func check_plans(s):
 	var copies := 0
 	for n in L.SIZE:
@@ -141,6 +191,7 @@ func check_plans(s):
 			assert(is_finite(estimate))
 			assert(L.copy_train(s) and not L.copy_train(s) and L.reserved(s)==2)
 			assert(s.brass==funds-3*L.COST and L.count(s)==3*n)
+			check_ahead(s)
 			if n==5:
 				for lift in 3:
 					var test = s.simulation_copy()

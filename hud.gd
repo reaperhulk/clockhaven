@@ -4132,7 +4132,14 @@ func controls_menu():
 				["Canopy","Larger drums pay more"],
 				["V","Crown Line overview"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13:
-			if game.north.sunline.line.tuning>=0:
+			if game.north.sunline.line.tuning>=0 and game.north.sunline.line.planning>=0:
+				control_section(670,175,"Plan next station",[
+					["Gallery to Plinth","Add six driver teeth"],
+					["Plinth to Gallery","Remove six driver teeth"],
+					["Original","Reset the draft"],
+					["Reserve / Fit","Buy all three pairs"],
+					["V","Discard the draft"]])
+			elif game.north.sunline.line.tuning>=0:
 				control_section(670,175,"Gallery refit",[
 					["Drag or tap two","Move six driver teeth"],
 					["To beacon","Slow the gallery"],
@@ -4148,7 +4155,7 @@ func controls_menu():
 					["Pull ring ← / ↓ / →","Slow / Direct / Fast"],
 					["Tap pair / again","Preview torque / cancel"],
 					["Copy plan","Drag to repeat a sealed train"],
-					["One valid pair","Tap ring to fit or queue"],
+					["Plan station","Tune the next plinth early"],
 					["Turning hub","Pull out for a wide drum"],
 					["Refit","Recover a seal during a lift"],
 					["V / Sky Bells","See the line / return to scores"]])

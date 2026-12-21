@@ -98,7 +98,10 @@ static func prepare(s,k: int) -> bool:
 # recent matching build so a different plinth can be taught by hand.
 static func pattern(s) -> int:
 	if queued(s) or next_stage(s)!=0 or count(s)>=3*SIZE: return -1
-	var n := next_site(s)
+	return template_for(s,next_site(s))
+
+static func template_for(s,n: int) -> int:
+	if n<0 or n>=SIZE: return -1
 	for i in range(count(s)/3-1,-1,-1):
 		if target(i)==target(n) and seal(i)==seal(n) and not missed(s,i): return i
 	return -1
@@ -106,7 +109,9 @@ static func pattern(s) -> int:
 static func copy_train(s) -> bool:
 	var source := pattern(s)
 	if source<0 or s.brass<3*COST: return false
-	var gears := installed(s,source)
+	return _start_train(s,installed(s,source))
+
+static func _start_train(s,gears: Array) -> bool:
 	if active(s):
 		if not prepare(s,gears[0]): return false
 	else:
@@ -118,6 +123,36 @@ static func copy_train(s) -> bool:
 	else:
 		w.next = gears[1]
 		w.plan = [gears[2]]
+	return true
+
+# Open one station ahead while the current train has every pair
+# committed. A draft can stay open across handoffs, even into idle.
+static func workbench(s) -> int:
+	if not active(s) or stage(s)==2 or reserved(s)!=2-stage(s): return -1
+	return template_for(s,site(s)+1)
+
+static func plan_ahead(s,n: int,gears: Array) -> bool:
+	if n>=SIZE or n<0 or count(s)+int(active(s))+reserved(s)!=3*n: return false
+	if n>site(s)+1 or template_for(s,n)<0 or s.brass<3*COST or gears.size()!=3: return false
+	for k in gears:
+		if typeof(k)!=TYPE_INT or k not in range(3): return false
+	if gallery(gears)!=seal(n) or gallery(gears)+gears[2]-1!=target(n): return false
+	if not queued(s): return _start_train(s,gears)
+	var w: Dictionary = s.fleet.line
+	if not w.has("plan"): w.plan = []
+	w.plan.append_array(gears)
+	s.brass -= 3*COST
+	return true
+
+static func booked(s) -> bool:
+	return active(s) and stage(s)<2 and reserved(s)==5-stage(s)
+
+static func unbook(s) -> bool:
+	if not booked(s): return false
+	var w: Dictionary = s.fleet.line
+	w.plan.resize(w.plan.size()-3)
+	if w.plan.is_empty(): w.erase("plan")
+	s.brass += 3*COST
 	return true
 
 static func reserved(s) -> int:
@@ -157,8 +192,8 @@ static func projection(s,n: int,j: int,e: int,drum := 1.) -> Vector4:
 # beacon. Each pair replaces the previous load on the shared drive.
 # Each row holds normal seconds and savings if the sleeve is fitted
 # at the first opportunity. A nonpositive saving favors the normal drum.
-static func plan_times(s,gears: Array) -> Array[Vector2]:
-	var n := next_site(s)
+static func plan_times(s,gears: Array,n := -1) -> Array[Vector2]:
+	if n<0: n = next_site(s)
 	var e := 0
 	var rows: Array[Vector2] = []
 	for j in 3:
