@@ -28,7 +28,7 @@ static func current(s) -> int:
 	if s.Duet.active(s): return -1
 	if s.Wire.active(s): return 0
 	if s.Post.active(s): return 2 if s.Post.Music.playing(s) else 1
-	if s.Line.active(s): return 3
+	if s.Line.busy(s): return 3
 	if s.Skybridge.active(s): return 4
 	if s.Lantern.active(s): return 5
 	if s.Banner.active(s): return 6

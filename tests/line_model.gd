@@ -273,6 +273,46 @@ func check_plans(s):
 	assert(copies==37 and L.pattern(s)==-1 and not L.copy_train(s))
 	print("Crown plans | ",copies," copies | ",L.stars(s)," seals")
 
+	check_late_orders(s)
+
+func check_late_orders(s):
+	assert(not s.fleet.line.has("bells") and L.next_order(s)==5)
+	assert(not L.retrofit(s,4,L.installed(s,4)))
+	var drums := Vector2i(0,1)
+	assert(s.Skybridge.launch(s,drums))
+	assert(not L.retrofit(s,5,L.installed(s,5)))
+	s.advance_offline(240.)
+	var original := L.reward(s)
+	var paid := 0
+	for n in range(5,42):
+		var first := 1 if L.seal(n)>0 else 0
+		var order := [first,L.seal_pair(n,first-1),L.target(n)-L.seal(n)+1]
+		var funds: float = s.brass
+		assert(L.next_order(s)==n)
+		assert(not L.retrofit(s,n,[1,1,1]))
+		assert(L.retrofit(s,n,order))
+		assert(s.brass==funds and L.busy(s) and L.maintenance(s)==n)
+		assert(not L.retrofit(s,n,order) and not s.Skybridge.launch(s,drums))
+		assert(is_equal_approx(L.load_at(s),L.hoist_load(n,first)*s.Rime.ratio(s)))
+		if n==5:
+			s.advance(4.)
+			var p := L.maintenance_progress(s)
+			assert(p>0. and p<1. and s.save_game()==OK)
+			s = preload("res://kingdom.gd").new()
+			s.restore(0.)
+			var slot: int = s.couplings[4]
+			s.couplings[4] = 0
+			s.advance_offline(200.)
+			assert(is_equal_approx(p,L.maintenance_progress(s)) and L.reward(s)==original)
+			s.couplings[4] = slot
+		s.advance_offline(240.)
+		paid += L.bell_pay(n)
+		assert(not L.busy(s) and L.reward(s)==original+paid and L.stars(s)==42)
+		assert(not L.retrofit(s,n,order) and L.count(s)==126)
+	assert(L.next_order(s)==-1 and L.reward(s)==7868 and s.Skybridge.count(s)==1)
+	assert(s.Skybridge.launch(s,drums))
+	print("Crown maintenance | 37 recovered | ",paid," trade")
+
 func check_reservation(s):
 	var trial = s.simulation_copy()
 	var funds: float = trial.brass

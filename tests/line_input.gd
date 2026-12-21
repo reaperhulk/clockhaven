@@ -156,6 +156,54 @@ func tune_next(g,v,s):
 	assert(is_equal_approx(s.brass,paid+3*L.COST) and L.reserved(s)==2)
 	assert(s.brass>=funds and not L.booked(s))
 
+func late_order(g,v,s):
+	var d = v.line
+	var earned := L.reward(s)
+	var before := L.installed(s,5)
+	assert(before==[0,1,1] and L.next_order(s)==5)
+	press(g,d.ORDERS.get_center())
+	settle(g)
+	g.update_camera()
+	assert(d.servicing() and d.tuning==5)
+	await shot("line-late")
+	gesture(g,d.marker(v,g,1,false),d.marker(v,g,0,false))
+	settle(g)
+	check(v,s,5)
+	press(g,d.plate(1).get_center())
+	assert(L.maintenance(s)<0 and L.installed(s,5)==before)
+	g.hud.queue_redraw()
+	await shot("line-late-overload")
+	press(g,d.plate(0).get_center())
+	var funds: float = s.brass
+	press(g,d.plate(1).get_center())
+	assert(L.maintenance(s)==5 and s.brass==funds)
+	g._process(17.)
+	assert(L.reward(s)==earned and L.maintenance_progress(s)>.4)
+	var b: Dictionary = d.bays[5]
+	var pose: Transform3D = b.bell.get_instance_transform(b.instance)
+	assert(absf(pose.basis.y.length()-L.maintenance_progress(s))<.0001)
+	await shot("line-late-lift")
+	press(g,d.VIEW.get_center())
+	settle(g)
+	g.update_camera()
+	assert(d.tuning<0 and not d.wide)
+	await shot("line-late-return")
+	press(g,d.ORDERS.get_center())
+	settle(g)
+	g.update_camera()
+	assert(d.tuning==5 and L.maintenance(s)==5)
+	g._process(60.)
+	assert(L.reward(s)==earned+80 and L.count(s)==126 and L.stars(s)==42 and not L.busy(s))
+	await shot("line-late-seated")
+	press(g,d.ORDERS.get_center())
+	settle(g)
+	g.update_camera()
+	assert(d.servicing() and d.tuning==6)
+	press(g,d.VIEW.get_center())
+	settle(g)
+	g.update_camera()
+	assert(d.tuning<0 and not L.bell(s,6))
+
 func run():
 	var g = load("res://main.tscn").instantiate()
 	var s = g.chapters.load_start(g.survey,19)
@@ -380,6 +428,7 @@ func run():
 			g.update_camera()
 	assert(L.stars(s)==42)
 	await shot("line-done")
+	await late_order(g,v,s)
 	# Rebuild from the first copied station and inspect the heaviest
 	# overview. The manual replay above still covers all 126 pairs.
 	var expected := 42*126

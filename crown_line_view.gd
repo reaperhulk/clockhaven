@@ -11,6 +11,8 @@ const ENTRY := Rect2(879,636,303,50)
 const BACK := Rect2(89,126,151,47)
 const SEAL = preload("res://crown_seal.svg")
 const VIEW := Rect2(1033,126,157,47)
+const ORDERS := Rect2(89,185,151,76)
+var hoisting := -1
 const REFIT := Rect2(1033,185,157,76)
 const STRIDE := .78
 var root: Node3D
@@ -368,6 +370,7 @@ func sync(v,map,s,angle: float):
 					b.instance = b.bell.visible_instance_count
 					b.bell.visible_instance_count += 1
 				var size := .82 if L.seal(n)>0 else 1.
+				if L.maintenance(s)==n: pct = L.maintenance_progress(s)
 				var radius := maxf(.0001,size*smoothstep(0.,.35,pct))
 				var basis := Basis(U,fmod(phase,TAU)).scaled(Vector3(radius,maxf(.0001,pct*size),radius))
 				var seat := axis(v,n,1)+U*(2*STRIDE+.38)
@@ -384,6 +387,7 @@ func enter(v,g,overview := false):
 	if not L.open(g.state): return
 	selected = -1
 	seen = L.count(g.state)
+	hoisting = L.maintenance(g.state)
 	previous = L.site(g.state)
 	showing_next = L.adjoining(g.state)
 	scouting = false
@@ -407,6 +411,9 @@ func tick(v,g):
 	var s = g.state
 	if wide and parade.inside: return parade.tick(g)
 	if bridge.inside: return bridge.tick(v,g)
+	if hoisting!=L.maintenance(s):
+		if hoisting>=0 and L.bell(s,hoisting): g.play_sound(g.BELL,-8.)
+		hoisting = L.maintenance(s)
 	if L.count(s)!=seen:
 		var rang := L.stage(s)==1 and L.bell(s,L.site(s))
 		g.play_sound(g.BELL if rang else g.FINISH if L.stage(s)==0 else g.LATCH,-8.)
@@ -426,6 +433,9 @@ func latest_missed(s) -> int:
 	return -1
 
 func open_refit(v,g,n: int,destination := -1):
+	if L.maintenance(g.state)>=0 and destination!=L.maintenance(g.state):
+		notice = "Finish the current bell first"
+		return
 	if g.state.Skybridge.busy(g.state):
 		notice = "Finish the current haul first"
 		return
@@ -437,6 +447,15 @@ func open_refit(v,g,n: int,destination := -1):
 	return_to_lift = L.active(g.state) or destination>=0
 	wide = false
 	g.north.view_rail(g,-13)
+
+func servicing() -> bool:
+	return tuning>=0 and planning==tuning
+
+func visit_order(v,g,n: int):
+	if n<0: return
+	open_refit(v,g,n,n)
+	bell_order = true
+	notice = ""
 
 func toggle(v,g):
 	if wide and scores: open_song(g,-1)
@@ -557,7 +576,7 @@ func press(v,g,p: Vector2) -> bool:
 		return true
 	held = -1
 	notice = ""
-	if tuning<0 and not wide and g.state.Skybridge.open(g.state) and bridge.ENTRY.has_point(p): held = 60
+	if tuning<0 and not wide and L.maintenance(g.state)<0 and g.state.Skybridge.open(g.state) and bridge.ENTRY.has_point(p): held = 60
 	elif BACK.has_point(p): held = 3
 	elif VIEW.has_point(p): held = 4
 	elif wide and g.state.Song.count(g.state)==g.state.Song.SIZE and LAYER.has_point(p): held = 61
@@ -571,8 +590,12 @@ func press(v,g,p: Vector2) -> bool:
 	elif wide:
 		held = nearest(v,g,p,true)
 		if held>=0: held += 10
+	elif not L.active(g.state) and (tuning<0 or servicing()) and ORDERS.has_point(p):
+		held = 12
+	elif L.maintenance(g.state)>=0: return true
+	elif servicing() and L.bell(g.state,tuning): return true
 	elif tuning>=0:
-		if planning>=0 and PLAN.has_point(p): held = 10
+		if planning>=0 and PLAN.has_point(p) and not servicing(): held = 10
 		elif plate(1).has_point(p): held = 8
 		elif plate(0).has_point(p): held = 9
 		else:
@@ -635,6 +658,12 @@ func release(v,g,p: Vector2):
 		if pick>=10 and nearest(v,g,p,true)==pick-10:
 			open_refit(v,g,pick-10)
 		return
+	if pick==12 and ORDERS.has_point(p):
+		var running := L.maintenance(s)
+		if s.Post.busy(s) and running<0: notice = "Finish the current job before raising a bell"
+		elif running<0 or tuning<0: visit_order(v,g,running if running>=0 else L.next_order(s,tuning))
+		return
+	if L.maintenance(s)>=0 or (servicing() and L.bell(s,tuning)): return
 	if tuning>=0:
 		adjust(v,g,p,pick)
 		return
@@ -721,7 +750,7 @@ func overlay(v,h) -> Array:
 	h.panel(89,126,151,47,h.INK,h.EDGE,12)
 	h.label(89,157,"Sky Bells",17,h.WHITE,true,151)
 	h.panel(1033,126,157,47,h.INK,h.EDGE,12)
-	h.label(1033,157,"Scores" if wide and scores else "Close up" if wide else "Lift   [V]" if return_to_lift else "Line   [V]",17,h.WHITE,true,157)
+	h.label(1033,157,"Scores" if wide and scores else "Close up" if wide else "Return   [V]" if servicing() else "Lift   [V]" if return_to_lift else "Line   [V]",17,h.WHITE,true,157)
 	if wide:
 		if s.Song.count(s)==s.Song.SIZE:
 			h.panel(259,126,162,47,h.INK,h.MINT,12)
@@ -745,7 +774,17 @@ func overlay(v,h) -> Array:
 		elif missing: help = "Tap a gold ring to recover a seal   •   %d missing"%missing
 		else: help = "Surveying the Eastworks drive   •   V to return"
 		return [title,notice if notice else help]
+	var running := L.maintenance(s)
+	if not live and (tuning<0 or servicing()):
+		var order := running if running>=0 else L.next_order(s,tuning)
+		if order>=0 and order!=tuning:
+			var label := "Resume bell" if running>=0 else "Next order" if tuning>=0 else "Missed bells"
+			h.panel(89,185,151,76,h.INK,MINT,12)
+			h.label(89,214,label,17,MINT,true,151)
+			h.label(89,243,"%02d   •   +%d trade"%[order+1,L.bell_pay(order)],15,h.WHITE,false,151)
 	if tuning>=0: return bench(v,h,title)
+	if running>=0:
+		return [title,"Bell %02d   •   %d%%   •   Resume bell to follow the lift"%[running+1,floori(100*L.maintenance_progress(s))]]
 	h.panel(282,110,716,83,h.INK,h.EDGE,17)
 	var upcoming := n if L.crossing(s) and not scouting else L.next_site(s)
 	var across := upcoming!=n
@@ -758,7 +797,10 @@ func overlay(v,h) -> Array:
 	if done:
 		h.panel(472,588,336,66,GOLD,GOLD,15)
 		h.label(472,630,"Skybridges   •   %d / 33"%(s.Skybridge.count(s)/2),21,INK,true,336)
-		return [title,"V   •   Recover missed seals for +60 trade each" if L.stars(s)<42 else "All 42 stations powered   •   +%d trade"%L.reward(s)]
+		var bells: int = s.fleet.line.get("bells",[]).size()
+		var tally := "%d / %d bells"%[bells,L.SIZE-L.FIRST_ORDER]
+		var summary := "V   •   Recover missed seals for +60 trade each" if L.stars(s)<42 else "+%d trade from bells"%s.fleet.line.get("bell_trade",0)
+		return [title,notice if notice else tally+"   •   "+summary]
 	var missed := latest_missed(s)
 	if missed>=0:
 		var tint: Color = MINT if held==66 or REFIT.has_point(h.mouse) else GOLD
@@ -920,13 +962,20 @@ func adjust(v,g,p: Vector2,pick: int):
 		return
 	if pick==9 and plate(0).has_point(p):
 		draft = L.installed(g.state,tuning)
-		bell_order = false
+		bell_order = servicing()
 		source = -1
 		return
 	if pick==8 and plate(1).has_point(p):
 		if planning>=0:
 			if bell_order and L.hoist_load(planning,draft[0])>L.HOIST_LIMIT:
 				notice = "Hoist overloaded   •   Drag from Plinth to Gallery"
+				return
+			if servicing():
+				if L.retrofit(g.state,tuning,draft):
+					hoisting = tuning
+					g.play_sound(g.LATCH,-9.)
+					g.save()
+				else: notice = "Finish the other job first"
 				return
 			if not L.plan_ahead(g.state,planning,draft,bell_order):
 				notice = "Need 195M brass" if g.state.brass<3*L.COST else "Finish the other job first"
@@ -977,7 +1026,20 @@ func bench(v,h,title: String) -> Array:
 	var target := L.seal(tuning)
 	var ready := e==target
 	h.panel(264,110,752,85,h.INK,h.EDGE,14)
-	if planning>=0:
+	if servicing():
+		h.label(264,143,"Bell order %02d   •   %s"%[tuning+1,g.survey.PLACE[tuning]],21,GOLD,true,752)
+		if L.bell(g.state,tuning):
+			if L.maintenance(g.state)!=tuning:
+				h.label(264,174,"Bell seated   •   +%d trade"%L.bell_pay(tuning),18,MINT,true,752)
+				return [title,"Choose the next order or press V to return" if L.next_order(g.state)>=0 else "All available bells seated   •   V to return"]
+			var pct := L.maintenance_progress(g.state)
+			h.label(264,174,"Raising bell   •   %d%%   •   %.2f N·m at hive"%[floori(100*pct),L.load_at(g.state)],18,MINT,false,752)
+			h.panel(302,610,676,18,h.INK,h.EDGE,9)
+			h.draw_line(Vector2(323,619),Vector2(957,619),h.EDGE,8.,true)
+			h.draw_line(Vector2(323,619),Vector2(323+634*pct,619),MINT,8.,true)
+			return [title,"Lift stopped   •   Check the drive" if g.state.Honey.rpm(g.state)<=.001 else "The bell earns +%d trade when it seats"%L.bell_pay(tuning)]
+		h.label(264,174,"Seal and beacon locked   •   +%d trade   •   No brass cost"%L.bell_pay(tuning),18,MINT,false,752)
+	elif planning>=0:
 		h.label(264,143,"Plan %02d   •   %s   •   Copy of %02d"%[planning+1,g.survey.PLACE[planning],tuning+1],21,GOLD,true,752)
 		h.label(264,174,"Seal locked at %s   •   Beacon %s   •   +%d trade"%[label_ratio(target),label_ratio(L.target(planning)),126+(L.bell_pay(planning) if bell_order else 0)],18,MINT,false,752)
 	else:
@@ -1025,27 +1087,29 @@ func plan_panel(h,s) -> Array:
 	var load := L.hoist_load(planning,draft[0])
 	var blocked := bell_order and load>L.HOIST_LIMIT
 	var tint: Color = GOLD if bell_order else MINT
-	h.panel(56,577,173,93,h.INK,tint,14)
-	h.label(56,602,"Remove bell" if bell_order else "Add bell",17,tint,true,173)
-	h.label(56,629,"+%d trade"%L.bell_pay(planning),16,h.WHITE,false,173)
-	h.label(56,653,"+%.1f N·m load"%L.bell_load(planning),15,tint,false,173)
+	if not servicing():
+		h.panel(56,577,173,93,h.INK,tint,14)
+		h.label(56,602,"Remove bell" if bell_order else "Add bell",17,tint,true,173)
+		h.label(56,629,"+%d trade"%L.bell_pay(planning),16,h.WHITE,false,173)
+		h.label(56,653,"+%.1f N·m load"%L.bell_load(planning),15,tint,false,173)
 	h.panel(241,577,258,93,h.INK,h.WHITE,14)
 	var baseline: String = speeds[base[0]]
 	if bell_order:
 		var normal_rpm := L.projection(s,planning,0,base[0]-1).y
 		baseline = "%.1f s"%(60.*L.lift_turns(planning,0)/normal_rpm) if normal_rpm>.001 else "Stall"
-	h.label(241,608,"Original   •   %s"%baseline,18,h.WHITE,true,258)
+	h.label(241,608,"Installed   •   %d teeth"%L.TEETH[base[0]] if servicing() else "Original   •   %s"%baseline,18,h.WHITE,true,258)
 	h.label(241,641,"Reset preview",16,h.WHITE,false,258)
 	h.panel(511,577,258,93,h.INK,GOLD,14)
-	h.label(511,608,"Hoist overloaded" if blocked else "%s   •   195M brass"%action,18,GOLD,true,258)
+	h.label(511,608,"Hoist overloaded" if blocked else "Raise bell" if servicing() else "%s   •   195M brass"%action,18,GOLD,true,258)
 	h.label(511,641,"Hoist   %.2f of %.1f N·m"%[load,L.HOIST_LIMIT] if bell_order else "Three pairs   •   +126 trade",16,h.WHITE,false,258)
 	h.panel(781,577,258,93,h.INK,MINT,14)
-	h.label(781,608,"Plinth   •   Over limit" if blocked else "Plinth   •   %s"%speeds[draft[0]],18,MINT,true,258)
+	h.label(781,608,"Plinth   •   Over limit" if blocked else ("Lift   •   %s" if servicing() else "Plinth   •   %s")%speeds[draft[0]],18,MINT,true,258)
 	h.label(781,641,"Fastest   •   %d teeth"%L.TEETH[best] if is_finite(minimum) else "Check drive",16,h.WHITE,false,258)
 	var help := "Drag from Gallery to Plinth to increase the driver by six teeth" if best>draft[0] else "Drag from Plinth to Gallery to reduce the driver by six teeth"
 	if best==draft[0]: help = "Fastest sealed plinth   •   V to discard" if is_finite(minimum) else "Drive stopped   •   Check the coupling and torque"
 	if blocked: help = "Drag from Plinth to Gallery to reduce hoist torque"
 	var heading := "Bell uses the plinth’s spare groove   •   Wide drum available later" if bell_order else "Tune the plinth   •   Original station stays intact"
+	if servicing(): heading = "Tune the installed gears   •   Hoist limit 6 N·m"
 	return [heading,notice if notice else help]
 
 func open_song(g,i: int):

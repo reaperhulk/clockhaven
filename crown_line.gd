@@ -84,7 +84,7 @@ static func queued(s) -> bool:
 	return active(s) and s.fleet.line.has("next")
 
 static func legal(s,k: int) -> bool:
-	if not open(s) or queued(s) or count(s)>=SIZE*3 or k not in range(3): return false
+	if not open(s) or maintenance(s)>=0 or queued(s) or count(s)>=SIZE*3 or k not in range(3): return false
 	var e := next_power(s)+k-1
 	return absi(e)<=1 and absi(target(next_site(s))-e)<=2-next_stage(s)
 
@@ -146,6 +146,49 @@ static func hoist_load(n: int,k: int) -> float:
 
 static func bell(s,n: int) -> bool:
 	return s.fleet.has("line") and n in s.fleet.line.get("bells",[])
+
+# Old saves have completed stations but no bell orders. The maintenance
+# hoist uses the plinth shaft without adding to the construction count.
+const FIRST_ORDER := 5
+
+static func maintenance(s) -> int:
+	return s.fleet.line.get("maintenance",-1) if s.fleet.has("line") else -1
+
+static func busy(s) -> bool:
+	return active(s) or maintenance(s)>=0
+
+static func needs_bell(s,n: int) -> bool:
+	return n>=FIRST_ORDER and n<count(s)/3 and not missed(s,n) and not bell(s,n)
+
+static func next_order(s,after := -1) -> int:
+	for step in SIZE:
+		var n := (after+step+1)%SIZE
+		if needs_bell(s,n): return n
+	return -1
+
+static func retrofit(s,n: int,gears: Array) -> bool:
+	if not open(s) or s.Post.busy(s) or not needs_bell(s,n) or gears.size()!=3: return false
+	for k in gears:
+		if typeof(k)!=TYPE_INT or k not in range(3): return false
+	if gallery(gears)!=seal(n) or gallery(gears)+gears[2]-1!=target(n): return false
+	if hoist_load(n,gears[0])>HOIST_LIMIT: return false
+	replace_pairs(s,n,gears)
+	var w: Dictionary = s.fleet.line
+	w.maintenance = n
+	w.anchor = s.Honey.travel(s)
+	if not w.has("bells"): w.bells = []
+	w.bells.append(n)
+	s.Honey.tune(s)
+	return true
+
+static func maintenance_travel(s,n: int) -> float:
+	var r := pow(40./28.,s.fleet.line.parts[3*n]-1)
+	return TAU*lift_turns(n,0)/(r*s.Rime.ratio(s))
+
+static func maintenance_progress(s) -> float:
+	var n := maintenance(s)
+	if n<0: return 0.
+	return clampf((s.Honey.travel(s)-s.fleet.line.anchor)/maintenance_travel(s,n),0.,1.)
 
 static func drop_order(s):
 	var w: Dictionary = s.fleet.line
@@ -257,6 +300,8 @@ static func available(s) -> bool:
 	return active(s) and site(s)>=FIRST_DRUM and not s.fleet.line.has("sleeve") and not (stage(s)==0 and bell(s,site(s)))
 
 static func load_at(s) -> float:
+	var n := maintenance(s)
+	if n>=0: return hoist_load(n,s.fleet.line.parts[3*n])*s.Rime.ratio(s)
 	if not active(s): return 0.
 	return torque(s,s.fleet.line.k)*(WIDE if wide(s) else 1.)
 
@@ -306,8 +351,11 @@ static func stroke(s) -> float:
 	return pickup+(travel(s)-pickup)/WIDE
 
 static func limit(s) -> float:
-	if not active(s): return INF
+	if not busy(s): return INF
 	var h: Dictionary = s.fleet.hive
+	var n := maintenance(s)
+	if n>=0:
+		return h.anchor+(s.fleet.line.anchor+maintenance_travel(s,n)-h.travel)/s.Honey.ratio(h.gear)
 	return h.anchor+(s.fleet.line.start+stroke(s)-h.travel)/s.Honey.ratio(h.gear)
 
 static func fit(s,k: int) -> bool:
@@ -321,8 +369,15 @@ static func fit(s,k: int) -> bool:
 	return true
 
 static func finish(s):
-	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
+	if not busy(s) or s.shafts[4]<limit(s)-1e-8: return
 	var w: Dictionary = s.fleet.line
+	var n := maintenance(s)
+	if n>=0:
+		w.bell_trade = w.get("bell_trade",0)+bell_pay(n)
+		w.erase("maintenance")
+		w.erase("anchor")
+		s.Honey.tune(s)
+		return
 	if stage(s)==0 and bell(s,site(s)):
 		w.bell_trade = w.get("bell_trade",0)+bell_pay(site(s))
 	if stage(s)==2 and power(s)==seal(site(s)): w.stars += 1
@@ -364,15 +419,18 @@ static func transfer(parts: Array,source: int,dest: int) -> Array:
 static func refit(s,n: int,trial: Array) -> bool:
 	# Only completed stations can be missed. Their preserved output ratio
 	# leaves the independent branch lifting the next station untouched.
-	if not open(s) or s.Skybridge.busy(s) or not missed(s,n) or trial.size()!=3: return false
+	if not open(s) or maintenance(s)>=0 or s.Skybridge.busy(s) or not missed(s,n) or trial.size()!=3: return false
 	for k in trial:
 		if typeof(k)!=TYPE_INT or k<0 or k>2: return false
 	if gallery(trial)!=seal(n) or gallery(trial)+trial[2]-1!=target(n): return false
+	replace_pairs(s,n,trial)
+	s.fleet.line.stars += 1
+	return true
+
+static func replace_pairs(s,n: int,trial: Array):
 	# The original three pairs define the keyway of the installed output
 	# shaft. Preserve it when replacing gears, including on older saves.
 	var line: Dictionary = s.fleet.line
 	if not line.has("keyways"): line.keyways = {}
 	if not line.keyways.has(n): line.keyways[n] = installed(s,n)
 	for j in 3: line.parts[3*n+j] = trial[j]
-	s.fleet.line.stars += 1
-	return true

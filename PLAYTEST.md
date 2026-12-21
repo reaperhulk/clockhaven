@@ -346,7 +346,8 @@ Compare the three plinth times. Which is the quickest route that still earns a s
 7. With station 6 running from a complete plan, open **Plan station 07**. Does dragging between Gallery and Plinth change the projected time? Which station is still running? Reserve the train, then refund only station 7. Did the remaining queue match your expectation?
 8. For station 8, try a 40-tooth plinth with and without a bell. Can you tell why the clutch blocks one reservation? Shift teeth to the gallery and watch when the bell pays out and the wide drum becomes available.
 9. Press **V** and trace the turning wheels back to Eastworks. Report any gaps or jumps.
-10. While beacon 42 rises, choose **First bridge**. Fit drums that match rim speeds. Is it clear when you can pull the belt and what the haul will cost?
+10. Skip a bell during construction. With its seal lit and the drive free, find **Missed bells**. Tune the gears and raise the bell. Press **V** during the lift. Can you follow it again and see when the reward arrives?
+11. While beacon 42 rises, choose **First bridge**. Fit drums that match rim speeds. Is it clear when you can pull the belt and what the haul will cost?
 
 ### Recovering a gallery seal
 

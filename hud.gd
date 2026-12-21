@@ -4132,7 +4132,14 @@ func controls_menu():
 				["Canopy","Larger drums pay more"],
 				["V","Crown Line overview"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13:
-			if game.north.sunline.line.tuning>=0 and game.north.sunline.line.planning>=0:
+			if game.north.sunline.line.servicing():
+				control_section(670,175,"Bell orders",[
+					["Plinth to Gallery","Reduce hoist torque"],
+					["Installed","Reset the preview"],
+					["Raise bell","Lift using this shaft"],
+					["Next order","Visit another station"],
+					["V","Return to the line"]])
+			elif game.north.sunline.line.tuning>=0 and game.north.sunline.line.planning>=0:
 				control_section(670,175,"Plan next station",[
 					["Add bell","Check the 6 N·m hoist limit"],
 					["Gallery to Plinth","Add six driver teeth"],
