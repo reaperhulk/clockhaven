@@ -773,6 +773,8 @@ The active replay visits each new gallery early and plans the fastest unloaded t
 
 Polish all 60 lenses to unlock **C** in Northreach. Each gallery has six spindles. Link each neighbour through a common intermediate shaft. The first mesh reverses direction and the second restores it. Choose between 24 driving 40 teeth, 32 driving 32, or 40 driving 24 for 42M, 54M or 72M brass. The product of the ratios must match the next spindle's transmission. Each completed link adds five to the northern trade bonus term.
 
+The preview shows the only output pair that will complete the ratio and the combined price. Releasing buys the first pair. Drag the turning middle hub to the right spindle to pay for the matching pair ahead of time. The torque preview replaces the first pair’s load with the second. The clutch engages only when the first keeper seats. A stopped drive holds the order, and saving or leaving the game preserves it. A drag that ends just after seating buys the output directly.
+
 A faster output requires more torque at the input. If the line stalls, shift to Reduction. Once the keeper travels 8% of its path you can seat it by hand. This halves the remaining travel and cuts the reflected load by 45%. The active route chooses the fastest viable output and seats every keeper. The exploratory route minimizes purchase price and assists only the second mesh of each link.
 
 The replay checks phase and direction, axial clearance, clutch disengagement, overload recovery, shifting, save and reload, and agreement between offline travel and quarter-second steps. It compares draw calls and primitive counts with and without batching in the finished overview.

@@ -38,14 +38,54 @@ static func gain(s,k: int) -> float:
 	return s.Rime.ratio(s)*s.Cross.factor(input_power(s)+k-1)
 
 static func demand(s,k: int) -> float:
-	var n := count(s)
-	return (10.+2.*(n/10)+4.*(n%2))*gain(s,k)
+	return reflected(count(s),gain(s,k))
+
+static func reflected(n: int,ratio: float) -> float:
+	return (10.+2.*(n/10)+4.*(n%2))*ratio
 
 static func turns(s) -> float:
 	return 1.75+.125*(count(s)/10)+.25*(count(s)%2)
 
+# Once the input is selected the target spindle fixes the output teeth.
+static func matching(s,k: int) -> int:
+	return goal(s)-source(s)+2-k
+
+static func output_quote(s) -> Vector3:
+	var power: float = s.Rime.ratio(s)*s.Cross.factor(goal(s))
+	return s.Rain.forecast(s,reflected(count(s)+1,power)-load_at(s))
+
+static func queued(s) -> bool:
+	return active(s) and s.fleet.sync.has("output")
+
+static func book(s) -> bool:
+	if not active(s) or count(s)%2 or queued(s) or s.Honey.pending(s): return false
+	var b: Dictionary = s.fleet.sync
+	var k := matching(s,b.kits.back())
+	if s.brass<PRICE[k]: return false
+	s.brass -= PRICE[k]
+	b.output = k
+	return true
+
+static func lesson(s) -> Array:
+	var n := count(s)
+	if n==SIZE: return ["Open the Belfry   [5]","All 25 links turning"]
+	if not active(s):
+		if n%2: return ["Drag gold to the matching pair","Complete the link for +5 trade"]
+		return ["Drag gold to a ratio","Each link earns +5 trade   •   25 open the Belfry"]
+	if not s.couplings[4] or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.:
+		return ["Engage reduction","The gears keep their progress"]
+	if n%2==0 and not queued(s):
+		return ["Drag the middle hub to the right","Queue the matching output while the input turns"]
+	if can_assist(s): return ["Drag gold to the teal pin","Halve remaining travel and cut load by 45%"]
+	return ["Output queued" if queued(s) else "Finishing the link","%d%% seated   •   +5 trade per link"%int(100*fraction(s))]
+
 static func fit(s,k: int) -> bool:
 	if not legal(s,k) or s.brass<PRICE[k] or s.Honey.pending(s): return false
+	s.brass -= PRICE[k]
+	engage(s,k)
+	return true
+
+static func engage(s,k: int):
 	if not s.fleet.has("sync"):
 		s.fleet.sync = {"done":0,"load":0.,"kits":[],"anchors":{},"assists":0}
 	var b: Dictionary = s.fleet.sync
@@ -61,9 +101,7 @@ static func fit(s,k: int) -> bool:
 	if n%10==0: b.anchors[left] = b.start
 	if n%2: b.anchors[left+1] = b.start
 	b.kits.append(k)
-	s.brass -= PRICE[k]
 	s.Honey.tune(s)
-	return true
 
 # Each collet keeps the exact orientation left by its final polish.
 # A friction clutch couples it to the running shaft without a phase jump.
@@ -106,4 +144,8 @@ static func finish(s):
 	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
 	s.fleet.sync.load = 0.
 	s.fleet.sync.done += 1
-	s.Honey.tune(s)
+	if s.fleet.sync.has("output"):
+		var k: int = s.fleet.sync.output
+		s.fleet.sync.erase("output")
+		engage(s,k)
+	else: s.Honey.tune(s)

@@ -4289,10 +4289,10 @@ func controls_menu():
 		elif game.north.span.inside:
 			advice = [
 				"Match the next spindle in two steps. Drag from the gold hub to preview each pair.",
-				"Pull away to cancel. Once the gears turn, chase the teal pin to seat the keeper sooner."]
+				"While the input turns, drag the middle hub right to buy the matching output."]
 			control_section(670,175,"Confluence   [C]",[
 				["Gold → ratio","Fit the first pair"],
-				["Second pair","Match the next spindle"],
+				["Middle hub → right","Queue the matching pair"],
 				["First number","Driving teeth"],
 				["Second number","Driven teeth"],
 				["Gold → moving pin","Seat the keeper faster"],

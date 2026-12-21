@@ -180,7 +180,7 @@ func option(g,n: int,p: Vector2) -> int:
 	return -1
 
 func stalled(s) -> bool:
-	return S.active(s) and s.Honey.forecast(s,s.Honey.gear(s)).z<=0.
+	return S.active(s) and (not s.couplings[4] or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.)
 
 func press(g,p: Vector2) -> bool:
 	held = -1
@@ -196,6 +196,8 @@ func press(g,p: Vector2) -> bool:
 	stage = S.count(s)
 	if stage==S.SIZE: return true
 	if stalled(s) and SHIFT.has_point(p): held = 2
+	elif stage%2==0 and S.active(s) and not S.queued(s) and point(g,stage,1).distance_to(p)<48:
+		held = 3
 	elif point(g,stage,0).distance_to(p)<57: held = 1 if S.active(s) else 0
 	return true
 
@@ -211,7 +213,21 @@ func release(g,p: Vector2):
 	if action==10 or action==11:
 		if action==11 or LINK.has_point(p): g.north.view_sync(g)
 		return
-	if not inside or action<0 or stage!=S.count(s): return
+	if not inside or action<0: return
+	if action==3:
+		if not output_box(g,stage).has_point(p): return
+		# The input may seat under the pointer during a slow drag.
+		var next := S.count(s)
+		if next!=stage and (next!=stage+1 or S.active(s)): return
+		var k := S.matching(s,s.fleet.sync.kits[stage])
+		if not (S.book(s) if next==stage else S.fit(s,k)):
+			explain("Finish the Apiary queue" if s.Honey.pending(s) else "Need %dM brass"%(S.PRICE[k]/1000000))
+			return
+		until = 0
+		g.play_sound(g.SEAT,-6.)
+		g.save()
+		return
+	if stage!=S.count(s): return
 	until = 0
 	if action==2:
 		if not SHIFT.has_point(p) or not stalled(s): return
@@ -234,6 +250,9 @@ func release(g,p: Vector2):
 	g.play_sound(g.LATCH if action==1 else g.SEAT,-6.)
 	g.save()
 
+func output_box(g,n: int) -> Rect2:
+	return Rect2(point(g,n+1,1)-Vector2(83,36),Vector2(166,72))
+
 func overlay(h) -> Array:
 	var g = h.game
 	var map = g.north
@@ -244,12 +263,12 @@ func overlay(h) -> Array:
 	if n==S.SIZE:
 		h.panel(449,584,382,64,h.INK,h.GOLD,15)
 		h.label(449,624,"Belfry   [5]   →",21,h.GOLD,true,382)
-		return [title,"Five galleries linked   •   %d manual assists   •   V for overview"%s.fleet.sync.assists]
+		return [title,"+125 trade   •   %d assists   •   Open the Belfry to arrange the bells"%s.fleet.sync.assists]
 	var a := point(g,n,0)
 	var b := point(g,n,1)
 	var pointer: Vector2 = map.pointer if held>=0 else h.mouse
 	var live := S.active(s)
-	var help := "Drag gold to a ratio   •   Match the next spindle in two steps"
+	var help := "Drag gold to a ratio   •   +5 trade per link   •   25 unlock the Belfry"
 	if n%2: help = "Drag gold to the matching gear on the next spindle"
 	title = "Gallery %d   •   Link %d / 25   •   %s"%[1+n/10,1+n/2,"Output" if n%2 else "Input"]
 	var current: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
@@ -277,6 +296,10 @@ func overlay(h) -> Array:
 				h.ring(q,27,h.MINT)
 				q = Vector2(640,616)
 				help = "Release to fit   •   Pull away to cancel"
+				if n%2==0:
+					var output := S.matching(s,k)
+					var teeth: int = s.Cross.TEETH[output]
+					help = "Next %d → %d   •   %dM total   •   Release to buy input only"%[teeth,64-teeth,(S.PRICE[k]+S.PRICE[output])/1000000]
 			h.panel(q.x-83,q.y-36,166,72,h.INK,tint,13)
 			h.label(q.x-83,q.y-12,"%d → %d   %.2f×"%[t,64-t,next],16,tint,true,166)
 			var sub := "Cannot match"
@@ -298,13 +321,37 @@ func overlay(h) -> Array:
 			h.ring(target,25,h.MINT)
 			h.draw_circle(target,8,h.MINT)
 			help = "Drag the gold hub to the moving teal pin to seat the keeper"
-			mode = "Hand assist ready"
+			mode = "Gold → teal pin   •   Half the travel, 45% less load"
 		else: help = "Collar travel follows the driven wheel"
 		h.label(416,645,mode,16,h.MINT,false,448)
+		if n%2==0:
+			var k := S.matching(s,s.fleet.sync.kits[n])
+			var teeth: int = s.Cross.TEETH[k]
+			var box := output_box(g,n)
+			var q := box.position
+			var paid := S.queued(s)
+			var dragging := held==3 and stage==n
+			var lit := dragging and box.has_point(pointer)
+			var col: Color = h.MINT if paid or lit else h.GOLD
+			if not paid:
+				h.draw_circle(b,23,h.INK)
+				h.cog(b,16,h.GOLD)
+				if dragging and b.distance_to(pointer)>25: map.arrow(h,b.move_toward(pointer,24),pointer,h.GOLD,false)
+				help = "Drag the middle hub right to queue the matching output"
+				if lit: help = "Release to buy output   •   It starts as soon as the input seats"
+			elif S.can_assist(s): help = "Output queued   •   Drag gold to the moving teal pin"
+			else: help = "Output paid   •   The matching pair starts when the input seats"
+			var quote := S.output_quote(s)
+			h.panel(q.x,q.y,166,72,h.INK,col,13)
+			h.label(q.x,q.y+23,"%d → %d   %.2f×"%[teeth,64-teeth,goal],16,col,true,166)
+			h.label(q.x,q.y+44,"Queued" if paid else "Queue   •   %dM"%(S.PRICE[k]/1000000),16,h.WHITE,true,166)
+			h.label(q.x,q.y+62,"%.1f / %.1f N·m"%[quote.x,quote.y] if quote.z>0. else "Would stall",15,h.FAINT,false,166)
 		if stalled(s):
 			h.panel(456,593,368,58,h.PANEL,h.GOLD,12)
 			h.label(456,629,"Engage reduction",20,h.GOLD,true,368)
 			help = "Stalled   •   Shift into reduction to restore motion"
+	if n and not live and n%2==0 and held<0:
+		help = "+%d trade   •   Belfry %d / 25   •   Drag gold to a ratio"%[5*(n/2),n/2]
 	if held in [0,1] and a.distance_to(pointer)>30: map.arrow(h,a.move_toward(pointer,31),pointer,h.GOLD,false)
 	if Time.get_ticks_msec()<until: help = notice
 	return [title,help]

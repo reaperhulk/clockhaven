@@ -15,6 +15,7 @@ func run():
 	settle()
 	if "--exchange" in OS.get_cmdline_user_args(): await exchange()
 	else: await chapter(preload("res://tests/optics.gd"))
+	if "--links" in OS.get_cmdline_user_args(): await links()
 	report_captures()
 	for player in game.sounds: player.stop()
 	game.queue_free()
@@ -156,3 +157,97 @@ func exchange():
 	assert(closest>1.8)
 	print("Exchange | 30 throws × 201 poses | min separation ",closest)
 	print("PASS: Luminarium exchange | ",o.done," lenses | ",o.routed-routed," automatic transfers")
+
+const Sync = preload("res://synchronizer.gd")
+
+func links():
+	var s = game.state
+	var v = map.span
+	var suite = preload("res://tests/synchronizer.gd").new()
+	key(KEY_S)
+	settle()
+	await capture("lit")
+	visit(v.LINK.get_center())
+	settle()
+	assert(v.inside)
+	var entered := elapsed
+	for link in 25:
+		settle()
+		var n := link*2
+		var k: int = suite.choose(s,true)
+		var output := Sync.matching(s,k)
+		var a: Vector2 = v.point(game,n,0)
+		var b: Vector2 = v.point(game,n,1)
+		var q: Vector2 = v.output_box(game,n).get_center()
+		assert(Rect2(90,211,1100,340).has_point(q))
+		if not link: await capture("link")
+		click(a,true,false)
+		move_to(v.port(game,n,k))
+		wait_for_drive(.2)
+		if not link: await capture("cost")
+		click(v.port(game,n,k),false,false)
+		wait_for_drive(.25)
+		assert(Sync.active(s) and not Sync.queued(s))
+		var quote := Sync.output_quote(s)
+		if not link:
+			assert(game.survey.goal(s,28,-1)[0].contains("middle"))
+			var poor = s.simulation_copy()
+			poor.brass = 0
+			assert(not Sync.book(poor))
+			pull(b,b+Vector2.DOWN*110)
+			assert(not Sync.queued(s))
+			await capture("queue")
+		click(b,true,false)
+		assert(v.held==3)
+		move_to(q)
+		if not link: await capture("aim")
+		if link==1:
+			for tick in 600:
+				if not Sync.active(s): break
+				wait_for_drive(.25)
+			assert(not Sync.active(s))
+		var funds: float = s.brass
+		var phase := Sync.fraction(s)
+		click(q,false,false)
+		assert(is_equal_approx(funds-s.brass,Sync.PRICE[output]))
+		assert(not Sync.book(s))
+		if link!=1:
+			assert(Sync.queued(s) and Sync.fraction(s)==phase and s.fleet.sync.kits.size()==n+1)
+		if not link:
+			for tick in 60:
+				if Sync.can_assist(s): break
+				wait_for_drive(.25)
+			assert(Sync.can_assist(s))
+			phase = Sync.fraction(s)
+			await capture("paid")
+			var other = s.simulation_copy()
+			if OS.get_environment("NORTH_SAVE_TEST")=="1":
+				assert(s.save_game()==OK)
+				other = s.get_script().new()
+				other.restore(0.)
+			assert(Sync.queued(other))
+			other.couplings[4] = 0
+			other.advance_offline(300.)
+			assert(Sync.queued(other) and is_equal_approx(phase,Sync.fraction(other)))
+			other.couplings[4] = s.couplings[4]
+			other.advance_offline(300.)
+			assert(Sync.count(other)==2 and other.fleet.sync.kits==[k,output])
+		var seen := false
+		for tick in 600:
+			if Sync.count(s)==n+2: break
+			wait_for_drive(.25)
+			if not seen and Sync.count(s)==n+1:
+				seen = true
+				assert(Sync.active(s) and not Sync.queued(s))
+				assert(s.fleet.sync.kits[n+1]==output and quote.is_equal_approx(s.Rain.forecast(s,0.)))
+				suite.check(self)
+				if not link: await capture("automatic-link")
+			if Sync.can_assist(s):
+				pull(v.point(game,Sync.count(s),0),v.pin(game,Sync.count(s)))
+		assert(seen and Sync.count(s)==n+2)
+		if not link:
+			settle()
+			await capture("reward")
+	assert(s.Peal.open(s) and s.fleet.sync.assists==49)
+	await capture("belfry-open")
+	print("PASS: Linked outputs | 25 links | ",elapsed-entered," seconds | ",s.fleet.sync.assists," assists")

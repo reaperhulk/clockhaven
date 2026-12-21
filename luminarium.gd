@@ -523,7 +523,10 @@ func overlay(h) -> Array:
 	if done>=60:
 		h.panel(445,584,390,65,h.INK,h.GOLD,14)
 		h.label(445,624,"Confluence   [C]",21,h.GOLD,true,390)
-		return [title,"All five galleries lit   •   V to see the full line"]
+		var links: int = s.Sync.count(s)/2
+		if links==25: return [title,"All five galleries linked   •   Open the Belfry with 5"]
+		if not links: return [title,"Open Confluence to link the spindles   •   25 links unlock the Belfry"]
+		return [title,"Continue in Confluence   •   %d / 25 links to the Belfry"%links]
 	var jobs: Dictionary = o.jobs
 	var step := 0
 	var tip := "Drag a glass blank to a spindle   •   Grind, bevel, then polish"
