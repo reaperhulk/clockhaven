@@ -429,8 +429,8 @@ func on_rim(p: Vector2) -> bool:
 func viaduct() -> bool:
 	return region==5 and state.projects[4]==0
 
-func dial_ready() -> bool:
-	return state.dial_remaining(region)>1e-7
+func dial_ready(copper := false) -> bool:
+	return state.dial_remaining(region,copper)>1e-7
 
 # Match the face casting's radial blend and the vertical lift cam.
 # Project the end of the stroke at its future height so it stays put.
@@ -491,7 +491,7 @@ func socket_pin_vector(p: Vector2, index: int) -> Vector2:
 	return (p-socket_pin_center(index))/Vector2(1,-view_sine)
 
 func socket_pin_at(p: Vector2) -> int:
-	if not state.socket_drive(region) or not dial_ready() or on_dial_handle(p): return -1
+	if not state.socket_drive(region) or not dial_ready(true) or on_dial_handle(p): return -1
 	var radius := socket_pin_radius()
 	for i in 3:
 		var distance := socket_pin_vector(p,i).length()
@@ -1081,7 +1081,7 @@ func drag_rim(p: Vector2):
 	if turning_rim!=region: return
 	if pulling_sail:
 		if not sail_ready(): return
-	elif not (turning_pinion and early_pinion()) and not (dial_ready() if turning_dial else rim_ready()): return
+	elif not (turning_pinion and early_pinion()) and not (dial_ready(socket_pin>=0) if turning_dial else rim_ready()): return
 	if stripe_grip:
 		var step := orbit_grip.pull(p)
 		var left: float = state.pinion_remaining(region)
@@ -1179,9 +1179,13 @@ func advance_rim(p: Vector2, delta: float):
 			delta += crank_pending
 			var radius := socket_pin_radius() if socket_pin>=0 else dial_radius()
 			var tolerance := minf(.14,1.5/maxf(1,radius*view_sine))
-			var left: float = state.dial_remaining(region)
+			var left: float = state.dial_remaining(region,socket_pin>=0)
 			if socket_pin>=0:
 				left *= absf(state.drum_step(state.Train.SOCKET_PIN))
+				# Two rounded pointer samples can miss the copper stop by
+				# one pixel. Charge the correction to the same governor.
+				if delta>0 and absf(left-delta)<tolerance and state.first_roof_remaining(region)>0:
+					delta = left
 			else:
 				# Both the initial grip and the last sample may be rounded.
 				# Seat only at the actual gold target, still under the governor.
@@ -1240,8 +1244,8 @@ func advance_rim(p: Vector2, delta: float):
 	elif turning_dial:
 		# Projecting the exact stop through the camera can leave a
 		# subpixel gap. Seat it before waiting for another event.
-		var left: float = state.dial_remaining(region)*state.dial_ratio(region)
-		moved_by = state.turn_dial(left if delta>0 and absf(left-delta)<0.00001 else delta,region)
+		var left: float = state.dial_remaining(region,socket_pin>=0)*state.dial_ratio(region)
+		moved_by = state.turn_dial(left if delta>0 and absf(left-delta)<0.00001 else delta,region,socket_pin>=0)
 	else:
 		moved_by = state.turn_rim(region,delta,rim_takeover)
 		# The first forward stroke holds the clutch through payment.
@@ -1251,7 +1255,7 @@ func advance_rim(p: Vector2, delta: float):
 		if turning_dial: rim_angle = dial_vector(p).angle()
 		hud.timer = 0
 		hud.quote_age = INF
-		var ready := sail_ready() if pulling_sail else (dial_ready() if turning_dial else rim_ready())
+		var ready := sail_ready() if pulling_sail else (dial_ready(socket_pin>=0) if turning_dial else rim_ready())
 		if priming: ready = early_pinion()
 		# A fresh grip is required on the mast above the rail.
 		if seating_rail and not state.seating_quay(): ready = false
@@ -2510,7 +2514,7 @@ func district_roof_subject() -> bool:
 	if region==3:
 		if state.projects[2] in [0,2,3]: return true
 		return state.projects[2]==1 and state.assembling(6) and state.progress(6)>=state.HAND_LIMIT-1e-8
-	if region==1 and state.socket_drive(1): return dial_ready() or (state.jobs.has(4) and state.progress(4)>=state.DIAL_STOP)
+	if region==1 and state.socket_drive(1): return dial_ready(true) or (state.jobs.has(4) and state.progress(4)>=state.DIAL_STOP)
 	if globe_view() or sail_view(): return true
 	if region==2 and state.socket_drive(2): return true
 	if early_pinion(): return true

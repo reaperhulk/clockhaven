@@ -790,6 +790,7 @@ func facade(m, parent, h: float, label: String):
 		row_metal = ShaderMaterial.new()
 		row_metal.shader = TERRACE_SHADER
 		row_metal.set_shader_parameter("painted_batch",true)
+		row_metal.set_shader_parameter("paint_by_rise",true)
 	m.attach(parent,city.metal if preview_build else row_metal).name = label
 
 static func lantern_rise(index: int) -> float:

@@ -607,7 +607,17 @@ func seating_quay() -> bool:
 func quay_drive(region: int) -> bool:
 	return region==4 and (seating_quay() or (jobs.has(7) and (projects[3]<3 or progress(7)>=RAIL_START-1e-8)))
 
-func dial_remaining(region := 2) -> float:
+# The exposed 12-tooth pinions can seat the first roof while the
+# center key is still locked. Measure the stop on the same drum as
+# the rim, so regripping, reordering and payment retain the work.
+func first_roof_remaining(region: int) -> float:
+	if order!=region or not socket_drive(region) or brass>=tooling_price(region): return 0.
+	var seat := hand_stop(region)
+	var work: float = prepared[region-1]
+	if work<seat-1e-7: return 0.
+	return maxf(0.,seat*ROW_SPAN/HAND_LIMIT-work)
+
+func dial_remaining(region := 2, copper := false) -> float:
 	if dial_pinion_stage(region) or spire_pinion(region): return 0
 	if dome_drive(region):
 		return maxf(0,jobs[5].left-jobs[5].angle*(1-DOME_STOP))
@@ -616,7 +626,7 @@ func dial_remaining(region := 2) -> float:
 		return maxf(0,jobs[8].left-jobs[8].angle*(1-RING_STOP))
 	var price := 0 if region==3 and projects[2]!=1 else tooling_price(region)
 	if price or finial_drive(region) or (region==4 and seating_quay()):
-		if brass<price: return 0
+		if brass<price: return first_roof_remaining(region) if copper else 0.
 		var id := region+3
 		var work := progress(id)
 		var stop := tooling_stop(region)
@@ -661,10 +671,10 @@ func dial_remaining(region := 2) -> float:
 	if not jobs.has(id) or progress(id)<HAND_LIMIT-1e-8: return 0
 	return maxf(0,jobs[id].left-jobs[id].angle*(1.0-DIAL_STOP))
 
-func turn_dial(radians: float, region := 2) -> float:
+func turn_dial(radians: float, region := 2, copper := false) -> float:
 	if radians<=0 or not is_finite(radians): return 0
 	var ratio := dial_ratio(region)
-	return _hand_travel(region,radians/ratio,dial_remaining(region))*ratio
+	return _hand_travel(region,radians/ratio,dial_remaining(region,copper))*ratio
 
 # Seat the journal first. Each paddle radian back-drives two input
 # radians before the coupling reaches its halfway detent.

@@ -966,6 +966,37 @@ func guide_travel() -> float:
 		return (s.VIADUCT_SEAT-s.progress(8))*s.jobs[8].angle*s.dial_ratio(5)
 	return s.dial_remaining(game.region)*s.dial_ratio(game.region)
 
+# Always leave one usable grip visible before the center key unlocks.
+# A hovered pin takes priority. Otherwise prefer the one nearest the front.
+func first_roof_path() -> PackedVector2Array:
+	var s = game.state
+	var ratio: float = absf(s.drum_step(s.Train.SOCKET_PIN))
+	var left: float = s.first_roof_remaining(game.region)*ratio
+	var best := PackedVector2Array()
+	if left<=1e-7: return best
+	var selected: int = game.socket_pin if game.turning_dial else game.socket_pin_at(mouse)
+	var scale := Vector2(1,game.view_sine)
+	var radius: float = game.socket_pin_radius()*.9
+	var panel := torque_panel().grow(11)
+	var depth := -INF
+	var span: float = s.hand_stop(game.region)*(s.ROW_SPAN/s.HAND_LIMIT-1.)*ratio
+	for i in 3:
+		if selected>=0 and i!=selected: continue
+		var center: Vector2 = game.socket_pin_center(i)
+		if center.y<=depth: continue
+		var side: float = ((center-game.dial_center())/scale).angle()
+		var start := side-span*.5+left
+		if game.socket_pin==i and game.rim_valid: start = -game.rim_angle-game.ratchet_slack+game.dial_slip
+		var arc := PackedVector2Array()
+		for j in 41:
+			var p := center+Vector2.from_angle(start-left*j/40.)*scale*radius
+			if panel.has_point(p) or not Rect2(13,117,1254,575).has_point(p): break
+			arc.append(p)
+		if arc.size()!=41 or game.socket_pin_at(arc[0].round())!=i: continue
+		best = arc
+		depth = center.y
+	return best
+
 func dial_guide():
 	var s = game.state
 	if s.socket_drive(game.region):
@@ -1269,6 +1300,7 @@ func fitting_path() -> PackedVector2Array:
 	var path := PackedVector2Array()
 	if game.region==1 and game.rim_ready() and game.rim_radius()>30 and not game.connected_drag:
 		return sunwheel_arc()
+	if game.state.first_roof_remaining(game.region)>1e-7: return first_roof_path()
 	if game.region==1 and game.sail_ready():
 		var remaining: float = game.state.sail_remaining()
 		for i in 41: path.append(game.sail_mark(remaining*i/40.0))
@@ -1808,7 +1840,11 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			recovery_guide(line,selected if plan.release else 1)
 	elif route.y and route.y!=selected:
 		recovery_guide(line,route.y)
-	if game.early_pinion() and not game.connected_drag and game.pinion_clear():
+	if s.first_roof_remaining(region)>1e-7 and not game.connected_drag:
+		if not stroke.is_empty():
+			draw_turn(stroke,CORAL if game.dial_slip>.3 else MINT)
+			ring(stroke[-1],7,GOLD)
+	elif game.early_pinion() and not game.connected_drag and game.pinion_clear():
 		pinion_guide(s)
 	elif game.dial_ready() and not game.connected_drag and not game.crank_blocked(): dial_guide()
 	if game.gate_ready() and not game.connected_drag and not game.gate_blocked():
@@ -3709,6 +3745,14 @@ func world():
 		if game.region==4 and s.projects[3]==3 and s.jobs.has(7) and s.couplings[3] and not game.connected_drag:
 			if s.progress(7)>=s.RAIL_STOP-1e-8: help = "Motor launching the last balloon"
 			elif s.progress(7)>=s.TOW_STOP-1e-8 and not game.dial_ready(): help = "First balloon filling   •   Watch for the teal rail"
+		if s.first_roof_remaining(game.region)>1e-7 and not game.connected_drag:
+			help = "Turn a copper gear counterclockwise to raise the first roof"
+			if stroke.is_empty(): help = "Press F to see the copper gears"
+			if game.socket_pin>=0:
+				help = "12 teeth drive 32   •   Turn counterclockwise to 34%"
+				if game.dial_slip>.3: help = "Clutch slipped   •   Regrip the copper gear and slow down"
+		elif s.order==game.region and s.socket_drive(game.region) and not game.connected_drag and s.assembling(k+4) and s.roofs_seated(s.progress(k+4))==1 and not game.dial_ready():
+			help = "First roof up   •   "+tool_hint(s,game.region,s.tooling_price(game.region))
 		if game.dial_ready() and not game.connected_drag:
 			var drive := "Clock"
 			var action := "Turn the teal roof"

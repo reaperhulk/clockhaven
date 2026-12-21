@@ -16,6 +16,16 @@ func sample(p: Vector2, held := false):
 	frame += 1
 
 func run():
+	var early := "--first-roof" in OS.get_cmdline_user_args()
+	if early or not film:
+		if film: DirAccess.make_dir_recursive_absolute(film)
+		for district in [1,2]:
+			await first_roof(district)
+			game.free()
+	if early:
+		print("PASS: first roofs")
+		quit()
+		return
 	if film and "--rim" in OS.get_cmdline_user_args():
 		await exercise(false)
 		game.free()
@@ -45,6 +55,102 @@ func run():
 		await exercise(true)
 	print("PASS: Terraces | center gear, crown through payment and powered regrip")
 	quit()
+
+# Follow the suggested copper grip before the center handle is funded.
+# Exercise the actual price gate, whole-pixel input, gear phase and
+# continuation on the same drum after fitting a different local pair.
+func first_roof(district: int):
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [2,2,0,0] if district==1 else [3,2,1,0]
+	if district==2: s.projects[0] = 3
+	game.island.populate(s)
+	game._process(3)
+	game.fly_to(district)
+	settle()
+	var k := district-1
+	var id := district+3
+	s.brass = 0
+	assert(s.stage(district,1))
+	assert(not game.dial_ready(true))
+	s.turn_rim(district,TAU)
+	game._process(.05)
+	assert(game.dial_ready(true) and not game.dial_ready() and not s.turn_dial(1,district))
+	if not film:
+		# Reach the key price with a pinion in hand. The same drag
+		# continues to the new stop, with no jump or extra credit.
+		var before = s.simulation_copy()
+		var early: PackedVector2Array = game.hud.fitting_path()
+		var first := early[0].round()
+		button(first,true)
+		assert(game.socket_pin>=0)
+		for j in range(1,17):
+			move(early[j].round())
+			game._process(1./24)
+		game._process(1./24)
+		assert(game.crank_pending==0)
+		var phase: float = s.shafts[k]
+		s.brass = s.tooling_price(district)
+		game._process(0)
+		assert(game.dial_ready() and game.socket_pin>=0 and s.shafts[k]==phase,str([game.socket_pin,s.shafts[k],phase,s.progress(id),game.dial_ready()]))
+		for j in range(17,41):
+			move(early[j].round())
+			game._process(1./24)
+		assert(game.socket_pin>=0 and absf(s.progress(id)-s.ROW_SPAN)<.005)
+		button(early[-1],false)
+		game.state = before
+		s = before
+		game._process(0)
+	var origin: float = s.shafts[k]
+	var dock: Node3D = game.island.districts.docks[district]
+	var wheel := dock.find_child("SocketWheel",true,false) as Node3D
+	var pin := dock.find_child("SocketPinion",true,false) as Node3D
+	if film:
+		cursor = preload("res://tests/pointer.gd").new()
+		game.hud.add_child(cursor)
+		for j in 24: await sample(Vector2(274,520))
+	game.act("focus_roof")
+	settle()
+	game._process(.05)
+	assert(game.roof_focused)
+	var path: PackedVector2Array = game.hud.fitting_path()
+	assert(path.size()==41)
+	var grip := path[0].round()
+	if film:
+		for j in 24: await sample(Vector2(274,520).lerp(grip,smoothstep(0,23,j)))
+	button(grip,true)
+	assert(game.socket_pin>=0)
+	for j in range(1,path.size()):
+		var p := path[j].round()
+		move(p)
+		await sample(p,true)
+		if j==12:
+			# Let the governor consume any rounding from the last pixel.
+			await sample(p,true)
+			var held: float = s.shafts[k]
+			move(path[9].round())
+			move(p)
+			assert(absf(s.shafts[k]-held)<.00001)
+		assert(absf(angle_difference(32*wheel.rotation.y+12*pin.rotation.y,PI))<.0001)
+		assert(game.dial_slip==0)
+	button(path[-1].round(),false)
+	assert(s.roofs_seated(s.progress(id))==1 and is_equal_approx(s.progress(id),s.ROW_SPAN))
+	assert(not game.dial_ready(true) and not game.dial_ready())
+	assert(is_equal_approx(s.shafts[k]-origin,s.hand_stop(district)*(s.ROW_SPAN/s.HAND_LIMIT-1)))
+	if film:
+		for j in 32: await sample(path[-1]+Vector2(48,56)*smoothstep(0,18,j))
+	var retained: float = s.prepared[k]
+	s.cancel_order()
+	assert(not s.first_roof_remaining(district) and s.stage(district,2))
+	assert(s.prepared[k]==retained and not game.dial_ready(true))
+	s.brass = s.tooling_price(district)
+	assert(game.dial_ready() and s.turn_dial(TAU,district)>0)
+	assert(is_equal_approx(s.progress(id),s.SOCKET_SEAT))
+	print("First roof ",district," | shaft ",retained-s.hand_stop(district)," | swap and center handoff")
 
 func exercise(split: bool):
 	game = preload("res://main.tscn").instantiate()

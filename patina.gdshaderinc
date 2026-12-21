@@ -21,6 +21,8 @@ uniform float bounce = 0.0;
 varying vec3 local_point;
 #ifdef TERRACE
 varying float window_heat;
+uniform bool paint_by_rise = false;
+varying float roof_paint;
 #endif
 
 #ifdef BRIDGE_TRACE
@@ -42,6 +44,8 @@ void vertex() {
 	float rise = length(MODEL_MATRIX[1].xyz) / max(0.0001, length(MODEL_MATRIX[0].xyz));
 	// Spires open over an already lit socket. Their glass stays lit.
 	window_heat = COLOR.a > 0.01 ? 1.0 : smoothstep(0.92,1.0,rise);
+	// Fully seated houses regain their colors ahead of the rest of the row.
+	roof_paint = paint_by_rise ? smoothstep(0.72,1.0,rise) : 0.0;
 #endif
 	local_point = VERTEX;
 #ifdef HANDWHEEL
@@ -77,6 +81,9 @@ void fragment() {
 	vec3 sleeping = chalk_finish(NORMAL,VIEW_MATRIX,base,starting_warmth);
 #else
 	float tint = saturation;
+#ifdef TERRACE
+	tint = max(tint,roof_paint);
+#endif
 #ifdef TIMING_INDEX
 	// The cyan spoke remains a fixed reference during engagement.
 	if (base.g > base.r + 0.25 && base.b > base.r + 0.25) tint = 1.0;
