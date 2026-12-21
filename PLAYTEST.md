@@ -316,7 +316,7 @@ For a repeatable 5-second capture, set `POST_FILM` to an empty directory and use
 Choose **Display → Choose chapter → Sky Bells** for a temporary session. This save has both winches, all 78 deliveries and no optional Duets.
 
 1. Keep start beat 1. From W, tap the next four bells along the bottom row in order, then W. Choose **Ride along**. Do the four notes line up with the car stopping and the bells dropping into the roof?
-2. Switch the starting beat and try to find a second combination without the hints in F1. Can you tell which number is the required beat and which is the stop order?
+2. While the first phrase plays, choose **Compose next**. Try a wrong starting beat. Can you correct it and queue the last two bells along the bottom row before the car gets back? Can you tell which number is the required beat and which is the stop order?
 3. In Mirror, the hand runs backwards. In Counterpoint, a vertical span advances the hand twice. Can you predict one route before the teal rings appear? Does changing a Skywire connection feel worth the work?
 
 To capture the first phrase with game audio, use a fresh temporary save directory and run

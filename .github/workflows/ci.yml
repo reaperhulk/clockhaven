@@ -717,6 +717,11 @@ jobs:
           NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/choir-auto" python3 tools/check_godot.py --timeout 180 --expect "PASS: 31 lead scores" godot --headless --script tests/focused_route.gd -- score --explore --quartets
           NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/choir-bass" python3 tools/check_godot.py --timeout 180 --expect "PASS: Bass contacts" godot --headless --script tests/focused_route.gd -- score --explore --quartets --bass
 
+      - name: Compose the next Sky Bells phrase during a moving performance
+        if: matrix.suite == 'hands-on'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/compose-next" python3 tools/check_godot.py --timeout 180 --expect "PASS: queued phrases" godot --headless --script tests/focused_route.gd -- skybells --queue-bells
+
       - name: Validate Crown Line through Songlines models and recordings
         if: matrix.suite == 'hands-on'
         run: |

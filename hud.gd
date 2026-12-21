@@ -4173,6 +4173,7 @@ func controls_menu():
 				["Number","Required arrival beat"],
 				["Start 1–6","Choose the first beat"],
 				["Teal ring","Reachable on this beat"],
+				["Compose next","Queue during playback"],
 				["Tap in order","Link up to four bells"],
 				["Tap a stop","Undo from that stop"],
 				["W / E","Play from that winch"]])

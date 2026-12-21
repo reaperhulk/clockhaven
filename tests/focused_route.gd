@@ -2,6 +2,7 @@ extends "res://tests/industrial_route.gd"
 ## Run the campaign's actual gestures against one shipped chapter save.
 ## The opening view and the entry gesture are part of each test.
 const FOCUSED_SUITES := {
+	"skybells": preload("res://tests/skybells.gd"),
 	"post": preload("res://tests/post.gd"),
 	"score": preload("res://tests/score.gd"),
 	"duet": preload("res://tests/duet.gd"),

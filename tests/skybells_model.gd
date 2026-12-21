@@ -27,6 +27,9 @@ func _initialize():
 	copy.advance(.25)
 	var f := P.phase(copy)
 	assert(f>0 and P.shift(copy) and is_equal_approx(P.phase(copy),f))
+	assert(not M.reserve(copy,[1],0) and not M.reserve(copy,[5],1))
+	assert(M.reserve(copy,[5,6],0) and not M.reserve(copy,[6],0))
+	assert(P.phase(copy)==f and M.reward(copy)==0)
 	assert(not FileAccess.file_exists(copy.SAVE) and copy.save_game()==OK)
 	var restored = preload("res://kingdom.gd").new()
 	restored.restore(0.)
@@ -34,7 +37,9 @@ func _initialize():
 	copy.couplings[4] = 0
 	copy.advance_offline(200.)
 	assert(P.phase(copy)==f and not M.count(copy))
-	assert(M.count(restored)==4 and M.reward(restored)==96 and not M.send(restored,[1],0,false))
+	assert(M.queued(copy)==[[5,6],0])
+	assert(not M.queued(restored) and M.Score.sheet(restored,0)==[[1,2,3,4],[5,6]])
+	assert(M.count(restored)==6 and M.reward(restored)==140 and not M.send(restored,[1],0,false))
 	for single in [false,true]:
 		var trial = s.simulation_copy()
 		var elapsed := 0.
@@ -44,6 +49,8 @@ func _initialize():
 			var order := Route.pack(trial,single)
 			var beat := M.setting(trial,order)
 			assert(M.send(trial,order,beat,not single))
+			if M.count(trial)+order.size() in [26,52,78]:
+				assert(not M.can_compose(trial) and not M.reserve(trial,[1],0))
 			var start := elapsed
 			for i in 300:
 				if not P.active(trial): break

@@ -12,7 +12,7 @@ static func pack(s,single: bool) -> Array:
 		var best := -1
 		var cost := 100
 		for n in range(1,27):
-			if M.done(s,n) or n in order: continue
+			if M.done(s,n) or P.pending(s,n) or n in order: continue
 			var trial := order+[n]
 			var length := P.route(net,trial).size()
 			if order and (length>17 or M.setting(s,trial)!=beat): continue
@@ -38,6 +38,8 @@ func play(t):
 	t.settle()
 	assert(d.opened and b.opened)
 	var single: bool = t.decision>1. and not t.fieldwork
+	var together := "--queue-bells" in OS.get_cmdline_user_args()
+	var queued := 0
 	var total := 0
 	var last := -1
 	for j in 78:
@@ -45,6 +47,11 @@ func play(t):
 		if last!=M.movement(s):
 			last = M.movement(s)
 			await t.capture("bells"+str(last))
+		if M.can_compose(s):
+			t.wait_for_drive(t.decision)
+			if M.can_compose(s):
+				t.pull(b.COMPOSE.get_center(),b.COMPOSE.get_center())
+				assert(b.composing)
 		var order := pack(s,single)
 		var beat := M.setting(s,order)
 		if b.beat!=beat:
@@ -64,11 +71,17 @@ func play(t):
 		t.wait_for_drive(t.decision)
 		t.pull(winch,winch)
 		assert(M.playing(s))
-		for step in 240:
-			if not P.active(s): break
-			t.wait_for_drive(.5)
+		if M.queued(s):
+			assert(M.queued(s)==[order,beat])
+			queued += 1
 		total += order.size()
-		assert(not P.active(s) and M.count(s)==total)
+		for step in 240:
+			if not P.active(s) or (together and not M.queued(s) and M.can_compose(s)): break
+			t.wait_for_drive(.5)
+		assert(M.count(s)+(s.fleet.post.stops.size() if P.active(s) else 0)==total)
+	if together:
+		assert(queued>0)
+		print("PASS: queued phrases ",queued)
 	assert(total==78 and M.reward(s)==1404+8*(78-s.fleet.post.phrases))
 	await t.capture("bells-complete")
 	t.key(KEY_ESCAPE)

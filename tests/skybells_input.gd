@@ -27,7 +27,9 @@ func run():
 		return
 	press(g,b.slot(1).get_center())
 	press(g,b.point(v,g,1))
-	assert(not b.order and b.message)
+	assert(not b.order and b.message and b.retry==1)
+	g.hud.queue_redraw()
+	await shot("bells-retry")
 	press(g,b.slot(0).get_center())
 	for n in [1,2,3,2,2,3,4]: press(g,b.point(v,g,n))
 	assert(b.order==[1,2,3,4])
@@ -49,6 +51,41 @@ func run():
 	press(g,b.RIDE.get_center())
 	settle(g)
 	g.update_camera()
+	press(g,b.COMPOSE.get_center())
+	assert(b.composing)
+	press(g,b.point(v,g,4))
+	assert(not b.order and b.message)
+	for n in [5,6]: press(g,b.point(v,g,n))
+	assert(b.order==[5,6])
+	g.hud.queue_redraw()
+	await shot("bells-compose")
+	var progress := P.phase(s)
+	var load := P.load_at(s)
+	press(g,b.point(v,g,0))
+	assert(not b.composing and M.queued(s)==[[5,6],0])
+	g.hud.queue_redraw()
+	await shot("bells-queued")
+	press(g,b.COMPOSE.get_center())
+	assert(b.composing and not M.queued(s) and b.order==[5,6])
+	press(g,b.point(v,g,0))
+	assert(M.queued(s)==[[5,6],0] and P.phase(s)==progress and P.load_at(s)==load)
+	for step in 500:
+		if not M.queued(s): break
+		g._process(.1)
+	assert(M.playing(s) and M.count(s)==4 and M.reward(s)==96 and s.fleet.post.stops==[5,6])
+	g.hud.queue_redraw()
+	await shot("bells-next")
+	# A draft outlives the empty return and never launches itself.
+	press(g,b.COMPOSE.get_center())
+	press(g,b.slot(M.setting(s,[7])).get_center())
+	press(g,b.point(v,g,7))
+	assert(b.order==[7] and b.composing)
+	for step in 200:
+		if not M.playing(s): break
+		g._process(.5)
+	assert(not M.playing(s) and not b.composing and b.order==[7] and M.reward(s)==140)
+	press(g,b.point(v,g,7))
+	assert(not b.order)
 	var last := 0
 	for j in 78:
 		for i in 200:
@@ -106,7 +143,7 @@ func record_phrase(g,s,v,d,b):
 			last += 1
 			assert(last==M.count(s) and last==s.fleet.post.last_note)
 			assert(d.tuned.size()==last)
-			assert(g.sounds.any(func(player): return player.stream==b.NOTES[last]))
+			assert(g.sounds[6+last].stream==b.NOTES[last] and g.sounds[12+last].stream==b.NOTES[last])
 			print("Strike ",last," at frame ",frame)
 		if last==4: tail += 1
 		g.hud.queue_redraw()

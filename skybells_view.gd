@@ -20,6 +20,9 @@ const MINT := Color("64f1d9")
 const RIDE := Rect2(756,640,175,46)
 const BACK := Rect2(88,640,168,46)
 const ENTRY := Rect2(274,640,217,46)
+const COMPOSE := Rect2(754,106,195,44)
+var composing := false
+var retry := -1
 var opened := false
 var beat := 0
 var order := []
@@ -67,6 +70,8 @@ func open_score(s,m: int):
 
 func enter(s):
 	opened = true
+	composing = false
+	retry = -1
 	beat = 0
 	order = []
 	message = ""
@@ -82,12 +87,13 @@ func enter(s):
 
 func tick(g):
 	var s = g.state
+	if composing and not M.playing(s): composing = false
 	if Score.editing(s) and not P.active(s) and line_count!=Score.sheet(s,M.movement(s)).size():
 		update_plan(s)
 		if M.reward(s)>prior: message = "New record   •   +%d trade   •   %d trips"%[M.reward(s)-prior,line_count]
 	if M.strikes(s)>heard:
 		var w: Dictionary = s.fleet.post
-		g.play_sound(NOTES[w.last_note],-2.)
+		g.play_chime(w.last_note,NOTES[w.last_note],-2.)
 		message = ""
 	heard = M.strikes(s)
 
@@ -130,7 +136,19 @@ func release(v,g,p: Vector2,d):
 		elif M.playing(s): g.north.sunline.score.view(g,true)
 		else: opened = false
 		return
-	if M.playing(s): return
+	if M.playing(s):
+		if COMPOSE.has_point(p) and M.can_compose(s):
+			var next := M.queued(s)
+			if next:
+				order = next[0].duplicate()
+				beat = next[1]
+				s.fleet.post.erase("next_phrase")
+				g.save()
+			composing = not composing
+			cache_key = []
+			retry = -1
+			return
+		if not composing: return
 	if editing and RESTORE.has_point(p) and Score.restore(s):
 		lifted.clear()
 		order = []
@@ -160,7 +178,10 @@ func release(v,g,p: Vector2,d):
 				message = "Tap the first stop to clear the phrase before changing beat"
 				return
 			beat = i
-			g.play_sound(NOTES[i],-16.)
+			if retry>=0:
+				if M.setting(s,[retry])==beat: message = "Now tap the highlighted bell"
+				else: retry = -1
+			g.play_chime(6+i,NOTES[i],-16.)
 			return
 	var n := -1
 	for i in 28:
@@ -182,6 +203,12 @@ func release(v,g,p: Vector2,d):
 	if n in [0,27]:
 		if not order: message = "Pick a ringed bell first"
 		elif s.Wire.source(s.Wire.tree(s),order[0])!=n: message = "Use the highlighted winch"
+		elif composing:
+			if M.reserve(s,order,beat):
+				order = []
+				composing = false
+				g.play_sound(g.LATCH,-11.)
+				g.save()
 		elif M.send(s,order,beat,d.fast):
 			prior = M.reward(s)
 			order = []
@@ -194,17 +221,25 @@ func release(v,g,p: Vector2,d):
 		if editing: update_plan(s)
 		g.play_sound(g.SEAT,-13.)
 		return
-	message = M.problem(s,order+[n],beat)
-	if message: return
+	retry = -1
+	message = M.problem(s,order+[n],beat,composing)
+	if message:
+		if not order and not M.done(s,n) and not P.pending(s,n):
+			retry = n
+			var start := M.setting(s,[n])
+			var delta := M.advance(M.movement(s),P.ancestors(s.Wire.tree(s),n))
+			message = "Start %d   •   %s%d beat%s   •   Arrive on %d"%[start+1,"+" if delta>0 else "",delta,"" if absi(delta)==1 else "s",M.target(M.movement(s),n)+1]
+		return
 	order.append(n)
 	if editing: update_plan(s)
-	g.play_sound(NOTES[M.target(M.movement(s),n)],-13.)
+	var pitch := M.target(M.movement(s),n)
+	g.play_chime(6+pitch,NOTES[pitch],-13.)
 
 func overlay(v,h,d) -> Array:
 	var g = h.game
 	var s = g.state
 	var m := M.movement(s)
-	var live := M.playing(s)
+	var live: bool = M.playing(s) and (not composing or d.riding)
 	var w: Dictionary = s.fleet.post
 	var net: Dictionary = s.Wire.tree(s)
 	var editing := Score.editing(s)
@@ -229,6 +264,8 @@ func overlay(v,h,d) -> Array:
 	elif order:
 		help = "Tap %s to play   •   %.2f N·m   •   +%d trade"%["E" if path[0] else "W",P.demand(s,path[0],order.size(),d.fast),26*order.size()-8]
 		if editing: help = "Tap %s to play   •   %.2f N·m   •   %s"%["E" if path[0] else "W",P.demand(s,path[0],order.size(),d.fast),estimate]
+	if composing and not live and order:
+		help = "Tap %s to queue   •   +%d trade   •   Plays on return"%["E" if path[0] else "W",26*order.size()-8]
 	if not d.riding: h.panel(65,96,1150,596,Color("07192af5"),Color("536579"),24)
 	var lobby := complete and not live
 	if not lobby or d.riding:
@@ -239,7 +276,7 @@ func overlay(v,h,d) -> Array:
 			h.label(961,670,"Express   ×2" if d.fast else "Standard   ×1",17,GOLD,true,228)
 	if d.riding: return [title,help if live else "Tap to return to the map"]
 	h.panel(88,640,168,46,h.INK,h.EDGE,12)
-	h.label(88,670,"Skywire" if live else "Scores" if editing else "Night Post",17,h.WHITE,true,168)
+	h.label(88,670,"Skywire" if M.playing(s) else "Scores" if editing else "Night Post",17,h.WHITE,true,168)
 	h.label(104,137,"Encore" if editing else "Sky Bells",24,GOLD,true)
 	if lobby:
 		score_cards(v,h,s)
@@ -256,6 +293,13 @@ func overlay(v,h,d) -> Array:
 			h.panel(958,106,226,44,h.INK,GOLD,12)
 			h.label(958,135,action,17,GOLD,true,226)
 		else: h.label(958,135,"%d trips"%lines.size(),17,h.WHITE,false,226)
+	elif M.can_compose(s):
+		var next := M.queued(s)
+		h.panel(754,106,195,44,h.INK,GOLD,12)
+		h.label(754,135,"Edit queue" if next else "Watch car" if composing else "Compose next",17,GOLD,true,195)
+		var status := "Next   %d / 4"%order.size() if composing else "%d bells left"%w.cargo
+		if next: status = "%d queued   •   +%d trade"%[next[0].size(),26*next[0].size()-8]
+		h.label(958,135,status,17,h.WHITE,false,225)
 	else: h.label(903,136,"%d / 4 bells   •   %d spans"%[w.cargo if live else order.size(),maxi(path.size()-1,0)],17,h.WHITE)
 	h.label(264,670,"Beat" if live else "Start",16,h.FAINT,true,62)
 	var key := [order.duplicate(),beat,M.strikes(s),live]
@@ -265,12 +309,18 @@ func overlay(v,h,d) -> Array:
 		available.clear()
 		if not live and not complete:
 			for n in range(1,27):
-				if not order and not M.done(s,n): available.append(M.setting(s,[n]))
-				if not M.problem(s,order+[n],beat): matches.append(n)
+				if not order and not M.done(s,n) and not P.pending(s,n): available.append(M.setting(s,[n]))
+				if not M.problem(s,order+[n],beat,composing): matches.append(n)
 	if not editing and not live and not order and not complete and not matches:
 		help = "Choose a lit start beat to reach the remaining bells"
+	if not editing and not live and not complete and not message:
+		if order and matches:
+			help = "%s %s   •   %.1f N·m   •   +%d trade   •   Link +26"%["Queue" if composing else "Play","E" if path[0] else "W",P.demand(s,path[0],order.size(),d.fast),26*order.size()-8]
+		elif matches: help = "Tap a teal ring   •   18 per bell   •   +8 per link"
+	var required := M.setting(s,[retry]) if not live and retry>=0 else -1
 	for i in 6:
 		var r := slot(i)
+		if i==required: h.panel(r.position.x-3,637,63,52,h.WHITE,h.WHITE,14)
 		var lit := posmod(roundi(hand),6)==i
 		var option := i in available
 		h.panel(r.position.x,640,57,46,GOLD if lit else h.INK,GOLD if lit else MINT if option else h.EDGE,12)
@@ -280,6 +330,14 @@ func overlay(v,h,d) -> Array:
 	for n in net:
 		var c: Color = v.wire.TINT[s.Wire.source(net,n)/27]
 		h.draw_line(points[n],points[net[n]],Color(c,.36),6.,true)
+	if composing:
+		# Offset the moving route so a new phrase on the same track
+		# never hides the current car's line.
+		for i in range(w.leg,w.path.size()-1):
+			var a := points[w.path[i]]
+			var b := points[w.path[i+1]]
+			var offset := Vector2(8,0) if absi(w.path[i]-w.path[i+1])==7 else Vector2(0,-8)
+			h.draw_line(a+offset,b+offset,Color("f17e75"),3.,true)
 	if path.size()>1:
 		var trace := PackedVector2Array()
 		for n in path: trace.append(points[n])
@@ -288,13 +346,15 @@ func overlay(v,h,d) -> Array:
 		var p := points[n]
 		var pump := n in [0,27]
 		var done := M.done(s,n)
-		var chosen: bool = n in order or (live and n in w.stops) or (pump and path and n==(w.path[0] if live else path[0]))
+		var chosen: bool = (not live and n in order) or (live and n in w.stops) or (pump and path and n==(w.path[0] if live else path[0]))
 		var group := Score.find(lines,n) if editing else -1
 		if group in lifted: chosen = true
 		var color: Color = v.wire.TINT[s.Wire.source(net,n)/27]
 		if chosen or (n in matches and not lifted):
 			v.duet.dot(h,p,40.,Color(GOLD if chosen else MINT,.12))
 			h.draw_circle(p,37.,GOLD if chosen else MINT,false,3.,true)
+		if retry==n and not live: h.draw_circle(p,40.,h.WHITE,false,3.,true)
+		if composing and P.pending(s,n): color = Color("f17e75")
 		v.duet.dot(h,p,30.,GOLD if done or chosen else color)
 		v.duet.dot(h,p,28.,INK if not done else Color("15454c"))
 		var note := M.target(m,n)
@@ -308,11 +368,14 @@ func overlay(v,h,d) -> Array:
 			if not chosen: color = Color.from_hsv(fmod(.57+group*.618,1.),.48,1.)
 		if editing and pump: h.draw_circle(p,33.,color,false,2.,true)
 		h.label(p.x-20,p.y+7,text,20,color if group>=0 and not chosen else GOLD if chosen or done else h.WHITE,true,40)
-		if n in order or group in lifted:
+		if (not live and n in order) or group in lifted:
 			v.duet.dot(h,p+Vector2(28,-25),12.,GOLD)
 			h.label(p.x+16,p.y-20,str((order if n in order else lines[group]).find(n)+1),15,INK,true,24)
-	if live:
-		var pos := points[path[0]].lerp(points[path[1]],P.distance_fraction(s))+Vector2(0,-42)
+	if M.playing(s):
+		var a: int = w.path[w.leg]
+		var b: int = w.path[w.leg+1]
+		if composing: hand = w.beat+M.step(m,a,b)*P.distance_fraction(s)
+		var pos := points[a].lerp(points[b],P.distance_fraction(s))+Vector2(0,-42)
 		v.duet.dot(h,pos,17.,GOLD)
 		v.duet.dot(h,pos,14.,INK)
 		h.draw_line(pos,pos+Vector2.UP.rotated(hand*TAU/6.)*12.,MINT,3.,true)

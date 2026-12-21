@@ -1010,6 +1010,10 @@ The starting beat and destination order determine which combinations fit. A car 
 
 Each strike lights one collar on the mast and awards 18 trade. Each additional strike in a phrase earns 8 more. The separate chapter model test uses the same post routes with no Duets. Its grouped Express run plays 32 phrases in 359 seconds of drive time. Single-bell Standard trips take 880.5 seconds. The campaign report also includes time to choose beats, stops and winches.
 
+While the car runs, Compose next lets the player arrange one following phrase. Bells already aboard are reserved for the current trip. The next order and starting beat survive a save and engage only on return to the depot. Unsent drafts remain on the board when the car arrives. Each new movement introduces its dial rule before accepting a phrase. Encore has a separate score editor.
+
+Run `godot --headless --script tests/focused_route.gd -- skybells` with a temporary save directory. Add `--queue-bells` for the same 32 phrases with overlapping decisions. With one second per decision the scripted chapter took 495 seconds sequentially and 368 seconds with 29 reservations. Both earned 1,772 trade. The 95th percentile between inputs fell from 15.5 to 9.5 seconds. These figures include input time. The 359 seconds above measure drive time alone.
+
 ### Encore · optional optimization
 
 At the end of Sky Bells each movement keeps a score of the successful trips. Select any number of phrases to lift from that score, then send new combinations. The winch still needs torque, changes speed as the car unloads and waits for the return before registering the phrase. The restored collars stay in place. A record requires all 26 bells. A new personal best adds 8 trade per trip saved. Slower runs and ties pay nothing and leave the record intact. Encore is optional and its time is excluded from the first restoration timeline.

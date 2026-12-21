@@ -300,6 +300,10 @@ static func finish(s):
 		w.start = -1.
 		if w.has("music"):
 			Music.Score.finish(w)
+			if w.has("next_phrase"):
+				var phrase: Array = w.next_phrase
+				w.erase("next_phrase")
+				if Music.send(s,phrase[0],phrase[1],w.fast): return
 		else: w.runs += 1
 		if w.queue:
 			var next: Array = w.queue

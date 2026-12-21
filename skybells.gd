@@ -50,12 +50,26 @@ static func setting(s,stops: Array) -> int:
 	var m := movement(s)
 	return posmod(target(m,stops.back())-advance(m,path.slice(0,path.rfind(stops.back())+1)),6)
 
-static func problem(s,stops: Array,beat: int) -> String:
+static func can_compose(s) -> bool:
+	if not playing(s) or Score.editing(s): return false
+	# Reaching the last note changes the movement only on returning home.
+	return count(s)+s.fleet.post.stops.size() < (movement(s)+1)*26
+
+static func queued(s) -> Array:
+	return s.fleet.post.get("next_phrase",[]) if playing(s) else []
+
+static func reserve(s,stops: Array,beat: int) -> bool:
+	if not can_compose(s) or queued(s) or problem(s,stops,beat,true): return false
+	s.fleet.post.next_phrase = [stops.duplicate(),beat]
+	return true
+
+static func problem(s,stops: Array,beat: int,planning := false) -> String:
 	if not ready(s) or not stops: return "Choose a bell"
-	if playing(s): return "Wait for the car to return"
+	if playing(s) and not (planning and can_compose(s)): return "Wait for the car to return"
 	if stops.size()>4: return "The rack holds four bells"
 	var prefix := []
 	for n in stops:
+		if planning and s.Post.pending(s,n): return "That bell is on the car"
 		if not s.Wire.tree(s).has(n) or n in prefix or done(s,n): return "Choose an unplayed bell"
 		prefix.append(n)
 		var required := setting(s,prefix)
