@@ -15,6 +15,11 @@ static func choice(s,seal: bool) -> int:
 func combinations():
 	var checked := 0
 	for n in L.SIZE:
+		for plinth in range(-1,2):
+			var match_pair := -1
+			for k in 3:
+				if plinth+k-1==L.seal(n) and absi(L.target(n)-L.seal(n))<=1: match_pair = k
+			assert(L.seal_pair(n,plinth)==match_pair)
 		for code in 27:
 			var parts := [code/9,(code/3)%3,code%3]
 			var e := L.gallery(parts)
@@ -38,6 +43,7 @@ func combinations():
 
 func forecast(s,k: int):
 	var estimate := L.preview(s,k)
+	var turns := L.lift_turns(L.next_site(s),L.next_stage(s))
 	var trial = s.simulation_copy()
 	if L.active(trial):
 		assert(L.prepare(trial,k))
@@ -48,10 +54,21 @@ func forecast(s,k: int):
 		assert(L.count(trial)==count_before+1)
 	else: assert(L.fit(trial,k))
 	assert(is_equal_approx(estimate.x,L.load_at(trial)))
+	assert(turns==L.turns(trial))
+	var drive: Vector3 = trial.Honey.forecast(trial,trial.Honey.gear(trial))
+	assert(is_equal_approx(estimate.z,drive.x) and is_equal_approx(estimate.w,drive.y),str([estimate,drive]))
 	trial.advance(4.)
 	assert(L.active(trial))
 	var speed: float = trial.Honey.rpm(trial)*trial.Rime.ratio(trial)*L.ratio(trial,k)
 	assert(absf(estimate.y-speed)<.1,str([L.count(s),k,estimate.y,speed]))
+	if L.count(s)==0 and not L.active(s):
+		var seconds := 4.
+		while L.active(trial) and seconds<60.:
+			trial.advance(.1)
+			seconds += .1
+		var prediction := 60.*turns/estimate.y
+		print("First lift ",k," predicted ",prediction," measured ",seconds)
+		assert(absf(seconds-prediction)<.5)
 
 # Shift with a reservation in place, then stop, save, reload and cross
 # the clutch boundary both offline and in half-second steps.
@@ -115,6 +132,7 @@ func _initialize():
 			var k := choice(s,seal)
 			if i<6 or i in [14,15,65,125]:
 				forecast(s,k)
+				if i==0 and seal: forecast(s,1)
 				var stopped = s.simulation_copy()
 				stopped.couplings[4] = 0
 				assert(L.preview(stopped,k).y==0.)

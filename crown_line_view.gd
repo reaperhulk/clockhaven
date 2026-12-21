@@ -607,11 +607,14 @@ func release(v,g,p: Vector2):
 		if not L.legal(s,pick):
 			notice = "That pair cannot reach the required ratio"
 			return
-		selected = pick
+		selected = -1 if pick==selected and plate(pick).has_point(p) else pick
 		if plate(pick).has_point(p):
 			g.play_sound(g.SEAT,-14.)
 			return
-	if selected<0 or (pick!=SHAFT and p.distance_to(socket(v,g))>74.): return
+	if selected<0: return
+	if pick!=SHAFT and p.distance_to(socket(v,g))>74.:
+		selected = -1
+		return
 	if (L.prepare(s,selected) if L.active(s) else L.fit(s,selected)):
 		g.play_sound(g.LATCH,-9.)
 		selected = -1
@@ -630,8 +633,8 @@ func overlay(v,h) -> Array:
 	var j := L.stage(s)
 	var done := L.count(s)==3*L.SIZE
 	var live := L.active(s)
-	var title := "Crown Line   •   %d / 42 beacons   •   %d seals"%[L.count(s)/3,L.stars(s)]
-	var help := "Drag a gear pair onto the glowing socket"
+	var title := "Crown Line   •   %d / 42 beacons   •   %d %s   •   +%d trade"%[L.count(s)/3,L.stars(s),"seal" if L.stars(s)==1 else "seals",L.reward(s)]
+	var help := "Drag a pair to the ring   •   65M brass per lift   •   +22 trade"
 	h.panel(89,126,151,47,h.INK,h.EDGE,12)
 	h.label(89,157,"Sky Bells",17,h.WHITE,true,151)
 	h.panel(1033,126,157,47,h.INK,h.EDGE,12)
@@ -666,8 +669,9 @@ func overlay(v,h) -> Array:
 	var location := "%02d   •   %s"%[n+1,g.survey.PLACE[n]]
 	if across: location += "   →   %02d   •   %s"%[upcoming+1,g.survey.PLACE[upcoming]]
 	h.label(282,143,location,23,GOLD,true,716)
-	var task: String = "Next plinth" if across else L.PART[j]
-	h.label(282,173,"Crown Line restored" if done else "%s   •   Gallery seal %s   •   Beacon needs %s"%[task,label_ratio(L.seal(upcoming)),label_ratio(L.target(upcoming))],18,h.WHITE,false,716)
+	var rising := live and j==2 and not across
+	var task: String = "Next plinth" if across else L.PART[2 if rising else L.next_stage(s)]
+	h.label(282,173,"Crown Line restored" if done else "%s input %s   •   Gallery seal %s (+60 trade)   •   Beacon %s"%[task,label_ratio(L.power(s) if rising else L.next_power(s)),label_ratio(L.seal(upcoming)),label_ratio(L.target(upcoming))],18,h.WHITE,false,716)
 	if done:
 		h.panel(472,588,336,66,GOLD,GOLD,15)
 		h.label(472,630,"Skybridges   •   %d / 33"%(s.Skybridge.count(s)/2),21,INK,true,336)
@@ -736,29 +740,39 @@ func overlay(v,h) -> Array:
 				var tint: Color = GOLD if k==choice else MINT
 				h.panel(pos.x-54,pos.y-19,108,38,INK,tint,13)
 				h.label(pos.x-54,pos.y+6,L.NAMES[k],16,tint,true,108)
-		elif selected<0:
-			var hint := ("Tap to queue" if live else "Tap to fit") if single>=0 else "Pull to queue" if cue else "Pull ring"
+		else:
+			var hint := ("Tap to queue" if live else "Tap to fit") if single>=0 or selected>=0 else "Pull to queue" if cue else "Pull ring"
 			h.panel(aim.x-48,aim.y-16,96,32,INK,rim,11)
 			h.label(aim.x-48,aim.y+6,hint,15,rim,true,96)
-		if choice>=0 and L.legal(s,choice):
-			help = ("Queue " if live else "Fit ")+L.PART[step]+"   •   %d and %d teeth   •   65M brass"%[L.TEETH[choice],68-L.TEETH[choice]]
-			if held in range(3):
-				h.draw_line(h.mouse,aim,Color(GOLD,.8),3.,true)
-				h.draw_circle(h.mouse,17.,GOLD,false,4.,true)
+		if held in range(3) and L.legal(s,held):
+			h.draw_line(g.north.pointer,aim,Color(GOLD,.8),3.,true)
+			h.draw_circle(g.north.pointer,17.,GOLD,false,4.,true)
 		for k in 3:
 			var r := plate(k)
 			var possible := L.legal(s,k)
 			var e := L.next_power(s)+k-1
-			var stamp := step==1 and e==L.seal(upcoming)
-			var skip := step<2 and absi(e-L.seal(upcoming))>1-step
-			var color: Color = GOLD if possible and (k==choice or stamp) else MINT if possible else h.FAINT
+			var stamp := (L.next_power(s) if step==2 else e)==L.seal(upcoming)
+			var color: Color = GOLD if possible and (k==choice or (choice<0 and step==1 and stamp)) else MINT if possible else h.FAINT
 			h.panel(r.position.x,577,258,93,h.INK,color if possible else h.EDGE,14)
 			h.label(r.position.x,601,"%s  %d → %d   •   %s"%[["←","↓","→"][k],L.TEETH[k],68-L.TEETH[k],L.NAMES[k]],17,color,true,258)
-			h.label(r.position.x,627,("Seal   •   " if stamp else "No seal   •   " if skip else "Output   ")+label_ratio(e) if possible else "Out of range",17,h.WHITE if possible else h.FAINT,false,258)
-			if possible:
-				var forecast := L.preview(s,k)
-				var speed := "%.1f rpm"%forecast.y if forecast.y>.001 else "Stopped" if not s.couplings[4] else "Stall"
-				h.label(r.position.x,654,"%s   •   %.2f N·m"%[speed,forecast.x],16,MINT if forecast.y>.001 else GOLD,false,258)
+			if not possible:
+				h.label(r.position.x,627,"Out of range",17,h.FAINT,false,258)
+				continue
+			var path := "Seal at beacon" if stamp else "Refit for seal"
+			if step==0:
+				var follow := L.seal_pair(upcoming,e)
+				if follow>=0: path = "Seal via %s"%L.NAMES[follow]
+			elif step==2:
+				path = "+82 trade with seal" if stamp else "+22 trade"
+			h.label(r.position.x,627,label_ratio(e)+"   •   "+path,16,h.WHITE,false,258)
+			var forecast := L.preview(s,k)
+			var speed := "Reconnect drive" if not s.couplings[4] else "Stall   •   Try Reduction"
+			if forecast.y>.001:
+				speed = "~%.1f s   •   %.1f rpm"%[60.*L.lift_turns(upcoming,step)/forecast.y,forecast.y]
+			h.label(r.position.x,654,speed,16,MINT if forecast.y>.001 else GOLD,false,258)
+			if k==choice:
+				title = ("Queue " if live else "Fit ")+L.PART[step]+"   •   65M brass   •   +%d trade"%(82 if step==2 and stamp else 22)
+				help = "After fitting   •   North shaft %.2f of %.2f N·m"%[forecast.z,forecast.w] if s.couplings[4] else speed
 	if pulling_drum:
 		return [title,"One wide drum per station   •   Release inside the ring to cancel"]
 	return [title,notice if notice else help]

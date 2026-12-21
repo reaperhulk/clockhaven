@@ -4146,12 +4146,12 @@ func controls_menu():
 					"One wide drum per station pulls 50% more cable per turn and needs 50% more torque. Compare times first."]
 				control_section(670,175,"Crown Line",[
 					["Pull ring ← / ↓ / →","Slow / Direct / Fast"],
+					["Tap pair / again","Preview torque / cancel"],
 					["One valid pair","Tap ring for 65M"],
 					["Next ring","Queue during lift"],
 					["Turning hub","Pull out for a wide drum"],
 					["Refit","Recover a seal during a lift"],
-					["V","See the whole line"],
-					["Sky Bells","Return to scores"]])
+					["V / Sky Bells","See the line / return to scores"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-11:
 			control_section(670,175,"Duets   [ . ]",[
 				["Drag along a link","Pair music boxes"],

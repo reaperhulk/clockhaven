@@ -335,6 +335,8 @@ Open **Display → Choose chapter → Encore**. The temporary kingdom has restor
 
 Open **Display → Choose chapter → Crown Line** to try the six streets without changing your campaign save.
 
+Compare the three plinth times. Which is the quickest route that still earns a seal without a refit? Tap its card, check the projected torque, then tap again. Did you expect that to spend any brass?
+
 1. Drag **28 → 40** to the ring. Can you tell which wheel drives the lift and how many turns it still needs?
 2. While the plinth rises, queue **34 → 34** on the next shaft. Tap the queued pair to refund it, then fit it again. Did you notice when it engaged?
 3. Fit **40 → 28** for the beacon. While it rises, reserve a pair on the next platform. Can you tell which station the seal and beacon targets refer to? Watch for the moment the reserved gears engage.

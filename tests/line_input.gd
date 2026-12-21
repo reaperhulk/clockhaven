@@ -152,6 +152,15 @@ func run():
 		var tile: Vector2 = d.plate(k).get_center()
 		if i==0:
 			var funds: float = s.brass
+			var direct: Vector2 = d.plate(1).get_center()
+			press(g,direct)
+			assert(d.selected==1)
+			g.hud.queue_redraw()
+			await shot("line-seal")
+			press(g,direct)
+			assert(d.selected==-1)
+			gesture(g,tile,socket+Vector2.UP*100.)
+			assert(d.selected==-1)
 			press(g,socket)
 			gesture(g,socket,socket+Vector2.UP*95.)
 			gesture(g,socket,socket+Vector2.RIGHT*240.)
@@ -217,6 +226,7 @@ func run():
 				press(g,d.plate(1).get_center())
 				assert(s.brass==funds and not L.queued(s))
 		if i==4:
+			await shot("line-bonus")
 			await live_refit(g,v,s)
 			continue
 		g._process(65.)

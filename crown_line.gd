@@ -108,14 +108,22 @@ static func torque(s,k: int) -> float:
 
 # Replace the current lift's load at the next handoff. The six street
 # takeoff wheels reset the input ratio before the next plinth starts.
-static func preview(s,k: int) -> Vector2:
-	if not legal(s,k): return Vector2.ZERO
+# Hive load, output rpm, North shaft demand and available torque.
+static func preview(s,k: int) -> Vector4:
+	if not legal(s,k): return Vector4.ZERO
 	var r := pow(40./28.,next_power(s)+k-1)
 	var load := demand(s,next_site(s),next_stage(s),r)
-	if not s.couplings[4]: return Vector2(load,0.)
+	if not s.couplings[4]: return Vector4(load,0.,0.,0.)
 	var extra := load-load_at(s)
 	var gear: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) else s.Honey.gear(s)
-	return Vector2(load,s.Honey.forecast(s,gear,extra).z*s.Rime.ratio(s)*r)
+	var drive: Vector3 = s.Honey.forecast(s,gear,extra)
+	return Vector4(load,drive.z*s.Rime.ratio(s)*r,drive.x,drive.y)
+
+# After a plinth the difference determines the one gallery pair
+# that earns the seal. At the beacon the gallery is already fixed.
+static func seal_pair(n: int,plinth: int) -> int:
+	var k := seal(n)-plinth+1
+	return k if k in range(3) else -1
 
 # One detachable sleeve per station. The cable moves farther per
 # output turn in the same proportion as the extra reflected torque.
@@ -150,7 +158,10 @@ static func widen(s) -> bool:
 	return true
 
 static func turns(s) -> float:
-	return 4.+stage(s)+float(site(s)%3)*.5
+	return lift_turns(site(s),stage(s))
+
+static func lift_turns(n: int,j: int) -> float:
+	return 4.+j+float(n%3)*.5
 
 static func travel(s) -> float:
 	return TAU*turns(s)/(ratio(s,s.fleet.line.k)*s.Rime.ratio(s))
