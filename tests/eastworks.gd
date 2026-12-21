@@ -54,7 +54,17 @@ func continuity(s):
 	if OS.get_environment("NORTH_SAVE_TEST")=="1":
 		assert(s.save_game()==OK)
 		a.restore(0.)
-		assert(a.fleet.east==s.fleet.east)
+		# ConfigFile writes the unwrapped start angle as decimal text.
+		# Check drift in radians and in the actual lift before comparing
+		# the discrete state. Keep the restored angle for offline replay.
+		var loaded: Dictionary = a.fleet.east.duplicate()
+		var drift := absf(loaded.start-s.fleet.east.start)
+		print("Eastworks save | start drift %.12f rad | progress drift %.12f"%[drift,absf(E.progress(a)-E.progress(s))])
+		assert(drift<1e-8 and E.active(a) and E.active(s))
+		assert(absf(E.progress(a)-E.progress(s))<1e-9)
+		assert(absf(E.limit(a)-E.limit(s))<1e-8)
+		loaded.start = s.fleet.east.start
+		assert(loaded==s.fleet.east)
 	a.advance_offline(210.)
 	for i in 420: b.advance(.5)
 	assert(not E.active(a) and a.fleet.east==b.fleet.east and is_equal_approx(a.brass,b.brass))
