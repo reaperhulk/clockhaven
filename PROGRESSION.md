@@ -821,6 +821,12 @@ Each score costs 875 million brass. A turn of the music box consumes 10.5 measur
 
 Active and assisted replays play each score once. The exploratory replay chooses encores and collects the harmony bonus. Tests check cylinder phase and triggered note counts, preserve a drag through a score change, stop the drive and compare a saved queue against continuous play. Set `SCORE_FRAMES` to a directory on a rendered active run to capture the final performance at 24 fps. The accompanying `notes.csv` records the zero-based frame and starter sample number for each note.
 
+## Duets
+
+Each channel can earn both Balance and Chord. Compare the predicted time to finish the current cylinder with one or two pumps. Both estimates use the remaining water, reflected load and available gear ratios at steady speed. Actual speed changes with inertia. Disconnect the drive and both estimates show a stall.
+
+For a controlled comparison run `godot --headless --script tests/focused_route.gd -- duet --explore` with and without `--duet-guide`. Both collect 90 medals with four-second decisions. The guided replay engages the second pump when the forecast is faster. These chapter saves start with fixed pumps. The campaign report measures the pumps installed by each full replay.
+
 ## Skywire
 
 After the last Rain Choir score, use the comma key in Northreach or select Skywire on the survey. The two corner winches draw water through the gears previously installed in Twinfalls. The western and eastern winches each start with two units of lamp load. Each drag from a connected tower to a neighbour extends supply. Every tower has a single inlet. Replacing an inlet transfers its entire branch. Cycles and disconnected sources are rejected. The old branch remains powered until the new cable seats.

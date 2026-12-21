@@ -33,7 +33,7 @@ func click(point: Vector2, down: bool, shift := true):
 		released = elapsed
 	super.click(point,down,shift)
 
-func report(section: String):
+func report(section: String, decisions := -1):
 	gaps.append([elapsed-released,crown+released])
 	released = elapsed
 	gaps.sort_custom(func(a,b): return a[0]<b[0])
@@ -59,7 +59,8 @@ func report(section: String):
 	if cadence:
 		cadence.store_csv_line([section,str(gaps.size()-1),"%.2f"%p95,"%.2f"%worst[0],"%.2f"%worst[1],str(long_count),
 			"%.2f"%(elapsed-section_start),"%.2f"%(crown+elapsed),"%.2f"%holding_seconds,"%.2f"%excess,
-			"%.3f"%wall,str(samples),"%.3f"%(total/1e6),"%.3f"%p95_ms,"%.2f"%game.state.brass])
+			"%.3f"%wall,str(samples),"%.3f"%(total/1e6),"%.3f"%p95_ms,"%.2f"%game.state.brass,
+			"%.2f"%(decision*decisions) if decisions>=0 else ""])
 		cadence.flush()
 	holding_seconds = 0.
 	section_start = elapsed
@@ -83,8 +84,9 @@ func chapter(suite: Script):
 	# with the lagoon frozen. Preserve the second draw from here on.
 	if suite==preload("res://tests/dawn_carillon.gd"): single_frame = false
 	if not wall_start: wall_start = Time.get_ticks_usec()
-	await suite.new().play(self)
-	report(id)
+	var replay = suite.new()
+	await replay.play(self)
+	report(id,replay.decisions if id in ["score","duet"] else -1)
 
 func prepare(s):
 	var opening := Campaign.campaign(Campaign.DIRECT,5,false,s)
@@ -106,8 +108,8 @@ func prepare(s):
 	crown = opening+industry_time
 	if cadence:
 		# The opening uses simulation commands, so leave gesture data blank.
-		cadence.store_csv_line(["sun","","","","","","%.2f"%opening,"%.2f"%opening,"","","","","","",""])
-		cadence.store_csv_line(["crown","","","","","","%.2f"%industry_time,"%.2f"%crown,"","","","","","","%.2f"%s.brass])
+		cadence.store_csv_line(["sun","","","","","","%.2f"%opening,"%.2f"%opening,"","","","","","","",""])
+		cadence.store_csv_line(["crown","","","","","","%.2f"%industry_time,"%.2f"%crown,"","","","","","","%.2f"%s.brass,""])
 	print("Sun %.1f | Crown %.1f | brass %.0f"%[opening,crown,s.brass])
 
 func move_to(p: Vector2):
@@ -170,7 +172,7 @@ func run():
 		cadence = FileAccess.open(path,FileAccess.WRITE)
 		assert(cadence!=null)
 		cadence.store_csv_line(["section","gestures","p95_s","longest_s","start_s","over_60s","duration_s","cumulative_s","held_s","beyond_15s",
-			"wall_s","updates","update_s","update_p95_ms","brass"])
+			"wall_s","updates","update_s","update_p95_ms","brass","decision_s"])
 	single_frame = true
 	if output: writer = Thread.new()
 	if audit_frames:

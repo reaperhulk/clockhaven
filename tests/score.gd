@@ -61,6 +61,12 @@ func record(t,v,s,folder: String):
 	g.zoom = zoom
 	g.update_camera()
 
+var decisions := 0
+
+func decide(t):
+	decisions += 1
+	t.wait_for_drive(t.decision)
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -82,7 +88,7 @@ func play(t):
 			assert(v.hint)
 		for k in p.bands.size():
 			if plan[k]==0: continue
-			t.wait_for_drive(t.decision)
+			decide(t)
 			var delta := posmod(plan[k]+4,8)-4
 			var j := 4 if delta<0 else 2
 			if i==2 and not encore:
@@ -97,7 +103,7 @@ func play(t):
 				t.wait_for_drive(.01)
 			else: t.pull(v.slot(k,j),v.slot(k,j+delta))
 			assert(S.draft(s)[k]==plan[k],str([i,k,plan,S.draft(s)]))
-		t.wait_for_drive(t.decision)
+		decide(t)
 		if i in [2,35,91]: await t.capture("score-%d"%i)
 		var button: Vector2 = (v.TWICE if encore else v.ONCE).get_center()
 		t.pull(button,button)
@@ -113,7 +119,7 @@ func play(t):
 			var goals: Array = p.goal
 			if goals.min()!=goals.max(): assert(not S.echo(s,goals.find(goals.max())))
 			var point: Vector2 = v.beat_point(goals.find(goals.min()))
-			t.wait_for_drive(t.decision)
+			decide(t)
 			if i==90: await t.capture("score-echo")
 			t.pull(point,point)
 			assert(s.fleet.score.live.size()==5 and not S.can_echo(s))
@@ -138,4 +144,5 @@ func play(t):
 	if t.output: print("Rain Choir survey | ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)," draws | ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)," primitives")
 	t.key(KEY_ESCAPE)
 	t.settle()
+	print("Music timing | score | %d decisions | %.2f s choosing | %.2f s outside choices"%[decisions,decisions*t.decision,t.elapsed-start-decisions*t.decision])
 	print("PASS: Rain Choir | %.2f seconds | %.2f cumulative | %d trade"%[t.elapsed-start,t.crown+t.elapsed,S.reward(s)])

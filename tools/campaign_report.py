@@ -75,6 +75,9 @@ def read(path):
             minimum = max(0., float(row["longest_s"])-15.)
             if not (held >= 0 and excess >= minimum-.01 and held+excess <= duration+.02):
                 raise ValueError(f"Invalid pointer durations at {row['section']}")
+        if "decision_s" in row and row["section"] in ("score", "duet"):
+            if not 0 < float(row["decision_s"] or 0) <= duration:
+                raise ValueError(f"Invalid decision time at {row['section']}")
         previous = end
     return rows
 
@@ -187,6 +190,18 @@ def report(folder):
     print("## Simulated campaign pacing\n")
     print("Times run from the first wind in h:mm:ss. Active and hands-on use one-second decisions. "
           "Assisted and exploratory use four seconds. Assisted uses optional hands-on tools and revisits missed Aurora stars after linking all clocks.\n")
+    if all("decision_s" in rows[0] for rows in routes):
+        print("### Music chapter timing\n")
+        print("Choosing counts explicit replay decision delays. The drive can turn during those delays. "
+              "Other time includes playing the music and changing cylinders.\n")
+        print("| Chapter | Route | Choosing | Other time | Total |")
+        print("| --- | --- | ---: | ---: | ---: |")
+        for key in ("score", "duet"):
+            for name, rows in zip(names, routes):
+                row = rows[sections.index(key)]
+                total, choosing = float(row["duration_s"]), float(row["decision_s"])
+                print(f"| {title(row)} | {name} | {clock(choosing)} | {clock(total-choosing)} | {clock(total)} |")
+        print()
     print("### Campaign milestones\n")
     print("| Target (h:mm) | Checkpoint | Active | Hands-on | Assisted | Exploratory |")
     print("| ---: | --- | ---: | ---: | ---: | ---: |")

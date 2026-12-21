@@ -87,10 +87,22 @@ static func load_at(s) -> float:
 	return demand(s,w.live[0])+(demand(s,w.live[1]) if w.paired else 0.)
 
 static func period(s) -> float:
+	return period_for(s,s.fleet.duet.paired)
+
+static func period_for(s,paired: bool) -> float:
 	var w: Dictionary = s.fleet.duet
 	var flow: float = s.Canopy.flow(s,w.live[0])
-	if w.paired: flow += s.Canopy.flow(s,w.live[1])
+	if paired: flow += s.Canopy.flow(s,w.live[1])
 	return 2.*s.Score.WATER/flow
+
+# Compare steady speeds at the same delivered volume, including any
+# automatic gear change triggered by the second pump's load.
+static func seconds_left(s,paired: bool) -> float:
+	if not active(s): return INF
+	var w: Dictionary = s.fleet.duet
+	var extra := (int(paired)-int(w.paired))*demand(s,w.live[1])
+	var rpm: float = s.Rain.forecast(s,extra).z*s.Rime.ratio(s)/period_for(s,paired)
+	return (1.-progress(s))*60./rpm if rpm>0. else INF
 
 static func couple(s) -> bool:
 	if not active(s): return false

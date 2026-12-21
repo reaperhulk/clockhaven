@@ -657,9 +657,13 @@ func overlay(v,h) -> Array:
 		h.draw_arc(point,64,0.,TAU,64,tint,3.,true)
 		h.panel(tag.position.x,tag.position.y,155,58,h.PANEL if clutch_hit(v,g,h.mouse) else INK,tint,13)
 		h.label(tag.position.x,tag.position.y+23,"Release pump 2" if paired else "Engage pump 2",16,tint,true,155)
-		h.label(tag.position.x,tag.position.y+44,("−" if paired else "+")+"%.2f N·m"%D.demand(s,b),15,h.WHITE,false,155)
+		h.label(tag.position.x,tag.position.y+44,("−" if paired else "+")+"%.2f N·m"%D.demand(s,s.fleet.duet.live[1]),15,h.WHITE,false,155)
 		var rpm: float = s.Honey.rpm(s)*s.Rime.ratio(s)/D.period(s)
-		var eta := "Stopped" if rpm<.01 else "≈ %d s left"%ceili((1.-f)*60./rpm)
+		var one := D.seconds_left(s,false)
+		var both := D.seconds_left(s,true)
+		var eta := "1 pump  %s    •    2 pumps  %s"%[
+			"Stall" if is_inf(one) else "≈%d s"%ceili(one),
+			"Stall" if is_inf(both) else "≈%d s"%ceili(both)]
 		if editing: title = "Live   •   %.1f pump turns left   •   %.2f N·m"%[turns,load]
 		return [title,"%d%%   •   Cylinder   %.1f rpm   •   %s"%[f*100,rpm,eta]]
 	if editing: return ["Next duet   •   %.2f N·m"%D.demand(s,source),"Finish the pattern and press Play to start"]

@@ -4,7 +4,18 @@ const D = preload("res://duet.gd")
 func continuity(s):
 	var idle = s.simulation_copy()
 	idle.couplings[4] = 0
+	assert(is_inf(D.seconds_left(idle,false)) and is_inf(D.seconds_left(idle,true)))
 	idle.advance_offline(200.)
+	for paired in [false,true]:
+		var test = s.simulation_copy()
+		var estimate := D.seconds_left(test,paired)
+		if test.fleet.duet.paired!=paired: assert(D.couple(test))
+		assert(is_equal_approx(estimate,D.seconds_left(test,paired)))
+		var elapsed := 0.
+		while D.active(test) and elapsed<210.:
+			test.advance(.25)
+			elapsed += .25
+		assert(absf(estimate-elapsed)<1.,str([paired,estimate,elapsed]))
 	assert(D.progress(idle)==D.progress(s))
 	var a = s.simulation_copy()
 	var b = s.simulation_copy()
@@ -29,12 +40,20 @@ func phases(v,s):
 		assert(absf(angle_difference(drum.pins.rotation.y,-k*job[2]*TAU/8.))<.0001)
 	assert(v.duet.heard==floori(angle*8./TAU-.5))
 
+var decisions := 0
+
+func decide(t):
+	decisions += 1
+	t.wait_for_drive(t.decision)
+
 func play(t):
 	var g = t.game
 	var s = g.state
 	var v = t.map.sunline
 	var d = v.duet
 	var start: float = t.elapsed
+	var guided := "--duet-guide" in OS.get_cmdline_user_args()
+	var paired_count := 0
 	var collect: bool = t.decision!=1. and not t.fieldwork
 	t.key(KEY_PERIOD)
 	t.settle()
@@ -56,7 +75,7 @@ func play(t):
 			var tmp := a
 			a = b
 			b = tmp
-		t.wait_for_drive(t.decision)
+		decide(t)
 		var first: Vector2 = v.canopy.point(g,a)
 		var second: Vector2 = v.canopy.point(g,b)
 		if step%3==0:
@@ -69,17 +88,20 @@ func play(t):
 		var shift := values.find(values.max() if kind else values.min())
 		if values.min()!=values.max(): assert(not D.send(s,a,b,shift,1-kind))
 		if shift>4: shift -= 8
-		t.wait_for_drive(t.decision)
+		decide(t)
 		var p: Vector2 = d.STRIP.get_center()
 		t.pull(p,p+Vector2.RIGHT*d.STEP*shift)
 		assert(d.offset==posmod(shift,8))
 		if step in [1,14,links.size()]: await t.capture("duet-%d"%step)
 		var load_before := D.demand(s,a)
-		t.wait_for_drive(t.decision)
+		decide(t)
 		t.pull(d.stop(kind),d.stop(kind))
 		assert(D.active(s) and not D.send(s,a,b,d.offset,kind),str([step,d.note]))
-		if not collect or step>=links.size():
-			t.wait_for_drive(t.decision)
+		var engage := D.seconds_left(s,true)<D.seconds_left(s,false) if guided else (not collect or step>=links.size())
+		if step==0: await t.capture("duet-single")
+		if engage:
+			paired_count += 1
+			decide(t)
 			var before := D.progress(s)
 			var duration := D.period(s)
 			var point: Vector2 = d.handle(v,g)
@@ -88,6 +110,7 @@ func play(t):
 			assert(D.load_at(s)>load_before and D.period(s)<duration)
 			if step==0:
 				t.wait_for_drive(.5)
+				await t.capture("duet-paired")
 				before = D.progress(s)
 				t.pull(point,point)
 				assert(not s.fleet.duet.paired and is_equal_approx(before,D.progress(s)))
@@ -116,4 +139,6 @@ func play(t):
 	if t.output: print("Duets survey | ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)," draws | ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)," primitives")
 	t.key(KEY_ESCAPE)
 	t.settle()
+	print("Duets paired | %d of %d"%[paired_count,all.size()])
+	print("Music timing | duet | %d decisions | %.2f s choosing | %.2f s outside choices"%[decisions,decisions*t.decision,t.elapsed-start-decisions*t.decision])
 	print("PASS: Duets | %.2f seconds | %.2f cumulative | %d trade | %d medals"%[t.elapsed-start,t.crown+t.elapsed,D.reward(s),D.badges(s)])

@@ -2,6 +2,8 @@ extends "res://tests/industrial_route.gd"
 ## Run the campaign's actual gestures against one shipped chapter save.
 ## The opening view and the entry gesture are part of each test.
 const FOCUSED_SUITES := {
+	"score": preload("res://tests/score.gd"),
+	"duet": preload("res://tests/duet.gd"),
 	"silk": preload("res://tests/silk.gd"),
 	"organ": preload("res://tests/organ.gd"),
 	"skyway": preload("res://tests/skyway.gd"),
@@ -119,6 +121,8 @@ func click(point: Vector2,down: bool,shift := true):
 		var s = game.state
 		var completed: int
 		match section:
+			"score": completed = s.Score.count(s)
+			"duet": completed = s.Duet.badges(s)
 			"silk": completed = s.Silk.count(s)
 			"organ": completed = s.Organ.count(s)
 			"locks": completed = s.Locks.count(s)
