@@ -34,6 +34,10 @@ var until := 0
 var mesh := {}
 var metal: ShaderMaterial
 var glass: ShaderMaterial
+var hint_key := []
+var hint_until := 0
+var hint_spindle := -1
+var hint_seconds := 0.
 
 func axis(map,n: int) -> Vector3:
 	return map.junction.seat(map,n+6,3)+U*5.25
@@ -68,6 +72,17 @@ func prepare(c):
 		base.bar(j*TAU/48.,1.46,1.58,.045,.541,.033,GOLD if j%4 else RED)
 	# Mount behind the largest Confluence gear, on the rail at y=.2775.
 	base.bar(PI,2.29,2.55,.26,1.02375,1.4925,TEAL)
+	# Fixed housings sit on the bezel graduations. Opposed shoes
+	# reach the outer track, clear of the twelve moving spokes.
+	var shoes := M.new()
+	for a in [PI/2,-PI/2]:
+		base.bar(a,1.45,1.59,.29,.63875,.1625,INK)
+		base.bar(a,1.435,1.605,.311,.743,.046,GOLD)
+		base.bar(a,1.49,1.55,.22,.777,.022,PALE)
+		shoes.bar(a,1.27,1.45,.214,.673,.092,RED)
+		shoes.bar(a,1.27,1.35,.214,.59525,.0635,INK)
+		shoes.bar(a,1.282,1.341,.184,.733,.028,GLOW)
+	mesh[11] = shoes.bake()
 	mesh[0] = base.bake()
 	var yoke := M.new()
 	yoke.bar(0.,0.,1.,.28,1.85,.16,GOLD)
@@ -154,7 +169,8 @@ func build(map,n: int):
 	head.scale.z = .26
 	var cap := part(root,a-Z*2.42,10)
 	var pad := part(root,a,9)
-	stations.append({"head":head,"cap":cap,"reach":0.,"home":a,"pad":pad,"cut":cut,"rotor":rotor,"blank":blank,"panes":panes,"last":-1.})
+	var shoes := part(root,a,11,true)
+	stations.append({"shoes":shoes,"head":head,"cap":cap,"reach":0.,"home":a,"pad":pad,"cut":cut,"rotor":rotor,"blank":blank,"panes":panes,"last":-1.})
 
 func ungroup():
 	for batch in batches:
@@ -194,6 +210,7 @@ func sync(map,s):
 		var working: bool = r==n/6 and o.jobs.has(i)
 		var staged: bool = o.has("layout") and n==last*6+o.layout[0]
 		b.blank.visible = working or staged
+		b.shoes.visible = working and o.jobs[i].brake
 		var polishing: bool = working and o.jobs[i].step==2
 		var reach: float = smoothstep(0.,.16,O.fraction(s,i)) if polishing else 0.
 		# A spring retracts the empty slide. Park before coupling the
@@ -355,6 +372,22 @@ func release(g,p: Vector2):
 	g.play_sound(g.SEAT if k==6 else g.LATCH,-7.)
 	g.save()
 
+# The governor compares multiple gears for each candidate. Refresh
+# the idle hint at 4 Hz and immediately on tool or drive changes.
+# A deliberate hover or drag always uses the live forecast below.
+func pause_hint(s,now := Time.get_ticks_msec()) -> int:
+	var o: Dictionary = s.fleet.optics
+	var key := [o.start,o.done,s.drive,s.governor,s.couplings[4],s.Honey.gear(s),s.Honey.shifting(s)]
+	for i in o.jobs:
+		var job: Dictionary = o.jobs[i]
+		key.append([i,job.step,O.running(job),O.faces(job)])
+	if now>=hint_until or key!=hint_key:
+		hint_key = key
+		hint_until = now+250
+		hint_spindle = O.suggested_pause(s)
+		if hint_spindle>=0: hint_seconds = O.next_cut(s)-O.next_cut(s,hint_spindle)
+	return hint_spindle
+
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -397,6 +430,7 @@ func overlay(h) -> Array:
 				if O.can_queue(s,i) and jobs[i].route.size()<=jobs[i].step+1:
 					tip = "Drag a turning lens to a free spindle to queue its next cut"
 					break
+	var suggested := pause_hint(s) if done>=24 and held<0 and source<0 and not can else -1
 	var rest_preview := -1
 	var pad_preview := -1
 	var prospective := -1
@@ -416,7 +450,7 @@ func overlay(h) -> Array:
 			if job.ready: status = "Move to "+O.TASK[job.step+1]
 			elif o.get("rest",-1)==i:
 				status = "Until next cut"
-				pause_mark(h,p,h.GOLD)
+				label = "Paused  %d%%"%int(f*100)
 			elif job.brake: status = "Tap to resume"
 			elif o.auto and job.route.size()>job.step+1:
 				status += "   →   %d"%(1+job.route[job.step+1])
@@ -425,7 +459,8 @@ func overlay(h) -> Array:
 			if O.can_rest(s,i):
 				var dot := pad_point(g,i)
 				var aiming: bool = held==i and pointer.distance_to(dot)<26.
-				var tint: Color = h.MINT if aiming else h.GOLD
+				var tint: Color = h.MINT if aiming or suggested==i else h.GOLD
+				if suggested==i: h.ring(dot,25,h.MINT)
 				h.draw_line(p+(dot-p).normalized()*28.,dot,tint,2.,true)
 				pause_mark(h,dot,tint)
 				if held==i or (held<0 and (target==i or pointer.distance_to(dot)<23.)):
@@ -469,6 +504,8 @@ func overlay(h) -> Array:
 		h.panel(p.x-83,p.y+64,166,61,h.INK,col,12)
 		h.label(p.x-83,p.y+88,label,17,col,true,166)
 		h.label(p.x-83,p.y+111,status,16,h.FAINT,false,166)
+	if suggested>=0 and rest_preview<0 and pad_preview<0:
+		tip = "Drag grinder %d to the mint pause mark   •   Next cut ~%.0f s sooner"%[suggested+1,hint_seconds]
 	if rest_preview>=0 and (held<0 or target==held or pointer.distance_to(pad_point(g,held))<26.):
 		var i := rest_preview
 		var eta := O.next_cut(s,i)

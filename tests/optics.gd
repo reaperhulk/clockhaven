@@ -193,6 +193,9 @@ func check_motion(t,dt: float):
 		assert(motion>=-.00001 and motion<=shaft+.00002)
 		assert(absf(angle_difference(output,v.stations[n].rotor.rotation.y))<.00002)
 		var unit: Dictionary = v.stations[n]
+		var jobs: Dictionary = s.fleet.optics.jobs
+		var braked: bool = n/6==O.row(s) and jobs.has(i) and jobs[i].brake
+		assert(unit.shoes.visible==braked)
 		if unit.pad.visible:
 			var job: Dictionary = s.fleet.optics.jobs[i]
 			assert(job.step==2 and unit.reach==1.)
@@ -367,6 +370,10 @@ func pause_grinder(t,i: int,first: bool):
 	var p: Vector2 = v.point(g,i)
 	var dot: Vector2 = v.pad_point(g,i)
 	if first:
+		assert(v.pause_hint(s)==i and v.hint_seconds>3.)
+		var cached: int = v.hint_until
+		assert(v.pause_hint(s,cached-1)==i and v.hint_until==cached)
+		await t.capture("grinder-suggested")
 		t.pull(dot-Vector2(12,0),dot)
 		assert(O.can_rest(s,i))
 	t.click(p,true,false)
@@ -377,6 +384,14 @@ func pause_grinder(t,i: int,first: bool):
 	assert(O.phase(s,n)==angle and O.fraction(s,i)==work)
 	assert(is_equal_approx(load-O.torque(s,i,0),O.load_at(s)))
 	if not first: return
+	v.sync(t.map,s)
+	var shoes = v.stations[n].shoes
+	assert(shoes.visible and v.pause_hint(s)==-1 and O.suggested_pause(s)==-1)
+	var bounds: AABB = shoes.get_aabb()
+	assert(is_equal_approx(bounds.position.y,.529+.069/2.))
+	for vertex in shoes.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		assert(absf(vertex.x)>1.25)
+		if vertex.y<.6: assert(Vector2(vertex.x,vertex.z).length()<1.381*cos(PI/48))
 	await t.capture("grinder-paused")
 	var a = s.simulation_copy()
 	var b = s.simulation_copy()
@@ -559,6 +574,7 @@ func play(t):
 				if test<soonest and O.throughput(s,-1,k)>O.throughput(s):
 					soonest = test
 					best = k
+			assert(O.suggested_pause(s)==best)
 			if best>=0:
 				await pause_grinder(t,best,rests==0)
 				moved = true

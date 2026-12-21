@@ -307,6 +307,24 @@ static func next_cut(s,held := -1) -> float:
 		left = minf(left,turns/(gain(s,i)*faces(jobs[i])))
 	return left*60./rpm
 
+# Prefer the earliest cut, provided the gallery as a whole also
+# works faster. Ignore marginal gains and keep spindle order on ties.
+static func suggested_pause(s) -> int:
+	var best := -1
+	var soonest := INF
+	var rate := -1.
+	for i in 6:
+		if not can_rest(s,i): continue
+		if rate<0.:
+			rate = throughput(s)
+			soonest = next_cut(s)-3.
+			if soonest<=0. or not is_finite(soonest): return -1
+		var eta := next_cut(s,i)
+		if eta<soonest and throughput(s,-1,i)>rate:
+			best = i
+			soonest = eta
+	return best
+
 static func can_rest(s,i: int) -> bool:
 	if count(s)<24: return false
 	var o: Dictionary = s.fleet.optics
