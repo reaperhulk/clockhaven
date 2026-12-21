@@ -11,6 +11,15 @@ static func sheet(s,m: int) -> Array:
 static func best(s,m: int) -> int:
 	return s.fleet.post.get("records",{}).get(m,0)
 
+# Old saves can retain more harmony than their surviving records show.
+# Only links beyond that floor earn trade on the next completed score.
+static func gain(s,m: int,trips: int) -> int:
+	if best(s,m) and trips>=best(s,m): return 0
+	var links := 26-trips
+	for other in 3:
+		if other!=m and best(s,other): links += 26-best(s,other)
+	return 8*maxi(0,links-s.fleet.post.get("harmony",0))
+
 static func played(lines: Array) -> int:
 	var total := 0
 	for line in lines: total += line.size()

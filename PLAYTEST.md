@@ -326,9 +326,9 @@ To capture the first phrase with game audio, use a fresh temporary save director
 
 Open **Display → Choose chapter → Encore**. The temporary kingdom has restored all 78 bells using a separate trip for each one.
 
-1. Open Prelude and tap A, B, C and D on the bottom row. Choose **Lift 4 phrases**. Is it clear which bells you can now rearrange?
+1. Open Prelude and choose **Find link**. What would the highlighted change pay? Choose **Deselect**, then tap A, B, C and D on the bottom row. Choose **Lift 4 phrases**. Is it clear which bells you can now rearrange?
 2. Choose start beat 1, tap those four roofs from left to right and send the car from W. After it returns, check the trip count and trade. The score should improve from 26 trips to 23 and earn 24 trade.
-3. Lift that new phrase and try **Restore best**. Did you expect to keep the bonus while editing?
+3. Lift that new phrase, then lift one other. Try **Undo lift** followed by **Restore best**. Could you predict which bells each control would restore?
 4. Try Counterpoint without **Suggest phrase**, then try it with the suggestion. Does the projected trip count help you spot a better route, or does it give away too much?
 
 ### Crown Line

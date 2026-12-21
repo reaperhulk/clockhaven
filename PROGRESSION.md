@@ -1016,6 +1016,10 @@ Run `godot --headless --script tests/focused_route.gd -- skybells` with a tempor
 
 ### Encore · optional optimization
 
+Each movement card shows the trade available from the planner’s route, accounting for bonuses kept from older saves. **Find link** groups recorded trips that share a replacement phrase. It picks a group that can improve the record independently, preferring fewer replacement trips. If the current arrangement is worse than the record, it can combine groups. The selection previews the projected trip count and reward. A single replacement also shows the route and stop order. Lifting changes the working score. A one-step undo remains available in the editor until dispatch or restoration. The best score remains separate.
+
+The Encore model replay starts with both a 26-trip score per movement and a linked score of 8, 12 and 12 trips. On the chapter rails both reach eight trips per movement. The linked score earns 64 additional trade across six group edits. The test checks the preview against each payout, verifies that untouched trips keep their order and checks the reward floor for older saves.
+
 At the end of Sky Bells each movement keeps a score of the successful trips. Select any number of phrases to lift from that score, then send new combinations. The winch still needs torque, changes speed as the car unloads and waits for the return before registering the phrase. The restored collars stay in place. A record requires all 26 bells. A new personal best adds 8 trade per trip saved. Slower runs and ties pay nothing and leave the record intact. Encore is optional and its time is excluded from the first restoration timeline.
 
 Each bell fixes the six-position dial on arrival. The planner uses that property to enumerate playable sequences of one to four bells. It then searches for the fewest disjoint trips covering each winch's remaining roofs. A minimum is shown only when proven. For a costly search, the game offers a playable plan and labels it as a suggestion. The chapter fixture can finish each movement in eight trips. The alternate Skywire layout needs eleven trips for Counterpoint.

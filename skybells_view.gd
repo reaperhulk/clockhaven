@@ -36,6 +36,12 @@ var planner
 var goal := ""
 var estimate := ""
 var suggestion := []
+var solution := []
+var exact_goal := false
+var repair := []
+var undo_lift := []
+var possible := 0
+var replacements := 0
 var line_count := 0
 var goals := []
 var prior := 0
@@ -46,18 +52,29 @@ func movement_button(m: int) -> Rect2:
 func setup(s):
 	planner = Planner.new()
 	planner.build(s)
-	var solution: Array = planner.plan([])
+	solution = planner.plan([])
+	exact_goal = planner.exact
+	undo_lift = []
 	goal = ("Minimum" if planner.exact else "Plan")+" %d"%solution.size()
 	update_plan(s)
 
 func update_plan(s):
 	cache_key = []
 	suggestion = []
-	var lines := Score.sheet(s,M.movement(s)).duplicate()
+	var m := M.movement(s)
+	var lines := Score.sheet(s,m).duplicate()
 	line_count = lines.size()
+	repair = Planner.repair(lines,solution,Score.best(s,m)) if not lifted and not order else []
+	for i in range(line_count-1,-1,-1):
+		if i in lifted: lines.remove_at(i)
 	if order: lines.append(order)
 	var plan: Array = planner.plan(lines)
-	estimate = ("Finish in" if planner.exact else "Plan for")+" %d trips"%(lines.size()+plan.size())
+	replacements = plan.size()
+	var trips := lines.size()+replacements
+	possible = Score.gain(s,m,trips)
+	estimate = ("Target" if planner.exact else "Plan")+" %d trips"%trips
+	if possible: estimate += "   +%d trade"%possible
+	elif lifted: estimate += "   No gain"
 	if plan: suggestion = plan[0]
 
 func open_score(s,m: int):
@@ -125,6 +142,16 @@ func release(v,g,p: Vector2,d):
 		g.play_sound(g.SEAT,-12.)
 		g.save()
 		return
+	if editing and not d.riding and not M.playing(s) and RIDE.has_point(p) and undo_lift:
+		s.fleet.post.sheets[M.movement(s)] = undo_lift
+		undo_lift = []
+		lifted.clear()
+		order = []
+		retry = -1
+		update_plan(s)
+		g.save()
+		message = "Last lift undone"
+		return
 	if d.riding or RIDE.has_point(p):
 		d.riding = not d.riding
 		g.north.view_rail(g,-10)
@@ -149,7 +176,13 @@ func release(v,g,p: Vector2,d):
 			retry = -1
 			return
 		if not composing: return
+	if editing and RESTORE.has_point(p) and lifted:
+		lifted.clear()
+		update_plan(s)
+		return
 	if editing and RESTORE.has_point(p) and Score.restore(s):
+		undo_lift = []
+		retry = -1
 		lifted.clear()
 		order = []
 		update_plan(s)
@@ -157,7 +190,9 @@ func release(v,g,p: Vector2,d):
 		g.save()
 		return
 	if editing and REVISE.has_point(p):
+		retry = -1
 		if lifted:
+			undo_lift = Score.sheet(s,M.movement(s)).duplicate(true)
 			lifted.sort()
 			lifted.reverse()
 			for i in lifted: Score.lift(s,i)
@@ -165,6 +200,8 @@ func release(v,g,p: Vector2,d):
 			g.play_sound(g.SEAT,-12.)
 			g.save()
 		elif order: order = []
+		elif repair:
+			lifted = repair.duplicate()
 		elif suggestion:
 			order = suggestion.duplicate()
 			beat = M.setting(s,order)
@@ -173,7 +210,9 @@ func release(v,g,p: Vector2,d):
 		return
 	for i in 6:
 		if slot(i).has_point(p):
-			lifted.clear()
+			if lifted:
+				lifted.clear()
+				update_plan(s)
 			if i!=beat and order:
 				message = "Tap the first stop to clear the phrase before changing beat"
 				return
@@ -196,6 +235,8 @@ func release(v,g,p: Vector2,d):
 		var i := Score.find(Score.sheet(s,M.movement(s)),n)
 		if i in lifted: lifted.erase(i)
 		else: lifted.append(i)
+		retry = -1
+		update_plan(s)
 		return
 	if lifted:
 		message = "Lift the selected phrases or tap them again to deselect"
@@ -211,6 +252,7 @@ func release(v,g,p: Vector2,d):
 				g.save()
 		elif M.send(s,order,beat,d.fast):
 			prior = M.reward(s)
+			undo_lift = []
 			order = []
 			g.play_sound(g.LATCH,-11.)
 			g.save()
@@ -253,7 +295,13 @@ func overlay(v,h,d) -> Array:
 		title = "Encore   •   %s   •   %s   •   %s"%[M.TITLES[m],goal,"Best %d"%best if best else "No record"]
 		help = "%d / 26 bells   •   %s   •   Link up to four bells"%[Score.played(lines),estimate]
 		if Score.played(lines)==26: help = "%d trips   •   Select phrases to rearrange   •   Best score kept"%lines.size()
-		if lifted: help = "Select more phrases or lift them to play those bells again"
+		if repair: help = "Select letters or use Find link   •   Best kept"
+		elif not order and not lifted and Score.played(lines)==26 and solution.size()==best and exact_goal and lines.size()==best:
+			help = "Minimum reached   •   Scores to return"
+		if lifted:
+			var desc := "%d selected"%lifted.size()
+			if Score.played(lines)==26: desc = "%d → %d trips"%[lifted.size(),replacements]
+			help = desc+"   •   "+estimate
 	var hand := float(beat)
 	if live:
 		hand = w.beat+M.step(m,path[0],path[1])*P.distance_fraction(s)
@@ -263,14 +311,16 @@ func overlay(v,h,d) -> Array:
 		else: help += "Next strike on beat %d"%(1+M.target(m,w.stops[0]))
 	elif order:
 		help = "Tap %s to play   •   %.2f N·m   •   +%d trade"%["E" if path[0] else "W",P.demand(s,path[0],order.size(),d.fast),26*order.size()-8]
-		if editing: help = "Tap %s to play   •   %.2f N·m   •   %s"%["E" if path[0] else "W",P.demand(s,path[0],order.size(),d.fast),estimate]
+		if editing: help = "Tap %s   •   %.2f N·m   •   %s"%["East" if path[0] else "West",P.demand(s,path[0],order.size(),d.fast),estimate]
 	if composing and not live and order:
 		help = "Tap %s to queue   •   +%d trade   •   Plays on return"%["E" if path[0] else "W",26*order.size()-8]
 	if not d.riding: h.panel(65,96,1150,596,Color("07192af5"),Color("536579"),24)
 	var lobby := complete and not live
 	if not lobby or d.riding:
 		h.panel(756,640,175,46,h.INK,GOLD,12)
-		h.label(756,670,"Route map" if d.riding else "Ride along",17,GOLD,true,175)
+		var ride := "Route map" if d.riding else "Ride along"
+		if editing and not live and not d.riding and undo_lift: ride = "Undo lift"
+		h.label(756,670,ride,17,GOLD,true,175)
 		if not lobby:
 			h.panel(961,640,228,46,h.INK,GOLD,12)
 			h.label(961,670,"Express   ×2" if d.fast else "Standard   ×1",17,GOLD,true,228)
@@ -280,14 +330,14 @@ func overlay(v,h,d) -> Array:
 	h.label(104,137,"Encore" if editing else "Sky Bells",24,GOLD,true)
 	if lobby:
 		score_cards(v,h,s)
-		return [title,"Optional Encore   •   Improve a movement by combining phrases into fewer trips"]
+		return [title,"Continue to Crown Line   •   Encore is optional"]
 	h.label(303,136,"%d   •   %s"%[m+1,M.TITLES[m]],19,h.WHITE,true)
 	h.label(514,136,M.RULES[m],16,MINT)
 	if editing and not live:
-		if Score.can_restore(s):
+		if lifted or Score.can_restore(s):
 			h.panel(766,106,178,44,h.INK,h.EDGE,12)
-			h.label(766,135,"Restore best",17,h.WHITE,true,178)
-		var action := "Lift %d phrases"%lifted.size() if lifted else "Clear phrase" if order else "Suggest phrase" if suggestion else ""
+			h.label(766,135,"Deselect" if lifted else "Restore best",17,h.WHITE,true,178)
+		var action := "Lift %d phrases"%lifted.size() if lifted else "Clear phrase" if order else "Suggest phrase" if suggestion else "Find link" if repair else ""
 		if lifted.size()==1: action = "Lift phrase "+LETTERS[lifted[0]]
 		if action:
 			h.panel(958,106,226,44,h.INK,GOLD,12)
@@ -338,6 +388,11 @@ func overlay(v,h,d) -> Array:
 			var b := points[w.path[i+1]]
 			var offset := Vector2(8,0) if absi(w.path[i]-w.path[i+1])==7 else Vector2(0,-8)
 			h.draw_line(a+offset,b+offset,Color("f17e75"),3.,true)
+	var preview := editing and not live and lifted.size()>0 and replacements==1
+	if preview:
+		var route := PackedVector2Array()
+		for roof in P.route(net,suggestion): route.append(points[roof])
+		h.draw_polyline(route,Color(GOLD,.8),3.,true)
 	if path.size()>1:
 		var trace := PackedVector2Array()
 		for n in path: trace.append(points[n])
@@ -366,11 +421,15 @@ func overlay(v,h,d) -> Array:
 		if group>=0:
 			text = LETTERS[group]
 			if not chosen: color = Color.from_hsv(fmod(.57+group*.618,1.),.48,1.)
-		if editing and pump: h.draw_circle(p,33.,color,false,2.,true)
-		h.label(p.x-20,p.y+7,text,20,color if group>=0 and not chosen else GOLD if chosen or done else h.WHITE,true,40)
-		if (not live and n in order) or group in lifted:
+		if editing and pump:
+			h.draw_circle(p,33.,color,false,2.,true)
+			h.label(p.x-28,p.y+5,"West" if n==0 else "East",15,GOLD if chosen else color,true,56)
+		else:
+			h.label(p.x-20,p.y+7,text,20,color if group>=0 and not chosen else GOLD if chosen or done else h.WHITE,true,40)
+		var badges := suggestion if preview else order
+		if not live and n in badges:
 			v.duet.dot(h,p+Vector2(28,-25),12.,GOLD)
-			h.label(p.x+16,p.y-20,str((order if n in order else lines[group]).find(n)+1),15,INK,true,24)
+			h.label(p.x+16,p.y-20,str(badges.find(n)+1),15,INK,true,24)
 	if M.playing(s):
 		var a: int = w.path[w.leg]
 		var b: int = w.path[w.leg+1]
@@ -414,6 +473,9 @@ func score_cards(v,h,s):
 		h.label(x,438,"Best   •   %d trips"%record if record else "No saved score",22,GOLD,true,340)
 		var caption := "Minimum on these rails" if goals[m][1] else "Suggested route"
 		h.label(x,470,caption+"   •   %d"%goals[m][0],16,h.FAINT,false,340)
+		var gain := Score.gain(s,m,goals[m][0])
+		if gain: h.label(x,495,"Potential   +%d trade"%gain,16,MINT,true,340)
+		elif optimal: h.label(x,495,"Minimum reached",16,MINT,true,340)
 		var used := Score.played(Score.sheet(s,m))
 		var action := "Review score" if optimal else "Rearrange" if used==26 else "Resume   •   %d / 26"%used if used else "Play"
 		h.panel(x+33,510,274,55,tint if lit else h.INK,tint,14)

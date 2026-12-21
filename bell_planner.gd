@@ -71,6 +71,53 @@ func cover(mask: int) -> Array:
 	if exact: memo[mask] = best
 	return best
 
+# Link old trips which share a replacement phrase. Each resulting
+# component can be replayed independently, preserving every other trip.
+# Prefer a short repair. If the current sheet is worse than the record,
+# combine repairs until the suggested result beats the record too.
+static func repair(lines: Array,solution: Array,record: int) -> Array:
+	if solution.size()>=record or lines.size()<=solution.size(): return []
+	var owner := {}
+	for i in lines.size():
+		for roof in lines[i]: owner[roof] = i
+	if owner.size()!=26: return []
+	var routes := {}
+	for i in solution.size():
+		for roof in solution[i]: routes[roof] = i
+	var seen := {}
+	var choices := []
+	for i in lines.size():
+		if seen.has(i): continue
+		var group := [i]
+		seen[i] = true
+		var needed := {}
+		var cursor := 0
+		while cursor<group.size():
+			for roof in lines[group[cursor]]:
+				var route: int = routes[roof]
+				if needed.has(route): continue
+				needed[route] = true
+				for stop in solution[route]:
+					var old: int = owner[stop]
+					if not seen.has(old):
+						group.append(old)
+						seen[old] = true
+			cursor += 1
+		if group.size()>needed.size():
+			choices.append([needed.size(),group])
+	choices.sort_custom(func(a,b):
+		if a[0]!=b[0]: return a[0]<b[0]
+		if a[1].size()!=b[1].size(): return a[1].size()>b[1].size()
+		return a[1][0]<b[1][0])
+	var result := []
+	var trips := lines.size()
+	for choice in choices:
+		result.append_array(choice[1])
+		trips -= choice[1].size()-choice[0]
+		if trips<record: break
+	result.sort()
+	return result
+
 # A highly unbalanced network can put all 26 bells on one winch.
 # Limit work on the UI thread and label unproven results as suggestions.
 func plan(used: Array) -> Array:

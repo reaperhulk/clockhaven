@@ -4162,12 +4162,13 @@ func controls_menu():
 				["Comma","Skywire after the Choir"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.north.sunline.wire.post.opened and game.north.sunline.wire.post.bells.opened and game.state.Post.Music.count(game.state)==78 and not game.state.Post.active(game.state):
 			control_section(670,175,"Encore",[
-				["Movement card","Open your score"],
+				["Find link","Preview trips to combine"],
 				["Same letter","One recorded trip"],
 				["Select letters","Choose trips to edit"],
 				["Lift","Reopen those bells"],
+				["Undo lift","Before dispatch"],
 				["Suggest phrase","Preview one route"],
-				["W / E","Send the car"]])
+				["West / East","Send the car"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.north.sunline.wire.post.opened and game.north.sunline.wire.post.bells.opened:
 			control_section(670,175,"Sky Bells",[
 				["Number","Required arrival beat"],

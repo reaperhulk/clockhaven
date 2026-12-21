@@ -13,6 +13,13 @@ func perform(s,line: Array):
 func _initialize():
 	var s = preload("res://chapters.gd").new().load_start(preload("res://survey.gd").new(),17)
 	assert(not Score.begin(s,0))
+	var linked = s.simulation_copy()
+	for i in 78:
+		if M.count(linked)==78: break
+		perform(linked,preload("res://tests/skybells.gd").pack(linked,false))
+	assert(M.count(linked)==78 and M.reward(linked)>1404)
+	print("Linked score | ",linked.fleet.post.records)
+	check_repairs(linked)
 	for i in 78: perform(s,[1+i%26])
 	assert(M.count(s)==78 and M.reward(s)==1404)
 	var folder := OS.get_environment("CLOCKHAVEN_CHAPTERS")
@@ -23,6 +30,7 @@ func _initialize():
 		cfg.set_value("town","time",0)
 		assert(cfg.save(folder.path_join("encore.cfg"))==OK)
 	var original = s.simulation_copy()
+	check_repairs(original.simulation_copy())
 	check_edits(original.simulation_copy())
 	check_legacy(original.simulation_copy())
 	check_wide_tree(original.simulation_copy())
@@ -53,6 +61,40 @@ func _initialize():
 		assert(trial.fleet.post.phrases==78 and M.count(trial)==78)
 	print("PASS: Encore scores")
 	quit()
+
+func check_repairs(s):
+	for m in 3:
+		assert(Score.begin(s,m))
+		var planner := Planner.new()
+		planner.build(s)
+		var solution := planner.plan([])
+		var steps := 0
+		while Score.best(s,m)>solution.size():
+			var best := Score.best(s,m)
+			var lines := Score.sheet(s,m)
+			var selection := Planner.repair(lines,solution,best)
+			assert(selection and selection.size()<=lines.size())
+			var kept := lines.duplicate(true)
+			selection.reverse()
+			for index in selection:
+				assert(Score.lift(s,index))
+				kept.remove_at(index)
+			var plan := planner.plan(kept)
+			var target := kept.size()+plan.size()
+			assert(target<best)
+			var gain := Score.gain(s,m,target)
+			assert(gain==8*(best-target))
+			var reward := M.reward(s)
+			for phrase in plan:
+				assert(M.reward(s)==reward)
+				perform(s,phrase)
+			assert(Score.best(s,m)==target and M.reward(s)==reward+gain)
+			assert(Score.sheet(s,m).slice(0,kept.size())==kept)
+			steps += 1
+		assert(Planner.repair(Score.sheet(s,m),solution,Score.best(s,m)).is_empty())
+		assert(Score.leave(s))
+		print("Encore repairs ",m," | ",steps," groups | ",Score.best(s,m)," trips")
+	assert(M.count(s)==78 and M.reward(s)==1836)
 
 func check_edits(s):
 	assert(Score.begin(s,0))
@@ -97,6 +139,7 @@ func check_legacy(s):
 	for field in ["masters","sheets","records"]: w.erase(field)
 	w.harmony = 9
 	w.phrases = 69
+	assert(Score.gain(s,0,26)==0 and Score.gain(s,0,17)==0 and Score.gain(s,0,16)==8)
 	assert(Score.begin(s,0) and Score.sheet(s,0).is_empty())
 	for n in range(1,27): perform(s,[n])
 	assert(M.reward(s)==1476 and Score.best(s,0)==26)
