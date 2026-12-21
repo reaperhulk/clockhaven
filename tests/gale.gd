@@ -193,6 +193,8 @@ func play(t):
 	var s = game.state
 	var fast: bool = t.decision==1.
 	var halfway: bool = t.fieldwork
+	var bench := "--winch" in OS.get_cmdline_user_args()
+	var shifts := 0
 	var trims := 0
 	var assisted: bool = t.hands_on or "--hoist" in OS.get_cmdline_user_args()
 	var start: float = t.elapsed
@@ -250,6 +252,33 @@ func play(t):
 			t.settle()
 		for j in 600:
 			if not W.active(s) or (fast and w.orders.size()<3 and i<W.SIZE-1): break
+			if bench and b.direction(s)!=Vector2.ZERO and not W.high(s):
+				var sail: bool = b.ready(s)
+				var times := W.times(s)
+				if sail or (times.y>0 and times.y<times.x):
+					assert(not b.wide and W.count(s)==i)
+					assert("gold grip" in game.survey.goal(s,14,-1)[0])
+					var dir: Vector2 = b.direction(s)
+					var hub: Vector2 = b.WINCH
+					if i==0:
+						t.pull(hub,hub-dir*38.)
+						assert(not W.high(s) and w.trim!=sail)
+					if i==9: await t.capture("winch-sail" if sail else "winch-drum")
+					t.click(hub,true,false)
+					assert(b.held==(15 if sail else 16))
+					t.move_to(hub+dir*38.)
+					t.wait_for_drive(.45)
+					var angle: float = s.Honey.travel(s)
+					var u := W.progress(s)
+					var load := W.work(s)
+					t.click(hub+dir*38.,false,false)
+					assert(not b.wide and angle==s.Honey.travel(s) and absf(u-W.progress(s))<1e-8)
+					assert(is_equal_approx(W.work(s),load*(.35 if sail else 2.)))
+					if sail: trims += 1
+					else: shifts += 1
+					t.wait_for_drive(t.decision)
+					if i==9 and not sail: await t.capture("winch-fast")
+					continue
 			if b.ready(s) and (fast or (halfway and W.progress(s)>=.48)):
 				if not b.wide:
 					if trims==0: await t.capture("sail-ready")
@@ -291,8 +320,11 @@ func play(t):
 	t.key(KEY_ESCAPE)
 	t.settle()
 	print("Trims ",trims)
-	assert(trims==(18 if fast or halfway else 0))
-	if assisted:
+	assert(trims==(18 if fast or halfway or bench else 0))
+	if bench:
+		print("Workbench hoists ",shifts)
+		assert(shifts==18 and finish-start<730. and t.gaps.all(func(g): return g[0]<30.))
+	elif assisted:
 		print("Hoists ",origins.size()," | manual stalls ",stalls)
 		assert(origins.size()==W.SIZE and not b.band.visible and stalls>0)
 		for id in origins: assert(w.built[id].start==origins[id])

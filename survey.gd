@@ -228,6 +228,18 @@ func goal(s,site: int,route: int) -> Array:
 		else:
 			var grip := "Linked" if s.Skyway.prepared(s) else "Tow 3"
 			return ["Drag %s onto the bearing"%grip,"Launch three ships for the price of the wheel"]
+	if site==14 and s.Wind.active(s):
+		if not s.fleet.wind.trim:
+			if s.Wind.progress(s)>=.1: return ["Drag the gold grip to the teal mark","Trim the sail to cut lift torque by 65%"]
+			return ["Fit more pairs or watch the rising sail","The gold grip opens at 10%"]
+		if s.Wind.can_shift(s):
+			var times: Vector2i = s.Wind.times(s)
+			if times.y>0 and (times.x<0 or times.y<times.x):
+				return ["Pull the gold grip "+("down to 1×" if s.Wind.high(s) else "up to 2×"),
+					"Restart the lift" if times.x<0 else "Finish in about %ds instead of %ds"%[times.y,times.x]]
+		if s.Wind.next(s)==s.Wind.SIZE: return ["Watch the last lift with V","Open Windglass Hall"]
+		if s.fleet.wind.orders.size()>=3: return ["Three lifts engaged","Prepare pairs for the next tower"]
+		work = "Fit the next train while the sail rises"
 	if site==15 and s.Organ.active(s):
 		if not s.Honey.forecast(s,s.Honey.gear(s)).z: return ["Release a stop or choose reduction","Restore drive torque to the pumps"]
 		var missing: int = s.Organ.waiting(s)

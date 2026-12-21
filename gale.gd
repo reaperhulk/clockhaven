@@ -235,6 +235,48 @@ func vane(game,i: int) -> Vector2:
 func ready(s) -> bool:
 	return W.active(s) and not s.fleet.wind.trim and W.progress(s)>=.1
 
+const WINCH := Vector2(856,156)
+
+func direction(s) -> Vector2:
+	if ready(s): return Vector2.from_angle(W.bearing(W.count(s)))
+	if W.can_shift(s): return Vector2.DOWN if W.high(s) else Vector2.UP
+	return Vector2.ZERO
+
+func winch(h,s):
+	var id := W.count(s)
+	var dir := direction(s)
+	var tip := "Sail opens at 10%"
+	var tint: Color = h.MINT
+	if ready(s):
+		tip = "Drag gold to teal   •   −65% lift load"
+	elif W.can_shift(s):
+		var t := W.times(s)
+		var faster := t.y>0 and (t.x<0 or t.y<t.x)
+		if not faster: tint = h.FAINT
+		var move := "Down to 1×" if W.high(s) else "Up to 2×"
+		if not s.couplings[4]: tip = "Reconnect the drive"
+		elif t.y<0: tip = move+" would stall"
+		elif t.x<0: tip = move+" to restart"
+		elif not faster: tip = "Keep %d×   •   %ds vs %ds"%[2 if W.high(s) else 1,t.x,t.y]
+		else: tip = "%s   •   %ds → %ds"%[move,t.x,t.y]
+	elif s.fleet.wind.trim: tip = "Wind assist   •   2× hoist at 45%"
+	var u := W.progress(s)
+	h.label(920,142,"Lift %d   •   %d%%   [V]"%[id+1,u*100.],18,h.WHITE,true)
+	h.draw_rect(Rect2(920,153,298,5),h.EDGE)
+	h.draw_rect(Rect2(920,153,298*u,5),tint)
+	h.label(920,184,tip,16,tint,true)
+	h.draw_circle(WINCH,43,h.INK)
+	h.draw_circle(WINCH,43,h.EDGE,false,2,true)
+	var dest := WINCH+dir*38.
+	if dir!=Vector2.ZERO:
+		h.game.north.arrow(h,WINCH,dest-dir*5,tint,false)
+		h.draw_circle(dest,6,tint)
+	h.cog(WINCH,16,h.GOLD if dir!=Vector2.ZERO else h.FAINT)
+	if held in [15,16] and trimming==id:
+		var p: Vector2 = WINCH+(h.game.north.pointer-grip).limit_length(41.)
+		h.draw_line(WINCH,p,h.GOLD,4,true)
+		h.draw_circle(p,6,h.GOLD)
+
 func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	held = -1
@@ -254,6 +296,12 @@ func press(game,p: Vector2) -> bool:
 			held = k+5
 			return true
 	var s = game.state
+	if W.active(s) and WINCH.distance_to(p)<29. and direction(s)!=Vector2.ZERO:
+		trimming = W.count(s)
+		grip = p
+		outer = not W.high(s)
+		held = 15 if ready(s) else 16
+		return true
 	if W.active(s) and Rect2(794,116,438,79).has_point(p):
 		held = 13
 		return true
@@ -278,16 +326,18 @@ func release(game,p: Vector2):
 	if k==13:
 		game.north.view_gale(game,true)
 		return
-	if k==14:
+	if k in [14,16]:
 		var delta := p-grip
-		if wide and delta.y*(-1 if outer else 1)>=55 and absf(delta.x)<absf(delta.y)*.7 and W.shift(s,trimming,outer):
+		if wide!=(k==14): return
+		var vertical := delta.y*(-1 if outer else 1)
+		if vertical>=(55 if wide else 25) and absf(delta.x)<vertical*.7 and W.shift(s,trimming,outer):
 			game.play_sound(game.SHIFT,-7.)
 			game.save()
 		return
-	if k==12:
-		if not ready(s) or trimming!=W.count(s): return
-		var v := p-vane(game,trimming)
-		if v.length()>=60 and W.trim(s,trimming,v.angle()):
+	if k in [12,15]:
+		if wide!=(k==12) or not ready(s) or trimming!=W.count(s): return
+		var v := p-(vane(game,trimming) if wide else grip)
+		if v.length()>=(60 if wide else 25) and W.trim(s,trimming,v.angle()):
 			game.play_sound(game.LATCH,-6.)
 			game.save()
 		return
@@ -345,10 +395,9 @@ func overlay(h) -> Array:
 		if W.can_shift(s):
 			var high := W.high(s)
 			var forecast := W.preview(s)
-			var live: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
-			var turns: float = (s.fleet.hive.stop-s.Honey.travel(s))/TAU
-			var now := ceili(60.*turns/live.z) if live.z>0 else -1
-			var after := ceili(60.*turns*(2. if high else .5)/forecast.z) if forecast.z>0 else -1
+			var times := W.times(s)
+			var now := times.x
+			var after := times.y
 			var text := "%s → %s   •   Drive %.1f / %.1f N·m"%["%d s"%now if now>0 else "Stall","%d s"%after if after>0 else "Stall",forecast.x,forecast.y]
 			var tint: Color = h.MINT if after>0 and (now<0 or after<now) else h.GOLD
 			h.panel(430,109,420,48,h.INK,tint,14)
@@ -389,16 +438,12 @@ func overlay(h) -> Array:
 				h.draw_circle(tip,9,h.GOLD)
 		return [title,help]
 	h.panel(781,111,467,552,h.PANEL,h.EDGE,20)
-	h.label(805,150,"Gale Reach",26,h.WHITE,true)
 	var speed: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
-	var status := "Sails deployed"
-	if W.active(s):
-		var action := ("2× hoist" if W.high(s) else "Hoist [V]" if W.can_shift(s) else "Wind assist") if w.trim else ("Trim sail [V]" if ready(s) else "Sail at 10%")
-		status = "%s   •   %d%%"%[action,W.progress(s)*100.]
-		h.draw_rect(Rect2(805,168,415,6),h.EDGE)
-		h.draw_rect(Rect2(805,168,415*W.progress(s),6),h.GOLD)
-	elif done<W.SIZE: status = "Fit tower %d"%(i+1)
-	h.label(991,149,status,18,h.MINT,false,244)
+	if W.active(s): winch(h,s)
+	else:
+		h.label(805,150,"Gale Reach",26,h.WHITE,true)
+		var status := "Fit tower %d"%(i+1) if done<W.SIZE else "Sails deployed"
+		h.label(991,149,status,18,h.MINT,false,244)
 	if W.next(s)<W.SIZE:
 		var draft: Array = w.draft
 		var spec: Array = W.PLAN[i]
@@ -445,7 +490,7 @@ func overlay(h) -> Array:
 				var p := cap(game,i)
 				h.draw_circle(p,46,h.INK,false,9,true)
 				h.draw_circle(p,46,h.MINT,false,4,true)
-				help = "Tap the teal rotor to "+("queue the lift" if w.orders else "engage the train")
+				help = "Tap teal to %s   •   Windglass Hall +%.2f air / turn"%["queue" if w.orders else "lift",W.ratio(draft)]
 		if held in range(5):
 			var p: Vector2 = game.north.pointer
 			h.cog(p-Vector2.RIGHT*W.TEETH[held]*.7,W.TEETH[held]*.7,h.CORAL)
@@ -468,5 +513,5 @@ func overlay(h) -> Array:
 		var ink: Color = h.GOLD if on else h.WHITE
 		h.panel(r.position.x,r.position.y,97,44,h.INK,h.GOLD if on else h.EDGE,10)
 		h.label(r.position.x,r.position.y+28,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,97)
-	if speed.z<=0: help = "Stalled   •   V then pull down to 1×" if W.high(s) and W.preview(s).z>0. else "Stalled   •   Engage 24 → 40 and press 1 for Reduction"
+	if speed.z<=0: help = "Stalled   •   Pull the gold grip down to 1×" if W.high(s) and W.preview(s).z>0. else "Stalled   •   Engage 24 → 40 and press 1 for Reduction"
 	return [title,help]

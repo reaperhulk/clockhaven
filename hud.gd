@@ -4457,7 +4457,7 @@ func controls_menu():
 				["Trimmed at 45%","Pull up for 2×, down for 1×"],
 				["Shaft load","Rotor × ratios after it"],
 				["Tap teal rotor","Start or queue a lift"],
-				["V   /   Y","Trim sails / workbench"]])
+				["Gold grip above tray","Drag along arrow • V to view"]])
 		elif ice and game.state.Locks.open(game.state):
 			control_section(670,175,"North Locks",[
 				["West / Crown / East","Select a gate"],

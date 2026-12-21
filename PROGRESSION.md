@@ -474,6 +474,8 @@ After trimming a sail, the player can shift at 45% deployment. The outer drum wi
 
 Run `godot --headless --script tests/focused_route.gd -- gale` for the standard route. Append `--hoist` to shift whenever the predicted lift rate improves. Both runs start from a temporary copy of the Delta chapter with Windglass Hall, Gale Reach and the Delta removed. The standard route took 467.68 seconds with a 38.48 second maximum input gap. Shifting on all eighteen lifts took 409.12 seconds and reduced the longest gap to 18.48 seconds. The full campaign retains the standard route for comparison. CI also tests all six manual drive combinations at each shift, including coasting to rest, restarting and resuming saved travel.
 
+The gold grip above the gear tray controls the active lift while the player works on the next train. Drag toward the teal mark to trim, then up to shift when the estimate favors the outer drum. The dim arrow allows a manual override. Run `godot --headless --script tests/focused_route.gd -- gale --explore --winch` to compare the same low ratios and sequential lifts with both assists. The replay trims all eighteen sails and shifts all eighteen hoists in 11:36, with a longest pointer gap of 22.4 seconds.
+
 To inspect the completed gears at 30 fps, run `GALE_FILM=/tmp/gale godot --audio-driver Dummy -s tests/industrial_route.gd` in a test profile. The last eight seconds produce 240 JPEGs while the test checks gear contacts, shaft velocities and rotor travel every frame.
 
 ## Windglass Hall

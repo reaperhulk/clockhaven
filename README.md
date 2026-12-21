@@ -144,7 +144,7 @@ During a lift, drag the gold cam from the pipe inlet through the teal rings in o
 
 Watch the intermediate shaft limits. Tower 3 needs approximately 1× speed. Two equal pairs would put 12 N·m on a shaft rated for 9. Try 48 → 24 followed by 24 → 48. The output still turns at 1× while the middle shaft carries only 6 N·m.
 
-Tap the teal rotor to engage a fitted train. You can queue two more while it rises. Press V or select the lift percentage to follow the active tower. At 10% deployment drag the gold hub toward the teal wind marker to take 65% of the lift torque off the drive. Press Y to resume fitting, or V when idle for the ridge panorama.
+Tap the teal rotor to engage a fitted train. You can queue two more while it rises. Use the gold grip above the tray to trim and shift while fitting the next train. Teal marks a useful move. Press V or select the lift percentage to follow the active tower. At 10% deployment drag the gold hub toward the teal wind marker to take 65% of the lift torque off the drive. Press Y to resume fitting, or V when idle for the ridge panorama.
 
 Once a trimmed tower reaches 45%, pull its gold hub up to **2×** to wind twice as much cable per revolution. This doubles the remaining lift torque. Compare the two finish estimates and the projected drive load before shifting. Pull down to **1×** to return to the lighter drum. Each new tower starts at 1×.
 

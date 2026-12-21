@@ -111,6 +111,16 @@ static func preview(s) -> Vector3:
 	var k: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) else s.Honey.gear(s)
 	return s.Honey.forecast(s,k,extra)
 
+# Compare steady finishes for the same remaining length of cable.
+# Negative time marks a stalled or disconnected drive.
+static func times(s) -> Vector2i:
+	if not can_shift(s) or not s.couplings[4]: return Vector2i(-1,-1)
+	var live: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	var other := preview(s)
+	var turns: float = (s.fleet.hive.stop-s.Honey.travel(s))/TAU
+	return Vector2i(ceili(60.*turns/live.z) if live.z>0 else -1,
+		ceili(60.*turns*(2. if high(s) else .5)/other.z) if other.z>0 else -1)
+
 static func shift(s,i: int,outer: bool) -> bool:
 	if not can_shift(s) or i!=count(s) or outer==high(s): return false
 	var h: Dictionary = s.fleet.hive
