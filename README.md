@@ -649,10 +649,11 @@ Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless -s tests/active_for
 | `inspection-northreach` | Towers, freight, workshops and the Crown ring |
 | `campaign-pacing` | Open `campaign.html` offline to compare four routes by time, brass or gestures. Includes raw CSVs and `pacing.md` |
 | `inspection-campaign` | Full route screenshots and the Windglass keyboard recording in `industry/windglass.wav` |
-| `inspection-fieldwork` | Highlift, silk mill and fleet, North Locks, Crossdrive, High Noon and High Line |
+| `inspection-fieldwork` | Highlift, Rainworks supplies and Crossdrive |
+| `inspection-exploration` | Silk mill and fleet, North Locks, Gale Reach, Delta gates and Windglass Hall |
 | `inspection-workshops` | Castings, lighting, roofs and Skyport |
 | `inspection-motion` | Eastworks, Twinfalls crank inspection, Bench, Brassworks and winder frames |
-| `inspection-saves` | Orchard, Starloom, Astrolabe and Rainworks chapter replays with save checks |
+| `inspection-saves` | Orchard, Starloom, Astrolabe, Rainworks, High Noon and High Line replays with save checks |
 | `inspection-chapters` | Chapter picker, Duets, Night Post, Sky Bells, Encore and the Crown Line reservation replay |
 | `inspection-progression` | Pacing, branch comparisons, district lifts and route data |
 

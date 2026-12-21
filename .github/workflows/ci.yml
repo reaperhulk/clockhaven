@@ -487,11 +487,16 @@ jobs:
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/lift-order-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/lift-order" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: Highlift swaps" godot --audio-driver Dummy --script tests/lift_order.gd
 
-      - name: Check Highlift, East silk mill, Silk fleet, North Locks and Crossdrive
+      - name: Check Highlift, Rainworks supplies and Crossdrive
         if: matrix.suite == 'fieldwork'
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/lift-geometry-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/lift-geometry" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: Highlift geometry" godot --audio-driver Dummy --script tests/focused_route.gd -- highlift --lift-audit
           XDG_DATA_HOME="$RUNNER_TEMP/lift-gold-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/lift-gold" xvfb-run -a python3 tools/check_godot.py --timeout 260 --expect "PASS: Highlift |" godot --audio-driver Dummy --script tests/focused_route.gd -- highlift --carry-water --plan-water --pairs --high --gold --refit
+          XDG_DATA_HOME="$RUNNER_TEMP/crossdrive-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/crossdrive" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: Crossdrive" godot --audio-driver Dummy --script tests/focused_route.gd -- crossdrive --check-plans
+
+      - name: Explore the silk mill, fleet, North Locks, winch, gates and organ
+        if: matrix.suite == 'exploration'
+        run: |
           XDG_DATA_HOME="$RUNNER_TEMP/silk-thread-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/silk-thread" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: silk mill" godot --audio-driver Dummy --script tests/focused_route.gd -- silk --check-threads
           XDG_DATA_HOME="$RUNNER_TEMP/silk-guide-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/silk-guide" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: silk mill" godot --audio-driver Dummy --script tests/focused_route.gd -- silk --explore --silk-guide
           XDG_DATA_HOME="$RUNNER_TEMP/fleet-timing-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/fleet-timing" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: silk fleet" godot --audio-driver Dummy --script tests/focused_route.gd -- fleet --explore --check-arrivals
@@ -502,15 +507,14 @@ jobs:
           XDG_DATA_HOME="$RUNNER_TEMP/gale-winch-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/gale-winch" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Gale Reach" godot --audio-driver Dummy --script tests/focused_route.gd -- gale --explore --winch
           XDG_DATA_HOME="$RUNNER_TEMP/delta-gates-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/delta-gates" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: 33 automatic gates" godot --audio-driver Dummy --script tests/focused_route.gd -- delta --explore --delta-gates
           XDG_DATA_HOME="$RUNNER_TEMP/organ-guide-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/organ-guide" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Windglass Hall" godot --audio-driver Dummy --script tests/focused_route.gd -- organ --explore --organ-guide
-          XDG_DATA_HOME="$RUNNER_TEMP/crossdrive-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/crossdrive" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: Crossdrive" godot --audio-driver Dummy --script tests/focused_route.gd -- crossdrive --check-plans
 
       - name: High Noon and Double Watch routing, independent medal targets and save recovery
-        if: matrix.suite == 'fieldwork'
+        if: matrix.suite == 'saves'
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/noon-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/noon" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Double Watch | 24 medals" godot --audio-driver Dummy --script tests/noon.gd
 
       - name: High Line optional seals and layout recall
-        if: matrix.suite == 'fieldwork'
+        if: matrix.suite == 'saves'
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/seal-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/seals" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: High Line | 50 seals" godot --audio-driver Dummy --script tests/echo_capture.gd -- --high --seals
 
