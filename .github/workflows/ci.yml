@@ -712,30 +712,34 @@ jobs:
           XDG_DATA_HOME="$RUNNER_TEMP/manual-charter" python3 tools/check_godot.py --expect "PASS: manual charter" godot --headless --script tests/charter_queue.gd -- --manual
 
       - name: Train the Rain Choir and verify automatic shaft-driven quartets
-        if: matrix.suite == 'input'
+        if: matrix.suite == 'hands-on'
         run: |
           NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/choir-auto" python3 tools/check_godot.py --timeout 180 --expect "PASS: 31 lead scores" godot --headless --script tests/focused_route.gd -- score --explore --quartets
           NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/choir-bass" python3 tools/check_godot.py --timeout 180 --expect "PASS: Bass contacts" godot --headless --script tests/focused_route.gd -- score --explore --quartets --bass
+
+      - name: Validate Crown Line through Songlines models and recordings
+        if: matrix.suite == 'hands-on'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/line-model" python3 tools/check_godot.py --timeout 120 --expect "PASS: line model" godot --headless --script tests/line_model.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/bridge-model" python3 tools/check_godot.py --timeout 120 --expect "PASS: bridge model" godot --headless --script tests/bridge_model.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/lantern-model" python3 tools/check_godot.py --timeout 100 --expect "PASS: lantern model" godot --headless --script tests/lantern_model.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/bridge-capture" python3 tools/check_godot.py --timeout 120 --expect "PASS: complete span" godot --headless --script tests/bridge_capture.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/lantern-capture" python3 tools/check_godot.py --timeout 120 --expect "PASS: lantern handoff" godot --headless --fixed-fps 240 --script tests/lantern_capture.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/banner-model" python3 tools/check_godot.py --timeout 120 --expect "PASS: banner model" godot --headless --script tests/banner_model.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/song-model" python3 tools/check_godot.py --timeout 120 --expect "PASS: song model" godot --headless --script tests/song_model.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/banner-capture" python3 tools/check_godot.py --timeout 120 --expect "PASS: banner capture" godot --headless --fixed-fps 24 --script tests/banner_capture.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/song-capture" python3 tools/check_godot.py --timeout 120 --expect "PASS: song capture" godot --headless --fixed-fps 24 --script tests/song_capture.gd
 
       - name: Crown Line, bridge, lantern, loom and Songlines controls
         if: matrix.suite == 'input'
         run: |
           mkdir -p "$RUNNER_TEMP/inspection/chapters"
-          XDG_DATA_HOME="$RUNNER_TEMP/line-model" python3 tools/check_godot.py --timeout 120 --expect "PASS: line model" godot --headless --script tests/line_model.gd
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/line-input" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: line input" godot --audio-driver Dummy --script tests/line_input.gd
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/line-refit" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: recovered all 28 seals" godot --audio-driver Dummy --script tests/line_refit.gd
-          XDG_DATA_HOME="$RUNNER_TEMP/bridge-model" python3 tools/check_godot.py --timeout 120 --expect "PASS: bridge model" godot --headless --script tests/bridge_model.gd
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/bridge-input" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: skybridge input" godot --audio-driver Dummy --script tests/bridge_input.gd
-          XDG_DATA_HOME="$RUNNER_TEMP/lantern-model" python3 tools/check_godot.py --timeout 100 --expect "PASS: lantern model" godot --headless --script tests/lantern_model.gd
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/lantern-input" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: lantern input" godot --audio-driver Dummy --script tests/lantern_input.gd
-          XDG_DATA_HOME="$RUNNER_TEMP/bridge-capture" python3 tools/check_godot.py --timeout 120 --expect "PASS: complete span" godot --headless --script tests/bridge_capture.gd
-          XDG_DATA_HOME="$RUNNER_TEMP/lantern-capture" python3 tools/check_godot.py --timeout 120 --expect "PASS: lantern handoff" godot --headless --fixed-fps 240 --script tests/lantern_capture.gd
-          XDG_DATA_HOME="$RUNNER_TEMP/banner-model" python3 tools/check_godot.py --timeout 120 --expect "PASS: banner model" godot --headless --script tests/banner_model.gd
-          XDG_DATA_HOME="$RUNNER_TEMP/song-model" python3 tools/check_godot.py --timeout 120 --expect "PASS: song model" godot --headless --script tests/song_model.gd
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/banner-input" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: banner input" godot --audio-driver Dummy --script tests/banner_input.gd
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/song-input" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: song input" godot --audio-driver Dummy --script tests/song_input.gd
-          XDG_DATA_HOME="$RUNNER_TEMP/banner-capture" python3 tools/check_godot.py --timeout 120 --expect "PASS: banner capture" godot --headless --fixed-fps 24 --script tests/banner_capture.gd
-          XDG_DATA_HOME="$RUNNER_TEMP/song-capture" python3 tools/check_godot.py --timeout 120 --expect "PASS: song capture" godot --headless --fixed-fps 24 --script tests/song_capture.gd
       - name: Publish camera checks
         # Diagnostics are optional. All test steps remain mandatory.
         if: ${{ !cancelled() }}
