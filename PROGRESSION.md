@@ -306,6 +306,8 @@ In focused replays with four-second decisions, two Trade ships and one Lift ship
 
 Route silk from a spool through the numbered dock or its row and release on the highlighted planet pin to attach the spring before the governor shifts. Release on the dock for the ordinary lift. The bottom bar compares both loads and estimates when that part would land with each choice. An incorrect pin or a drop in empty space cancels the order. The spring moves with the carrier and the envelope fills by volume.
 
+The `--explore --fleet-grips` replay fits a gondola directly, then pulls the stationary Tie grip across that row after a four-second decision. It repeats this for all three docks and engages Auto. The fleet takes 149.95 seconds with a longest pause of 37.4 seconds. Tapping the grip, releasing short or on a different row, and releasing after a new part starts all leave the line untouched. The moving pin, continuous route and row grip use the same spring calculation.
+
 The optional `--explore --fleet-thread` route uses the same silk roles and sun gearing as the ordinary exploratory route. It adds 0.75 seconds to each drag and skips the deliberate seven-second stall, since three tied beacons can turn on the ring. The fleet took 2:54 and the longest gap between gestures fell from 145.5 to 43.7 seconds. The ordinary exploratory replay deliberately stalls for seven seconds and takes 357.3 seconds.
 
 Set `FLEET_FRAMES` to an output directory for a rendered run of `tests/industrial_route.gd` to capture a six-second close-up at 24 fps. The inspection follows one planet, attaches the springs after 15 frames and records shaft angle, carrier angle, lift fraction and spring length in `motion.csv`. It runs on a copy of the campaign state.

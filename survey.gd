@@ -216,7 +216,7 @@ func goal(s,site: int,route: int) -> Array:
 					return ["Drag the gold clutch to Auto","Trained docks will tie their own springs"]
 		for dock in 3:
 			if s.Air.can_tie(s,dock):
-				return ["Drag the teal pin to dock %d"%(dock+1),"Tie the spring to take 70% off that part’s weight"]
+				return ["Pull Tie left across row %d"%(dock+1),"Tie the spring to take 70% off that part’s weight"]
 	if site==7 and s.Skyway.working(s):
 		if s.Skyway.can_link(s): return ["Drag across all three balloons","Connect the harness to ease the lift"]
 		if s.Skyway.spans(s).back().mask!=7: work = "Drag a ship to the rising pier to tow it"

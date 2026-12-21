@@ -25,6 +25,7 @@ var stays := []
 var coils := []
 var rig := {}
 var reached := false
+var pulling := false
 var fittings := []
 var stock := {}
 var inside := false
@@ -295,6 +296,13 @@ func handle(game,mode: int) -> Vector2:
 func row(i: int) -> Rect2:
 	return Rect2(810,291+i*55,399,48)
 
+# A stationary grip for the same spring as the orbiting pin.
+func pull_grip(i: int) -> Rect2:
+	return Rect2(row(i).position+Vector2(320,3),Vector2(76,42))
+
+func pull_stop(i: int) -> Rect2:
+	return Rect2(row(i).position,Vector2(160,48))
+
 func spool(role: int) -> Rect2:
 	return Rect2(816+role*198,474,185,106)
 
@@ -328,7 +336,7 @@ func trace(game,p: Vector2):
 				threaded = dock
 				stage_at_pickup = A.count(game.state,dock)
 		return
-	if held not in [3,4,5]: return
+	if pulling or held not in [3,4,5]: return
 	var s = game.state
 	if not A.valid_run(s,rig): return
 	if hit(game,p)==held-3:
@@ -347,6 +355,7 @@ func press(game,p: Vector2) -> bool:
 	threaded = -1
 	through_row = false
 	previous = p
+	pulling = false
 	if overlook:
 		held = 6
 		return true
@@ -359,7 +368,9 @@ func press(game,p: Vector2) -> bool:
 		if spool(role).has_point(p): held = role
 	grip = 2 if A.automatic(game.state) else int(A.high(game.state))
 	for i in 3:
-		if A.can_tie(game.state,i) and spring(game,i).distance_to(p)<26:
+		if not A.can_tie(game.state,i): continue
+		if pull_grip(i).has_point(p) or spring(game,i).distance_to(p)<26:
+			pulling = pull_grip(i).has_point(p)
 			held = 3+i
 			rig = {i:A.count(game.state,i)}
 			reached = false
@@ -379,7 +390,9 @@ func release(game,p: Vector2):
 		return
 	if from>=3:
 		var i := from-3
-		if hit(game,p)==i: ok = A.tie_all(s,rig)
+		var landed := pull_stop(i).has_point(p) if pulling else hit(game,p)==i
+		if landed: ok = A.tie_all(s,rig)
+		pulling = false
 		rig.clear()
 	elif from==2:
 		for mode in 3:
@@ -466,6 +479,8 @@ func overlay(h) -> Array:
 	var target := pin_at(game,map.pointer) if routing else -1
 	var ink: Color = h.INK
 	var tying := held in [3,4,5]
+	var sliding := tying and pulling
+	var latched := sliding and pull_stop(held-3).has_point(map.pointer)
 	var more := false
 	var loose := 0
 	var trained := 0
@@ -518,11 +533,26 @@ func overlay(h) -> Array:
 			h.draw_circle(eye,14,ink)
 			h.ring(eye,15,h.MINT)
 			h.label(eye.x-16,eye.y+6,str(i+1),16,h.MINT,true,32)
-			if held==3+i: h.ring(p,30,h.GOLD if want==i else h.MINT)
+			if held==3+i: h.ring(p,30,h.GOLD if (latched if sliding else want==i) else h.MINT)
 			elif tying: h.ring(eye,20,h.GOLD)
 		if active: h.draw_arc(p,24,-PI/2,TAU*A.fraction(s,i)-PI/2,48,h.MINT,4,true)
 		if held in [0,1] and not active: h.ring(p,29,h.MINT if i==want else h.GOLD)
 		h.panel(810,y,399,48,ink,h.MINT if (tying and held==i+3) or (not tying and want==i) else h.EDGE,11)
+		if sliding and held==3+i and A.valid_run(s,rig):
+			var stop := pull_stop(i)
+			var grip_box := pull_grip(i)
+			var center := grip_box.get_center()
+			var tint_pull: Color = h.GOLD if latched else h.MINT
+			h.panel(812,y+3,395,40,ink,tint_pull,9)
+			h.panel(814,y+5,stop.size.x-6,36,tint_pull if latched else h.PANEL,tint_pull,8)
+			h.label(814,y+30,"Release to tie" if latched else "Dock %d"%[i+1],16,ink if latched else tint_pull,true,stop.size.x-6)
+			var grip_x := clampf(map.pointer.x,stop.end.x+20,center.x)
+			h.draw_line(Vector2(stop.end.x,center.y),center,h.EDGE,4,true)
+			h.draw_line(Vector2(grip_x,center.y),center,tint_pull,4,true)
+			h.draw_circle(Vector2(grip_x,center.y),13,tint_pull)
+			h.draw_circle(Vector2(grip_x,center.y),6,ink)
+			if grip_x>stop.end.x+110: map.arrow(h,Vector2(grip_x-22,center.y),Vector2(stop.end.x+10,center.y),tint_pull,false)
+			continue
 		h.label(821,y+31,str(i+1),18,tint,true,25)
 		h.label(854,y+31,type,17,h.WHITE,true)
 		if A.trained(s,i) and n<4:
@@ -533,7 +563,12 @@ func overlay(h) -> Array:
 			h.draw_rect(Rect2(817,y+42,384*A.fraction(s,i),2),h.MINT)
 			h.label(939,y+31,"%d%%"%int(A.fraction(s,i)*100.),14,h.FAINT,false,48)
 		h.label(1054 if active else 1002,y+31,price,15 if active else 16,h.FAINT,false,80 if active else 134)
-		if n or active:
+		if A.can_tie(s,i) and not tying:
+			var grip_box := pull_grip(i)
+			var hover := grip_box.has_point(map.pointer)
+			h.panel(grip_box.position.x+5,y+7,66,34,h.MINT if hover else h.PANEL,h.MINT,9)
+			h.label(grip_box.position.x+5,y+30,"← Tie",16,ink if hover else h.MINT,true,66)
+		elif n or active:
 			var role: int = s.fleet.roles[i]
 			h.label(1135,y+31,"Lift" if not role else "Trade",15,h.GOLD if not role else h.MINT,false,70)
 	for role in 2:
@@ -560,11 +595,15 @@ func overlay(h) -> Array:
 		h.ring(p,21,tint)
 		h.panel(p.x-27,p.y+24,54,23,ink,h.EDGE,9)
 		h.label(p.x-27,p.y+41,label,13,tint,true,54)
-	if held in range(6):
+	if held in range(6) and (not sliding or A.valid_run(s,rig)):
 		var source: Vector2 = spring(game,held-3) if held>=3 else (from if held==2 else spool(held).get_center())
 		var end: Vector2 = map.pointer
-		if tying and want==held-3:
-			end = socket(game,want).move_toward(source,35)
+		if sliding or (tying and want==held-3):
+			end = socket(game,held-3).move_toward(source,35)
+			if sliding and not latched:
+				var origin_x := pull_grip(held-3).get_center().x
+				var extent := pull_stop(held-3).end.x
+				end = source.lerp(end,clampf(inverse_lerp(origin_x,extent,map.pointer.x),.18,1.))
 		if routing:
 			var p := socket(game,threaded)
 			var eye := spring(game,threaded)
@@ -596,7 +635,7 @@ func overlay(h) -> Array:
 			earnings = ("Switch now   +%s / turn   −%.1f N·m"%[lost,torque]) if held else ("Switch now   +%.1f N·m   −%s / turn"%[torque,lost])
 		h.label(800,616,earnings,17,h.MINT,false,424)
 		var tip := "Route silk through a dock to its pin to train it"
-		if loose: tip = "Drag teal pin → dock   •   Train the spring crew"
+		if loose: tip = "Pull Tie left to train a crew   •   70% less load"
 		if trained:
 			var lesson := "Tie a new dock to teach it"
 			if current==2: lesson = "Auto ties trained docks"
@@ -616,6 +655,8 @@ func overlay(h) -> Array:
 		if not A.valid_run(s,rig):
 			title = "Part finished   •   Release and start a new line"
 			help = ""
+		elif sliding:
+			help = "Release to tie dock %d and train its crew"%(held-2) if latched else "Pull left to Dock %d   •   Release outside it to cancel"%(held-2)
 		elif want==held-3:
 			help = "Release to tie %d   •   Keep dragging to another teal pin" %rig.size() if more else "Release to secure the rigging"
 		elif reached and more:
@@ -655,12 +696,12 @@ func overlay(h) -> Array:
 		if trained and level>=3 and current!=2: help = "Drag the clutch to Auto to tie trained docks and shift gears"
 		if s.Skyway.accessible(s): help = "Test the first Skyway wheel while the beacons rise"
 		for i in 3:
-			if A.can_tie(s,i): help = "Drag a teal pin to the matching dock to cut its load by 70%"
+			if A.can_tie(s,i): help = "Pull Tie left across a row or drag a teal pin to its dock"
 		if times and loose and assisted.is_finite():
 			var current_eta := "All docks "+fleet_eta(arrivals) if arrivals.is_finite() else "Stalled"
 			title = "%s   •   With springs %s   •   %.1f rpm"%[current_eta,fleet_eta(assisted),rpm*A.ratio(s)]
 		if s.North.required_shift(s,s.North.cam_load(s))!=s.North.Shift.NONE:
 			help = "Overloaded   •   Drag the gold clutch to Sun" if fast else "Press X for Torque and 1 for Reduction"
 		if not arrivals.is_finite() and assisted.is_finite():
-			help = "Tie each teal pin to its dock to restart"
+			help = "Pull Tie left across each row to restart"
 	return [title,help]

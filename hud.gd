@@ -5198,7 +5198,7 @@ func controls_menu():
 			label(147,698,"Drag from either outer beacon through the middle to the far beacon. Later, pull a gear through its bearing to Tow.",16,MINT,false,986)
 			return
 		if fleet:
-			label(147,673,"Drag a teal pin to its matching dock to take 70% off the load and train that crew.",17,WHITE,false,986)
+			label(147,673,"Pull Tie left to the dock number or drag a teal pin to the dock. Its crew learns to carry 70% of the load.",17,WHITE,false,986)
 			label(147,698,"A dot marks each trained dock. Shift to Auto to tie its spring on this lift and future lifts.",16,MINT,false,986)
 			return
 		if silk:

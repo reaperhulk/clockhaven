@@ -294,6 +294,45 @@ func check_crew(original):
 	assert(A.shift(s,2) and not A.can_tie(s,0))
 	if audit: check_arrivals(s,{},1,1)
 
+func pull_stay(t,i: int):
+	var game = t.game
+	var s = game.state
+	var y = t.map.yard
+	var source: Vector2 = y.pull_grip(i).get_center()
+	var stop: Vector2 = y.pull_stop(i).get_center()
+	assert(A.can_tie(s,i) and not A.trained(s,i))
+	if i==0:
+		await capture(t,"grips")
+		var trial = s.simulation_copy()
+		game.state = trial
+		t.click(source,true,false)
+		trial.advance_offline(200.)
+		assert(A.count(trial,i)==1 and A.fit(trial,i,0))
+		t.click(stop,false,false)
+		assert(A.can_tie(trial,i) and not A.trained(trial,i))
+		game.state = s
+		y.sync(t.map,s)
+		for miss in [source,y.row(i).get_center(),y.pull_stop(1).get_center()]:
+			t.pull(source,miss)
+			assert(not A.trained(s,i) and A.can_tie(s,i))
+	t.wait_for_drive(t.decision)
+	t.click(source,true,false)
+	assert(y.held==3+i and y.pulling)
+	for j in 10:
+		t.move_to(source.lerp(stop,(j+1)/10.))
+		t.wait_for_drive(.075)
+		if i==0 and j==3: await capture(t,"grip-pull")
+	assert(A.can_tie(s,i) and not A.trained(s,i))
+	if i==0: await capture(t,"grip-seat")
+	if audit: check_arrivals(s,y.rig)
+	var initial := A.angles(s)
+	var before := A.weight(s)
+	var at := A.fraction(s,i)
+	t.click(stop,false,false)
+	assert(not y.pulling and y.held<0 and A.trained(s,i))
+	assert(is_equal_approx(before-A.weight(s),.70*A.WEIGHT[0]))
+	assert(s.fleet.tie_start[i]==at and A.angles(s)==initial)
+
 func play(t):
 	var game = t.game
 	var s = game.state
@@ -320,7 +359,8 @@ func play(t):
 	check_crew(s)
 	var fast: bool = t.decision==1.
 	var thread := not fast and "--fleet-thread" in OS.get_cmdline_user_args()
-	var learn := "--fleet-crew" in OS.get_cmdline_user_args()
+	var grips := "--fleet-grips" in OS.get_cmdline_user_args()
+	var learn := grips or "--fleet-crew" in OS.get_cmdline_user_args()
 	if fast: shift(t,1)
 	var drive = t.map.mill.fixed.back()
 	var probe = preload("res://tests/silk.gd").new()
@@ -343,7 +383,7 @@ func play(t):
 			if audit and i==2 and n in [0,3]:
 				check_arrivals(s,{},i,role,false)
 				check_arrivals(s,{},i,role,true)
-			var manual := thread or (learn and n==0)
+			var manual := thread or (learn and not grips and n==0)
 			if manual:
 				assert(y.threaded==i)
 				t.wait_for_drive(.75)
@@ -355,8 +395,9 @@ func play(t):
 			var price: float = s.brass
 			t.click(p,false,false)
 			assert(A.can_tie(s,i)==(not manual and not A.crew(s,i)))
-			if learn or (fast and n>0): assert(A.trained(s,i) and not A.can_tie(s,i))
 			assert(A.active(s,i) and s.fleet.roles[i]==role and is_equal_approx(price-s.brass,A.PRICE[n]))
+			if grips and n==0: await pull_stay(t,i)
+			if learn or (fast and n>0): assert(A.trained(s,i) and not A.can_tie(s,i))
 			assert(not A.fit(s,i,1-role))
 			assert(is_equal_approx(A.load_at(s)*1.,A.weight(s)*A.ratio(s)))
 		print("Fleet ",A.STAGES[n]," | ",snappedf(t.crown+t.elapsed,.1)," | ",A.weight(s)," Nm")
