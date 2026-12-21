@@ -249,6 +249,9 @@ func release(v,g,k: int,p: Vector2):
 			g.play_sound(g.SEAT,-13.)
 			g.save()
 
+func duration(seconds: float) -> String:
+	return "Stall" if is_inf(seconds) else "≈%d s"%ceili(seconds)
+
 func overlay(v,h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -262,17 +265,24 @@ func overlay(v,h) -> Array:
 	if S.active(s):
 		var rev := S.revolutions(s)
 		var job: Array = s.fleet.score.live
-		h.panel(67,103,495,70,h.INK,GOLD,12)
-		h.label(67,129,"Playing %d   •   %.1f rpm   •   %.1f N·m"%[done+1,s.Honey.rpm(s)*s.Rime.ratio(s)/S.turns(s,done),S.load_at(s)],17,h.WHITE,true,495)
-		var goals: Array = S.sheet(s,done).goal
 		var offer := S.can_echo(s)
+		h.panel(67,103,495,119 if offer else 104 if job.size()==5 else 70,h.INK,GOLD,12)
+		var turn := S.seconds_per_turn(s,done)
+		var left := "Stall" if is_inf(turn) else duration((job[3]-rev)*turn)+" left"
+		h.label(67,129,"Playing %d   •   %.1f rpm   •   %.1f N·m   •   %s"%[done+1,s.Honey.rpm(s)*s.Rime.ratio(s)/S.turns(s,done),S.load_at(s),left],17,h.WHITE,true,495)
+		var goals: Array = S.sheet(s,done).goal
 		for j in 8:
 			var tint: Color = GOLD if job.size()==5 and job[4]==j else TONES[0] if j==floori(rev*8)%8 else h.EDGE
 			h.draw_circle(beat_point(j),8,tint)
 			if offer and goals[j]==goals.min(): h.draw_arc(beat_point(j),16,0.,TAU,32,GOLD,2.,true)
 		if offer or job.size()==5:
-			h.panel(165,556,307,49,h.INK,GOLD,12)
-			h.label(165,587,"Tap a gold ring for +4 trade" if offer else "Echo on beat %d   •   +4 trade"%(job[4]+1),16,GOLD,true,307)
+			var echo := "Echo on beat %d   •   28 trade total"%(job[4]+1) if not offer else "Tap a gold ring for +4 trade"
+			if job[3]==1:
+				echo = "Tap gold for encore   •   +19 trade   •   "+("Stall" if is_inf(turn) else "+%d s"%ceili(turn))
+			h.label(67,193,echo,16,GOLD,true,495)
+			if offer:
+				h.draw_rect(Rect2(123,205,384,5),h.EDGE)
+				h.draw_rect(Rect2(123,205,384*(1.-rev),5),GOLD)
 		if s.fleet.score.queue: msg = "Score %d queued   •   Automatic changeover"%(done+2)
 		if not S.editable(s):
 			h.panel(684,166,473,96,h.INK,h.EDGE,12)
@@ -303,11 +313,15 @@ func overlay(v,h) -> Array:
 		h.panel(687,y-30,468,60,DARK,TONES[k],13)
 		for j in 8:
 			h.draw_circle(slot(k,j),15 if posmod(j-offsets[k],8) in sheet.bands[k] else 5,TONES[k] if posmod(j-offsets[k],8) in sheet.bands[k] else h.EDGE)
-	h.label(632,534,hint if hint else "875M brass   •   %.1f pump turns per performance"%S.turns(s,i),17,h.WHITE,false,560)
+	var seconds := S.seconds_per_turn(s,i)
+	var action := "Queue" if S.active(s) else "Start"
+	h.label(632,534,hint if hint else "%s   •   875M brass   •   %.1f N·m   •   %.1f pump turns per play"%[action,S.demand(s,i),S.turns(s,i)],17,h.WHITE,false,560)
 	for j in 2:
 		var r := ONCE if j==0 else TWICE
 		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,DARK,GOLD if ready else h.EDGE,12)
-		h.label(r.position.x,602,["Play   •   +9 trade","Encore   •   +24 trade"][j],18,GOLD if ready else h.FAINT,true,r.size.x)
+		var color: Color = GOLD if ready else h.FAINT
+		h.label(r.position.x,590,["Play   •   +9 trade","Encore   •   +24 trade"][j],18,color,true,r.size.x)
+		h.label(r.position.x,613,["1 turn","2 turns"][j]+"   •   "+duration(seconds*(j+1)),16,h.WHITE,false,r.size.x)
 	msg = "Slide each row left or right so the pin count matches Need on every beat"
 	if ready: msg = "Play once or take two turns of the cylinder for more trade"
 	return [title,msg]

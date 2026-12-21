@@ -87,10 +87,18 @@ static func turns(s,i: int) -> float:
 
 static func load_at(s) -> float:
 	if not active(s): return 0.
-	var n := site(s,count(s))
+	return demand(s,count(s))
+
+static func demand(s,i: int) -> float:
+	var n := site(s,i)
 	var pump: Array = s.fleet.falls.log[5*n+4]
 	# The cylinder advances by flow / WATER revolutions per pump input.
-	return s.Falls.load_for(s,pump,n)+1.4*s.Rime.ratio(s)/turns(s,count(s))
+	return s.Falls.load_for(s,pump,n)+1.4*s.Rime.ratio(s)/turns(s,i)
+
+# A queued cylinder replaces the current load at changeover.
+static func seconds_per_turn(s,i: int) -> float:
+	var rpm: float = s.Rain.forecast(s,demand(s,i)-load_at(s)).z*s.Rime.ratio(s)/turns(s,i)
+	return 60./rpm if rpm>0. else INF
 
 static func reward(s) -> int:
 	return s.fleet.score.reward if s.fleet.has("score") else 0
@@ -122,12 +130,15 @@ static func revolutions(s) -> float:
 
 # The extra pin is cut during the first turn and sounds on the return.
 static func can_echo(s) -> bool:
-	return active(s) and s.fleet.score.live[3]==2 and s.fleet.score.live.size()==4 and revolutions(s)<1.
+	return active(s) and s.fleet.score.live.size()==4 and revolutions(s)<1.
 
 static func echo(s,beat: int) -> bool:
 	if not can_echo(s) or beat<0 or beat>=8: return false
 	var goals: Array = sheet(s,count(s)).goal
 	if goals[beat]!=goals.min(): return false
+	# A live harmony can extend a single play. Preserve phase and the
+	# reserved next cylinder. The bonus is paid only on completion.
+	s.fleet.score.live[3] = 2
 	s.fleet.score.live.append(beat)
 	return true
 

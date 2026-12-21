@@ -4803,7 +4803,7 @@ func controls_menu():
 				["Pump ratios","Set cylinder speed"],
 				["Play","One turn for 9 trade"],
 				["Encore","Two turns for 24 trade"],
-				["Tap a gold ring","Encore harmony +4"]])
+				["Tap gold on turn 1","Encore + harmony for 28 total"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-7:
 			control_section(670,423,"Irrigation",[
 				["Each terrace","1.25B brass per garden"],

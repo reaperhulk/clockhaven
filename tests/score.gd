@@ -17,8 +17,19 @@ func verify(s,v):
 func continuity(s):
 	var stall = s.simulation_copy()
 	stall.couplings[4] = 0
+	assert(is_inf(S.seconds_per_turn(stall,S.count(stall))))
 	stall.advance_offline(300.)
 	assert(S.revolutions(stall)==S.revolutions(s))
+	if s.fleet.score.queue and S.can_echo(s):
+		var extended = s.simulation_copy()
+		var goals: Array = S.sheet(s,S.count(s)).goal
+		var extra := S.seconds_per_turn(s,S.count(s))
+		assert(S.echo(extended,goals.find(goals.min())))
+		assert(extended.fleet.score.queue==s.fleet.score.queue)
+		extended.advance_offline(extra)
+		assert(not S.can_echo(extended) and S.revolutions(extended)>=1.)
+		extended.advance_offline(230.)
+		assert(S.count(extended)==2 and S.reward(extended)==37)
 	var a = s.simulation_copy()
 	var b = s.simulation_copy()
 	if OS.get_environment("NORTH_SAVE_TEST")=="1":
@@ -105,7 +116,9 @@ func play(t):
 			assert(S.draft(s)[k]==plan[k],str([i,k,plan,S.draft(s)]))
 		decide(t)
 		if i in [2,35,91]: await t.capture("score-%d"%i)
-		var button: Vector2 = (v.TWICE if encore else v.ONCE).get_center()
+		var live_choice := encore and i%2==0
+		var button: Vector2 = (v.TWICE if encore and not live_choice else v.ONCE).get_center()
+		var predicted := S.seconds_per_turn(s,i)
 		t.pull(button,button)
 		assert(S.active(s) and S.index(s)+int(not s.fleet.score.queue.is_empty())==i+1,str([i,s.brass,v.hint]))
 		if i==1: continuity(s)
@@ -114,15 +127,31 @@ func play(t):
 			t.wait_for_drive(1.)
 			verify(s,v)
 		if g.flight and g.flight.is_running(): t.settle()
+		assert(is_equal_approx(predicted,S.seconds_per_turn(s,i)))
+		if i==0:
+			var timing = s.simulation_copy()
+			var elapsed := 0.
+			while S.active(timing) and elapsed<180.:
+				timing.advance(.25)
+				elapsed += .25
+			assert(absf(predicted-elapsed)<1.,str([predicted,elapsed]))
 		if encore:
 			assert(S.can_echo(s))
 			var goals: Array = p.goal
 			if goals.min()!=goals.max(): assert(not S.echo(s,goals.find(goals.max())))
 			var point: Vector2 = v.beat_point(goals.find(goals.min()))
 			decide(t)
+			if i==0: await t.capture("score-live")
 			if i==90: await t.capture("score-echo")
+			if i==1: await t.capture("score-encore")
+			var before := S.revolutions(s)
+			var paid := S.reward(s)
+			assert(s.fleet.score.live[3]==(1 if live_choice else 2))
 			t.pull(point,point)
 			assert(s.fleet.score.live.size()==5 and not S.can_echo(s))
+			assert(s.fleet.score.live[3]==2 and not S.echo(s,0))
+			assert(S.reward(s)==paid and S.revolutions(s)==before)
+			if i==90: await t.capture("score-extended")
 		if i==45:
 			t.key(KEY_F1)
 			await t.capture("score-help")
