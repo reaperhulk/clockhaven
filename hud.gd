@@ -698,6 +698,80 @@ func spring_stars(s, clicks: int):
 		if j<clicks: sky.sparkle(self,p,8,tint)
 		else: draw_circle(p,5,tint,false,1.5,true)
 
+# Keep the first instructions on the bench, outside the projected wheel.
+# These annotations never enter the input map. Hide them during a gesture.
+func bench_cues(s) -> Array:
+	var cues := []
+	if s.levels[0]>1 or s.rewinds or s.suns or game.region or game.inspecting or game.ledger: return cues
+	if game.winding or game.dragging or game.placing or game.seating>=0 or game.panning or game.island.taps_pending(): return cues
+	var planned: bool = s.levels[0]==1 and s.workshop_order==0 and s.can_seat(0)
+	if game.view_sine<.43 or game.zoom>19. or not s.jobs.is_empty(): return cues
+	if s.planned_job()>=0 and not planned: return cues
+	var handle = game.island.handle
+	var hub: Vector2 = game.screen_point(handle.global_position+Vector3.UP*game.island.GRIP.y)
+	var knob: Vector2 = game.screen_point(handle.to_global(game.island.GRIP))
+	var source: Vector2 = game.screen_point(game.bench_source())
+	var dest: Vector2 = game.screen_point(game.mount_point(0))
+	var winding: bool = s.starting() and s.accepts_wind()
+	var targets := [source,dest]
+	if winding: targets = [knob]
+	elif planned: targets = [game.screen_point(game.socket_face(0))]
+	elif first_fit_path().is_empty() or absf(source.x-dest.x)<80.: return cues
+	reserve_controls()
+	var safe := Rect2(20,119,1240,568)
+	var wheel: float = game.island.GRIP.x*800/game.zoom
+	for i in targets.size():
+		var p: Vector2 = targets[i]
+		var direction := signf(p.x-(hub.x if winding or planned else targets[1-i].x))
+		if direction==0: direction = 1.
+		var clearance: float = 29. if winding else game.pickup_radius()+6. if i==0 else game.placement_axes(0).x+7.
+		if planned: clearance = game.guide_radius()+10.
+		if not safe.grow(-clearance).has_point(p): continue
+		var text := "Drag the copper gear" if i==0 else "Fit here"
+		var detail := ""
+		if winding:
+			var remaining := ceili((s.cost(0)-s.brass)/s.starter_value())
+			text = "Drag the knob clockwise"
+			detail = "One turn earns %d brass"%s.cost(0)
+			if s.crank_slack>.0001:
+				text = "Turn clockwise"
+				detail = "Take up slack   •   %d° to click"%click_degrees(s)
+			elif s.stroke>.0001 or s.brass>0:
+				text = "Keep turning clockwise"
+				detail = "%d° to the next click"%click_degrees(s) if s.stroke>.0001 else "One click left" if remaining==1 else "%d clicks left in this turn"%remaining
+		elif planned:
+			text = "Turn the roof clockwise"
+			detail = "Give the lift a %d%% head start"%roundi(s.SEAT_LIMIT*100)
+		elif s.levels[0]:
+			if i==1: continue
+			text = "Drag to the mill roof"
+			detail = "Plan now   •   Builds at %d brass"%s.cost(0) if s.brass<s.cost(0) else "Ready to upgrade"
+		var width := 260. if detail else 208. if i==0 else 110.
+		var height := 70. if detail else 44.
+		var reach := maxf(clearance+38.,(hub.x-p.x)*direction+maxf(270.,4.45*wheel))
+		if planned: reach = clearance+24.
+		var end := p+Vector2.RIGHT*direction*reach
+		if winding: end.y += 48. if p.y>=hub.y-12. else -58.
+		var rect := Rect2(end-Vector2(0. if direction>0 else width,height*.5),Vector2(width,height))
+		if not safe.encloses(rect) or not pin_clear(rect.grow(8),controls) or workshop_area.intersects(rect.grow(8)): continue
+		if pins.values().any(func(pin_rect): return pin_rect.intersects(rect.grow(8))): continue
+		var a := p+p.direction_to(end)*clearance
+		if winding and Geometry2D.get_closest_point_to_segment(source,a,end).distance_to(source)<game.pickup_radius(): continue
+		cues.append({"rect":rect,"start":a,"end":end,"text":text,"detail":detail,"tint":GOLD if winding or i else MINT})
+	return cues
+
+func draw_bench_cues(s):
+	if s.levels[0]>1: return
+	for cue in bench_cues(s):
+		var rect: Rect2 = cue.rect
+		var color: Color = cue.tint
+		draw_line(cue.start,cue.end,INK,5.,true)
+		draw_line(cue.start,cue.end,color,2.,true)
+		draw_circle(cue.start,3.5,color,true,-1.,true)
+		panel(rect.position.x,rect.position.y,rect.size.x,rect.size.y,INK,color,14)
+		label(rect.position.x,rect.position.y+29,cue.text,19,color,true,rect.size.x)
+		if cue.detail: label(rect.position.x,rect.position.y+54,cue.detail,15,WHITE,false,rect.size.x)
+
 func crank_guide(s):
 	var handle = game.island.handle
 	var grip: Vector3 = game.island.GRIP
@@ -2798,7 +2872,7 @@ func stroke_tip(s) -> String:
 		var tip := "%d° clockwise for +%s brass" % [degrees,amount(starter_payout(s))]
 		if s.crank_slack>0.0001: return "Ratchet held   •   "+tip
 		return tip+"   •   Space to finish"
-	return "Drag clockwise to the gold dot   •   Space winds one click"
+	return "Drag clockwise past each dot   •   Space winds one click"
 
 func world():
 	var stroke := PackedVector2Array()
@@ -2957,6 +3031,7 @@ func world():
 			preview_workshop(s)
 			workshop_forecast(s,s.workshop_order if s.workshop_order>=0 else live)
 			roof_button()
+			draw_bench_cues(s)
 			if game.offer_driver() and not s.shared_restart():
 				var pickup: Vector2 = game.screen_point(game.bench_source())
 				ring(pickup,game.pickup_radius()-1,MINT)
@@ -3123,6 +3198,7 @@ func world():
 			var part: String = ["spindle","shaft","shaft","crown"][id]
 			if id==2 and s.levels[2]: part = "copper wheel"
 			help = "Turn the %s clockwise while saving" % part
+			if id==0 and s.levels[0]==1: help = "Turn the roof gear clockwise while the mill earns brass"
 			if id==1 and s.levels[1]: help = "Turn copper clockwise   •   16 → 20 teeth"
 			if s.final_stroke(id): help = "Turn copper clockwise to finish the hand lift"
 		elif s.has_follower(id):

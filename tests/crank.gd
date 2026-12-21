@@ -432,6 +432,7 @@ func run():
 	button(grip(-tiny),false)
 	check_alignment(-tiny,0)
 	assert(s.brass==0 and is_equal_approx(s.crank_slack,tiny))
+	assert(game.hud.bench_cues(s)[0].detail.contains("slack"))
 	button(grip(-tiny),true)
 	move(grip(0))
 	check_alignment(0,0)
@@ -448,6 +449,7 @@ func run():
 	game._process(2)
 	check_alignment(half,half)
 	assert(game.hud.stroke_tip(s).contains("30° clockwise for +2 brass"))
+	assert(game.hud.bench_cues(s)[0].detail.contains("30°"))
 	assert(s.brass==0)
 	# Regrab and reverse, then finish the first click with just a
 	# release event, as on a device coalescing fast pointer samples.

@@ -44,8 +44,22 @@ func capture(name: String):
 	await RenderingServer.frame_post_draw
 	assert(root.get_texture().get_image().save_png(folder.path_join(name+".png"))==OK)
 
+func check_cues(count: int):
+	var h = game.hud
+	var cues: Array = h.bench_cues(game.state)
+	assert(cues.size()==count,str([count,cues]))
+	for cue in cues:
+		var box: Rect2 = cue.rect
+		assert(Rect2(20,119,1240,568).encloses(box))
+		assert(h.TITLE.get_string_size(cue.text,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x<box.size.x)
+		assert(ThemeDB.fallback_font.get_string_size(cue.detail,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x<box.size.x)
+		assert(not h.workshop_area.intersects(box))
+		for pin in h.pins.values(): assert(not pin.intersects(box))
+	if count==2: assert(not cues[0].rect.intersects(cues[1].rect))
+
 func check_projection():
 	var visible := 0
+	var marked := 0
 	for yaw in 16:
 		game.yaw = yaw*TAU/16
 		for pitch in [0.28,0.7,1.3]:
@@ -54,7 +68,13 @@ func check_projection():
 				game.zoom = size
 				game.update_camera()
 				var path: PackedVector2Array = game.hud.first_fit_path()
-				if path.is_empty(): continue
+				var cues: Array = game.hud.bench_cues(game.state)
+				if path.is_empty():
+					assert(cues.is_empty())
+					continue
+				if cues:
+					check_cues(cues.size())
+					marked += 1
 				var start: Vector2 = game.screen_point(game.bench_source())
 				var end: Vector2 = game.screen_point(game.mount_point(0))
 				assert(start.direction_to(end).dot(path[0].direction_to(path[1]))>0.999)
@@ -65,6 +85,8 @@ func check_projection():
 				assert(path[0].distance_to(path[1])>=29)
 				visible += 1
 	assert(visible>30 and visible<192)
+	print("Bench cues | ",marked," marked views / ",visible," clear paths / 192 cameras")
+	assert(marked>10)
 	game.reset_view()
 	game.update_camera()
 
@@ -254,6 +276,7 @@ func run():
 		pointer.position = Vector2(250,620)
 		await approach(grip(0))
 	await capture("01-crank")
+	if not recording: check_cues(1)
 	for click in 6:
 		var start: float = click*s.CLICK
 		assert(game.hud.first_fit_path().is_empty())
@@ -262,6 +285,7 @@ func run():
 		if edge: press = press.round()
 		button(press,true)
 		assert(game.winding and game.holding_knob)
+		if not recording: check_cues(0)
 		for step in range(1,13):
 			var p := grip(start+s.CLICK*step/12.0)
 			if edge: p = (p+off*(1-step/12.0)).round()
@@ -275,6 +299,7 @@ func run():
 		if click==1: await capture("02-regrip")
 	check_projection()
 	await capture("03-socket")
+	if not recording: check_cues(2)
 	if not recording: check_lift_readings()
 	await place(0)
 	await wait_for_level(0,1)
@@ -282,6 +307,7 @@ func run():
 	assert(s.rate()>0 and s.brass<s.cost(0))
 	check_projection()
 	await capture("04-roof")
+	if not recording: check_cues(1)
 	if "--lift-actions" in OS.get_cmdline_user_args():
 		print("PASS: first minute | winding and shift forecasts")
 		quit()
@@ -289,6 +315,22 @@ func run():
 	await place(0)
 	assert(s.workshop_order==0)
 	await capture("05-plan")
+	if not recording:
+		check_cues(1)
+		var center: Vector2 = game.screen_point(game.socket_face(0))
+		var radius: Vector2 = Vector2(1,game.view_sine)*game.guide_radius()*.75
+		var p := center+Vector2.DOWN*radius
+		button(p,true)
+		assert(game.seating==0)
+		check_cues(0)
+		for j in range(1,21):
+			p = center+Vector2.from_angle(PI*.5+j*.085)*radius
+			move(p)
+			game._process(DT)
+		button(p,false)
+		assert(is_equal_approx(s.seated[0],s.seat_limit(0)))
+		await capture("05-head-start")
+		check_cues(0)
 	if recording:
 		for j in 20: await record(pointer.position,false)
 		if mix:
@@ -301,6 +343,7 @@ func run():
 	await wait_for_level(0,2)
 	game._process(0.1)
 	await capture("06-choice")
+	check_cues(0)
 	if OS.get_environment("CAPTURE_DIR"):
 		await compare_routes(3)
 		game.hud.mouse = game.hud.pins[0].get_center()
