@@ -136,6 +136,17 @@ func try_latch(t,i: int,n: int):
 			assert(not W.latch(changed,i,n,bed,bud))
 			rejected += 1
 			break
+	# Also check a player opening another pump while the offer is up.
+	# The real route may never open two flowers in that order.
+	if not rejected:
+		for k in 3:
+			if k==i or w.dest[k]<0 or w.bores[k]>=3: continue
+			var boosted = s.simulation_copy()
+			assert(W.route(boosted,k,w.dest[k],3))
+			if not W.improves(boosted,i,n):
+				assert(not W.latch(boosted,i,n,bed,bud))
+				rejected += 1
+				break
 	if not latched:
 		t.pull(point,point+Vector2.LEFT*57.)
 		assert(w.bores[i]==normal)
@@ -221,7 +232,7 @@ func play(t):
 	var vents := 0
 	var last := start
 	var longest := 0.
-	var power := -1
+	var power := []
 	for frame in 6000:
 		check(t)
 		if W.total(s)==18: break
@@ -297,11 +308,11 @@ func play(t):
 		if fast and tending:
 			var dial := W.power_dial(s)
 			if dial>=0:
-				assert(power<0)
-				power = dial
+				assert(not power.has(dial) and w.beds[w.dest[dial]]==5)
+				power.append(dial)
 				var torque: float = s.stall_torque()
-				await t.capture("garden-power")
-				tap(t,b.dial(power).get_center())
+				if power.size()==1: await t.capture("garden-power")
+				tap(t,b.dial(dial).get_center())
 				assert(is_equal_approx(s.stall_torque(),torque+s.Rose.TORQUE))
 				longest = maxf(longest,t.elapsed-last)
 				last = t.elapsed
@@ -325,7 +336,8 @@ func play(t):
 					last = t.elapsed
 		t.wait_for_drive(.5)
 	assert(W.total(s)==18 and not is_finite(W.limit(s)) and W.load_at(s)==0.)
-	if power>=0: tap(t,b.dial(power).get_center())
+	if fast and tending: assert(power.size()==3)
+	for dial in power: tap(t,b.dial(dial).get_center())
 	if tending: assert(returned>=8 and vents>=8 and branches>0 and longest<50.)
 	else: assert(not returned and not vents and not branches)
 	if early:

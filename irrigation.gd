@@ -7,7 +7,7 @@ const NAMES := ["Poppy","Lily","Iris"]
 const HEAD := [
 	[2.,5.,3.,7.,4.,9.],
 	[3.,2.,6.,4.,8.,6.],
-	[4.,3.,4.,6.,5.,8.]]
+	[4.,3.,4.,6.,5.,6.]]
 const NEED := [
 	[12,22,27,34,37,42],
 	[16,24,26,33,41,44],
@@ -246,12 +246,9 @@ static func suggest(s) -> Vector3:
 # Auto keeps the hose attached for the next flower. A final bud needs
 # no successor, so its dial can supply torque for the closing strokes.
 static func power_dial(s) -> int:
-	if total(s)!=15: return -1
+	if not s.fleet.has("water") or total(s)>=18: return -1
 	var w: Dictionary = s.fleet.water
-	if w.beds!=[5,5,5]: return -1
-	for i in 3:
-		if not s.fleet.mounts[i]: return -1
 	for i in 3:
 		var j: int = w.dest[i]
-		if j>=0 and level(w,j,s.shafts[4])>=.70*NEED[j][5]: return i
+		if s.fleet.mounts[i] and j>=0 and w.beds[j]==5: return i
 	return -1
