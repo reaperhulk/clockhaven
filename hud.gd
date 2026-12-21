@@ -4230,6 +4230,7 @@ func controls_menu():
 				["Filled dots","Tiles turned over"],
 				["Teal circle","Automatic release"],
 				["Hint","Suggest one edit"],
+				["Ray → Holly or Ivy","Swap matching presses"],
 				["Left → right pulley","Send or queue"],
 				["V","Inspect the Sun"]])
 		elif game.north.sunline.inside:
@@ -4843,6 +4844,7 @@ func controls_menu():
 				["Ray 7","Two paired presses"],
 				["Ray 17","Sixth press"],
 				["Ray 29","Holly and Ivy"],
+				["Refund 1B","Edit the queued ray"],
 				["Each heavy press","+6 trade, more torque"],
 				["Release all","Crown and +6 trade"]])
 		elif game.north.sunline.inside:

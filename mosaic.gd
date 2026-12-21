@@ -131,6 +131,14 @@ static func release_die(s,lane: int,i: int,ray: int) -> bool:
 static func bonus(plan: int) -> int:
 	return 18+6*int(bool(plan&64))+6*int(bool(plan&128))
 
+# The economic ledger includes freight. Derive the chapter tally from
+# installed rays and crowns so pre-existing stations start at zero too.
+static func earned(s) -> int:
+	if not ready(s): return 0
+	var total: int = 6*s.fleet.mosaic.get("crowns",[]).size()
+	for plan in s.fleet.mosaic.log: total += bonus(plan)
+	return total
+
 static func leave(s,plan: int):
 	s.fleet.rail.start = s.Honey.travel(s)
 	s.fleet.mosaic.aboard = plan
@@ -139,10 +147,9 @@ static func leave(s,plan: int):
 	s.fleet.mosaic.queued = 0
 
 static func send(s) -> bool:
-	if not ready(s) or index(s)>=SIZE or s.brass<PRICE: return false
+	if not matched(s) or s.brass<PRICE: return false
 	if s.Honey.pending(s) or s.Peal.active(s) or s.Chorus.active(s): return false
 	var w: Dictionary = s.fleet.mosaic
-	if w.queued or stamp(w.draft)!=PANELS[index(s)]: return false
 	s.brass -= PRICE
 	if R.active(s): w.queued = w.draft
 	else:
@@ -150,6 +157,46 @@ static func send(s) -> bool:
 		s.Honey.tune(s)
 	w.draft = 0
 	return true
+
+# Holly flips exactly Elm + Fir, Ivy exactly Fir + Grove. Toggle the
+# whole group together so overlapping tiles keep their previous state.
+static func alternate(plan: int,i: int) -> int:
+	if i not in [6,7]: return plan
+	return plan^(1<<i)^(3<<(i-3))
+
+static func matched(s) -> bool:
+	if not ready(s): return false
+	var n := index(s)
+	return n<SIZE and not s.fleet.mosaic.queued and stamp(s.fleet.mosaic.draft)==PANELS[n]
+
+static func exchange(s,i: int) -> bool:
+	if i not in [6,7] or not matched(s) or stations(index(s))<8: return false
+	s.fleet.mosaic.draft = alternate(s.fleet.mosaic.draft,i)
+	return true
+
+static func refund(s,ray: int) -> bool:
+	if not ready(s) or not R.active(s) or index(s)!=ray: return false
+	var w: Dictionary = s.fleet.mosaic
+	if not w.queued or w.draft: return false
+	w.draft = w.queued
+	w.queued = 0
+	s.brass += PRICE
+	return true
+
+static func lesson(s) -> Array:
+	if not ready(s): return ["Open the Sunburst","Turn the workshops into glass presses"]
+	var n := index(s)
+	if count(s)==SIZE:
+		return ["Continue to Eastworks   [G]","Service gold hubs for missed crowns" if releasable(s) else "All 48 crowns fitted"]
+	if R.active(s) and s.Honey.rpm(s)<.01: return ["Select Reduction","Give the presses enough torque"]
+	var free := releasable(s)
+	for i in 8:
+		if free&(1<<i): return ["Pull gold hub to %s"%R.STOPS[i],"Release every press for +6 trade"]
+	if n==SIZE: return ["Last ray on the way","Inspect the Sun   [V]"]
+	if s.fleet.mosaic.queued: return ["Ray %d queued"%(n+1),"Refund to edit before departure"]
+	if matched(s): return ["Pull left pulley to right","Or drag the design to Holly or Ivy" if n>=28 else "1B brass   •   +18 trade"]
+	if not n and not s.fleet.mosaic.draft: return ["Tap Cedar","Its press flips the third tile"]
+	return ["Match the two rows","Two flips cancel   •   Hint suggests a press"]
 
 static func finish(s):
 	var w: Dictionary = s.fleet.mosaic

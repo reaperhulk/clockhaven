@@ -7,6 +7,9 @@ const GOLD := Color("ffc356")
 const DARK := Color("173767")
 const U := Vector3.UP
 const HELP := Rect2(930,625,124,49)
+const DESIGN := Rect2(392,100,496,80)
+const SWITCH := Rect2(901,102,221,72)
+var held_ray := -1
 const VIEW := Rect2(218,625,148,49)
 var halo: Node3D
 var panes: MeshInstance3D
@@ -80,6 +83,12 @@ func sync_sun(c,s):
 		var pattern := P.stamp(s.fleet.mosaic.log[i])
 		var length := 1.08+.145*absf(sector%6-2.5)
 		m.strip(m.radial(a,3.16+length),m.radial(b,3.16+length),3.16,0.,.08,GOLD)
+		# Two small enamel inlays on the top face of the inner bezel.
+		for heavy in 2:
+			if not s.fleet.mosaic.log[i]&(64<<heavy): continue
+			var angle := (a+b)*.5+(.029 if heavy else -.029)
+			m.bar(angle,2.964,3.098,.136,.088,.036,DARK)
+			m.bar(angle,2.98,3.082,.098,.122,.032,GLASS[3+heavy])
 		if i in s.fleet.mosaic.get("crowns",[]):
 			var tip := 3.16+length
 			m.strip(m.radial(a+.003,tip+.17),m.radial(b-.003,tip+.17),tip,0.,.08,GOLD)
@@ -181,10 +190,12 @@ func pull_clutch(v,g,p) -> bool:
 
 func press(v,g,p):
 	visited = 0
+	held_ray = P.index(g.state)
 	if v.close==-2 or VIEW.has_point(p): v.held = 11
 	elif pull_clutch(v,g,p): return true
-	elif g.state.fleet.mosaic.queued: v.held = 8
-	elif HELP.has_point(p): v.held = 12
+	elif g.state.fleet.mosaic.queued: v.held = 19 if HELP.has_point(p) else -1
+	elif held_ray>=28 and (DESIGN.has_point(p) or SWITCH.has_point(p)) and P.matched(g.state): v.held = 18
+	elif HELP.has_point(p) and held_ray<P.SIZE and not P.matched(g.state): v.held = 12
 	elif P.count(g.state)==P.SIZE:
 		v.held = 6 if v.stop(g,p)>=0 else 8
 	elif v.hub(g,0).distance_to(p)<58: v.held = 13
@@ -212,7 +223,15 @@ func suggest(s) -> int:
 
 func release(v,g,k,p):
 	var s = g.state
-	if k in range(14,18):
+	if k==18 or k==19:
+		if held_ray!=P.index(s): return
+		if k==18:
+			if not P.exchange(s,v.stop(g,p)): return
+		elif not HELP.has_point(p) or not P.refund(s,held_ray): return
+		hint = -1
+		g.play_sound(g.LATCH,-8.,p.x)
+		g.save()
+	elif k in range(14,18):
 		var i: int = v.stop(g,p)
 		if P.release_die(s,k-14,i,clutch_ray):
 			g.play_sound(g.LATCH,-7.,p.x)
@@ -225,6 +244,7 @@ func release(v,g,k,p):
 		if visited: g.save()
 	elif k==13 and v.hub(g,1).distance_to(p)<58:
 		if P.send(s):
+			hint = -1
 			g.play_sound(g.LATCH,-8.)
 			g.save()
 		else:
@@ -243,36 +263,55 @@ func overlay(v,h) -> Array:
 	var s = g.state
 	var w: Dictionary = s.fleet.mosaic
 	var n := P.index(s)
-	var title := "Sunburst   •   %d / 48 rays   •   +%d trade"%[P.count(s),R.reward(s)]
+	var title := "Sunburst   •   %d / 48 rays   •   +%d trade"%[P.count(s),P.earned(s)]
 	if v.close>=0: return [title,"%s   •   Tap anywhere or press V to return"%R.STOPS[v.close]]
 	if v.close==-2: return [title,"Eternal Sun   •   Tap anywhere or press V to return"]
 	var help := "Tap or sweep presses to flip tiles   •   Match both rows   •   V to see the Sun"
 	if n<P.SIZE and not w.queued:
 		var design: int = P.PANELS[n]
-		var draft := P.stamp(w.draft)
+		var dragging: bool = v.held==18 and n==held_ray
+		var over: int = v.stop(g,g.north.pointer) if dragging else -1
+		var plan := P.alternate(w.draft,over)
+		var draft := P.stamp(plan)
 		var match_color: Color = h.MINT if design==draft else GOLD
 		h.panel(392,100,496,80,h.INK,match_color,16)
 		h.label(414,131,"Ray %d"%(n+1),18,GOLD,true)
 		h.label(414,163,"Preview",17,h.WHITE)
 		cells(h,594,125,design,32)
 		cells(h,594,157,draft,32)
-		h.label(710,131,"+%d trade   •   1B"%P.bonus(w.draft),16,h.WHITE)
-		h.label(710,163,"%.2f N·m"%(P.weight(w.draft)*s.Rime.ratio(s)),17,match_color)
+		h.label(710,131,"+%d trade   •   1B"%P.bonus(plan) if design==draft else "Match   •   1B to send",16,h.WHITE)
+		var load: float = P.weight(plan)*s.Rime.ratio(s)
+		var speed: float = s.Rain.forecast(s,load-R.load_at(s)).z*s.Rime.ratio(s)*R.R*TAU/60.
+		h.label(710,163,"%.2f N·m   %.1f m/s"%[load,speed],16,match_color)
 		for i in P.stations(n):
 			var p: Vector2 = v.tag(g,i)
-			var on := bool(w.draft&(1<<i))
-			var tint: Color = GOLD if hint==i else h.MINT if on else h.EDGE
+			var on := bool(plan&(1<<i))
+			var lit: bool = hint==i or not n and not w.draft and i==2 or (plan^w.draft)&(1<<i) or dragging and i>=6
+			var tint: Color = GOLD if lit else h.MINT if on else h.EDGE
 			h.panel(p.x-77,p.y-29,154,58,h.INK,tint,12)
-			h.label(p.x-77,p.y-5,R.STOPS[i]+("   ON" if on else "   off"),16,tint if on or hint==i else h.FAINT,true,154)
+			h.label(p.x-77,p.y-5,R.STOPS[i]+("   ON" if on else "   off"),16,tint if on or lit else h.FAINT,true,154)
 			cells(h,p.x,p.y+12,P.DIES[i],21)
+		if not n and not w.draft: help = "Tap Cedar to flip tile 3   •   Match the two rows"
+		elif not n and design!=draft: help = "Keep only Cedar on   •   Tap a lit press to switch it off"
+		elif n<6: help = "Tap or sweep the presses   •   Two flips on a tile cancel"
+		elif n in [6,16]: help = "Paired presses flip two tiles   •   Flip one again to clear it"
 		if hint>=0: help = "Flip the press at "+R.STOPS[hint]
 		if design==draft:
+			h.panel(149,102,230,72,h.INK,h.MINT,14)
+			h.label(149,129,"+%s brass / turn"%h.amount(s.North.trade_gain(s,P.bonus(plan))),17,h.MINT,true,230)
+			h.label(149,157,"Crown adds +6 trade",16,h.WHITE,false,230)
 			help = "Drag left pulley to right to "+("queue the next ray" if R.active(s) else "send the car")
 			for k in 2: h.draw_arc(v.hub(g,k),49,0.,TAU,64,GOLD,3.,true)
 			if v.held==13: h.draw_line(v.hub(g,0),g.north.pointer,GOLD,3.,true)
-		h.panel(HELP.position.x,625,124,49,h.INK,h.EDGE,12)
-		h.label(930,656,"Hint",17,h.WHITE,true,124)
-	elif w.queued: help = "Ray %d queued   •   V to inspect the Sun"% (n+1)
+			elif n>=28:
+				help = alternatives(v,h,s,plan,dragging,over)
+		if draft!=design:
+			h.panel(HELP.position.x,625,124,49,h.INK,h.EDGE,12)
+			h.label(930,656,"Hint",17,h.WHITE,true,124)
+	elif w.queued:
+		h.panel(930,625,124,49,h.INK,GOLD,12)
+		h.label(930,656,"Refund 1B",16,GOLD,true,124)
+		help = "Ray %d queued   •   Refund to edit before departure"%(n+1)
 	else: help = "Tap a station to inspect   •   V for the Sun" if not R.active(s) else "Final ray in production"
 	var ready := P.releasable(s)
 	var service := P.count(s)==P.SIZE
@@ -328,7 +367,7 @@ func overlay(v,h) -> Array:
 				h.draw_rect(Rect2(target-Vector2(79,31),Vector2(158,62)),h.MINT,false,2.)
 		if pulling:
 			h.draw_line(v.guide(g,v.held-14),g.north.pointer,GOLD,3.,true)
-		if pulling or w.queued or n==P.SIZE:
+		if pulling or w.queued or n==P.SIZE or (v.held<0 and hint<0 and not P.matched(s)):
 			help = "Gold roller → teal press to shed load   •   Release all for +6 trade"
 			if service: help = "Drag each gold hub to its teal stations   •   V to inspect the Sun"
 	elif R.active(s) and (w.queued or n==P.SIZE):
@@ -356,3 +395,23 @@ func overlay(v,h) -> Array:
 				else: h.draw_circle(tick,5.,GOLD)
 	else: h.label(382,656,"Presses ready" if n<P.SIZE else "Sunburst restored",17,h.MINT,true,534)
 	return [title,v.note if v.note else help]
+
+func alternatives(v,h,s,plan: int,dragging: bool,over: int) -> String:
+	var g = h.game
+	var draft: int = s.fleet.mosaic.draft
+	h.panel(901,102,221,72,h.INK,GOLD,14)
+	h.label(901,129,"Switch presses",17,GOLD,true,221)
+	h.label(901,157,"Drag ray to Holly or Ivy",16,h.WHITE,false,221)
+	if dragging:
+		var p: Vector2 = g.north.pointer
+		if over in [6,7]:
+			p = v.tag(g,over)+Vector2(0,-36)
+		var edge := Vector2(402,DESIGN.end.y+1)
+		if not DESIGN.has_point(p) and not SWITCH.has_point(p) and edge.distance_to(p)>12:
+			g.north.arrow(h,edge,p,GOLD,false)
+		if plan!=draft:
+			var delta: float = (P.weight(plan)-P.weight(draft))*s.Rime.ratio(s)
+			var gain := P.bonus(plan)-P.bonus(draft)
+			return "%s   •   %+d trade   •   %+.2f N·m   •   Release to swap"%[R.STOPS[over],gain,delta]
+		return "Hold over a heavy press to compare   •   Release elsewhere to cancel"
+	return "Pull left pulley to right to "+("queue" if R.active(s) else "send")+"   •   Or compare heavy presses"

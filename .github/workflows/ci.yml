@@ -218,6 +218,11 @@ jobs:
           xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect 'PASS: cam' godot --resolution 1280x800 --audio-driver Dummy --script tests/choices.gd -- --cam
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_roller.py "$ROLLER_FILM"
 
+      - name: Compare 80 Sunburst plans and inspect the restored halo
+        if: matrix.suite == 'mechanics'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/enamel" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/enamel" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Enamel" godot --audio-driver Dummy --script tests/enamel_capture.gd
+
       - name: Check the lift soundtrack
         if: matrix.suite == 'audio'
         run: |
