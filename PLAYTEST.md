@@ -2,6 +2,12 @@
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
+## Eastworks and Twinfalls
+
+1. After Sunburst, start a street without the controls guide. Can you buy a whole branch with a single drag? When both hoists become available, what would make you leave them separate?
+2. Starting on street 17, send a counterweight to the bridge and tap its dial. Before it stops, predict the bonus and when the next pump pair will be funded. Can you override the brake?
+3. In Twinfalls, try to use a pair. Did that payoff justify the slower bridge? Mark the first street where you felt you were repeating a solved job.
+
 ## Starloom in Northreach
 
 1. Try to earn a pattern card before the end of bay two. Hold a repeated colour over the diamond. Can you predict what it will cost and whether it will make a new card? After finishing the cloth, how many tapestries are left before you can use your card?

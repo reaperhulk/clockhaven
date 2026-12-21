@@ -532,6 +532,7 @@ func press(v,g,p: Vector2):
 	drag_bay = E.count(g.state)
 	if v.close==-4 or VIEW.has_point(p): v.held = 21
 	elif UNDO.has_point(p): v.held = 22
+	elif E.can_arm(g.state) and hit(g,p)==E.cache(drag_bay): v.held = 27
 	elif E.can_balance(g.state) and hit(g,p)==E.cache(drag_bay): v.held = 24
 	elif E.recoverable(g.state) and hit(g,p)==E.EXIT: v.held = 25
 	else:
@@ -567,6 +568,9 @@ func release(v,g,k: int,p: Vector2):
 		v.note = ""
 		g.play_sound(g.LATCH,-6.)
 	elif k==25 and E.count(g.state)==drag_bay and hit(g,p)==E.cache(drag_bay) and E.catch_weight(g.state):
+		v.note = ""
+		g.play_sound(g.LATCH,-6.)
+	elif k==27 and E.count(g.state)==drag_bay and hit(g,p)==E.cache(drag_bay) and E.toggle_brake(g.state):
 		v.note = ""
 		g.play_sound(g.LATCH,-6.)
 	elif k==23 and ENTRY.has_point(p): view(g)
@@ -632,7 +636,7 @@ func overlay(v,h) -> Array:
 	h.label(1061,288,"Twinfalls",17,GOLD,true,173)
 	h.label(1061,316,"%d bonus trade"%earned,16,h.WHITE,false,173)
 	h.label(1061,345,"1 pump pair" if links==1 else "%d pump pairs"%links,16,MINT,true,173)
-	h.label(1061,373,"Extra boosts brass" if links==sites else "15 per pair",15,h.WHITE,false,173)
+	h.label(1061,373,"Extra boosts brass" if links==sites else "%d to next pair"%(s.Falls.LINK_COST-earned%s.Falls.LINK_COST),15,h.WHITE,false,173)
 	if E.active(s):
 		var p := lift_center(g,n,s.fleet.east.queue[0])
 		h.draw_arc(p,47,-PI/2,TAU*E.progress(s)-PI/2,48,DARK,7.,true)
@@ -663,9 +667,15 @@ func overlay(v,h) -> Array:
 			h.draw_circle(tip-dir*3.,14.,DARK,true,-1.,true)
 			g.north.arrow(h,weight+dir*43.,tip,GOLD,false)
 		goal = "Queue weight → bridge before the tower finishes, or keep +15 trade" if queued else "Weight → bridge for speed, or keep +15 for a second pump line"
-	elif E.recoverable(s):
+		if n>=E.BRAKE_AT and E.armed(s) and E.reserve(s):
+			var mark := 1.-float(E.reserve(s))/E.BONUS
+			if queued or E.progress(s)<mark-1e-7:
+				goal = "Weight → bridge   •   Brake will save +%d at %d%% lift"%[E.reserve(s),roundi(100.*mark)]
+			else:
+				goal = "Brake mark passed   •   Send weight for speed or keep +15"
+	elif E.recoverable(s) or E.can_arm(s):
 		var weight := at(g,E.cache(n))
-		var trade := E.recoverable(s)
+		var trade := E.recoverable(s) if s.fleet.east.queue[0]==E.EXIT else E.BONUS
 		var step := TAU/E.BONUS
 		h.draw_circle(weight,34,h.INK,true,-1.,true)
 		for i in E.BONUS:
@@ -674,11 +684,34 @@ func overlay(v,h) -> Array:
 		h.label(weight.x-22,weight.y+6,"+%d"%trade,18,GOLD,true,44)
 		var bridge := lift_center(g,n,E.EXIT)
 		if v.held==25: h.draw_line(bridge,g.north.pointer,MINT,3.,true)
-		var rpm := E.catch_rpm(s)
-		var forecast := "%.1f rpm"%rpm if rpm>0. else "Stall"
-		goal = "Drag bridge → weight   •   +%d trade   •   %s at full load"%[trade,forecast]
+		if E.can_arm(s) and v.held!=25:
+			var keep := E.reserve(s)
+			var tint := MINT if E.armed(s) else GOLD
+			h.ring(weight,38,tint)
+			var mark := weight+Vector2.UP.rotated(step*keep)*38.
+			h.draw_circle(mark,7,DARK)
+			h.draw_circle(mark,5,tint)
+			h.panel(53,258,166,137,h.INK,tint,14)
+			h.label(53,288,"Auto catch" if E.armed(s) else "Weight brake",17,tint,true,166)
+			h.label(53,316,"+%d at %d%% lift"%[keep,roundi(100.*(1.-float(keep)/E.BONUS))],16,h.WHITE,false,166)
+			h.label(53,345,"Funds next pair" if (earned+keep)/s.Falls.LINK_COST>links else "%d left to pair"%(s.Falls.LINK_COST-keep),16,h.WHITE,false,166)
+			h.label(53,373,"Tap to disable" if E.armed(s) else "Tap weight to set",16,tint,false,166)
+			goal = "Tap gold dial for auto catch   •   Or pull bridge back by hand"
+			if s.fleet.east.queue[0]!=E.EXIT: goal = "Tap gold dial to set the brake before the bridge starts"
+			if E.armed(s): goal = "Brake on for future weights   •   Tap the dial to turn off"
+		else:
+			var rpm := E.catch_rpm(s)
+			var forecast := "%.1f rpm"%rpm if rpm>0. else "Stall"
+			goal = "Drag bridge → weight   •   +%d trade   •   %s at full load"%[trade,forecast]
 	elif E.caught(s,n):
-		goal = "Weight caught   •   +%d trade at completion   •   Full bridge load"%E.remaining_trade(s.fleet.east.catches[n])
+		var kept := E.remaining_trade(s.fleet.east.catches[n])
+		var weight := at(g,E.cache(n))
+		h.draw_circle(weight,28,DARK,true,-1.,true)
+		h.ring(weight,28,MINT)
+		h.label(weight.x-26,weight.y+6,"+%d"%kept,18,MINT,true,52)
+		goal = "Weight caught   •   +%d trade at completion   •   Full bridge load"%kept
+		if links<sites and (earned+kept)/s.Falls.LINK_COST>links:
+			goal = "Weight caught   •   +%d trade funds pump pair %d when the bridge opens"%[kept,links+1]
 	elif E.balanced(s):
 		goal = "Counterweight queued   •   The bridge lifts after this tower" if s.fleet.east.queue[0]!=E.EXIT else "Counterweight engaged   •   Bridge load reduced by 75%"
 	if E.second(s)>=0:

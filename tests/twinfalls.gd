@@ -11,7 +11,16 @@ func continuity(s):
 	if OS.get_environment("NORTH_SAVE_TEST")=="1":
 		assert(s.save_game()==OK)
 		a.restore(0.)
-		assert(a.fleet.falls==s.fleet.falls)
+		# ConfigFile stores the unwrapped start angle in decimal. Check
+		# the live shaft before comparing every discrete pump setting.
+		var loaded: Dictionary = a.fleet.falls.duplicate()
+		var drift := absf(loaded.start-s.fleet.falls.start)
+		print("Twinfalls save | start drift %.12f rad"%drift)
+		assert(drift<1e-8 and F.active(a) and F.active(s))
+		assert(absf(F.limit(a)-F.limit(s))<1e-8 and absf(F.progress(a)-F.progress(s))<1e-9)
+		assert(s.East.surplus(a)==s.East.surplus(s))
+		loaded.start = s.fleet.falls.start
+		assert(loaded==s.fleet.falls)
 	a.advance_offline(210.)
 	for i in 420: b.advance(.5)
 	assert(not F.active(a) and F.count(a)==2)

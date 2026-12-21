@@ -89,13 +89,37 @@ func play(t):
 	t.pull(back,back)
 	assert(E.path(s)==[14] and s.brass==cash)
 	var bonus: bool = t.decision>1. and not t.fieldwork
-	var halfway := "--catch-weights" in OS.get_cmdline_user_args() and not bonus
+	var hoists := "--hoists" in OS.get_cmdline_user_args()
+	var halfway := (hoists or "--catch-weights" in OS.get_cmdline_user_args()) and not bonus
+	var links := 0
+	var branches := 0
+	var saved := 0
 	for n in E.SIZE:
 		assert(n==E.count(s))
 		var goals := E.targets(n)
-		if n%2: goals.reverse(); goals.push_back(goals.pop_front())
+		var swap := E.floors(n,0)<E.floors(n,1) if hoists and n>=8 else n%2!=0
+		if swap: goals.reverse(); goals.push_back(goals.pop_front())
 		goals.insert(2,E.cache(n))
 		for goal in goals:
+			if hoists:
+				if goal in E.path(s): continue
+				var branch := E.branch(s,goal)
+				assert(branch.size()>1)
+				if goal==E.EXIT:
+					for tick in 240:
+						if s.fleet.east.queue.size()<2: break
+						t.wait_for_drive(.5)
+				t.wait_for_drive(t.decision)
+				t.pull(e.at(g,goal),e.at(g,branch[0]))
+				assert(goal in E.path(s),str([n,goal,branch,v.note]))
+				branches += 1
+				if n>=8 and goal==goals[1]:
+					var point: Vector2 = e.at(g,goal)
+					t.wait_for_drive(t.decision)
+					t.pull(point,point)
+					assert(E.paired(s))
+					links += 1
+				continue
 			var line := route(s,n,goal)
 			assert(line,str([n,goal]))
 			for k in range(1,line.size()):
@@ -120,6 +144,26 @@ func play(t):
 			var factor := .25 if s.fleet.east.queue[0]==E.EXIT else 1.
 			t.pull(e.at(g,E.cache(n)),e.at(g,E.EXIT))
 			assert(E.balanced(s) and is_equal_approx(before*factor,E.load_at(s)))
+		if hoists:
+			if n<E.BRAKE_AT:
+				assert(not E.toggle_brake(s))
+				saved += 7
+			else:
+				var dial: Vector2 = e.at(g,E.cache(n))
+				if n==E.BRAKE_AT:
+					await t.capture("brake-ready")
+					t.pull(dial,Vector2(30,360))
+					assert(not E.armed(s))
+					t.pull(dial,dial)
+					assert(E.armed(s))
+					t.pull(dial,dial)
+					assert(not E.armed(s) and not E.stop_trade(s))
+					t.pull(dial,dial)
+					await t.capture("brake-set")
+					continuity(s)
+				var keep := 8 if saved%15==0 else 15-saved%15
+				assert(E.armed(s) and E.stop_trade(s)==keep)
+				saved += keep
 		var angle: float = v.feed.back().rotation.y
 		var travel: float = s.Honey.travel(s)
 		t.wait_for_drive(.2)
@@ -134,11 +178,24 @@ func play(t):
 		var pivot: Vector3 = e.tile(n,E.EXIT)-Vector3.UP*1.96
 		for step in 2400:
 			if E.count(s)>n: break
-			if halfway and E.recoverable(s) and E.progress(s)>=.5:
+			if hoists and n>=E.BRAKE_AT and E.recoverable(s):
+				if n==E.BRAKE_AT and E.progress(s)>.2 and not t.has_meta("checked_brake"):
+					t.set_meta("checked_brake",true)
+					await t.capture("brake-running")
+					continuity(s)
+					var manual = s.simulation_copy()
+					assert(E.catch_weight(manual) and not E.stop_trade(manual))
+					assert(E.armed(manual) and not E.catch_weight(manual))
+			elif halfway and E.recoverable(s) and E.progress(s)>=.5:
 				assert(E.recoverable(s)==7)
 				if n==0: await t.capture("east-catch")
 				t.pull(e.lift_center(g,n,E.EXIT),e.at(g,E.cache(n)))
 				assert(E.caught(s,n))
+			if hoists and n==E.BRAKE_AT and E.caught(s,n) and not t.has_meta("caught_brake"):
+				t.set_meta("caught_brake",true)
+				assert(E.banked(s)==112 and not E.can_arm(s) and not E.stop_trade(s))
+				assert(is_equal_approx(E.load_at(s),E.full_load(s,E.path(s).size())))
+				await t.capture("brake-caught")
 			var bed: Node3D = e.bays[n].bed
 			var inlet: Vector3 = e.tile(n,E.SOURCE)
 			assert((bed.transform*inlet).distance_to(inlet)<.0001)
@@ -155,13 +212,21 @@ func play(t):
 				frames += 1
 		t.settle()
 		assert(E.count(s)==n+1)
+		if hoists:
+			assert(E.banked(s)==saved and E.caught(s,n))
+			if n>=E.BRAKE_AT:
+				assert(is_equal_approx(s.fleet.east.catches[n],1.-(8. if n==16 or n%2==1 else 7.)/15.))
+		if hoists and n==E.BRAKE_AT: await t.capture("brake-paid")
 		if n%4==3: print("Streets ",n+1," | ",t.elapsed-start," | ",e.wheels.size()," gears")
 	assert(not E.fit(s,15) and not E.undo(s))
 	check(v)
 	t.key(KEY_V)
 	t.settle()
 	assert(e.bays.all(func(b): return b.truss and not b.deck and not b.bed and b.truss.get_child_count()==1))
-	assert(E.reward(s)==(1680 if bonus else 1360 if halfway else 1080))
+	if hoists:
+		assert(t.has_meta("checked_brake") and t.has_meta("caught_brake") and links==32 and saved==293)
+		print("Eastworks hoists ",links," | branches ",branches," | bonus ",saved)
+	assert(E.reward(s)==(1373 if hoists else 1680 if bonus else 1360 if halfway else 1080))
 	assert(e.grouped==e.wheels.size())
 	var slots := [0,0]
 	for item in e.wheels:

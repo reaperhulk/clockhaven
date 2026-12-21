@@ -4484,8 +4484,8 @@ func controls_menu():
 			control_section(670,175,"Eastworks   [G]",[
 				["Tower → Fit","Preview and fit a branch"],
 				["Drag from a gear","Lay a continuous path"],
-				["Teal ring","Tap to fit one gear"],
-				["Gold cross","Blocked shaft"],
+				["Tap teal ring","Fit one gear   •   X is blocked"],
+				["Tap weight dial","Auto catch from street 17"],
 				["Undo","Refund the last idler"],
 				["Link / Split","Share torque from street 9"],
 				["V / T","Survey / Sunburst"]])

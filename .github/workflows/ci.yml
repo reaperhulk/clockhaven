@@ -484,7 +484,7 @@ jobs:
         if: matrix.suite == 'hands-on'
         run: |
           mkdir -p "$RUNNER_TEMP/inspection/industry"
-          NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/hands-on.csv" python3 tools/check_godot.py --timeout 780 --idle-timeout 180 --expect "PASS: industrial route and automatic cams" godot --headless --script tests/industrial_route.gd -- --hands-on --pattern-card
+          NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/hands-on.csv" python3 tools/check_godot.py --timeout 780 --idle-timeout 180 --expect "PASS: industrial route and automatic cams" godot --headless --script tests/industrial_route.gd -- --hands-on --pattern-card --hoists --link
 
       - name: Check playtest saves, chapter entry, Delta recovery and offline deployment
         if: matrix.suite == 'saves'
@@ -609,7 +609,7 @@ jobs:
       - name: Bench, Brassworks and winders
         if: matrix.suite == 'motion'
         run: |
-          NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/east-route-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/east-route" xvfb-run -a python3 tools/check_godot.py --timeout 480 --expect "PASS: Garden supply" godot --audio-driver Dummy --script tests/east_replay.gd -- --catch-weights --link --paired
+          NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/east-route-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/east-route" xvfb-run -a python3 tools/check_godot.py --timeout 480 --expect "PASS: Garden supply" godot --audio-driver Dummy --script tests/east_replay.gd -- --hoists --link --paired
           NORTH_SHOTS="$RUNNER_TEMP/inspection/east-survey" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Eastworks architecture" godot --audio-driver Dummy --script tests/east_survey.gd
           NORTH_SHOTS="$RUNNER_TEMP/inspection/falls-motion" xvfb-run -a python3 tools/check_godot.py --expect "PASS: restored pump motion" godot --audio-driver Dummy --script tests/bench_falls.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/bench" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/bench_motion.gd

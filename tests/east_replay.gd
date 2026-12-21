@@ -16,11 +16,13 @@ func run():
 	var excess := maxf(0.,elapsed-released-15.)
 	for gap in gaps: excess += maxf(0.,gap[0]-15.)
 	print("Eastworks | trade %d | excess over 15s %.2fs"%[s.East.reward(s),excess])
-	if "--catch-weights" in OS.get_cmdline_user_args():
+	if "--hoists" in OS.get_cmdline_user_args():
+		assert(excess<650. and gaps.all(func(gap): return gap[0]<30.))
+	elif "--catch-weights" in OS.get_cmdline_user_args():
 		assert(excess<240. and gaps.all(func(gap): return gap[0]<24.))
 	report("eastworks")
 	if "--link" in OS.get_cmdline_user_args():
-		assert("--catch-weights" in OS.get_cmdline_user_args())
+		assert("--catch-weights" in OS.get_cmdline_user_args() or "--hoists" in OS.get_cmdline_user_args())
 		await chapter(preload("res://tests/twinfalls.gd"))
 		print("PASS: Eastworks pump links")
 		if "--paired" in OS.get_cmdline_user_args():

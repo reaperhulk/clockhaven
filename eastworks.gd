@@ -119,6 +119,7 @@ static func can_balance(s) -> bool:
 static func balance(s) -> bool:
 	if not can_balance(s): return false
 	s.fleet.east.weights.append(count(s))
+	set_stop(s)
 	s.Honey.tune(s)
 	return true
 
@@ -132,6 +133,41 @@ static func recoverable(s) -> int:
 	if not active(s) or not balanced(s) or s.fleet.east.queue[0]!=EXIT: return 0
 	return remaining_trade(progress(s))
 
+# The stop acts on the bridge drum. A whole pair takes two half
+# weights (8 then 7), leaving some assistance on both bridges.
+const BRAKE_AT := 16
+
+static func reserve(s) -> int:
+	var cost: int = s.Falls.LINK_COST
+	var earned := banked(s)
+	if earned>=cost*(s.Falls.LOCKS-s.Falls.LOCKS/s.Falls.ROW): return 0
+	var needed := cost-earned%cost
+	return needed if needed<cost else ceili(cost/2.)
+
+static func armed(s) -> bool:
+	return s.fleet.has("east") and s.fleet.east.get("brake",false)
+
+static func stop_trade(s) -> int:
+	return s.fleet.east.get("stop_trade",0) if active(s) else 0
+
+static func can_arm(s) -> bool:
+	if count(s)<BRAKE_AT or not active(s) or not balanced(s): return false
+	var keep := reserve(s)
+	if not keep: return false
+	# Do not rewind a weight dropped after the catch point.
+	return s.fleet.east.queue[0]!=EXIT or progress(s)<1.-float(keep)/BONUS-1e-7
+
+static func set_stop(s):
+	var w: Dictionary = s.fleet.east
+	if armed(s) and can_arm(s): w.stop_trade = reserve(s)
+	else: w.erase("stop_trade")
+
+static func toggle_brake(s) -> bool:
+	if not can_arm(s): return false
+	s.fleet.east.brake = not armed(s)
+	set_stop(s)
+	return true
+
 static func catch_rpm(s) -> float:
 	if not recoverable(s) or not s.couplings[4]: return 0.
 	var extra := load_at(s)*3.
@@ -140,17 +176,22 @@ static func catch_rpm(s) -> float:
 
 static func catch_weight(s) -> bool:
 	if not recoverable(s): return false
-	var w: Dictionary = s.fleet.east
-	if not w.has("catches"): w.catches = {}
-	w.catches[count(s)] = progress(s)
-	s.Honey.tune(s)
+	catch_at(s,progress(s))
 	return true
+
+static func catch_at(s,fraction: float):
+	var w: Dictionary = s.fleet.east
+	w.erase("stop_trade")
+	if not w.has("catches"): w.catches = {}
+	w.catches[count(s)] = fraction
+	s.Honey.tune(s)
 
 static func limit(s) -> float:
 	if not active(s): return INF
 	var w: Dictionary = s.fleet.east
 	var h: Dictionary = s.fleet.hive
-	return h.anchor+(w.start+TAU*turns(s)/s.Rime.ratio(s)-h.travel)/s.Honey.ratio(h.gear)
+	var fraction := 1.-float(stop_trade(s))/BONUS if w.queue[0]==EXIT else 1.
+	return h.anchor+(w.start+fraction*TAU*turns(s)/s.Rime.ratio(s)-h.travel)/s.Honey.ratio(h.gear)
 
 static func allowed(s,i: int) -> bool:
 	if not open(s) or count(s)>=SIZE or i<0 or i>=35 or blocked(count(s),i): return false
@@ -210,6 +251,9 @@ static func lesson(s) -> Array:
 	if n==SIZE: return ["Open Twinfalls   [Enter]","Every 15 bonus trade links a pump pair"]
 	if active(s) and s.Honey.rpm(s)<.01: return ["Shift to Reduction","The lift keeps its position"]
 	if can_balance(s): return ["Drag weight to bridge for speed","Or keep +15 trade for Twinfalls"]
+	if can_arm(s):
+		if armed(s): return ["Brake set for +%d trade"%stop_trade(s),"Tap the weight to release the brake"]
+		return ["Tap the weight for auto catch","Reserve +%d trade for Twinfalls"%reserve(s)]
 	if recoverable(s): return ["Pull the bridge back to the weight","Save +%d trade at full load"%recoverable(s)]
 	if EXIT in path(s): return ["Bridge connected","The next street opens when it rises"]
 	if second(s)>=0:
@@ -249,6 +293,9 @@ static func undo(s) -> bool:
 static func finish(s):
 	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
 	var w: Dictionary = s.fleet.east
+	if w.queue[0]==EXIT and stop_trade(s):
+		catch_at(s,1.-float(stop_trade(s))/BONUS)
+		return
 	var advanced := credit(s)
 	var together := second_height(s)>=1.-1e-10
 	var i: int = w.queue.pop_front()

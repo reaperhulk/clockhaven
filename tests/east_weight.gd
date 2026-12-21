@@ -24,6 +24,7 @@ func compare(s):
 	var worst := 0.
 	for n in E.SIZE:
 		prepare(s,n)
+		if n==24: check_brake(s)
 		for policy in 3:
 			var a = s if policy==2 else s.simulation_copy()
 			var before := E.reward(a)
@@ -44,6 +45,39 @@ func compare(s):
 	print("40 bridges in seconds, assisted / unassisted / halfway: ",totals," | peak settled RPM error ",worst)
 	assert(totals[0]<totals[2] and totals[2]<totals[1])
 	assert(E.reward(s)==1360 and worst<.1)
+
+func check_brake(s):
+	var n := E.count(s)
+	for remainder in 15:
+		var a = s.simulation_copy()
+		a.fleet.east.reward += remainder-E.banked(s)%15
+		var earned := E.banked(a)
+		var keep := 15-remainder if remainder else 8
+		assert(E.balance(a) and E.toggle_brake(a))
+		assert(E.reserve(a)==keep and E.stop_trade(a)==keep)
+		var parked = a.simulation_copy()
+		parked.couplings[4] = 0
+		parked.advance_offline(180.)
+		assert(E.stop_trade(parked)==keep and not E.caught(parked,n))
+		var stepped = a.simulation_copy()
+		a.advance_offline(180.)
+		for tick in 720: stepped.advance(.25)
+		assert(E.count(a)==n+1 and E.banked(a)==earned+keep)
+		assert(E.caught(a,n) and E.remaining_trade(a.fleet.east.catches[n])==keep)
+		assert(a.fleet.east==stepped.fleet.east and is_equal_approx(a.brass,stepped.brass))
+	var full = s.simulation_copy()
+	full.fleet.east.reward += 360-E.banked(s)
+	assert(E.balance(full) and not E.toggle_brake(full) and not E.reserve(full))
+	var late = s.simulation_copy()
+	late.fleet.east.brake = true
+	for tick in 300:
+		if E.progress(late)>.95: break
+		late.advance(.15)
+	assert(E.balance(late) and not E.stop_trade(late))
+	var before := E.banked(late)
+	late.advance_offline(180.)
+	assert(not E.caught(late,n) and E.banked(late)==before)
+	print("Weight brake | 15 balances, capped pumps and late attachment")
 
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
