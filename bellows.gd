@@ -51,14 +51,29 @@ static func capacity(s) -> int:
 static func connected(s) -> int:
 	return 18-s.fleet.organ.to.count(-1)
 
-static func pin(s,slot: int,change: int) -> bool:
-	if not open(s) or active(s) or count(s)>=SIZE or slot not in [0,1] or change not in [-1,1]: return false
-	init(s)
+# Spare pins relieve pump load. A move between fixtures must succeed
+# in full or leave both pins and queued stops exactly as they were.
+enum Rack { RELIEF, STOPS, RETURNS }
+const RELIEF_PERCENT := 11
+
+static func rack(s) -> Vector3i:
 	var o: Dictionary = s.fleet.organ
-	var field := "links" if slot==0 else "returns"
-	if slot==0 and capacity(s)+change<18-o.next.count(-1): return false
-	if spare(s)<change or o[field]+change<0 or o[field]+change>3: return false
-	o[field] += change
+	return Vector3i(spare(s),o.links,o.returns)
+
+static func can_move_pin(s,source: int,dest: int) -> bool:
+	if not open(s) or active(s) or pins(s)==0 or count(s)>=SIZE: return false
+	if source not in range(3) or dest not in range(3) or source==dest: return false
+	var layout := rack(s)
+	if layout[source]<=0 or (dest!=Rack.RELIEF and layout[dest]>=3): return false
+	return source!=Rack.STOPS or capacity(s)-1>=18-s.fleet.organ.next.count(-1)
+
+static func move_pin(s,source: int,dest: int) -> bool:
+	if not can_move_pin(s,source,dest): return false
+	var layout := rack(s)
+	layout[source] -= 1
+	layout[dest] += 1
+	s.fleet.organ.links = layout.y
+	s.fleet.organ.returns = layout.z
 	return true
 
 static func need(s,j: int) -> float:
@@ -118,7 +133,7 @@ static func divert(s,i: int,j: int) -> bool:
 
 static func pressure(s,j: int) -> float:
 	if j<0: return 0.
-	return LOAD[j]*(.70 if seated(s,j) else (.82 if tuned(s,j) else 1.))*(1.-.11*spare(s))
+	return LOAD[j]*(.70 if seated(s,j) else (.82 if tuned(s,j) else 1.))*(1.-RELIEF_PERCENT*.01*spare(s))
 
 static func preview(s,i: int,j: int) -> Vector3:
 	return pump_forecast(s,pressure(s,j)-pressure(s,outlet(s.fleet.organ,i)))

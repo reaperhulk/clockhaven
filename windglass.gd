@@ -25,6 +25,7 @@ var lengths := []
 const LIP := 1.422
 const MOUTHS := 37
 const SEAT := 38
+const PIN := 41
 var finger := Vector2.ZERO
 var last_pipe := -1
 var pressed_pipe := -1
@@ -372,8 +373,85 @@ func key(game,i: int) -> Vector2:
 func target(game,j: int) -> Vector2:
 	return game.screen_point(root.global_position+bank(j)+UP*.22)
 
+func rack_row(row: int) -> Rect2:
+	return Rect2(805,316+row*49,417,44)
+
+func rack_at(p: Vector2) -> int:
+	for row in 3:
+		if rack_row(row).has_point(p): return row
+	return -1
+
+func pin_head(row: int,index: int) -> Vector2:
+	return Vector2(1038+index*40,rack_row(row).get_center().y)
+
+func draw_rack(h,s) -> String:
+	var n := B.count(s)
+	if n==B.SIZE:
+		h.label(805,359,"All 42 pipes voiced",22,h.GOLD,true,417)
+		h.label(805,400,"Tap a stop to replay its chord",17,h.WHITE,false,417)
+		h.label(805,433,"Sweep the pipes to play your own melody",16,h.MINT,false,417)
+		return ""
+	if not B.pins(s):
+		var lesson: Array = [
+			["Air from Gale Reach","Each stop draws air from one tower.","Its number is the air per turn."],
+			["Shared drive","More air takes more torque.","Hold over a wheel to compare times."],
+			["This chord earns your first pin","You’ll also gain a third stop.","Drag pins between rows to change perks."]][n]
+		h.label(805,345,lesson[0],19,h.GOLD,true,417)
+		for j in 2: h.label(805,381+25*j,lesson[j+1],17,h.WHITE,false,417)
+		for j in 3: h.panel(812+j*136,429,129,7,h.GOLD if j<n else h.EDGE,h.EDGE,3)
+		return "First pin   •   %d / 3 chords"%n
+	var layout := B.rack(s)
+	var source := held-PIN
+	var dest := rack_at(h.game.north.pointer)
+	var dragging := source in range(3) and stage==n
+	var valid := dragging and B.can_move_pin(s,source,dest)
+	if valid:
+		layout[source] -= 1
+		layout[dest] += 1
+	var o: Dictionary = s.fleet.organ
+	var relief := "Relief   −%d%% load"%(layout.x*B.RELIEF_PERCENT) if layout.x else "Relief   0%"
+	var rows := [relief,"Stops   %d total"%(3+layout.y),"Returns   %d / %d"%[maxi(0,layout.z-o.spent),layout.z]]
+	for row in 3:
+		var rect := rack_row(row)
+		var tint: Color = h.GOLD if layout[row] else h.FAINT
+		if dragging:
+			if row==dest and dest!=source: tint = h.MINT if valid else h.CORAL
+			elif B.can_move_pin(s,source,row): tint = h.MINT
+		h.panel(rect.position.x,rect.position.y,rect.size.x,rect.size.y,h.INK,tint if dragging else h.EDGE,10)
+		h.label(rect.position.x+13,rect.position.y+28,rows[row],16,tint,true)
+		for index in (5 if row==0 else 3):
+			var p := pin_head(row,index)
+			h.ring(p,14,h.EDGE)
+			if index>=layout[row]: continue
+			var color: Color = h.MINT if valid and row==dest and index==layout[row]-1 else h.GOLD
+			if row==2 and index<o.spent: color = h.FAINT
+			h.cog(p,12,color)
+			h.draw_circle(p,4,h.INK)
+			h.draw_circle(p,2,color)
+	if dragging and not B.active(s) and dest<0: h.cog(h.game.north.pointer,11,h.GOLD)
+	if n<15 and not B.active(s): return "Drag pins to refit   •   Next pin at chord %d"%((B.pins(s)+1)*3)
+	return "Release all stops to move pins" if B.active(s) else "Drag a gold pin to another row to refit"
+
+func pin_advice(s,p: Vector2) -> Array:
+	var source := held-PIN
+	var dest := rack_at(p)
+	if stage!=B.count(s): return ["Chord complete","Release and pick up a pin again"]
+	if B.active(s): return ["Pins locked while pumping","Release all stops or wait for the chord to finish"]
+	if dest<0 or dest==source: return ["Move a pin between rows","Release on a teal row to fit   •   Release outside to cancel"]
+	if not B.can_move_pin(s,source,dest):
+		if dest!=B.Rack.RELIEF and B.rack(s)[dest]>=3: return ["Row full","Up to three pins fit here"]
+		return ["The next chord needs those stops","Unqueue a stop before moving its pin"]
+	var effect: String = ["Ease pump load","Feed one more stop at once","Reroute a freed stop each chord"][dest]
+	var layout := B.rack(s)
+	return [pin_change(layout,source,-1)+"   •   "+pin_change(layout,dest,1),effect+"   •   Release to fit"]
+
+func pin_change(layout: Vector3i,row: int,delta: int) -> String:
+	var value := layout[row]
+	if row==B.Rack.RELIEF: return "Relief %d%% → %d%%"%[B.RELIEF_PERCENT*value,B.RELIEF_PERCENT*(value+delta)]
+	if row==B.Rack.STOPS: return "Stops %d → %d"%[3+value,3+value+delta]
+	return "Returns %d → %d"%[value,value+delta]
+
 func button(i: int) -> Rect2:
-	if i<4: return Rect2(1092+68*(i%2),356+58*(i/2),57,45)
 	return Rect2(808+105*(i-4),597,97,46)
 
 func available(s,i: int) -> bool:
@@ -498,7 +576,12 @@ func press(game,p: Vector2) -> bool:
 			if B.audible(game.state,j) and p.distance_to(target(game,j))<=47:
 				held = 32+j
 				return true
-	for k in 8:
+	if stage<B.SIZE and B.pins(game.state)>0:
+		var row := rack_at(p)
+		if row>=0 and B.rack(game.state)[row]>0:
+			held = PIN+row
+			return true
+	for k in range(4,8):
 		if button(k).has_point(p):
 			held = 18+k
 			return true
@@ -516,6 +599,11 @@ func release(game,p: Vector2):
 		game.north.view_organ(game,false)
 		return
 	if k<0 or stage!=B.count(s): return
+	if k in range(PIN,PIN+3):
+		if B.move_pin(s,k-PIN,rack_at(p)):
+			game.play_sound(game.SEAT,-7.,p.x)
+			game.save()
+		return
 	if k==MOUTHS:
 		sweep(game,p)
 		if phrase:
@@ -559,9 +647,7 @@ func release(game,p: Vector2):
 	if k>=18:
 		k -= 18
 		if not button(k).has_point(p): return
-		if k<4:
-			if not B.pin(s,k/2,1 if k%2 else -1): return
-		elif k==7: s.Honey.allocate(s,0)
+		if k==7: s.Honey.allocate(s,0)
 		else:
 			if s.Honey.shifting(s): s.Honey.allocate(s,0)
 			s.Honey.shift(s,k-4)
@@ -588,7 +674,9 @@ func overlay(h) -> Array:
 	var o: Dictionary = s.fleet.organ
 	var n: int = o.stage
 	var title := "Windglass Hall   •   %d / 18 chords"%n
-	if side: return [title,"Play the keyboard   •   V to return" if n==B.SIZE else "Press V to return to the stops"]
+	if side:
+		if n==B.SIZE: game.north.ridge_link(h,"Saltglass Delta   [D]","Route water to revive the delta")
+		return [title,"Play the keyboard   •   V to return" if n==B.SIZE else "Press V to return to the stops"]
 	var help := "Drag a numbered stop to a lit wheel   •   Higher flow draws more torque"
 	var complete := n==B.SIZE
 	var busy := B.active(s)
@@ -616,7 +704,10 @@ func overlay(h) -> Array:
 	if s.Honey.pending(s): help = "The bee is using the drive"
 	h.panel(782,111,466,552,h.PANEL,h.EDGE,19)
 	h.label(804,150,"Next chord" if preview else "Windglass Hall",25,h.WHITE,true)
-	h.label(1021,148,"%d / %d stops"%[assigned,B.capacity(s)] if not complete else "Fully voiced",18,h.MINT,false,207)
+	var status := "%d / %d stops"%[assigned,B.capacity(s)] if not complete else "Fully voiced"
+	if held in range(PIN,PIN+3) and stage==n and B.can_move_pin(s,held-PIN,rack_at(game.north.pointer)):
+		status = "Pin preview"
+	h.label(1021,148,status,18,h.MINT,false,207)
 	for j in 3:
 		var p := target(game,j)
 		var y := 181+50*j
@@ -780,12 +871,7 @@ func overlay(h) -> Array:
 		var start := key(game,held)
 		if start.distance_to(end)>36:
 			game.north.arrow(h,start.move_toward(end,28.),end,tint,false)
-	h.label(807,341,"Pins   •   %d spare   •   %d%% torque relief"%[B.spare(s),B.spare(s)*11],17,h.MINT)
-	h.label(807,385,"Extra stops   •   %d"%o.links,18,h.WHITE)
-	h.label(807,443,"Auto returns   •   %d / %d"%[maxi(0,o.returns-o.spent),o.returns],18,h.WHITE)
-	var tip := "Every third chord earns a pin" if n<15 else "Spare pins ease the drive"
-	if busy: tip = "Release stops to reassign pins"
-	if complete: tip = "All 42 pipes voiced"
+	var tip := draw_rack(h,s)
 	if complete:
 		h.panel(802,464,423,49,h.INK,h.GOLD,11)
 		h.label(802,495,"Saltglass Delta   [D]",19,h.GOLD,true,423)
@@ -797,13 +883,12 @@ func overlay(h) -> Array:
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	h.label(797,537,"Pumps   %.2f N·m   •   %.1f rpm now"%[o.load,s.Honey.rpm(s)],17,h.WHITE,true,437)
 	h.label(797,573,"Clutch   %.1f / %.1f N·m   •   %.1f rpm steady"%[v.x,v.y,v.z],16,h.MINT if v.z>0 else h.CORAL,false,437)
-	for k in 8:
+	for k in range(4,8):
 		var r := button(k)
 		var on: bool = s.Honey.shifting(s) if k==7 else k==s.Honey.gear(s)+4
-		var enabled: bool = k>=4 or (not busy and not complete and (B.spare(s)>0 and [o.links,o.returns][k/2]<3 if k%2 else [o.links,o.returns][k/2]>0))
-		var ink: Color = h.GOLD if on else (h.WHITE if enabled else h.FAINT)
+		var ink: Color = h.GOLD if on else h.WHITE
 		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,ink if on else h.EDGE,10)
-		h.label(r.position.x,r.position.y+29,["−","+","−","+","24 → 40","32 → 32","40 → 24","Auto"][k],16 if k>=4 else 21,ink,false,r.size.x)
+		h.label(r.position.x,r.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k-4],16,ink,false,r.size.x)
 	if not preview:
 		for j in 3:
 			if ringing[j]<=0. or played[j]>=n: continue
@@ -868,5 +953,6 @@ func overlay(h) -> Array:
 		if hit>=0 and B.matches(s,hit/14,chords[hit]):
 			help = "Release to tune   •   Sweep to another gold pipe" if refs.size()<matches.size() else "Release to tune all selected ranks"
 		else: help = "End on gold to tune   •   Release here to cancel"
+	if held in range(PIN,PIN+3): return pin_advice(s,game.north.pointer)
 	if busy and v.z<=0 and held not in [35,36,MOUTHS] and held not in range(18): help = "Stalled   •   Release a stop or select 24 → 40 and press 1"
 	return [title,help]

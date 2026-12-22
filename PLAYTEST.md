@@ -646,6 +646,8 @@ After the sixth lift, find the new part. Fit it, trim the next sail and keep wor
 
 Look for the suggested stop on the first Bass wheel. What do you think its number means? Compare a slow and a fast tower. When the suggestion is below the highest available flow, can you tell why? Can you hear the note without connecting a stop? Try adding a second tower and predict how much sooner the chord will sound. While it plays, prepare the next chord and check that auditioning a Reed leaves the Bass running. On chord four, keep the pin spare and see if you can tell which pipe will need attention next.
 
+After the third chord, what changed? Try running four stops. Before releasing your pin, can you tell what that costs? Try redirecting a pump automatically instead. Which setup would you keep for the first three-part chord, and why?
+
 On chord five, try tuning Reed and Flute together. Can you tell what to do when each reaches half air? Compare the pump load before and after seating a valve. On chord ten, try playing all three gold notes in a single sweep. Can you hear each voice join in? Would you choose to do it again?
 
 ### Sunline guide rollers

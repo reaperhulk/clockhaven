@@ -621,7 +621,8 @@ func press(game,p: Vector2) -> bool:
 	var s = game.state
 	held = -1
 	if not inside:
-		if game.north.organ.inside and not game.north.organ.side and D.open(s) and LINK.has_point(p):
+		var entrance: Rect2 = game.north.RIDGE_LINK if game.north.organ.side else LINK
+		if game.north.organ.inside and D.open(s) and entrance.has_point(p):
 			held = 50
 			return true
 		return false
@@ -665,7 +666,8 @@ func release(game,p: Vector2):
 	var a := held
 	held = -1
 	if a==50:
-		if LINK.has_point(p): game.north.view_delta(game,false)
+		var entrance: Rect2 = game.north.RIDGE_LINK if game.north.organ.side else LINK
+		if entrance.has_point(p): game.north.view_delta(game,false)
 		return
 	if a==59:
 		if GATES.has_point(p) and D.toggle_gates(s):

@@ -549,6 +549,58 @@ func check_suggestion(s,pick: Dictionary):
 		max_flow = maxf(max_flow,o.rates[i])
 	if o.rates[pick.stop]+.00001<max_flow: lighter += 1
 
+func refit(t):
+	var s = t.game.state
+	var b = t.map.organ
+	var a: Vector2 = b.pin_head(0,0)
+	var z: Vector2 = b.rack_row(1).get_center()
+	var r: Vector2 = b.rack_row(2).get_center()
+	assert(B.rack(s)==Vector3i(1,0,0) and B.capacity(s)==3)
+	var before := B.pressure(s,0)
+	await t.capture("rack")
+	t.click(a,true,false)
+	assert(b.held==b.PIN)
+	t.move_to(z)
+	await t.capture("pin-preview")
+	assert(B.capacity(s)==3)
+	t.click(Vector2(750,446),false,false)
+	assert(B.rack(s)==Vector3i(1,0,0))
+	t.pull(a,z)
+	assert(B.capacity(s)==4 and is_equal_approx(B.pressure(s,0)*.89,before))
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		var copy = s.get_script().new()
+		copy.restore(0.)
+		assert(B.rack(copy)==Vector3i(0,1,0))
+	var trial = s.simulation_copy()
+	var o: Dictionary = trial.fleet.organ
+	o.stage = 15
+	for stops in 4:
+		for returns in 4:
+			if stops+returns>5: continue
+			for source in 3:
+				for dest in 3:
+					o.links = stops
+					o.returns = returns
+					var expected := Vector3i(5-stops-returns,stops,returns)
+					var allowed := source!=dest and expected[source]>0 and (dest==0 or expected[dest]<3)
+					assert(B.move_pin(trial,source,dest)==allowed)
+					if allowed:
+						expected[source] -= 1
+						expected[dest] += 1
+					assert(B.rack(trial)==expected)
+	var queued = s.simulation_copy()
+	for i in 4: assert(B.queue(queued,i,1))
+	assert(not B.move_pin(queued,1,0) and not B.move_pin(queued,1,2) and B.capacity(queued)==4)
+	assert(B.queue(queued,0,-1) and B.move_pin(queued,1,2))
+	t.click(b.pin_head(1,0),true,false)
+	t.move_to(r)
+	await t.capture("pin-return")
+	t.click(r,false,false)
+	assert(B.rack(s)==Vector3i(0,0,1))
+	t.pull(b.pin_head(2,0),a)
+	assert(B.rack(s)==Vector3i(1,0,0) and before==B.pressure(s,0))
+
 func play(t):
 	var s = t.game.state
 	var b = t.map.organ
@@ -564,7 +616,7 @@ func play(t):
 	t.wait_for_drive(1.8)
 	assert(b.inside and B.open(s))
 	var o: Dictionary = s.fleet.organ
-	assert(not B.route(s,0,1) and not B.pin(s,0,1))
+	assert(not B.route(s,0,1) and not B.move_pin(s,0,1))
 	await t.capture("windglass")
 	await audition(t)
 	if "--audition-audio" in OS.get_cmdline_user_args(): return
@@ -587,11 +639,12 @@ func play(t):
 		assert(B.count(s)==n)
 		var staged := false
 		var used := 0
+		if guided and n==3: await refit(t)
 		if fast and n in [3,6,9,12]:
 			t.wait_for_drive(t.decision)
-			var p: Vector2 = b.button(3 if n in [3,9] else 1).get_center()
+			var p: Vector2 = b.pin_head(0,0)
 			var before := B.spare(s)
-			t.pull(p,p)
+			t.pull(p,b.rack_row(2 if n in [3,9] else 1).get_center())
 			assert(B.spare(s)==before-1)
 		for k in 600:
 			if B.count(s)>n: break
@@ -636,7 +689,7 @@ func play(t):
 					pull(t,i,dest)
 					t.wait_for_drive(.4)
 					pull(t,i,j)
-				assert(not B.pin(s,0,1))
+				assert(not B.move_pin(s,0,1))
 				t.wait_for_drive(t.decision+.4)
 				check(t)
 				if not fast and n==11 and B.connected(s)==3:
@@ -774,6 +827,12 @@ func play(t):
 	t.wait_for_drive(.1)
 	assert(b.glows.filter(func(lamp): return lamp.visible).size()==3)
 	await t.capture("playing-hall")
+	if guided:
+		var link: Vector2 = t.map.RIDGE_LINK.get_center()
+		t.pull(link,Vector2(800,200))
+		assert(b.side and b.inside)
+		t.pull(link,link)
+		assert(t.map.coast.inside)
 	t.key(KEY_ESCAPE)
 	t.settle()
 	print("Tuned ",tuned," | Windglass seconds ",t.elapsed-start)
