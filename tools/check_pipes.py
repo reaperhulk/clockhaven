@@ -1,4 +1,4 @@
-"""Measure the 42 pipe taps in a fixed 30 fps Windglass replay."""
+"""Measure individual pipes, previews and harmonies in a fixed 30 fps Windglass replay."""
 
 import csv
 import sys
@@ -10,7 +10,10 @@ import numpy as np
 
 stem = Path(sys.argv[1])
 audition = "--audition" in sys.argv[2:]
-if audition:
+harmony = "--harmony" in sys.argv[2:]
+if harmony:
+    cues = [("C3", 130.813), ("E4", 329.628), ("G4", 391.995)]
+elif audition:
     # Cancel a Bass preview, queue a Reed, then connect Bass directly.
     cues = [("C3", 130.813), ("D4", 293.665), ("C3", 130.813)]
 else:
@@ -40,13 +43,23 @@ worst = 0.0
 levels = []
 interval = 3 if audition else 21 / 30
 for i, (name, frequency) in enumerate(cues):
-    start = onsets[0] + round(rate * (i * interval + 0.055))
+    # For a sweep, measure all three voices in the same window after
+    # the third attack. The two earlier notes must still be audible.
+    offset = 0.46 if harmony else i * interval + 0.055
+    start = onsets[0] + round(rate * offset)
     tone = signal[start : start + size]
     if len(tone) != size or np.std(tone) < 0.015:
         sys.exit(f"Missing or quiet pipe {i + 1} ({name})")
     levels.append(np.std(tone))
     spectrum = np.abs(np.fft.rfft(tone * window, n=4 * rate))
-    hz = spectrum.argmax() / 4
+    if harmony:
+        lo = round(4 * (frequency - 5))
+        peak = lo + spectrum[lo:lo + 40].argmax()
+        if spectrum[peak] < 0.1 * spectrum.max():
+            sys.exit(f"Missing {name} in the sustained chord")
+        hz = peak / 4
+    else:
+        hz = spectrum.argmax() / 4
     if hz == 0:
         sys.exit(f"No tone for pipe {i + 1}")
     cents = abs(1200 * np.log2(hz / float(frequency)))
@@ -54,7 +67,9 @@ for i, (name, frequency) in enumerate(cues):
         sys.exit(f"Pipe {i + 1} ({name}) played {hz} Hz, expected {frequency} Hz")
     worst = max(worst, cents)
 
-if audition:
+if harmony:
+    print(f"PASS: Windglass C3 E4 G4 together, maximum error {worst:.2f} cents")
+elif audition:
     gain = 20 * np.log10(levels[0] / levels[2])
     if abs(gain + 6) > 1:
         sys.exit(f"Expected a −6 dB preview, measured {gain:.2f} dB")

@@ -5070,7 +5070,7 @@ func controls_menu():
 				["Drag a stop","Feed a lit wheel"],
 				["Hold over wheel","Hear note • preview time"],
 				["Gold wheel","Tap at half air to tune"],
-				["Tap / drag","Release / redirect"],
+				["Sweep gold pipes","Seat valves at half air"],
 				["Rest","Top pumps cool one chord"],
 				["Auto returns","Reroute freed stops"],
 				["Spare pins","Lower pump torque"]])

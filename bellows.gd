@@ -118,7 +118,7 @@ static func divert(s,i: int,j: int) -> bool:
 
 static func pressure(s,j: int) -> float:
 	if j<0: return 0.
-	return LOAD[j]*(.82 if tuned(s,j) else 1.)*(1.-.11*spare(s))
+	return LOAD[j]*(.70 if seated(s,j) else (.82 if tuned(s,j) else 1.))*(1.-.11*spare(s))
 
 static func preview(s,i: int,j: int) -> Vector3:
 	var change := pressure(s,j)-pressure(s,outlet(s.fleet.organ,i))
@@ -216,9 +216,40 @@ static func matches(s,j: int,reference: int) -> bool:
 	return active(s) and s.fleet.organ.flow[j]>0 and not tuned(s,j) and remaining(s,j)>.0000001
 
 static func voice(s,j: int,reference := -1) -> bool:
-	if not (audible(s,j) if reference<0 else matches(s,j,reference)): return false
+	return voice_together(s,{j:reference})
+
+# Check every reference before moving the valves. The governor should
+# see one load change, independent of which end the player started at.
+static func voice_together(s,refs: Dictionary) -> bool:
+	if not refs: return false
+	var mask := 0
+	for j in refs:
+		var id: int = refs[j]
+		if id<0 and refs.size()>1: return false
+		if not (audible(s,j) if id<0 else matches(s,j,id)): return false
+		mask |= 1<<j
 	var o: Dictionary = s.fleet.organ
-	o.tuned = int(o.get("tuned",0)) | (1<<j)
+	o.tuned = int(o.get("tuned",0)) | mask
+	if refs.size()>1: o.harmony = int(o.get("harmony",0)) | mask
+	update_load(s)
+	s.Honey.tune(s)
+	return true
+
+static func seated(s,j: int) -> bool:
+	return (int(s.fleet.organ.get("seated",0)) & (1<<j))!=0
+
+static func can_seat(s,j: int) -> bool:
+	if not active(s) or j not in range(3) or seated(s,j): return false
+	var o: Dictionary = s.fleet.organ
+	if not (int(o.get("harmony",0)) & (1<<j)) or not o.flow[j]: return false
+	var left := remaining(s,j)
+	return left>.0000001 and left<=need(s,j)*.5
+
+static func seat(s,j: int,ref: int) -> bool:
+	if not can_seat(s,j) or ref<0 or ref>=count(s): return false
+	if not SCORE[ref][j] or NOTES[ref][j]!=NOTES[count(s)][j]: return false
+	var o: Dictionary = s.fleet.organ
+	o.seated = int(o.get("seated",0)) | (1<<j)
 	update_load(s)
 	s.Honey.tune(s)
 	return true
@@ -301,6 +332,8 @@ static func finish(s):
 		o.next = zeros(-1)
 		o.spent = 0
 		o.erase("tuned")
+		o.erase("harmony")
+		o.erase("seated")
 		o.erase("boost")
 		o.stage += 1
 		o.air.fill(0.)

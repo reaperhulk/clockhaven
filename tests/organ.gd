@@ -34,6 +34,7 @@ func continuity(s,chords := 1):
 		a = s.get_script().new()
 		a.restore(0.)
 		assert(a.fleet.organ.get("tuned",0)==s.fleet.organ.get("tuned",0))
+		for key in ["harmony","seated"]: assert(a.fleet.organ.get(key,0)==s.fleet.organ.get(key,0))
 		assert(a.fleet.organ.to==s.fleet.organ.to and a.fleet.organ.next==s.fleet.organ.next)
 		for j in 3: assert(absf(B.remaining(a,j)-left[j])<.000001)
 	a.advance_offline(600.)
@@ -350,6 +351,101 @@ func find_reference(t,j: int) -> int:
 		if B.matches(t.game.state,j,b.chords[id]): return id
 	return -1
 
+var phrases := 0
+var trios := 0
+var seats := 0
+
+func seat_valve(t,j: int):
+	var s = t.game.state
+	var b = t.map.organ
+	var n := B.count(s)
+	var o: Dictionary = s.fleet.organ
+	var start: Vector2 = b.target(t.game,j)
+	var dest := Vector2.ZERO
+	for id in range(14*j,14*j+14):
+		var ref: int = b.chords[id]
+		if ref>=n: continue
+		if B.NOTES[ref][j]==B.NOTES[n][j]:
+			dest = b.mouth(t.game,id)
+		else: assert(not B.seat(s,j,ref))
+	assert(dest!=Vector2.ZERO)
+	if not seats:
+		t.pull(start,start)
+		assert(B.can_seat(s,j))
+	t.click(start,true,false)
+	assert(b.held==b.SEAT+j)
+	t.move_to(dest)
+	t.wait_for_drive(.25)
+	if not seats: await t.capture("valve")
+	var load: float = o.load
+	var air := B.remaining(s,j)
+	var angle: float = s.Honey.travel(s)
+	var relief: float = B.pressure(s,j)*.12/.82*(o.flow[j]+B.extra(o,j))
+	t.click(dest,false,false)
+	assert(B.seated(s,j) and not B.can_seat(s,j))
+	assert(is_equal_approx(load-o.load,relief) and air==B.remaining(s,j) and angle==s.Honey.travel(s))
+	seats += 1
+
+func play_matches(t) -> int:
+	var game = t.game
+	var s = game.state
+	var b = t.map.organ
+	var ids := []
+	var n := B.count(s)
+	for j in 3:
+		var id := find_reference(t,j)
+		if id>=0: ids.append(id)
+	if ids.size()<2: return 0
+	var first: Vector2 = b.mouth(game,ids.front())
+	var last: Vector2 = b.mouth(game,ids.back())
+	var o: Dictionary = s.fleet.organ
+	var load: float = o.load
+	if not phrases:
+		assert(not B.voice_together(s,{1:b.chords[ids[0]],2:n}))
+		t.click(first,true,false)
+		t.move_to(last)
+		t.click(Vector2(120,120),false,false)
+		assert(o.load==load and not o.get("tuned",0))
+	var record := n==9 and "--record-sweep" in OS.get_cmdline_user_args()
+	if record:
+		s.muted = false
+		for frame in 12: await t.process_frame
+	if n==9: await t.capture("harmony")
+	t.click(first,true,false)
+	assert(b.held==b.MOUTHS)
+	for id in ids:
+		t.move_to(b.mouth(game,id))
+		if record:
+			for frame in 6: await t.process_frame
+		t.wait_for_drive(.20)
+	assert(b.phrase.size()==ids.size() and load==o.load)
+	if n==9 or not phrases: await t.capture("sweep%d"%n)
+	var angle: float = s.Honey.travel(s)
+	var stop: float = s.fleet.hive.stop
+	var relief := 0.
+	var left := []
+	for id in ids:
+		var rank: int = id/14
+		left.append(B.remaining(s,rank))
+		relief += (o.flow[rank]+B.extra(o,rank))*B.pressure(s,rank)*.18
+	t.click(last,false,false)
+	assert(b.matched==n and b.voiced==ids.size())
+	assert(s.Honey.travel(s)==angle and s.fleet.hive.stop==stop and is_equal_approx(load-o.load,relief))
+	for id in ids:
+		var rank: int = id/14
+		assert(B.tuned(s,rank) and B.remaining(s,rank)==left.pop_front())
+		assert(not B.voice(s,rank,b.chords[id]))
+	phrases += 1
+	if ids.size()==3: trios += 1
+	if n==9:
+		game._process(0.)
+		await t.capture("together")
+		continuity(s,2)
+		if record:
+			for frame in 84: await t.process_frame
+			s.muted = true
+	return ids.size()
+
 func check_reference(t,id: int):
 	var g = t.game
 	var s = g.state
@@ -460,6 +556,7 @@ func play(t):
 	var tuned := 0
 	var early := 0
 	var delayed := -1
+	var harmony := "--harmony" in OS.get_cmdline_user_args()
 	var echo := "--echo-pipes" in OS.get_cmdline_user_args()
 	for n in 18:
 		assert(B.count(s)==n)
@@ -514,7 +611,16 @@ func play(t):
 					continuity(s)
 				continue
 			assert(B.active(s))
-			if guided:
+			if harmony:
+				var seated := false
+				for rank in 3:
+					if B.can_seat(s,rank):
+						await seat_valve(t,rank)
+						t.wait_for_drive(.65)
+						seated = true
+						break
+				if seated: continue
+			if guided or (harmony and o.get("tuned",0)):
 				var hint := B.guide(s)
 				if hint:
 					var i: int = hint.crank
@@ -546,6 +652,12 @@ func play(t):
 			if fast and n in [7,9,10,12,13,14,15,16] and not staged:
 				await queue(t)
 				staged = true
+			if harmony:
+				var played := await play_matches(t)
+				if played:
+					tuned += played
+					t.wait_for_drive(1.)
+					continue
 			if fast or voice:
 				if echo and n>=9 and "--match-all" not in OS.get_cmdline_user_args() and delayed<0:
 					delayed = longest(s)
@@ -584,7 +696,7 @@ func play(t):
 					break
 			t.wait_for_drive(1.)
 		delayed = -1
-		assert(not o.has("tuned"))
+		assert(not o.has("tuned") and not o.has("harmony") and not o.has("seated"))
 		assert(B.count(s)==n+1)
 		if n==8:
 			t.key(KEY_V)
@@ -637,6 +749,10 @@ func play(t):
 		print("Crank hints followed ",assists)
 		assert(assists>=18 and t.elapsed-start<950. and t.gaps.all(func(gap):return gap[0]<60.))
 	elif boost: assert(t.elapsed-start<1310.)
+	elif harmony:
+		print("Harmonies ",phrases," | trios ",trios," | crank hints ",assists," | valves ",seats)
+		assert(seats>10)
+		assert(phrases>=6 and trios>=3 and t.elapsed-start<800.)
 	elif echo: assert(t.elapsed-start<800.)
 	else: assert(absf(t.elapsed-start-(775.12 if fast else 1310.92))<28.)
 	print("Stop forecasts | ",forecasts," complete and ",partial," partial chords")

@@ -250,6 +250,8 @@ func goal(s,site: int,route: int) -> Array:
 		if not s.Honey.forecast(s,s.Honey.gear(s)).z: return ["Release a stop or choose reduction","Restore drive torque to the pumps"]
 		var missing: int = s.Organ.waiting(s)
 		if missing>=0: return ["Route a stop to "+s.Organ.RANK[missing],"The number gives air per turn"]
+		for j in 3:
+			if s.Organ.can_seat(s,j): return ["Drag the "+s.Organ.RANK[j]+" wheel to a teal pipe","Increase load relief from 18% to 30%"]
 		var hint: Dictionary = s.Organ.guide(s)
 		if hint: return [hint.action,hint.effect]
 		work = "Tap a gold wheel or pipe to ease the load"

@@ -619,6 +619,8 @@ After the sixth lift, find the new part. Fit it, trim the next sail and keep wor
 
 Compare a slow and a fast tower on the first Bass wheel. Can you hear the note without connecting a stop? Try adding a second tower and predict how much sooner the chord will sound. While it plays, prepare the next chord and check that auditioning a Reed leaves the Bass running. On chord four, keep the pin spare and see if you can tell which pipe will need attention next.
 
+On chord five, try tuning Reed and Flute together. Can you tell what to do when each reaches half air? Compare the pump load before and after seating a valve. On chord ten, try playing all three gold notes in a single sweep. Can you hear each voice join in? Would you choose to do it again?
+
 ### Sunline guide rollers
 
 1. Dispatch the first two loads. When the gold gear appears at Ash, can you tell which roller it belongs to?

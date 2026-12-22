@@ -23,10 +23,14 @@ var chords := []
 var lengths := []
 const LIP := 1.422
 const MOUTHS := 37
+const SEAT := 38
 var finger := Vector2.ZERO
 var last_pipe := -1
 var pressed_pipe := -1
 var matched := -1
+var phrase := {}
+var voiced := 0
+var saved_load := 0.
 
 static func note(n: int,j: int) -> String:
 	var midi: int = 57+NOTES[n][j]
@@ -398,6 +402,34 @@ func play_pipe(game,id: int):
 	sound(game,chords[id],id/14)
 	last_pipe = id
 
+func add_note(game,id: int):
+	var rank := id/14
+	if phrase.has(rank) or not B.matches(game.state,rank,chords[id]): return
+	phrase[rank] = id
+	play_pipe(game,id)
+
+func phrase_refs(s) -> Dictionary:
+	var refs := {}
+	for rank in phrase:
+		var ref: int = chords[phrase[rank]]
+		if B.matches(s,rank,ref): refs[rank] = ref
+	return refs
+
+func tune_phrase(game,p: Vector2):
+	var s = game.state
+	var id := pipe_at(game,p)
+	if id<0 or not B.matches(s,id/14,chords[id]): return
+	add_note(game,id)
+	var refs := phrase_refs(s)
+	var load: float = s.fleet.organ.load
+	if B.voice_together(s,refs):
+		matched = stage
+		voiced = refs.size()
+		saved_load = load-s.fleet.organ.load
+		for rank in refs:
+			if ringing[rank]<.15: ringing[rank] = .35
+		game.save()
+
 # Sweep the whole pointer segment in order so a quick glissando still
 # catches intervening notes when the OS coalesces motion events.
 func sweep(game,p: Vector2):
@@ -412,7 +444,8 @@ func sweep(game,p: Vector2):
 		if center.distance_to(finger+delta*t)<12.: crossed.append(Vector2(t,id))
 	crossed.sort()
 	for hit in crossed:
-		if int(hit.y)!=last_pipe: play_pipe(game,int(hit.y))
+		if phrase: add_note(game,int(hit.y))
+		elif int(hit.y)!=last_pipe: play_pipe(game,int(hit.y))
 	finger = p
 
 func press(game,p: Vector2) -> bool:
@@ -421,6 +454,8 @@ func press(game,p: Vector2) -> bool:
 	aim = -1
 	heard = false
 	after_drop = null
+	phrase.clear()
+	voiced = 0
 	stage = B.count(game.state)
 	if side:
 		if stage==B.SIZE:
@@ -439,6 +474,12 @@ func press(game,p: Vector2) -> bool:
 			held = MOUTHS
 			finger = p
 			pressed_pipe = nearest
+			var rank := nearest/14
+			if B.matches(game.state,rank,chords[nearest]):
+				for id in chords.size():
+					if id/14!=rank and B.matches(game.state,id/14,chords[id]):
+						phrase[rank] = nearest
+						break
 			play_pipe(game,nearest)
 			return true
 	if stage<B.SIZE-1 and (B.active(game.state) or preparing==stage or game.state.fleet.organ.next.count(-1)<18) and SWITCH.has_point(p):
@@ -450,6 +491,9 @@ func press(game,p: Vector2) -> bool:
 				held = 35+i
 				return true
 		for j in 3:
+			if B.can_seat(game.state,j) and p.distance_to(target(game,j))<=47:
+				held = SEAT+j
+				return true
 			if B.audible(game.state,j) and p.distance_to(target(game,j))<=47:
 				held = 32+j
 				return true
@@ -473,7 +517,10 @@ func release(game,p: Vector2):
 	if k<0 or stage!=B.count(s): return
 	if k==MOUTHS:
 		sweep(game,p)
-		if pressed_pipe>=0 and pipe_at(game,p)==pressed_pipe:
+		if phrase:
+			tune_phrase(game,p)
+			phrase.clear()
+		elif pressed_pipe>=0 and pipe_at(game,p)==pressed_pipe:
 			if B.voice(s,pressed_pipe/14,chords[pressed_pipe]):
 				matched = stage
 				game.save()
@@ -482,6 +529,13 @@ func release(game,p: Vector2):
 		var j := destination(game,k-35,p)
 		if B.divert(s,k-35,j):
 			game.play_sound(game.SEAT,-9.)
+			game.save()
+		return
+	if k in range(SEAT,SEAT+3):
+		var rank := k-SEAT
+		var id := pipe_at(game,p)
+		if id>=0 and id/14==rank and B.seat(s,rank,chords[id]):
+			sound(game,stage,rank)
 			game.save()
 		return
 	if k in range(32,35):
@@ -542,8 +596,10 @@ func overlay(h) -> Array:
 	var routes: Array = o.next if preview else o.to
 	var assigned: int = 18-routes.count(-1)
 	var can_tune := false
+	var valve_rank := -1
 	var hint := B.guide(s) if busy and not preview and held<0 else {}
 	var reference := -1
+	var matches := {}
 	var full := assigned==B.capacity(s)
 	if not busy and not complete:
 		title = "Chord %d / 18   •   +%s brass / turn"%[n+1,h.amount(s.North.trade_gain(s,.12))]
@@ -585,14 +641,18 @@ func overlay(h) -> Array:
 		if lit:
 			if not preview: flow += B.extra(o,j)
 			readout = "%.1f left   •   %.2f / turn"%[left,flow]
-		if lit and not preview and B.tuned(s,j): readout += "   −18%"
+		if lit and not preview and B.tuned(s,j): readout += "   −30%" if B.seated(s,j) else "   −18%"
 		h.label(925,y+11,readout,17,ink,false,298)
 		h.draw_rect(Rect2(807,y+21,414,5),h.EDGE)
 		if not preview and B.need(s,j)>0:
 			h.draw_rect(Rect2(807,y+21,414*(1.-left/B.need(s,j)),5),ink)
-			if lit and not B.tuned(s,j): h.draw_rect(Rect2(1012,y+18,3,11),h.GOLD)
+			if lit and (not B.tuned(s,j) or (o.get("harmony",0)&(1<<j) and not B.seated(s,j))): h.draw_rect(Rect2(1012,y+18,3,11),h.GOLD)
 		if lit:
 			var ready := not preview and B.audible(s,j)
+			var seating := not preview and B.can_seat(s,j)
+			if seating:
+				if valve_rank<0 or held==SEAT+j: valve_rank = j
+				ink = h.MINT
 			if ready:
 				can_tune = true
 				ink = h.GOLD
@@ -600,7 +660,9 @@ func overlay(h) -> Array:
 			h.draw_circle(p,47,h.INK,false,9,true)
 			h.draw_circle(p,47,ink,false,4,true)
 			h.panel(p.x-42,p.y-15,84,30,h.INK,ink,10)
-			h.label(p.x-42,p.y+6,"Tune "+note(n,j) if ready else B.RANK[j],15 if ready else 17,ink,true,84)
+			var caption: String = B.RANK[j]
+			if ready or seating: caption = ("Seat " if seating else "Tune ")+note(n,j)
+			h.label(p.x-42,p.y+6,caption,15 if ready or seating else 17,ink,true,84)
 	if not preview and busy:
 		for j in 3:
 			for id in range(j*14,j*14+14):
@@ -609,16 +671,29 @@ func overlay(h) -> Array:
 				h.draw_circle(p,14,h.INK)
 				h.draw_circle(p,11,h.GOLD)
 				h.draw_circle(p,5,h.INK)
+				if not matches.has(j) or p.distance_to(game.north.pointer)<15.: matches[j] = id
 				if p.distance_to(game.north.pointer)<15.: reference = id
 				if reference<0 or id==pressed_pipe: reference = id
 				can_tune = true
+		if matches.size()>1: hint = {}
 		if reference>=0 and held in [-1,MOUTHS]:
 			var rank := reference/14
 			var relief: float = (o.flow[rank]+B.extra(o,rank))*B.pressure(s,rank)*.18
-			var p := mouth(game,reference)
-			h.draw_circle(p,15,h.INK)
-			h.draw_circle(p,13,h.GOLD)
-			h.label(p.x-15,p.y+4,note(n,rank),11,h.INK,true,30)
+			var prior := Vector2.ZERO
+			if held==MOUTHS:
+				for j in phrase:
+					if not matches.has(j): continue
+					matches[j] = phrase[j]
+					var point := mouth(game,phrase[j])
+					if prior!=Vector2.ZERO:
+						h.draw_line(prior,point,h.INK,6,true)
+						h.draw_line(prior,point,h.MINT,3,true)
+					prior = point
+			for j in matches:
+				var p := mouth(game,matches[j])
+				h.draw_circle(p,15,h.INK)
+				h.draw_circle(p,13,h.MINT if held==MOUTHS and phrase.has(j) else h.GOLD)
+				h.label(p.x-15,p.y+4,note(n,j),11,h.INK,true,30)
 			help = "Tap a gold pipe to tune %s %s   •   Save %.2f N·m at the pump"%[B.RANK[rank],note(n,rank),relief]
 		for i in 2:
 			if not available(s,i): continue
@@ -732,7 +807,8 @@ func overlay(h) -> Array:
 		if last_pipe>=0 and (held==MOUTHS or (held<0 and ringing[last_pipe/14]>0. and played[last_pipe/14]==chords[last_pipe])):
 			var rank := last_pipe/14
 			title = "%s   •   %s"%[B.RANK[rank],note(chords[last_pipe],rank)]
-			if matched==n: title += " tuned   •   18% less load"
+			if matched==n and voiced>1: title = "%d ranks tuned   •   Pump load down %.2f N·m"%[voiced,saved_load]
+			elif matched==n: title += " tuned   •   18% less load"
 			elif complete: title += "   •   Chord %d"%(chords[last_pipe]+1)
 	if not preview and held<0 and not complete and not s.Honey.pending(s):
 		var missing := B.waiting(s)
@@ -749,5 +825,41 @@ func overlay(h) -> Array:
 				if o.flow[j]>0. and not B.tuned(s,j): tuned = false
 			if tuned:
 				help = "Prepare next chord   •   Queue unused stops while the pumps run" if n<B.SIZE-1 else "Final chord tuned   •   Finish pumping to open Saltglass Delta"
-	if busy and v.z<=0 and held not in [35,36] and held not in range(18): help = "Stalled   •   Release a stop or select 24 → 40 and press 1"
+	if not preview and held<0 and not hint and not can_tune and B.waiting(s)<0 and (int(o.get("harmony",0)) & ~int(o.get("seated",0))):
+		help = "At half air   •   Drag a teal wheel to its matching pipe"
+	if not preview and matches.size()>1 and held<0 and B.waiting(s)<0:
+		help = "Sweep across gold pipes   •   Tune several ranks in one stroke"
+	if valve_rank>=0 and (held<0 or held==SEAT+valve_rank):
+		var j := valve_rank
+		var src := target(game,j)
+		var nearest := Vector2.ZERO
+		var dragging := held==SEAT+j
+		var aim_at: Vector2 = game.north.pointer if dragging else src
+		for id in range(j*14,j*14+14):
+			var ref: int = chords[id]
+			if ref>=n or NOTES[ref][j]!=NOTES[n][j]: continue
+			var p := mouth(game,id)
+			h.draw_circle(p,15,h.INK)
+			h.draw_circle(p,13,h.MINT)
+			h.label(p.x-15,p.y+4,note(n,j),11,h.INK,true,30)
+			if nearest==Vector2.ZERO or p.distance_to(aim_at)<nearest.distance_to(aim_at): nearest = p
+		var end := nearest if not dragging or nearest.distance_to(aim_at)<15 else aim_at
+		if src.distance_to(end)>64:
+			game.north.arrow(h,src.move_toward(end,49),end.move_toward(src,16),h.MINT,false)
+		help = "Drag %s wheel to teal %s   •   Load relief 18%% → 30%%"%[B.RANK[j],note(n,j)]
+		if dragging:
+			help = "Release to seat valve   •   30% less load on this rank" if nearest.distance_to(aim_at)<15 else "End on a teal pipe   •   Release elsewhere to cancel"
+	if held==MOUTHS and phrase and stage==n:
+		var refs := phrase_refs(s)
+		var saved := 0.
+		var notes := PackedStringArray()
+		for j in refs:
+			saved += (o.flow[j]+B.extra(o,j))*B.pressure(s,j)*.18
+			notes.append(note(n,j))
+		title = "   +   ".join(notes)+"   •   Save %.2f N·m"%saved
+		var hit := pipe_at(game,game.north.pointer)
+		if hit>=0 and B.matches(s,hit/14,chords[hit]):
+			help = "Release to tune   •   Sweep to another gold pipe" if refs.size()<matches.size() else "Release to tune all selected ranks"
+		else: help = "End on gold to tune   •   Release here to cancel"
+	if busy and v.z<=0 and held not in [35,36,MOUTHS] and held not in range(18): help = "Stalled   •   Release a stop or select 24 → 40 and press 1"
 	return [title,help]
