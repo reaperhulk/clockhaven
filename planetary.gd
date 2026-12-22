@@ -584,7 +584,12 @@ func overlay(h) -> Array:
 		h.label(x+63,544,"+"+h.amount(per_part)+"/turn" if role else "+0.8 N·m",16,h.WHITE,false,116)
 	var current := 2 if A.automatic(s) else int(fast)
 	var from := handle(game,current)
-	for mode in (3 if level>=3 else 2):
+	var unlocked := A.auto_unlocked(s)
+	var teach := trained>0 and level<3 and current!=2
+	if teach and held<0 and loose==0:
+		var auto := handle(game,2)
+		map.arrow(h,from.move_toward(auto,27),auto.move_toward(from,27),h.GOLD,false)
+	for mode in (3 if unlocked else 2):
 		if tying or held in [0,1]: break
 		var p := handle(game,mode)
 		var label: String = ["Sun","Ring","Auto"][mode]
@@ -635,16 +640,15 @@ func overlay(h) -> Array:
 			earnings = ("Switch now   +%s / turn   −%.1f N·m"%[lost,torque]) if held else ("Switch now   +%.1f N·m   −%s / turn"%[torque,lost])
 		h.label(800,616,earnings,17,h.MINT,false,424)
 		var tip := "Route silk through a dock to its pin to train it"
-		if loose: tip = "Pull Tie left to train a crew   •   70% less load"
+		if loose: tip = "A spring carries 70% of the part’s weight"
 		if trained:
-			var lesson := "Tie a new dock to teach it"
+			var lesson := "Shift to Auto to rig for you"
 			if current==2: lesson = "Auto ties trained docks"
-			elif level>=3: lesson = "Shift to Auto to rig for you"
-			elif trained==3: lesson = "Auto opens after 3 parts"
+			elif teach: lesson = "Auto shifts to the faster gear"
 			tip = "%d / 3 trained   •   %s"%[trained,lesson]
 		h.label(800,641,tip,15,h.FAINT,false,424)
 	var title := "Drag silk onto a dock or its numbered row"
-	var help := "Drag the clutch between Sun and Ring   •   Auto unlocks at 3 parts" if level<3 else "Drag the gold clutch to Auto to follow the fastest drive"
+	var help := "Unlock Auto with one spring tie or three parts" if not unlocked else "Drag the gold clutch to Auto to follow the fastest drive"
 	if current==2: help = "Lift adds motor torque   •   Trade earns more brass per turn"
 	if tying:
 		var after := A.preview(s,rig)
@@ -663,6 +667,7 @@ func overlay(h) -> Array:
 			help = "Catch another teal pin or return to dock %d to tie"%(held-2)
 	elif held==2:
 		title = "Sun for heavy lifts   •   Ring for speed"
+		if unlocked: help = "Auto shifts gears and ties springs for trained docks"
 	elif held in [0,1]:
 		title = "Trade silk boosts northern earnings" if held else "Lift silk adds torque to the motor"
 		help = "Drag through a numbered dock or row, then back to its teal pin"
@@ -692,8 +697,8 @@ func overlay(h) -> Array:
 	elif A.weight(s)>0:
 		var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*60/TAU
 		title = "Carrier %.1f rpm   •   %.1f N·m on the line"%[rpm*A.ratio(s),A.load_at(s)]
-		help = "Fill another dock or move the clutch to change speed" if level<3 else ("Auto selects the fastest drive at each load change" if current==2 else "Drag the gold clutch to Auto to follow the fastest drive")
-		if trained and level>=3 and current!=2: help = "Drag the clutch to Auto to tie trained docks and shift gears"
+		help = "Fill another dock or move the clutch to change speed" if not unlocked else ("Auto selects the fastest drive at each load change" if current==2 else "Drag the gold clutch to Auto to follow the fastest drive")
+		if trained and current!=2: help = "Drag the clutch to Auto to tie trained docks and shift gears"
 		if s.Skyway.accessible(s): help = "Test the first Skyway wheel while the beacons rise"
 		for i in 3:
 			if A.can_tie(s,i): help = "Pull Tie left across a row or drag a teal pin to its dock"
@@ -704,4 +709,12 @@ func overlay(h) -> Array:
 			help = "Overloaded   •   Drag the gold clutch to Sun" if fast else "Press X for Torque and 1 for Reduction"
 		if not arrivals.is_finite() and assisted.is_finite():
 			help = "Pull Tie left across each row to restart"
+	if not unlocked and loose==1 and held<0 and arrivals.is_finite():
+		for dock in 3:
+			if A.can_tie(s,dock):
+				title = "Train dock %d to unlock Auto"%(dock+1)
+				help = "Pull Tie left along row %d   •   Auto ties future lifts at this dock"%(dock+1)
+	elif teach and held<0 and loose==0 and arrivals.is_finite():
+		title = "Auto unlocked   •   %d / 3 crews trained"%trained
+		help = "Drag the gold clutch to Auto   •   Trained crews will tie their own springs"
 	return [title,help]

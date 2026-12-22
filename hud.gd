@@ -5610,7 +5610,7 @@ func controls_menu():
 				["Drag gold clutch","Change the driving gear"],
 				["Sun","Heavy loads at 2/7 speed"],
 				["Ring","Light loads at 5/7 speed"],
-				["Auto after 3 parts","Shift and rig trained docks"],
+				["1 tie or 3 parts","Unlock Auto for trained docks"],
 				["Lift per part","+0.8 N·m at the motor"],
 				["Trade per part","+12% base northern trade"]])
 		elif silk:

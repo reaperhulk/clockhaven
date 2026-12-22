@@ -59,8 +59,11 @@ static func set_input(s,fast: bool):
 	f.anchor = s.shafts[4]
 	f.high = fast
 
+static func auto_unlocked(s) -> bool:
+	return total(s)>=3 or trained(s,0) or trained(s,1) or trained(s,2)
+
 static func shift(s,mode: int) -> bool:
-	if not open(s) or mode not in range(3) or (mode==2 and total(s)<3): return false
+	if not open(s) or mode not in range(3) or (mode==2 and not auto_unlocked(s)): return false
 	if mode==(2 if automatic(s) else int(high(s))): return false
 	init(s)
 	s.fleet.auto = mode==2

@@ -214,13 +214,14 @@ func goal(s,site: int,route: int) -> Array:
 	if site==5 and s.Silk.can_lace(s):
 		return ["Drag through reels 1, 2 and 3","Release on 3 to take 60% off the current load"]
 	if site==6:
-		if not s.Air.automatic(s) and s.Air.total(s)>=3:
+		if not s.Air.automatic(s) and s.Air.auto_unlocked(s):
 			for dock in 3:
 				if s.Air.trained(s,dock) and s.Air.count(s,dock)<4:
 					return ["Drag the gold clutch to Auto","Trained docks will tie their own springs"]
 		for dock in 3:
 			if s.Air.can_tie(s,dock):
-				return ["Pull Tie left across row %d"%(dock+1),"Tie the spring to take 70% off that part’s weight"]
+				var reward := "Take 70% off this load and unlock Auto" if not s.Air.auto_unlocked(s) else "Teach this crew to carry 70% of future loads in Auto"
+				return ["Pull Tie left across row %d"%(dock+1),reward]
 	if site==7 and s.Skyway.ready(s) and s.Skyway.count(s)<12:
 		if s.Skyway.can_link(s):
 			return ["Drag across all three balloons","Learn the harness for future lifts" if s.Skyway.moored(s) else "Cut the towing load by 58%"]

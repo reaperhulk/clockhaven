@@ -267,6 +267,13 @@ func try_landing(t):
 	print("PASS: two free Skyway trials during beacon lift")
 
 func check_crew(original):
+	var untrained = original.simulation_copy()
+	for dock in 3:
+		assert(not A.shift(untrained,2))
+		assert(A.fit(untrained,dock,0))
+		untrained.advance_offline(120.)
+	assert(A.total(untrained)==3 and A.shift(untrained,2))
+	assert(A.fit(untrained,0,0) and A.can_tie(untrained,0))
 	var s = original.simulation_copy()
 	for i in 3: assert(A.fit(s,i,i%2,0 if i==0 else -1))
 	s.advance_offline(200.)
@@ -302,6 +309,7 @@ func pull_stay(t,i: int):
 	var stop: Vector2 = y.pull_stop(i).get_center()
 	assert(A.can_tie(s,i) and not A.trained(s,i))
 	if i==0:
+		assert("unlock Auto" in game.survey.goal(s,6,-1)[1])
 		await capture(t,"grips")
 		var trial = s.simulation_copy()
 		game.state = trial
@@ -310,6 +318,7 @@ func pull_stay(t,i: int):
 		assert(A.count(trial,i)==1 and A.fit(trial,i,0))
 		t.click(stop,false,false)
 		assert(A.can_tie(trial,i) and not A.trained(trial,i))
+		assert(not A.auto_unlocked(trial) and not A.shift(trial,2))
 		game.state = s
 		y.sync(t.map,s)
 		for miss in [source,y.row(i).get_center(),y.pull_stop(1).get_center()]:
@@ -359,7 +368,8 @@ func play(t):
 	check_crew(s)
 	var fast: bool = t.decision==1.
 	var thread := not fast and "--fleet-thread" in OS.get_cmdline_user_args()
-	var grips := "--fleet-grips" in OS.get_cmdline_user_args()
+	var early := "--first-tie" in OS.get_cmdline_user_args()
+	var grips := early or "--fleet-grips" in OS.get_cmdline_user_args()
 	var learn := grips or "--fleet-crew" in OS.get_cmdline_user_args()
 	if fast: shift(t,1)
 	var drive = t.map.mill.fixed.back()
@@ -368,7 +378,7 @@ func play(t):
 		probe.mesh(drive,g,32,32)
 		drive = g
 	for n in 4:
-		if (fast or learn or "--fleet-auto" in OS.get_cmdline_user_args()) and n==1:
+		if not early and (fast or learn or "--fleet-auto" in OS.get_cmdline_user_args()) and n==1:
 			shift(t,2)
 			await capture(t,"fleet-crew")
 		for i in 3:
@@ -397,6 +407,24 @@ func play(t):
 			assert(A.can_tie(s,i)==(not manual and not A.crew(s,i)))
 			assert(A.active(s,i) and s.fleet.roles[i]==role and is_equal_approx(price-s.brass,A.PRICE[n]))
 			if grips and n==0: await pull_stay(t,i)
+			if early and n==0 and i==0:
+				assert(A.total(s)==0 and A.auto_unlocked(s) and not A.automatic(s))
+				assert("Auto" in game.survey.goal(s,6,-1)[0])
+				if audit: check_arrivals(s)
+				await capture(t,"first-tie")
+				t.wait_for_drive(t.decision)
+				shift(t,2)
+				assert(A.crew(s,0) and not A.crew(s,1))
+				if audit:
+					check_arrivals(s)
+					check_arrivals(s,{},1,1)
+					check_arrivals(s,{},1,1,true)
+				await capture(t,"first-auto")
+				if OS.get_environment("NORTH_SAVE_TEST")=="1":
+					assert(s.save_game()==OK)
+					var restored = s.get_script().new()
+					restored.restore(0.)
+					assert(A.crew(restored,0) and not A.crew(restored,1))
 			if learn or (fast and n>0): assert(A.trained(s,i) and not A.can_tie(s,i))
 			assert(not A.fit(s,i,1-role))
 			assert(is_equal_approx(A.load_at(s)*1.,A.weight(s)*A.ratio(s)))
