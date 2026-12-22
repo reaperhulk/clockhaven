@@ -5005,7 +5005,7 @@ func controls_menu():
 				"Match the opal to climate for 40% less load or to a queued graft for 35% fewer turns. You can do both."]
 			control_section(670,175,"Opal Orchard   [O]",[
 				["Card → socket","Plant two of each tree"],
-				["Match climate","21% fewer turns"],
+				["Pull shaft → ring","Match a row of trees"],
 				["Tree → tree","Graft at 30% growth"],
 				["All 9 crosses","Graft a line at 10%"],
 				["Opal → queue","Drag at 60% growth"],

@@ -23,6 +23,11 @@ var root: Node3D
 var inside := false
 var wide := false
 var held := -1
+const EXTEND := 104
+var origin := -1
+var limit := 0
+var preview_wheels := []
+var preview_count := 0
 var focus := -1
 var heard := -1
 var wheels := []
@@ -301,11 +306,12 @@ func arrange(map,s):
 	layout = o.trees.duplicate()
 	prior = o.done
 	slots.clear()
+	var previous := 32
 	for i in (row+1)*6:
 		var prev: Vector3 = slots.back() if i%6 else inlet(i/6)
-		var source: int = O.TEETH[layout[i-1]] if i%6 and i<=layout.size() else 32
-		var teeth: int = O.TEETH[layout[i]] if i<layout.size() else 32
-		slots.append(step(prev,i,source,teeth))
+		var teeth: int = O.TEETH[layout[i] if i<fitted else O.climate(i)]
+		slots.append(step(prev,i,previous if i%6 else 32,teeth))
+		previous = teeth
 	for n in range(keep,fitted):
 		build(map,n,layout[n])
 	for n in fitted:
@@ -372,7 +378,49 @@ func sync(map,s):
 				var u := O.progress(s) if n==o.done else 0.
 				w.tree.scale = Vector3.ONE*lerpf(SEED,1.,smoothstep(0.,1.,u))
 
+	if held==EXTEND or preview_count: preview_train(map)
 	overview(map)
+
+func outlet(g,first: int) -> Vector2:
+	if first%6: return point(g,first-1)
+	return g.screen_point(root.global_position+inlet(first/6)+U*.46)
+
+func span_length(g,p: Vector2) -> int:
+	if held!=EXTEND or not inside or wide or origin!=layout.size(): return 0
+	var length := hit(g,p)-origin+1
+	return length if length>0 and length<=limit else 0
+
+func preview_train(map):
+	var length := span_length(map.get_parent(),map.pointer)
+	for j in range(length,preview_count): preview_wheels[j].hide()
+	preview_count = length
+	if not length: return
+	var prev: Vector3 = inlet(origin/6) if origin%6==0 else slots[origin-1]
+	# A full inlet revolution advances a 24-tooth follower by 4/3
+	# turns. Preserve the unwrapped phase across the preview handoff.
+	var phase: float = map.foundry.shops[origin/6*5+4].phase if origin%6==0 else wheels[origin-1].phase
+	var source: int = 32 if origin%6==0 else O.TEETH[layout.back()]
+	for j in length:
+		if j==preview_wheels.size():
+			var wheel = map.wheel(root,Vector3.ZERO,32,map.city.BRASS)
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color("52f5e1b8")
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.emission_enabled = true
+			mat.emission = Color("165854")
+			wheel.get_child(0).material_override = mat
+			wheel.get_child(0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			preview_wheels.append(wheel)
+		var ghost: Node3D = preview_wheels[j]
+		var teeth: int = O.TEETH[O.climate(origin+j)]
+		var at: Vector3 = slots[origin+j]
+		phase = map.city.mesh_phase(atan2(at.x-prev.x,at.z-prev.z),phase,source,teeth)
+		ghost.get_child(0).mesh = map.city.castings(teeth*.05,teeth,map.N.FACE,map.city.BRASS,true,true)[1]
+		ghost.position = at
+		ghost.rotation.y = fmod(phase,TAU)
+		ghost.show()
+		prev = at
+		source = teeth
 
 func listen(g):
 	if not inside:
@@ -415,6 +463,13 @@ func press(g,p: Vector2) -> bool:
 		held = 102
 		return true
 	if O.fits(s):
+		var first: int = s.fleet.orchard.trees.size()
+		if (first%6==0 or first>O.count(s)) and not O.ripe(s) and outlet(g,first).distance_to(p)<35:
+			limit = O.reach(s)
+			if limit:
+				origin = first
+				held = EXTEND
+				return true
 		for k in 3:
 			if card(k).has_point(p):
 				held = 80+k
@@ -441,6 +496,7 @@ func warn(message: String):
 	until = Time.get_ticks_msec()+2400
 
 func release(g,p: Vector2):
+	var length := span_length(g,p)
 	var k := held
 	held = -1
 	var s = g.state
@@ -453,6 +509,15 @@ func release(g,p: Vector2):
 	if k<0 or not inside: return
 	var o: Dictionary = s.fleet.orchard
 	notice = ""
+	if k==EXTEND:
+		if not length: return
+		var price := O.cost(origin,length)
+		if not O.extend(s,origin,length):
+			warn("Need %dM brass"%[price/1000000] if price>s.brass else "Choose a new socket")
+			return
+		g.play_sound(PLANT,-6.,p.x)
+		g.save()
+		return
 	if k==103:
 		var dest := hit(g,p)
 		if not O.send(s,picked_at,dest):
@@ -538,8 +603,11 @@ func overlay(h) -> Array:
 	var across := n%6==0 and O.ready(s)
 	if across and o.grafts[n]<0: tip = "Drag a tree from the previous row to graft the first sapling"
 	var ripe := O.ripe(s)
-	var bloom_target := O.bloom_target(s)
+	var suggested := O.opal_target(s) if ripe else -1
+	var bloom_target := suggested if suggested>n and O.paired(s,suggested,O.fruit(s,n)) else -1
 	var aiming := ripe and held==103 and picked_at==n
+	var guide := O.guide(s) if free and held<0 and O.donor(s)<0 else 0
+	var length := span_length(g,g.north.pointer)
 	var first_pair := n==0 and next==2
 	if first_pair and not ripe:
 		tip = "Drag the crown opal to the second gear at 60% growth" if not O.picked(s,0) else "Graft the first tree onto the second when it reaches 30%"
@@ -557,6 +625,9 @@ func overlay(h) -> Array:
 			tip = "Drag the opal to a mature tree for help now"
 			if ahead: tip = "Drag the opal back for help now or ahead for later"
 			elif aiming: tip = "Choose a mature tree to help the growing tree now"
+		if not aiming and suggested>=0:
+			var when := "now" if suggested<n else "when it grows"
+			tip = "Drag the opal to %d   •   %d%% less load %s"%[suggested%6+1,O.reduction(suggested,O.fruit(s,n)),when]
 		if bloom_target>=0:
 			tip = "Match the opal to graft %d   •   %d%% fewer turns"%[bloom_target%6+1,O.BLOOM]
 		if aiming:
@@ -605,9 +676,13 @@ func overlay(h) -> Array:
 			h.label(p.x-34,p.y-51,O.CLIMATE[O.climate(id)],15,tint,true,68)
 		elif id>=n and (id>n or not O.active(s)):
 			if id>=next:
-				h.draw_circle(p,23,h.INK)
-				h.ring(p,23,tint)
-				h.label(p.x-23,p.y+6,str(id%6+1),18,tint,true,46)
+				if id<next+maxi(guide,length): tint = h.MINT
+				if id<next+length:
+					text = O.TREE[O.climate(id)]
+				else:
+					h.draw_circle(p,23,h.INK)
+					h.ring(p,23,tint)
+					h.label(p.x-23,p.y+6,str(id%6+1),18,tint,true,46)
 			else:
 				text = O.TREE[o.trees[id]]
 				var weight := O.weight(s,id)
@@ -660,9 +735,36 @@ func overlay(h) -> Array:
 			h.draw_line(Vector2(opal.x,top+30),opal-Vector2(0,17),color,2.,true)
 		h.panel(opal.x-52,top,104,30,h.INK,color,9)
 		h.label(opal.x-52,top+21,O.TREE[O.fruit(s,n)]+" opal",15,color,true,104)
+		if held<0 and suggested>=0:
+			var dest := point(g,suggested)
+			h.ring(dest,30,h.MINT)
+			h.draw_circle(dest,15,h.INK)
+			h.label(dest.x-15,dest.y+6,str(suggested%6+1),17,h.MINT,true,30)
+			g.north.arrow(h,opal,dest.move_toward(opal,21.),h.MINT)
 		if aiming:
 			g.north.arrow(h,opal,g.north.pointer,color)
 			h.draw_circle(g.north.pointer,10,color)
+	if guide or (held==EXTEND and origin==next and next<72):
+		var start := outlet(g,next)
+		var last := next+maxi(guide,length)-1
+		var end: Vector2 = point(g,last) if guide or length else g.north.pointer
+		h.ring(start,32,h.MINT)
+		if guide or length:
+			var rise := Vector2(0,58)
+			h.draw_line(start-Vector2(0,32),start-rise,h.MINT,2.,true)
+			h.draw_line(end-Vector2(0,40 if length else 25),end-rise,h.MINT,2.,true)
+			g.north.arrow(h,start-rise,end-rise,h.MINT)
+		elif start.distance_to(end)>36:
+			g.north.arrow(h,start,end,h.MINT)
+		if guide:
+			tip = "Pull the shaft to socket %d   •   %dM brass   •   Match the climate"%[last%6+1,O.cost(next,guide)/1000000]
+		elif length:
+			var names := PackedStringArray()
+			for i in range(next,next+length): names.append(O.TREE[O.climate(i)])
+			var price := O.cost(next,length)
+			tip = " + ".join(names)+"   •   %dM brass"%[price/1000000]
+			if price>s.brass: tip = "Need %dM brass   •   Choose fewer sockets"%[price/1000000]
+		else: tip = "Drag through empty sockets   •   Release away to cancel"
 	if held in range(80,83): g.north.arrow(h,card(held-80).get_center(),g.north.pointer,h.GOLD)
 	var total := O.varieties(s)
 	var preview := -1
@@ -721,6 +823,9 @@ func overlay(h) -> Array:
 	if free:
 		var kind := O.climate(next)
 		caption = "%s   •   %s needs 21%% fewer turns"%[O.CLIMATE[kind],O.TREE[kind]]
+		if not O.stock(s,kind): caption = "%s already planted   •   Choose another tree"%O.TREE[kind]
+		if guide: caption = "Pull to %d   •   Plant %d for %dM brass"%[next%6+guide,guide,O.cost(next,guide)/1000000]
+		if length: caption = "Plant %d   •   Each needs 21%% fewer turns"%length
 	elif O.blooming(s) and assist<0:
 		caption = "Matched graft   •   %d%% fewer turns"%O.BLOOM
 	h.label(812,193,caption,17,h.GOLD)
@@ -797,5 +902,5 @@ func overlay(h) -> Array:
 		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,ink if on else h.EDGE,11)
 		h.label(box.position.x,box.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,box.size.x)
 	if O.active(s) and s.Honey.forecast(s,s.Honey.gear(s)).z<=0.: tip = "Stalled   •   Select 24 → 40 and press 1"
-	if held<0 and notice and Time.get_ticks_msec()<until and bloom_target<0: tip = notice
+	if held<0 and notice and Time.get_ticks_msec()<until and not ripe and not guide: tip = notice
 	return [title,tip]

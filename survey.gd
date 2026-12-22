@@ -286,12 +286,18 @@ func goal(s,site: int,route: int) -> Array:
 			return ["Raising "+s.Locks.NAME[job.gate],"Route another gate while the cam turns" if not s.fleet.ice.has("waiting") and s.Locks.levels(s).count(6)<2 else "Watch trained valves shorten the lift"]
 		if s.Locks.open(s): work = "Trace from Go through the numbered stops"
 		else: next = "North Locks"
+	if site==21 and s.fleet.has("orchard") and s.Orchard.donor(s)<0:
+		var length: int = s.Orchard.guide(s)
+		if length:
+			var first: int = s.fleet.orchard.trees.size()
+			return ["Pull the shaft to socket %d"%(first%6+length),"Plant %d for %dM   •   21%% fewer turns"%[length,s.Orchard.cost(first,length)/1000000]]
 	if site==21 and s.Orchard.active(s):
 		var n: int = s.Orchard.count(s)
 		var donor: int = s.Orchard.donor(s)
 		var target: int = s.Orchard.bloom_target(s)
 		if target>=0: return ["Drag the opal to socket %d"%(target%6+1),"Matching the graft saves %d%% of turns"%s.Orchard.BLOOM]
-		if s.Orchard.ripe(s): return ["Drag the crown opal to an empty ring","Match climate for 40% less load"]
+		target = s.Orchard.opal_target(s)
+		if target>=0: return ["Drag the opal to socket %d"%(target%6+1),"%d%% less load "%s.Orchard.reduction(target,s.Orchard.fruit(s,n))+("now" if target<n else "when it grows")]
 		if donor>=0:
 			var kind: String = s.Orchard.TREE[s.fleet.orchard.trees[donor]]
 			if s.fleet.orchard.grafts[n]>=0: return ["Graft "+kind+" onto the sprout","Improve load relief from 25% to 43%"]

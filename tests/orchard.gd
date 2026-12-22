@@ -147,6 +147,7 @@ func move_opal(t,b,s):
 		for i in range(n/6*6,n):
 			if O.returning(s,i) and (target<0 or O.reduction(i,k)>O.reduction(target,k)): target = i
 		assert(target>=0 and not O.send(s,n,n/6*6-1))
+	if "--guided" in OS.get_cmdline_user_args(): assert(target==O.opal_target(s))
 	var back := target<n
 	var gear: Node3D = b.wheels[target].gear
 	var phase: float = b.wheels[target].phase
@@ -262,6 +263,10 @@ func play(t):
 	var retuned := 0
 	var refine := lines and "--refine" in OS.get_cmdline_user_args()
 	var walkway: bool = t.hands_on or "--walkway" in OS.get_cmdline_user_args()
+	var guided := "--guided" in OS.get_cmdline_user_args()
+	var planting_only := "--plant-only" in OS.get_cmdline_user_args()
+	var pulls := 0
+	var planted := 0
 	for tick in 14000:
 		var n := O.count(s)
 		if n==72: break
@@ -274,6 +279,59 @@ func play(t):
 			assert(is_equal_approx(scale,.65 if paired else 1.) and O.blooming(s)==paired)
 			if paired and blooms==1: await t.capture("bloom-active")
 		if n<6: first_max = maxf(first_max,t.elapsed-t.released)
+		if guided:
+			var length := O.guide(s)
+			var donor := O.donor(s)
+			if t.elapsed-t.released<t.decision: motion(t,1.)
+			elif not planting_only and O.ripe(s):
+				await move_opal(t,b,s)
+				assert(O.picked(s,n))
+			elif not planting_only and donor>=0:
+				t.pull(b.point(g,donor),b.point(g,n))
+				assert(O.donor(s)!=donor)
+				crossed += 1
+			elif length:
+				var first: int = o.trees.size()
+				var start_pos: Vector2 = b.outlet(g,first)
+				var end_pos: Vector2 = b.point(g,first+length-1)
+				var cash: float = s.brass
+				if not pulls:
+					var poor_copy = s.simulation_copy()
+					poor_copy.brass = O.cost(first,length)-1
+					assert(not O.extend(poor_copy,first,length) and poor_copy.fleet.orchard.trees.is_empty())
+					assert(not O.extend(s,first,length+1))
+					t.pull(start_pos,Vector2(790,100))
+					assert(s.brass==cash and o.trees.is_empty())
+				t.click(start_pos,true,false)
+				assert(b.held==b.EXTEND,str([first,b.held,start_pos]))
+				t.move_to(end_pos)
+				b.sync(t.map,s)
+				assert(b.preview_count==length and s.brass==cash)
+				var prev = b.starts[first/6] if first%6==0 else b.wheels[first-1].gear
+				var teeth: int = 32 if first%6==0 else O.TEETH[o.trees[first-1]]
+				for j in length:
+					var out: int = O.TEETH[O.climate(first+j)]
+					gauge.mesh(prev,b.preview_wheels[j],teeth,out)
+					prev = b.preview_wheels[j]
+					teeth = out
+				if not pulls or first==6:
+					await t.capture("pull%d"%first)
+				t.click(end_pos,false,false)
+				assert(o.trees.size()==first+length and is_equal_approx(s.brass,cash-O.cost(first,length)))
+				b.sync(t.map,s)
+				assert(b.preview_count==0)
+				for j in length:
+					var gear = b.wheels[first+j].gear
+					assert(gear.transform.is_equal_approx(b.preview_wheels[j].transform))
+				if not pulls: continuity(s)
+				pulls += 1
+				planted += length
+				check(t)
+			elif not O.active(s):
+				t.pull(b.card(O.climate(n)).get_center(),b.point(g,n))
+				assert(O.active(s))
+			else: motion(t,1.)
+			continue
 		if (fast or t.fieldwork) and (n%6 or walkway) and O.ready(s) and o.grafts[n]<0:
 			var donor := -1
 			var best := -1
@@ -412,6 +470,8 @@ func play(t):
 				continue
 			motion(t,.5)
 			check(t)
+			if id==0: await t.capture("one-tree")
+			if not fast and id==3: await t.capture("one-at-a-time")
 			if id==1:
 				assert(not O.graft(s,0,1))
 				# Assisted play may queue after the first crown has ripened.
@@ -421,7 +481,14 @@ func play(t):
 			if not fast and id==22: continuity(s)
 		else: motion(t,1.)
 	assert(O.count(s)==72 and not O.plant(s,0))
-	if fast:
+	if guided:
+		print("Guided | pulls ",pulls," | planted ",planted," | deliveries ",deliveries," | grafts ",crossed)
+		if planting_only:
+			assert(deliveries==0 and crossed==0)
+		else:
+			assert(planted==72 and pulls==29 and deliveries==52 and returns==17 and crossed==72)
+			assert(t.gaps.all(func(gap): return gap[0]<23.))
+	elif fast:
 		assert(deliveries>=50 and choices>=30 and inspected_match)
 		if lines:
 			print("Graft lines ",groups," | gestures saved ",saved-retuned," | refinements ",retuned)
@@ -459,7 +526,7 @@ func play(t):
 	assert(O.missing_pair(late)==Vector2i(-1,-1))
 	assert(O.varieties(late)==9 and O.capacity(late)==5)
 	assert(not O.active(late) and O.count(late)==72)
-	assert(crossed+saved==((71 if walkway else 60) if fast or t.fieldwork else 0))
+	if not guided: assert(crossed+saved==((71 if walkway else 60) if fast or t.fieldwork else 0))
 	assert(not O.graft(s,65,66) and not O.graft(s,71,71))
 	check(t)
 	if fast:

@@ -130,6 +130,20 @@ static func bloom_target(s) -> int:
 			if best<0 or reduction(i,k)>reduction(best,k): best = i
 	return best
 
+# If no graft pairing is available, show the best climate on a
+# waiting gear. A full queue of occupied rings can still help now.
+static func opal_target(s) -> int:
+	if not ripe(s): return -1
+	var pair := bloom_target(s)
+	if pair>=0: return pair
+	var n := count(s)
+	var k := fruit(s,n)
+	var best := -1
+	for i in range(n/6*6,s.fleet.orchard.trees.size()):
+		if not waiting(s,i) and not returning(s,i): continue
+		if best<0 or (i>n and best<n) or reduction(i,k)>reduction(best,k): best = i
+	return best
+
 static func blooming(s) -> bool:
 	if not active(s): return false
 	var n := count(s)
@@ -157,6 +171,41 @@ static func plant(s,k: int) -> bool:
 	o.trees.append(k)
 	o.grafts.append(-1)
 	if o.trees.size()==o.done+1: plan(s)
+	return true
+
+# Pull a shaft through consecutive climate matches. A previous manual
+# choice can exhaust a variety, in which case the player picks the substitute.
+static func reach(s) -> int:
+	if not open(s) or not s.fleet.has("orchard") or s.Honey.pending(s): return 0
+	var o: Dictionary = s.fleet.orchard
+	var end := mini((row(s)+1)*6,o.done+capacity(s))
+	var first: int = o.trees.size()
+	if first>=end: return 0
+	var left := [stock(s,0),stock(s,1),stock(s,2)]
+	for i in range(first,end):
+		var k := climate(i)
+		if not left[k]: return i-first
+		left[k] -= 1
+	return end-first
+
+static func guide(s) -> int:
+	var length := reach(s)
+	if not length or ripe(s): return 0
+	var first: int = s.fleet.orchard.trees.size()
+	if first%6 and first==count(s): return 0
+	while length and cost(first,length)>s.brass: length -= 1
+	return length
+
+static func cost(first: int,length: int) -> int:
+	var price := 0
+	for i in range(first,first+length): price += PRICE[climate(i)]
+	return price
+
+static func extend(s,first: int,length: int) -> bool:
+	if length<=0 or length>reach(s) or first!=s.fleet.orchard.trees.size(): return false
+	if cost(first,length)>s.brass: return false
+	for i in range(first,first+length):
+		if not plant(s,climate(i)): return false
 	return true
 
 static func undo(s) -> bool:
