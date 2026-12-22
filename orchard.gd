@@ -113,6 +113,30 @@ static func forecast(s,n: int,k: int) -> Vector3:
 	var v: Vector3 = s.Delta.output(s,demand(s,n,k))
 	return Vector3(v.x,v.y,60.*turns(n,k)/maxf(.001,v.z*speed(s,k)))
 
+# Set the growth cam once at handoff. Changing a live graft can alter
+# torque and fruit colour, never the travel already assigned to the shaft.
+const BLOOM := 35
+
+static func paired(s,i: int,opal: int) -> bool:
+	return opal>=0 and i>=0 and i<s.fleet.orchard.grafts.size() and s.fleet.orchard.grafts[i]==opal
+
+static func bloom_target(s) -> int:
+	if not ripe(s): return -1
+	var n := count(s)
+	var k := fruit(s,n)
+	var best := -1
+	for i in range(n+1,s.fleet.orchard.trees.size()):
+		if waiting(s,i) and paired(s,i,k):
+			if best<0 or reduction(i,k)>reduction(best,k): best = i
+	return best
+
+static func blooming(s) -> bool:
+	if not active(s): return false
+	var n := count(s)
+	var k: int = s.fleet.orchard.trees[n]
+	var h: Dictionary = s.fleet.hive
+	return is_equal_approx((h.stop-h.start)*speed(s,k),TAU*turns(n,k)*(1.-.01*BLOOM))
+
 static func plan(s):
 	var h: Dictionary = s.fleet.hive
 	var n := count(s)
@@ -120,7 +144,8 @@ static func plan(s):
 	h.travel = s.Honey.travel(s)
 	h.anchor = s.shafts[4]
 	h.start = h.travel
-	h.stop = h.start+TAU*turns(n,k)/speed(s,k)
+	var cam := 1.-.01*BLOOM if paired(s,n,weight(s,n)) else 1.
+	h.stop = h.start+TAU*turns(n,k)*cam/speed(s,k)
 	s.Honey.tune(s)
 
 static func plant(s,k: int) -> bool:

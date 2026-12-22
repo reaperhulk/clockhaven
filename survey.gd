@@ -289,6 +289,8 @@ func goal(s,site: int,route: int) -> Array:
 	if site==21 and s.Orchard.active(s):
 		var n: int = s.Orchard.count(s)
 		var donor: int = s.Orchard.donor(s)
+		var target: int = s.Orchard.bloom_target(s)
+		if target>=0: return ["Drag the opal to socket %d"%(target%6+1),"Matching the graft saves %d%% of turns"%s.Orchard.BLOOM]
 		if s.Orchard.ripe(s): return ["Drag the crown opal to an empty ring","Match climate for 40% less load"]
 		if donor>=0:
 			var kind: String = s.Orchard.TREE[s.fleet.orchard.trees[donor]]

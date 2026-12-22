@@ -460,7 +460,9 @@ func release(g,p: Vector2):
 			return
 		var timing := "now" if dest<picked_at else "when growth starts"
 		warn("Socket %d   •   %d%% less load %s"%[dest%6+1,O.reduction(dest,O.weight(s,dest)),timing])
-		g.play_sound(MATCHED if O.weight(s,dest)==O.climate(dest) else OPAL,-7.,point(g,dest).x)
+		var bloom := dest>picked_at and O.paired(s,dest,O.weight(s,dest))
+		if bloom: warn("Socket %d   •   Graft matched   •   %d%% fewer turns"%[dest%6+1,O.BLOOM])
+		g.play_sound(MATCHED if bloom or O.weight(s,dest)==O.climate(dest) else OPAL,-7.,point(g,dest).x)
 		g.save()
 		return
 	if k==99:
@@ -536,6 +538,7 @@ func overlay(h) -> Array:
 	var across := n%6==0 and O.ready(s)
 	if across and o.grafts[n]<0: tip = "Drag a tree from the previous row to graft the first sapling"
 	var ripe := O.ripe(s)
+	var bloom_target := O.bloom_target(s)
 	var aiming := ripe and held==103 and picked_at==n
 	var first_pair := n==0 and next==2
 	if first_pair and not ripe:
@@ -554,6 +557,8 @@ func overlay(h) -> Array:
 			tip = "Drag the opal to a mature tree for help now"
 			if ahead: tip = "Drag the opal back for help now or ahead for later"
 			elif aiming: tip = "Choose a mature tree to help the growing tree now"
+		if bloom_target>=0:
+			tip = "Match the opal to graft %d   •   %d%% fewer turns"%[bloom_target%6+1,O.BLOOM]
 		if aiming:
 			var to := hit(g,g.north.pointer)
 			if O.returning(s,to) or O.waiting(s,to):
@@ -561,6 +566,7 @@ func overlay(h) -> Array:
 				var load := O.load_at(s) if to<n else O.demand(s,to,o.trees[to])*(1.-.01*O.relief(to,o.grafts[to]))
 				var when := "Now" if to<n else "At socket %d"%[to%6+1]
 				tip = "%s   •   %.1f → %.1f N·m   •   −%d%% load"%[when,load,load*(1.-.01*saving),saving]
+				if to>n and O.paired(s,to,O.fruit(s,n)): tip += "   •   −%d%% turns"%O.BLOOM
 	var pick := O.donor(s)
 	var multi: bool = O.can_spread(s) and o.grafts[n]<0
 	if held<0 and not ripe and pick>=0:
@@ -619,7 +625,18 @@ func overlay(h) -> Array:
 				tint = h.GOLD
 			elif not aiming and (O.ready(s) or held in range(72)): h.ring(p,30,colors[o.trees[id]])
 			text = O.TREE[o.trees[id]]
-		if id in group or (id>n and id<next and o.grafts[id]>=0 and not ripe):
+		var offer := bloom_target>=0 and id>n and O.waiting(s,id) and O.paired(s,id,O.fruit(s,n))
+		var paired := id>n and id<next and O.paired(s,id,O.weight(s,id))
+		if offer or paired:
+			var y := p.y-(103 if offer and aiming else 76)
+			var ink: Color = h.GOLD if offer else h.MINT
+			h.ring(p,34,ink)
+			if offer and not aiming:
+				h.draw_circle(p,14,h.INK)
+				h.label(p.x-14,p.y+6,str(id%6+1),17,ink,true,28)
+			h.panel(p.x-38,y,76,26,h.INK,ink,8)
+			h.label(p.x-38,y+18,"−%d%% turns"%O.BLOOM,14,ink,true,76)
+		elif id in group or (id>n and id<next and o.grafts[id]>=0 and not ripe):
 			var pollen: int = o.trees[held] if id in group else o.grafts[id]
 			var ink: Color = colors[pollen]
 			var y := p.y-78.
@@ -637,6 +654,8 @@ func overlay(h) -> Array:
 		if aiming or first_pair:
 			for i in range(maxi(row*6,n-1),mini(next,n+2)):
 				if O.returning(s,i) or O.waiting(s,i): top = minf(top,point(g,i).y-110.)
+		if bloom_target>=0 or n+1<next and O.paired(s,n+1,O.weight(s,n+1)):
+			top = minf(top,point(g,n+1).y-(141 if aiming else 114))
 		if top+30<opal.y-21:
 			h.draw_line(Vector2(opal.x,top+30),opal-Vector2(0,17),color,2.,true)
 		h.panel(opal.x-52,top,104,30,h.INK,color,9)
@@ -702,6 +721,8 @@ func overlay(h) -> Array:
 	if free:
 		var kind := O.climate(next)
 		caption = "%s   •   %s needs 21%% fewer turns"%[O.CLIMATE[kind],O.TREE[kind]]
+	elif O.blooming(s) and assist<0:
+		caption = "Matched graft   •   %d%% fewer turns"%O.BLOOM
 	h.label(812,193,caption,17,h.GOLD)
 	if first_pair:
 		# The donor cards are empty until the first tree matures.
@@ -776,5 +797,5 @@ func overlay(h) -> Array:
 		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,ink if on else h.EDGE,11)
 		h.label(box.position.x,box.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,box.size.x)
 	if O.active(s) and s.Honey.forecast(s,s.Honey.gear(s)).z<=0.: tip = "Stalled   •   Select 24 → 40 and press 1"
-	if held<0 and notice and Time.get_ticks_msec()<until: tip = notice
+	if held<0 and notice and Time.get_ticks_msec()<until and bloom_target<0: tip = notice
 	return [title,tip]

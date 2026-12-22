@@ -145,6 +145,11 @@ func run():
 	quit()
 
 func click(point: Vector2,down: bool,shift := true):
+	if down and section=="orchard" and OS.get_environment("ORCHARD_TRACE"):
+		var s = game.state
+		var n: int = s.Orchard.count(s)
+		if n<72 and s.Orchard.active(s):
+			print("Tree %d gap %.2f at %.2f | %.2f growth | climate %d graft %d weight %d | ripe %s | donor %d"%[n,elapsed-released,elapsed,s.Orchard.progress(s),s.Orchard.climate(n),s.fleet.orchard.grafts[n],s.Orchard.weight(s,n),s.Orchard.ripe(s),s.Orchard.donor(s)])
 	if down and section=="loom" and OS.get_environment("LOOM_TRACE"):
 		var s = game.state
 		var L = s.Weave

@@ -26,6 +26,8 @@ Open **Display → Start a fresh playtest**. Your regular save stays intact. The
 
 Fill the planting queue and look for a numbered pair of trees. Before releasing the donor, which catalogue entry will it fill? Try to find all nine. After two tapestries, can you tell what the orchard unlocked and how much it costs to use?
 
+Once the catalogue is full, graft several trees at once. Hold a ripe opal over two different trees. Can you tell which will take fewer turns and which will place less load on the shaft? What did you choose?
+
 ## Starloom in Northreach
 
 1. Try to earn a pattern card before the end of bay two. Hold a repeated colour over the diamond. Can you predict what it will cost and whether it will make a new card? After finishing the cloth, how many tapestries are left before you can use your card?

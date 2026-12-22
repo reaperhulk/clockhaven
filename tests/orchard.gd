@@ -125,6 +125,9 @@ var choices := 0
 var returns := 0
 var forks := 0
 var early_grafts := 0
+var blooms := 0
+var prefer_pairs := false
+var checked := -1
 
 func move_opal(t,b,s):
 	var n := O.count(s)
@@ -134,7 +137,11 @@ func move_opal(t,b,s):
 	for i in range(n+1,s.fleet.orchard.trees.size()):
 		if not O.waiting(s,i): continue
 		options += 1
-		if target<0 or O.reduction(i,k)>O.reduction(target,k): target = i
+		if target<0: target = i
+		elif prefer_pairs and O.paired(s,i,k)!=O.paired(s,target,k):
+			if O.paired(s,i,k): target = i
+		elif O.reduction(i,k)>O.reduction(target,k): target = i
+	if prefer_pairs and O.bloom_target(s)>=0: assert(target==O.bloom_target(s))
 	if target<0:
 		if not t.hands_on and "--return-opals" not in OS.get_cmdline_user_args(): return
 		for i in range(n/6*6,n):
@@ -157,11 +164,16 @@ func move_opal(t,b,s):
 	if n==0:
 		b.notice = ""
 		await t.capture("first-opal")
+	if not blooms and O.bloom_target(s)>=0: await t.capture("bloom-choice")
 	t.click(from,true,false)
 	assert(b.held==103,str([n,from,b.held]))
 	t.move_to(to)
 	if n==0: await t.capture("first-aim")
 	if inspect: await t.capture("opal-aim")
+	var bloom := not back and O.paired(s,target,k)
+	if bloom and not blooms:
+		b.notice = ""
+		await t.capture("bloom-aim")
 	if back and not returns: await t.capture("opal-return")
 	if not back and (t.hands_on or "--return-opals" in OS.get_cmdline_user_args()):
 		for i in range(n/6*6,n):
@@ -184,6 +196,12 @@ func move_opal(t,b,s):
 	b.sync(t.map,s)
 	assert(b.wheels[target].gear==gear and b.wheels[target].phase==phase)
 	assert(b.wheels[target].ring.get_parent()==gear and b.wheels[target].weight==k)
+	if bloom:
+		if not blooms:
+			b.notice = ""
+			await t.capture("bloom-set")
+			continuity(s)
+		blooms += 1
 	if not deliveries:
 		check_seat(b,b.wheels[target])
 		var undo = s.simulation_copy()
@@ -236,6 +254,7 @@ func play(t):
 	var refunded := false
 	var crossed := 0
 	var lines := "--graft-lines" in OS.get_cmdline_user_args()
+	prefer_pairs = "--bloom" in OS.get_cmdline_user_args()
 	var saved := 0
 	var queued_grafts := []
 	var groups := 0
@@ -246,6 +265,14 @@ func play(t):
 	for tick in 14000:
 		var n := O.count(s)
 		if n==72: break
+		if checked!=n and O.active(s):
+			checked = n
+			var h: Dictionary = s.fleet.hive
+			var k: int = o.trees[n]
+			var scale: float = (h.stop-h.start)*O.speed(s,k)/(TAU*O.turns(n,k))
+			var paired := O.paired(s,n,O.weight(s,n))
+			assert(is_equal_approx(scale,.65 if paired else 1.) and O.blooming(s)==paired)
+			if paired and blooms==1: await t.capture("bloom-active")
 		if n<6: first_max = maxf(first_max,t.elapsed-t.released)
 		if (fast or t.fieldwork) and (n%6 or walkway) and O.ready(s) and o.grafts[n]<0:
 			var donor := -1
@@ -336,7 +363,10 @@ func play(t):
 				if not retuned:
 					b.notice = ""
 					await t.capture("refine")
+				var cam := O.blooming(s)
+				var u := O.progress(s)
 				t.pull(b.point(g,parent),b.point(g,n))
+				assert(O.blooming(s)==cam and O.progress(s)==u)
 				assert(O.relief(n,o.grafts[n])==43 and O.donor(s)<0)
 				assert(O.load_at(s)<load and angle==s.Honey.travel(s))
 				retuned += 1
@@ -395,10 +425,17 @@ func play(t):
 		assert(deliveries>=50 and choices>=30 and inspected_match)
 		if lines:
 			print("Graft lines ",groups," | gestures saved ",saved-retuned," | refinements ",retuned)
-			assert(groups==20 and saved==40 and deliveries==52 and returns==17)
+			assert(groups==20 and saved==40 and deliveries+returns==69)
+			if prefer_pairs and refine:
+				assert(deliveries==55 and returns==14 and blooms==32)
+				assert(t.gaps.all(func(gap): return gap[0]<24.))
+				assert(absf(t.elapsed-start-1585.45)<10.)
+			elif not prefer_pairs:
+				assert(deliveries==52 and returns==17 and blooms==(25 if refine else 26))
+				assert(absf(t.elapsed-start-(1648.45 if refine else 1658.45))<10.)
 			assert(retuned==(19 if refine else 0))
 			assert(t.gaps.all(func(gap): return gap[0]<40.))
-			assert(absf(t.elapsed-start-(1886.70 if refine else 1941.70))<10.)
+			print("Paired opals ",blooms," | time ",t.elapsed-start)
 		else: assert(matched>=8 and first_max<20. and early_grafts>=45)
 	else: assert(deliveries==0)
 	var excess := maxf(0.,t.elapsed-t.released-15.)
