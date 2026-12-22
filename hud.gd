@@ -5280,6 +5280,7 @@ func controls_menu():
 				["Teal valve","Tap to boost a lift"],
 				["Pressure → Load","Cut pump load by 25%"],
 				["Pressure → Turns","Cut turns left by 15%"],
+				["Pressure → Prime","Cut next gate’s load by 25%"],
 				["V","Watch the gates rise"]])
 		elif ice:
 			control_section(670,175,"Frostmere",[

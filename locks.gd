@@ -218,6 +218,10 @@ static func start(s,job: Dictionary):
 	h.travel = s.Honey.travel(s)
 	h.anchor = s.shafts[4]
 	s.fleet.ice.raising = job
+	if primed(s)==job.gate:
+		s.fleet.ice.erase("primed")
+		job.primed = true
+		job.assist = LOAD_FACTOR
 	h.start = h.travel
 	h.stop = h.start+TAU*turns(s,job.gate,job.path)
 	plan_trip(s)
@@ -251,6 +255,24 @@ static func pressure(s) -> int:
 		if not job.get("linked",false) or job.path.find(job.cam)<=index+1: return -1
 	elif socket(s)>=0: return -1
 	return index if index>0 and index<job.path.size()-1 else -1
+
+# A single accumulator can feed another gate, even before its route
+# is drawn. It discharges only when that gate takes up the load.
+static func primed(s) -> int:
+	return s.fleet.ice.get("primed",-1)
+
+static func can_prime(s,gate: int) -> bool:
+	return gate in range(3) and active(s) and count(s)>=2 and primed(s)<0 and gate!=s.fleet.ice.raising.gate and levels(s)[gate]<6
+
+static func prime(s,source: int,gate: int) -> bool:
+	if not can_prime(s,gate): return false
+	var j := pressure(s)
+	if j<0: return false
+	var job: Dictionary = s.fleet.ice.raising
+	if job.path[j]!=source: return false
+	job.erase("bank")
+	s.fleet.ice.primed = gate
+	return true
 
 static func divert(s,source: int,target: int) -> bool:
 	var j := pressure(s)

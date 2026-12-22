@@ -15,6 +15,8 @@ func check(t):
 			assert(cap.global_transform==b.works[i].joint.global_transform)
 			assert(cap.get_aabb().position.y>.26 and cap.get_aabb().size.x<1.)
 	for k in 3:
+		var lit: bool = L.primed(s)==k or (L.active(s) and s.fleet.ice.raising.gate==k and s.fleet.ice.raising.has("primed"))
+		assert(y.fanlights[k].visible==lit)
 		train.mesh(b.wheels[27+k],y.gears[k],32,32)
 		if k: train.mesh(y.gears[k-1],y.gears[k],32,32)
 		assert(is_equal_approx(y.gates[k].position.y,1.84+.62*(L.levels(s)[k]+L.progress(s,k))))
@@ -322,6 +324,66 @@ func sweep(t):
 	sweeps += 1
 	linked += path.size()
 
+var sent := 0
+
+func transfer(t,gate: int):
+	var s = t.game.state
+	var b = t.map.ice
+	var job: Dictionary = s.fleet.ice.raising
+	var bank := L.pressure(s)
+	var source: int = job.path[bank]
+	var start: Vector2 = b.point(t.game,source)
+	var end: Vector2 = b.point(t.game,27+gate)
+	assert(L.can_prime(s,gate) and not L.prime(s,source,job.gate))
+	assert(not L.prime(s,-1,gate))
+	var pump: float = s.Honey.work(s)
+	var angle: float = s.Honey.travel(s)
+	var stop: float = s.fleet.hive.stop
+	if not sent:
+		await t.capture("prime-offer")
+		t.pull(start,Vector2(76,578))
+		assert(L.pressure(s)==bank and L.primed(s)<0)
+	t.click(start,true,false)
+	assert(b.held==14)
+	t.move_to(end)
+	if not sent: await t.capture("prime-aim")
+	t.click(end,false,false)
+	assert(L.primed(s)==gate and not L.prime(s,source,gate))
+	assert(s.Honey.work(s)==pump and s.Honey.travel(s)==angle and s.fleet.hive.stop==stop)
+	assert(L.pressure(s)<0 and not L.divert(s,source,job.path[bank-1]))
+	if not sent:
+		b.yard.sync(b,t.map,s)
+		check(t)
+		await t.capture("prime-set")
+		t.key(KEY_V)
+		t.settle()
+		await t.capture("prime-gate")
+		t.key(KEY_V)
+		t.settle()
+		var copy = s.simulation_copy()
+		var route := L.solve(gate,L.levels(s)[gate],[],L.LIMIT[L.levels(s)[gate]])
+		# An intervening gate must not drain a different gate's reserve.
+		var other = s.simulation_copy()
+		var middle: int = 3-gate-job.gate
+		assert(L.submit(other,middle,L.solve(middle,L.levels(other)[middle],[],L.LIMIT[L.levels(other)[middle]])))
+		other.advance_offline(300.)
+		assert(not L.active(other) and L.primed(other)==gate)
+		assert(L.submit(other,gate,route) and L.primed(other)<0 and other.fleet.ice.raising.primed)
+		assert(L.submit(copy,gate,route))
+		if OS.get_environment("NORTH_SAVE_TEST")=="1":
+			assert(copy.save_game()==OK)
+			copy = s.get_script().new()
+			copy.restore(0.)
+			assert(copy.fleet.ice.waiting.gate==gate and L.primed(copy)==gate)
+			t.game.save()
+		for i in 300:
+			if L.count(copy)>L.count(s): break
+			copy.advance_offline(.5)
+		assert(copy.fleet.ice.raising.primed and copy.fleet.ice.raising.assist==L.LOAD_FACTOR and L.primed(copy)<0)
+		copy.advance_offline(300.)
+		assert(L.count(copy)==L.count(s)+2 and not L.active(copy))
+	sent += 1
+
 func play(t):
 	var b = t.map.ice
 	var y = b.yard
@@ -333,7 +395,9 @@ func play(t):
 	var boosts := 0
 	var travelling := 0
 	var hold := "--lock-hold" in OS.get_cmdline_user_args()
-	var chain := not fast and (hold or guided or "--lock-chain" in OS.get_cmdline_user_args())
+	var prime := "--lock-prime" in OS.get_cmdline_user_args()
+	var rotate := prime or "--lock-rotate" in OS.get_cmdline_user_args()
+	var chain := not fast and (rotate or hold or guided or "--lock-chain" in OS.get_cmdline_user_args())
 	var cams := chain or (not fast and "--lock-cams" in OS.get_cmdline_user_args())
 	var start: float = t.elapsed
 	t.key(KEY_J)
@@ -347,6 +411,10 @@ func play(t):
 	t.key(KEY_ESCAPE)
 	for j in 18:
 		var g: int = [1,0,2][j%3] if fast else 2-j/6
+		if rotate:
+			g = (j+2)%3
+			if j==1: t.pull(Vector2(900,428),Vector2(900,428))
+		var charged := L.primed(s)==g
 		var n: int = L.levels(s)[g]
 		var target: Vector2 = y.button(g).get_center()
 		t.wait_for_drive(t.decision)
@@ -378,7 +446,12 @@ func play(t):
 				if k==route.size()-1: t.click(p,false,false)
 			else: t.pull(p,p)
 			if j==11 and k==4: await t.capture("pipeline")
+			if charged and sent==1 and k==2: await t.capture("prime-plan")
 		assert(L.active(s) and not y.draft and not L.submit(s,g,route))
+		if charged:
+			assert(f.raising.primed and L.primed(s)<0)
+			assert(is_equal_approx(s.Honey.work(s),L.torque(s,g,route)*L.LOAD_FACTOR))
+			if sent==1: await t.capture("prime-active")
 		check(t)
 		if not j:
 			if cams: await switch_check(t,route)
@@ -394,7 +467,10 @@ func play(t):
 					assert(chain and f.raising.linked)
 					if not travelling: await t.capture("lock-travel")
 					travelling += 1
-				await pressure(t,boosts)
+				if j<2: assert(not L.can_prime(s,j%3))
+				if prime and j<17 and L.can_prime(s,j%3) and f.raising.hits+3>=f.raising.path.size()-1:
+					await transfer(t,j%3)
+				else: await pressure(t,boosts)
 				boosts += 1
 			if chain and L.socket(s)>=0:
 				await sweep(t)
@@ -436,8 +512,15 @@ func play(t):
 		print("Lock forecasts | ",predictions," checked")
 		assert(predictions>26)
 		print("Lock sweeps ",sweeps," | travelling pressure ",travelling," | linked ",linked," | trained ",String.num_int64(f.valves,2).count("1"))
-		assert(linked==26 and sweeps==10 and String.num_int64(f.valves,2).count("1")==26)
-		if hold:
+		assert(linked==26 and String.num_int64(f.valves,2).count("1")==26)
+		if not rotate: assert(sweeps==10)
+		if rotate:
+			print("Gate transfers ",sent)
+			assert(L.primed(s)<0 and sweeps==8 and boosts==(42 if prime else 41))
+			assert(sent==(15 if prime else 0))
+			assert(absf(t.elapsed-start-(739.32 if prime else 806.32))<5.)
+			for gap in t.gaps: assert(gap[0]<20.)
+		elif hold:
 			assert(not boosts and absf(t.elapsed-start-952.32)<5.)
 		elif guided:
 			assert(travelling==8 and boosts==39 and absf(t.elapsed-start-860.32)<5.)
@@ -445,7 +528,7 @@ func play(t):
 			forecasts.sort()
 			print("Pressure guide | ",picks," | p95 ",forecasts[int(forecasts.size()*.95)]," us | peak ",forecasts.back()," us")
 		else: assert(travelling==8 and boosts==39 and absf(t.elapsed-start-866.32)<5.)
-		if not hold:
+		if not hold and not rotate:
 			for gap in t.gaps: assert(gap[0]<40.)
 	elif cams:
 		print("Lock cam savings | ",quotes," checked | ",sequences," after earlier trips")

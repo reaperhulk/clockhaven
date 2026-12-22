@@ -631,7 +631,8 @@ Jump directly to the first ring with **Display → Choose chapter → Songlines 
 
 1. After thawing Frostmere, raise the three gates in rotation. Before moving the gold cam, predict what a full sweep will save. Hold the drag while the pulse passes the first ring. Can you finish the remaining route? Queue another pipe during the lift.
 2. Watch for a gold gear between Load and Turns. Compare the times on the rings with leaving the gear alone. Change the clutch ratio. Which handle would you choose now? Try pulling away and returning.
-3. Use pressure on one lift and leave the next unattended. Does the decision feel worthwhile once all the valves on a pipe are automatic?
+3. After two lifts, send a charge to a different gate. Can you identify which gate holds the charge and tell when it takes effect? When would you boost the current lift instead?
+4. Use pressure on one lift and leave the next unattended. Does the decision feel worthwhile once all the valves on a pipe are automatic?
 
 ### Gale Reach
 

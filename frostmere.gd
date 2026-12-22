@@ -299,7 +299,13 @@ func overlay(h) -> Array:
 	var current := F.current(s)
 	var busy := current>=0
 	var title := "Frostmere   •   %d / 30 thawed"%n
-	if side and s.Locks.open(s): return ["North Locks   •   %d / 18 lifts"%s.Locks.count(s),"Click to switch views   •   V to return to routing"]
+	if side and s.Locks.open(s):
+		title = "North Locks   •   %d / 18 lifts"%s.Locks.count(s)
+		var gate: int = s.Locks.primed(s)
+		if gate>=0: title += "   •   %s primed"%s.Locks.NAME[gate]
+		if s.Locks.active(s) and s.fleet.ice.raising.has("primed"):
+			title += "   •   %s −25%% load"%s.Locks.NAME[s.fleet.ice.raising.gate]
+		return [title,"Click to switch views   •   V to return to routing"]
 	if side: return [title,"Click the valley or press V to return"]
 	var help := "Drag from a teal ring to a neighbor   •   F1 for controls"
 	var hover := hit(game,game.north.pointer)

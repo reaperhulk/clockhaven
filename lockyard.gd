@@ -10,6 +10,7 @@ var root: Node3D
 var gears := []
 var gates := []
 var pistons := []
+var fanlights := []
 var selected := 0
 var draft := []
 var options := []
@@ -130,13 +131,20 @@ func build(b,map):
 		c.box(base,p+UP*6.-Z*1.64,Vector3(2.66,.36,.45),BLUE)
 		# Enamel fanlights sit entirely above the gate's upper travel stop.
 		var crest := p+UP*6.16-Z*1.64
+		var lights = c.group(root,crest)
+		fanlights.append(lights)
+		var lens = c.drum(lights,Z*.42,.157,.03,c.LIT,-1.,16)
+		lens.rotation.x = PI*.5
 		for j in 13:
 			var angle := (j-6)*PI/16.
 			var radial := UP*cos(angle)+X*sin(angle)
 			var rib = c.box(base,crest+radial*.59,Vector3(.18,.61,.19),TRIM[k] if j%2 else BLUE)
 			rib.rotation.z = -angle
+			var light = c.box(lights,radial*.64+Z*.105,Vector3(.073,.395,.024),c.LIT)
+			light.rotation.z = -angle
 			var cap = c.box(base,crest+radial*.9,Vector3(.177,.084,.26),GOLD)
 			cap.rotation.z = -angle
+		map.Batch.bake_upright(lights,c.metal)
 		for side in [-1.,1.]:
 			for j in 6:
 				c.drum(base,p+X*side*1.32+UP*(1.62+.75*j)-Z*1.64,.255,.06,TRIM[k])
@@ -177,6 +185,8 @@ func sync(b,map,s):
 		gates[g].position.y = 1.84+.62*(L.levels(s)[g]+L.progress(s,g))
 		pistons[g].scale.y = gates[g].position.y-1.56
 	var f: Dictionary = s.fleet.ice
+	for g in 3:
+		fanlights[g].visible = L.primed(s)==g or (L.active(s) and f.raising.gate==g and f.raising.has("primed"))
 	var mask: int = f.get("valves",0)
 	if L.active(s) and f.raising.has("cam"): mask |= 1<<f.raising.cam
 	if installed!=mask:
@@ -304,7 +314,12 @@ func drop_pressure(b,game,p: Vector2):
 	var target: int = b.hit(game,p)
 	var load: bool = target==s.fleet.ice.raising.path[bank-1]
 	var before: float = s.Honey.work(s) if load else s.fleet.hive.stop
-	if L.divert(s,pressure_site,target):
+	if L.prime(s,pressure_site,target-27):
+		boost_lift = L.count(s)
+		boost_result = "%s primed   •   25%% less pump torque next lift"%L.NAME[target-27]
+		game.play_sound(game.LATCH,-10.,p.x)
+		game.save()
+	elif L.divert(s,pressure_site,target):
 		boost_lift = L.count(s)
 		if load:
 			boost_result = "Load   •   Pump torque reduced by %.2f N·m"%(before-s.Honey.work(s))
@@ -366,8 +381,11 @@ func overlay(b,h) -> Array:
 		if busy and draft and g==selected: ink = h.GOLD
 		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,ink,11)
 		h.label(r.position.x,r.position.y+33,"%s  %d/6"%[L.NAME[g],L.levels(s)[g]],17,ink,true,r.size.x)
+		if L.primed(s)==g: h.cog(r.position+Vector2(12,12),8,h.GOLD)
 	var info := "All three gates are open"
-	if busy: info = "Raising %s   •   %d%%"%[L.NAME[f.raising.gate],L.progress(s,f.raising.gate)*100.]
+	if busy:
+		info = "Raising %s   •   %d%%"%[L.NAME[f.raising.gate],L.progress(s,f.raising.gate)*100.]
+		if not ready and f.raising.has("primed"): info += "   •   Primed −25% load"
 	elif ready and draft:
 		var mark := L.next_mark(selected,n,draft)
 		info = "Continue to the gold gate" if mark>=27 else "Continue to marker %d"%(L.MARKS[selected][n].find(mark)+1)
@@ -396,7 +414,11 @@ func overlay(b,h) -> Array:
 		if selected==2: reward = "East   +%s brass / turn"%h.amount(s.North.trade_gain(s,.25))
 		h.label(792,323,reward,18,h.WHITE,false,444)
 		var preview := "Visit mills to ease the load"
-		if draft: preview = "So far   •   %.1f turns   •   %.1f N·m"%[L.turns(s,selected,draft),L.torque(s,selected,draft)]
+		var primed := L.primed(s)==selected
+		if primed: preview = "Primed   •   25% less pump torque this lift"
+		if draft:
+			var torque := L.torque(s,selected,draft)*(L.LOAD_FACTOR if primed else 1.)
+			preview = "%s   •   %.1f turns   •   %.1f N·m"%["Primed" if primed else "So far",L.turns(s,selected,draft),torque]
 		h.label(792,364,preview,17,h.FAINT,false,444)
 		for k in 2:
 			h.panel(802+k*219,405,202,49,h.INK,h.EDGE,11)
@@ -451,7 +473,8 @@ func overlay(b,h) -> Array:
 				if aimed_cam: help = "Release to open the valve" if L.valve(s)==next else "Release to set the cam"
 				elif cam_target!=next or cam_lift!=L.count(s): help = "Pulse passed   •   Release to try again"
 		var charge := L.pressure(s)
-		if boost_lift==L.count(s) and f.raising.has("used"): title = boost_result
+		if f.raising.has("primed"): title = "Primed   •   25% less pump torque this lift"
+		if boost_lift==L.count(s): title = boost_result
 		if next>=0:
 			var count := L.outlets(s).size()
 			if count==1:
@@ -487,6 +510,14 @@ func overlay(b,h) -> Array:
 				var turns: float = (s.fleet.hive.stop-s.Honey.travel(s))/TAU
 				detail = "Turns left   %.2f → %.2f"%[turns,turns*L.STROKE_FACTOR]
 			if choice: help = "Release to use stored pressure   •   Pull away to cancel"
+			else:
+				for g in 3:
+					if not L.can_prime(s,g): continue
+					help = "Boost this lift or drag to another gate to prime its next lift"
+					if b.held==14 and b.hit(game,game.north.pointer)==27+g:
+						detail = "Prime %s   •   25%% less pump torque"%L.NAME[g]
+						help = "Release to store this charge until %s starts"%L.NAME[g]
+						break
 		elif next<0 and cam<0 and f.raising.has("used"):
 			detail = "Pump %.1f N·m   •   %.2f turns left"%[s.Honey.work(s),(s.fleet.hive.stop-s.Honey.travel(s))/TAU]
 		h.label(792,432,detail,17,h.FAINT,false,444)
@@ -593,8 +624,19 @@ func overlay(b,h) -> Array:
 				else:
 					h.label(at_site.x-28,at_site.y-2,mark,14,ink,true,56)
 					h.label(at_site.x-28,at_site.y+14,duration(estimates.x if step<0 else estimates.y),13,ink,true,56)
+			for g in 3:
+				if not L.can_prime(s,g): continue
+				var seat: Vector2 = b.point(game,27+g)
+				var over: bool = b.held==14 and b.hit(game,game.north.pointer)==27+g
+				h.draw_circle(seat,29,h.GOLD if over else h.INK)
+				h.ring(seat,29,h.GOLD)
+				h.label(seat.x-30,seat.y-2,L.NAME[g],14,h.INK if over else h.WHITE,true,60)
+				h.label(seat.x-30,seat.y+14,"Prime",13,h.INK if over else h.GOLD,true,60)
 			if not choice and b.held==14 and pressure_site==route[bank]:
 				var pointer: Vector2 = game.north.pointer
+				if L.can_prime(s,b.hit(game,pointer)-27):
+					var seat: Vector2 = b.point(game,b.hit(game,pointer))
+					pointer = seat.move_toward(source,46)
 				h.draw_line(source,pointer,h.GOLD,3.,true)
 				h.draw_circle(pointer,16,h.INK)
 				h.cog(pointer,13,h.GOLD)

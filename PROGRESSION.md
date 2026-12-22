@@ -501,6 +501,12 @@ Run the same route with `--explore --lock-hold` to leave every charge unused or 
 
 The guide chose Load 23 times and Turns 16 times. Most of the benefit comes from using pressure at all. The replay compares unrounded estimates. The game leaves both handles equally marked when the displayed times tie.
 
+### Priming another gate
+
+After two lifts, a charge can go to a different unfinished gate. Its next start consumes the reserve and multiplies that lift’s pump demand by 0.75, including subsequent valve relief. No shaft angle or current load changes during the transfer. Starting an intervening gate leaves the reserve untouched.
+
+Compare `--explore --lock-rotate` and `--explore --lock-prime`. Both rotate East, West, Crown six times, link 26 valves in eight sweeps and alternate Load and Turns by charge number. The second route sends a late charge to the next gate when fewer than three more valves can open. The first run spent 41 charges in 13:26. The second spent 42, including 15 transfers, in 12:19. The longest input gap was 17 seconds on both routes.
+
 ## Gale Reach
 
 The central lock drives a common shaft through twenty spur meshes. Each of eighteen towers takes one to three interchangeable gear pairs. The gears in each pair have 72 teeth between them, keeping their centers 3.6 units apart. Shafts on neighboring towers use staggered heights for clearance.

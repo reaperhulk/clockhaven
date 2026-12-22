@@ -501,6 +501,9 @@ jobs:
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/lock-guide-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 180 --expect "PASS: North Locks" godot --headless --script tests/focused_route.gd -- locks --explore --lock-guide
 
+          XDG_DATA_HOME="$RUNNER_TEMP/lock-prime-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 180 --expect "PASS: North Locks" godot --headless --script tests/focused_route.gd -- locks --explore --lock-prime
+          XDG_DATA_HOME="$RUNNER_TEMP/lock-rotate-saves" python3 tools/check_godot.py --timeout 180 --expect "PASS: North Locks" godot --headless --script tests/focused_route.gd -- locks --explore --lock-rotate
+
       - name: Check playtest saves, chapter entry, Delta recovery and offline deployment
         if: matrix.suite == 'saves'
         run: |
