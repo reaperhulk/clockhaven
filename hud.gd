@@ -4350,9 +4350,9 @@ func controls_menu():
 			control_section(670,175,"Banner Looms",[
 				["Tap a key","Flip the thread below"],
 				["Upper diamonds","Requested pattern"],
-				["Hold a key","See which threads flip"],
+				["8 exact bands","Pull a key up for the comb"],
+				["16 exact bands","Guide marks a key halfway"],
 				["Pull gold to teal","Weave for 300M brass"],
-				["While weaving","Set the next band"],
 				["Card to keys","Set bands 2–4 on this loom"],
 				["V","Crown Line overview"]])
 		elif game.north.sunline.line.bridge.freight.inside:

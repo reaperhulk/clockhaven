@@ -1165,6 +1165,10 @@ Choose **Next crossing** during a delivery to reserve the next car. Transfer tim
 
 **Weave the street banners.** After all 99 Lantern Freight deliveries, open **Banner Looms**. Tap the seven keys to match the top row of diamonds. Hold one to see which threads it changes. Pull from the gold spindle to the teal spindle to weave a band for 300 million brass. Reverse the pull on the next pass.
 
+**Unlock the comb.** Weave eight bands with all seven diamonds correct. Pull any key up into the comb strip. Slide sideways to compare the preview against the target, then release to set several keys at once. Pull back down to cancel. You can still tap individual keys.
+
+**Use the guide.** After 16 exact bands, a gold arrow marks a key that can finish the draft in one pull. The hint appears halfway across a live pass or immediately when the loom is idle. Tap **Guide on** to hide it. If a draft needs several moves, try changing a single thread first.
+
 Once the first band starts, drag a pattern card onto the keys or tap the card and then a key. This spends one card and programs the next three bands of this loom. You still pull the shuttle for each band and pay the normal brass and torque costs. Save cards for later if you prefer to set the simple patterns by hand.
 
 The first two banners have independent keys. On banners 3–10 a key also flips its right neighbour. From banner 11 onward it flips both neighbours. Gold thread increases the load. Each match earns trade, and a perfect band earns an extra 40. Any pattern works. You can prepare the next band while the shuttle crosses, and your draft survives saving and leaving the loom.

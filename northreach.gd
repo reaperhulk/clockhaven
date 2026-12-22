@@ -2820,8 +2820,10 @@ func input(game, event):
 			var high = sunline.line.parade.watch.chimes.high
 			if game.state.Beacons.High.Stars.Aurora.inside(game.state): high.aurora.drag(high,game,pointer)
 			else: high.stars.drag(high,game,pointer)
-		if sunline.held==91 and sunline.line.bridge.freight.banner.song.inside:
-			sunline.line.bridge.freight.banner.song.sweep(sunline.line.bridge,sunline.line,sunline,game,pointer)
+		if sunline.held==91:
+			var loom = sunline.line.bridge.freight.banner
+			if loom.song.inside: loom.song.sweep(sunline.line.bridge,sunline.line,sunline,game,pointer)
+			elif loom.inside: loom.sweep(pointer)
 		if sunline.held==40: sunline.canopy.sweep(sunline,game,pointer)
 		if sunline.held==37: sunline.falls.sweep(game,pointer)
 		if sunline.held==20: sunline.east.sweep(sunline,game,pointer)

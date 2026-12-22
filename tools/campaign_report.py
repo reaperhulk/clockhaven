@@ -153,7 +153,7 @@ def openings(folder):
 def compare(active, hands_on):
     print("\n### One-second decisions with the new controls\n")
     print("Hands-on uses temporary cylinders, two-speed hoists, brass recovery, "
-          "earlier polishing passes, steam recovery, grafts across walkways, opals returned to mature trees, light trim and manual contrasts in Starloom instead of brocade and automatic matches, Rainworks crossflow, Highlift water planning, linked Eastworks hoists, early bridges, automatic weight catches, street plans, paired Twinfalls pumps, Crown Line reservations and borrowed gallery drums. The same save carries "
+          "earlier polishing passes, steam recovery, grafts across walkways, opals returned to mature trees, light trim and manual contrasts in Starloom instead of brocade and automatic matches, Rainworks crossflow, Highlift water planning, linked Eastworks hoists, early bridges, automatic weight catches, street plans, paired Twinfalls pumps, Crown Line reservations, borrowed gallery drums, the loom comb, pattern cards and the halfway guide. The same save carries "
           "forward through every section of each run. Both routes earn a Starloom card on tapestry twelve and use double rows from bay three. Time saved is local to the section. "
           "Gestures and net brass compare active → hands-on. Net brass includes spending and earnings during the section. "
           "Earlier choices still affect income.\n")

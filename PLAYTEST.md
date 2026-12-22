@@ -2,6 +2,12 @@
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
+## Banner Looms
+
+1. Weave eight exact bands. Did you spot what you earned? Try an upward pull, compare two positions and cancel without changing your draft.
+2. After 16 exact bands, try working with the guide on and off. Did the arrow help you learn the comb, or did you find yourself waiting for it?
+3. Spend a card you earned from Lantern Freight. Which parts of the job still need your hand? Would you save the next card for a later loom?
+
 ## Crown Line
 
 1. After five seals, watch the next gallery rise. Which station can lend a drum? Can you borrow one and reserve the beacon in a single drag?

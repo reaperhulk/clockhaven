@@ -5,6 +5,7 @@ const ENTRY := Rect2(472,582,336,66)
 const BACK := Rect2(65,126,174,47)
 var song := preload("res://song_view.gd").new()
 var inside := false
+const GUIDE := Rect2(86,507,119,45)
 const PUNCH := Rect2(1083,559,156,108)
 var armed := false
 var held := -1
@@ -12,6 +13,22 @@ var draft := 0
 var editing := -1
 var seen := -1
 var note := ""
+var exact := 0
+var raised := false
+
+# Slide across this strip to compare positions before dropping the comb.
+func comb_key(p: Vector2) -> int:
+	if exact<M.COMB_AT or held not in range(7) or armed: return -1
+	if not Rect2(213,398,854,161).has_point(p): return -1
+	return int((p.x-213)/123)
+
+func sweep(p: Vector2):
+	if comb_key(p)>=0: raised = true
+
+func guide_key(s) -> int:
+	if exact<M.GUIDE_AT or editing>=M.SIZE or not M.guided(s): return -1
+	if M.active(s) and M.progress(s)<.5: return -1
+	return M.align(editing,draft)
 
 func index(s) -> int:
 	if song.inside: return song.index(s)
@@ -26,6 +43,7 @@ func card(k: int) -> Rect2:
 	return Rect2(213+123*k,559,116,108)
 
 func prepare(s):
+	exact = M.training(s)
 	var n := M.count(s)+int(M.active(s))
 	if editing==n: return
 	editing = n
@@ -59,12 +77,16 @@ func tick(g):
 func press(d,line,v,g,p: Vector2):
 	if song.inside: return song.press(d,line,v,g,p)
 	held = -1
+	raised = false
 	note = ""
 	if BACK.has_point(p):
 		held = 9
 		return
 	if editing>=M.SIZE:
 		if song.ENTRY.has_point(p): held = 10
+		return
+	if GUIDE.has_point(p) and exact>=M.GUIDE_AT:
+		held = 12
 		return
 	if PUNCH.has_point(p) and M.can_fit(g.state):
 		held = 11
@@ -78,7 +100,9 @@ func press(d,line,v,g,p: Vector2):
 func release(d,line,v,g,p: Vector2):
 	if song.inside: return song.release(d,line,v,g,p)
 	var pick := held
+	var comb := comb_key(p)
 	held = -1
+	if raised and comb<0: return
 	if pick==11 or armed:
 		if pick==11 and PUNCH.has_point(p):
 			armed = not armed
@@ -90,13 +114,17 @@ func release(d,line,v,g,p: Vector2):
 			g.save()
 			return
 		if pick==11: return
+	if pick==12 and GUIDE.has_point(p) and M.toggle_guide(g.state):
+		g.play_sound(g.LATCH,-15.)
+		g.save()
+		return
 	if pick==10 and song.ENTRY.has_point(p): return song.entry(g)
 	if pick==9 and BACK.has_point(p):
 		inside = false
 		travel(g)
 		return
-	if pick in range(7) and card(pick).has_point(p) and editing<M.SIZE:
-		if not M.flip(g.state,pick): return
+	if pick in range(7) and (comb>=0 or card(pick).has_point(p)) and editing<M.SIZE:
+		if not M.flip(g.state,comb if comb>=0 else pick,comb>=0): return
 		draft = M.draft(g.state)
 		g.play_sound(g.LATCH,-15.)
 		return
@@ -179,24 +207,72 @@ func overlay(d,line,v,h) -> Array:
 			if ready: tip = "Tap a thread to fit   •   Tap card to cancel" if placing else "Drag a card onto the keys to set bands 2–4"
 			if fitted and live: tip = "Card sets the pattern   •   Pull again when the shuttle lands"
 		var info := "Tap a key to flip its diamond" if editing<8 else "Flip key + right" if editing<40 else "Flip key + neighbours"
-		var matches := 7-M.bits(draft^goal)
+		var key := -1 if fitted else comb_key(g.north.pointer)
+		var comb := key>=0
+		var preview := draft^M.stroke(editing,key) if comb else draft
+		var matches := 7-M.bits(preview^goal)
+		var guide := guide_key(s) if held==-1 and not placing else -1
+		if exact>=M.GUIDE_AT:
+			var ink: Color = h.MINT if M.guided(s) else h.FAINT
+			h.panel(86,507,119,45,h.INK,ink,12)
+			h.label(86,536,"Guide on" if M.guided(s) else "Guide off",16,ink,true,119)
+		if exact<M.GUIDE_AT:
+			var learning := exact<M.COMB_AT
+			var tool := "comb" if learning else "guide"
+			title = "Banner Looms   •   %d / %d exact bands unlock the %s   •   +%d trade"%[exact,M.COMB_AT if learning else M.GUIDE_AT,tool,M.reward(s)]
+		if not fitted and not placing and (not live or s.Honey.rpm(s)>.001):
+			if live and matches==7:
+				tip = "Next pattern set   •   Pull gold to teal when the shuttle lands"
+			elif guide>=0:
+				tip = "Pull the marked key up for a match   •   Tap Guide to hide hints"
+			elif exact>=M.COMB_AT and matches!=7:
+				if exact>=M.GUIDE_AT and M.guided(s) and live and M.progress(s)<.5:
+					tip = "Pull a key up for the comb   •   The guide checks at halfway"
+				elif not ready or exact==M.COMB_AT:
+					tip = "Pull a key up to try the comb   •   Tap to flip individual threads"
+		if raised and held in range(7) and not comb:
+			tip = "Release to cancel   •   Move back onto the strip to try another position"
 		if placing: info = "Fit one card to match bands 2–4"
+		elif comb:
+			info = "Comb preview" if matches<7 else "Exact comb   •   +40 bonus"
+			tip = "Slide sideways to compare   •   Release to set   •   Return to the keys to cancel"
 		elif matches==7: info = "Exact match   •   +40 bonus"
 		elif live and editing%4==0: info = "Next banner   •   "+info
 		h.panel(213,507,854,45,h.INK,h.EDGE,12)
-		var payout := M.bonus(editing,draft)
+		var payout := M.bonus(editing,preview)
 		h.label(213,536,"%s  •  %d/7  •  +%d trade  •  %s in Overdrive"%[info,matches,payout,h.trade_yield(s.North.overdrive_unit(s),payout)],17,h.WHITE,false,854)
 		h.panel(86,559,119,108,h.INK,h.EDGE,12)
 		h.label(86,592,"Target",16,h.WHITE,false,119)
-		h.label(86,645,"Next" if live else "Thread",16,h.GOLD,false,119)
+		h.label(86,645,"Preview" if comb else "Next" if live else "Thread",16,h.GOLD,false,119)
+		var teeth := M.teeth(editing,key) if comb else 0
+		if not fitted and exact>=M.COMB_AT and held in range(7) and not placing:
+			h.panel(213,398,854,102,h.INK,h.MINT if comb else h.EDGE,12)
+			h.label(213,425,"Comb   •   Slide to align" if comb else "Pull into this strip for the comb",16,h.WHITE,true,854)
+			h.draw_line(Vector2(271,450),Vector2(1009,450),h.EDGE,5.,true)
+			for j in 7:
+				var x := card(j).get_center().x
+				var engaged := teeth&(1<<j)
+				var color: Color = h.GOLD if engaged else h.EDGE
+				h.draw_line(Vector2(x,450),Vector2(x,486 if engaged else 464),color,7.,true)
+				h.draw_circle(Vector2(x,450),9.,color,true,-1.,true)
+				if j==key: h.ring(Vector2(x,450),15,h.MINT)
 		for k in 7:
 			var r := card(k)
 			var p := r.get_center()
 			var mask := 1<<k
 			var lit := placing or (not fitted and held in range(7) and M.toggle(editing,held)&mask!=0)
-			var edge = h.GOLD if lit else h.MINT if (draft^goal)&mask==0 else h.EDGE
+			if comb: lit = (preview^draft)&mask!=0
+			var edge = h.GOLD if lit else h.MINT if (preview^goal)&mask==0 else h.EDGE
+			if guide==k: edge = h.GOLD
 			h.panel(r.position.x,559,116,108,h.INK,edge,13)
+			if guide==k:
+				var x := p.x+41
+				h.draw_line(Vector2(x,640),Vector2(x,589),h.GOLD,3.,true)
+				for side in [-1,1]:
+					h.draw_line(Vector2(x,587),Vector2(x+8*side,599),h.GOLD,3.,true)
 			diamond(h,p-Vector2(0,27),goal&mask!=0,12.)
-			diamond(h,p+Vector2(0,23),draft&mask!=0,20.)
+			diamond(h,p+Vector2(0,23),preview&mask!=0,20.)
+			if comb and (preview^goal)&mask==0: h.draw_circle(p+Vector2(43,34),4.,h.MINT,true,-1.,true)
 			h.draw_line(p-Vector2(39,4),p+Vector2(39,-4),h.EDGE,1.)
+	if live and s.Honey.rpm(s)<=.001: tip = "Drive stopped   •   Try Reduction"
 	return [title,note if note else tip]

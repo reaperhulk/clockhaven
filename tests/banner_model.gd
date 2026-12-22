@@ -39,9 +39,56 @@ func punched(s):
 	assert(M.reward(saved)==440 and not M.programmed(saved,4) and M.draft(saved)==0)
 	assert(M.flip(saved,2) and not M.fit(saved))
 
+func comb(s):
+	# Preserve the patterns on existing saves and check each position
+	# against the individual thread gestures, including wrapped keys.
+	var prior := 0
+	for n in M.SIZE:
+		if n%4==0: prior = 0
+		var loom := n/4
+		var first := (loom*3+n%4*2+loom/7)%7
+		prior ^= M.toggle(n,first)
+		if n>=4: prior ^= M.toggle(n,(first+2+loom%3)%7)
+		if n>=64: prior ^= M.toggle(n,(first+5+n%2)%7)
+		assert(M.target(n)==prior and M.align(n,prior)==-1)
+		assert(M.align(n,0 if n%4==0 else M.target(n-1))==first)
+		for k in 7:
+			var mask := 0
+			for j in 7:
+				if M.teeth(n,k)&(1<<j): mask ^= M.toggle(n,j)
+			assert(M.stroke(n,k)==mask)
+	for n in 9:
+		assert(not M.flip(s,0,true))
+		assert(M.launch(s,M.target(n)^int(n==0)))
+		assert(not M.flip(s,0,true))
+		s.advance(90.)
+	assert(M.training(s)==M.COMB_AT)
+	var before := M.draft(s)
+	var funds: float = s.brass
+	assert(not M.flip(s,-1,true) and not M.flip(s,7,true))
+	assert(M.flip(s,2,true) and M.draft(s)==before^M.stroke(9,2))
+	assert(s.brass==funds and s.save_game()==OK)
+	var saved = preload("res://kingdom.gd").new()
+	saved.restore(0.)
+	assert(M.draft(saved)==M.draft(s) and M.training(saved)==M.COMB_AT)
+	assert(M.flip(saved,2,true) and M.draft(saved)==before)
+	assert(M.fit(saved) and not M.flip(saved,3,true))
+	assert(not M.toggle_guide(saved))
+	for n in range(9,17):
+		assert(M.launch(saved,M.target(n)))
+		saved.advance(90.)
+	assert(M.training(saved)==M.GUIDE_AT and M.guided(saved))
+	assert(M.toggle_guide(saved) and saved.save_game()==OK)
+	var restored = preload("res://kingdom.gd").new()
+	restored.restore(0.)
+	assert(not M.guided(restored) and M.toggle_guide(restored))
+	assert(M.guided(restored) and M.reward(saved)==M.reward(restored))
+	print("Comb | 132 targets | 924 key positions | saved draft and card lock")
+
 func _initialize():
 	var state = setup()
 	punched(state.simulation_copy())
+	comb(state.simulation_copy())
 	for n in [0,8,40]:
 		for start in 128: assert(-1 not in solve(n,start))
 	for exact in [false,true]:

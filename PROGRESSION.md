@@ -1476,11 +1476,15 @@ At about 16h 19m on the active route, the freight streets can weave their own co
 
 The first 8 bands teach individual threads. The next 32 couple adjacent threads. The last 92 couple a key with both neighbours. An exact solution takes one to three key presses from the previous target. Any other starting state is solvable. At each new banner the pattern resets to teal.
 
+Eight completed exact bands unlock a comb. It operates two keys together, then three from band 65. It applies the same flips as individual taps, so overlapping changes cancel. Slide above the keys to preview any of the seven positions. Returning to the keys cancels a raised comb. At 16 exact bands a guide marks a one-stroke finish once the moving shuttle passes halfway. The suggestion is also available on an idle loom. Guide preferences persist across saves. The unlocks count existing cloth, including exact bands woven from cards.
+
 After starting band one and before launching band two, the player can assign a pattern card to this loom. It sets the three remaining targets exactly and replaces any draft for band two. It never moves the shuttle or affects another loom. All patterns can be completed without cards.
 
 Each band costs 300 million brass. Tension starts at 3.2 N and increases by 0.44 N per gold thread. A band pays 35 trade, 5 per matching thread and 40 extra for all seven. Four completed bands remain visible on each street crossing.
 
 On the chapter fixture, with no input delays, an all-teal pattern takes 35m 16s and earns 6,860 trade. Matching all patterns takes 38m 05.5s and earns 14,520 trade. Replaying through the controls with exact solutions and one-second decisions takes 40m 16.5s. Four-second decisions take 46m 59s. The longest measured gap between inputs was 20.5s on both routes.
+
+Run `godot --headless --script tests/banner_route.gd -- --comb --guide` to earn cards in Lantern Freight and spend them on the same save. Omit the flags for the manual route or use only `--comb` to work without waiting for hints. The fixture earned three cards. Its guided route used 14 individual key presses, 114 comb pulls and three cards. With 132 shuttle pulls and five navigation gestures that totals 268 inputs, down from 465. The rendered replay includes extra cancellation and guide checks. The 95th percentile input gap measured 19 seconds by hand, 20.5 seconds with immediate comb pulls and 16 seconds when following hints. All three earned 14,520 trade in 40m16.5s of simulated chapter time.
 
 The distant cloth uses one instanced box per finished banner. Each instance carries four seven-bit rows, so the shader can draw the actual weave without separate diamond meshes. The close camera still uses the individual panels and moving thread. In the Linux software renderer at 1280 × 800, the completed banner overview went from 784 draw calls and 793,021 primitives to 511 calls and 767,719 primitives. These counts include the seal markers. The transfer between streets 5 and 6 went from 558 to 452 calls. These measurements describe rendering work. Frame times on Apple hardware need a separate benchmark.
 
