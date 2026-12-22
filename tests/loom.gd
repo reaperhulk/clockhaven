@@ -127,14 +127,31 @@ func forecasts(s):
 					check_forecast(test,j,p)
 					if p.z==0.: stalled += 1
 					checked += 1
+	var paired := 0
+	for gear in 4:
+		for k in 3:
+			var test = s.simulation_copy()
+			test.fleet.hive.shift = gear==3
+			if gear<3: test.Honey.shift(test,gear)
+			var before: float = test.brass
+			var f := W.sweep_preview(test,k)
+			assert(W.sweep(test,k)==(f.z>0.))
+			if f.z>0.:
+				assert(W.matching(test) and not W.sweep(test,k))
+				check_forecast(test,0,f)
+				assert(is_equal_approx(before-test.brass,2*W.PRICE[k]))
+				paired += 1
+			else: assert(test.brass==before and not W.active(test))
+	assert(paired>0)
 	var off = s.simulation_copy()
 	off.couplings[4] = 0
+	assert(not W.sweep(off,0))
 	var stop := W.preview(off,0,0)
 	assert(stop.y==0. and stop.z==0. and W.thread(off,0,0))
 	assert(W.rpm(off,0)==0. and stalled>0 and checked==96)
 	off.advance_offline(60.)
 	assert(W.angle(off,0)==0.)
-	print("Starloom forecasts ",checked," | stalls ",stalled)
+	print("Starloom forecasts ",checked," | stalls ",stalled," | sweeps ",paired," | blocked ",12-paired)
 
 func play(t):
 	var start: float = t.elapsed
@@ -157,6 +174,10 @@ func play(t):
 	var poor = s.simulation_copy()
 	poor.brass = 0.
 	assert(not W.thread(poor,0,0) and not W.brake(s,0))
+	poor.brass = W.PRICE[0]*2-1
+	assert(not W.sweep(poor,0) and not W.spool(poor,0) and not W.spool(poor,1))
+	var sweeping := "--sweep" in OS.get_cmdline_user_args()
+	var sweeps := 0
 	var linked := 0
 	var copies := 0
 	var cards := "--pattern-card" in OS.get_cmdline_user_args()
@@ -341,7 +362,41 @@ func play(t):
 				if W.copy_at(s)==2:
 					assert(W.capacity(s)==3)
 					await t.capture("orchard-copy")
-			if fast and n>=W.copy_at(s) and n%3 and size==0:
+			if sweeping and j==0 and n%3==0 and not size and not W.spool(s,1):
+				var dye := (n/3)%3
+				var f := W.sweep_preview(s,dye)
+				var first_side := (n/3)%2
+				var a: Vector2 = b.point(g,n,first_side)
+				var dest: Vector2 = b.point(g,n,1-first_side)
+				if n==0:
+					assert(W.suggested_yarn(s)==dye)
+					t.click(b.card(dye).get_center(),true,false)
+					t.move_to(a)
+					t.move_to(dest)
+					t.click(Vector2(700,125),false,false)
+					assert(s.brass==before and not W.active(s))
+					t.click(b.card(dye).get_center(),true,false)
+					t.move_to(dest)
+					t.move_to(a)
+					t.move_to(b.eye(g,n))
+					t.click(b.eye(g,n),false,false)
+					assert(s.brass==before and not W.active(s))
+				t.click(b.card(dye).get_center(),true,false)
+				t.move_to(a)
+				assert(b.caught==first_side)
+				if n==0: await t.capture("catch-yarn")
+				t.move_to(dest)
+				if n in [0,3]: await t.capture("sweep%d"%n)
+				assert(s.brass==before and not W.active(s))
+				t.click(dest,false,false)
+				assert(W.matching(s) and is_equal_approx(before-s.brass,2*W.PRICE[dye]))
+				check_forecast(s,0,f)
+				sweeps += 1
+				if n==3:
+					var queue = s.simulation_copy()
+					assert(W.sweep(queue,2) and W.refund(queue,1) and not W.can_sweep(queue,0))
+					assert(W.refund(queue,0) and is_equal_approx(queue.brass,s.brass))
+			elif fast and n>=W.copy_at(s) and n%3 and size==0:
 				var copy := W.preview(s,j,w.threads[(n-1)*2+j][0])
 				t.click(b.strip(j).get_center(),true,false)
 				t.move_to(pos)
@@ -391,6 +446,9 @@ func play(t):
 	print("Starloom excess ",excess," | trade ",W.reward(s))
 	assert(W.count(s)==36 and not W.active(s),str([W.count(s),w.cuts,w.park,W.load_at(s)]))
 	assert(not W.thread(s,0,1) and not W.copy_order(s,0))
+	if sweeping:
+		print("Yarn sweeps ",sweeps)
+		assert(sweeps==(4 if cards else 12))
 	assert(not fast or (braked and refunded and copies==(8 if cards else 40)+(6 if W.copy_at(s)==2 else 0)))
 	if decorating:
 		assert(linked==36 and stitched==72 and inlaid==(36 if auto_inlay else 108))

@@ -330,6 +330,8 @@ func goal(s,site: int,route: int) -> Array:
 		if s.fleet.weaving.park>=0: return ["Tap the braked bobbin","Resume weaving on both sides"]
 		if s.Weave.count(s)>=s.Weave.copy_at(s) and s.brass>=18000000 and (s.Weave.spool(s,0).is_empty() or s.Weave.spool(s,1).is_empty()):
 			return ["Drag a Copy strip to its empty bobbin","Repeat three colours for 18M brass"]
+		var yarn: int = s.Weave.suggested_yarn(s)
+		if yarn>=0: return ["Drag %s across both bobbins"%s.Weave.YARN[yarn],"%dM brass   •   Matching saves 24%% load"%(2*s.Weave.PRICE[yarn]/1000000)]
 		if s.Weave.fits(s,0) or s.Weave.fits(s,1): return ["Drag yarn onto a gold ring","Match colours to cut load by 24%"]
 		work = "Watch both bands advance"
 	if site==24 and s.fleet.has("rain") and s.Rain.count(s)<s.Rain.SIZE:

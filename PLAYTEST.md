@@ -32,6 +32,8 @@ Once the catalogue is full, graft several trees at once. Hold a ripe opal over t
 
 ## Starloom in Northreach
 
+Start with Dawn. Pause over one bobbin and then the other without releasing. How much would each drop cost? Try cancelling, then thread both in one pass. Can you tell what matching does and what linking the teal rings will unlock?
+
 1. Try to earn a pattern card before the end of bay two. Hold a repeated colour over the diamond. Can you predict what it will cost and whether it will make a new card? After finishing the cloth, how many tapestries are left before you can use your card?
 2. Hold the card over each bobbin and then over the diamond. Which drop would you choose for a faster finish? Which would you choose for more income?
 3. Use the diamond. Can you tell when the first inlay will land and what still needs your hand? Brake a bobbin and resume it. Is the next reward easy to spot?

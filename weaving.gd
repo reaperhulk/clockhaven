@@ -150,6 +150,34 @@ static func thread(s,j: int,k: int) -> bool:
 	plan(s)
 	return true
 
+# One continuous pass threads the same band on both spindles.
+# Settle both clutches once so no intermediate single load shifts the drive.
+static func can_sweep(s,k: int) -> bool:
+	if not open(s) or not s.fleet.has("weaving") or k not in range(3): return false
+	if s.Honey.pending(s) or s.fleet.weaving.park>=0: return false
+	if spool(s,0).size()!=spool(s,1).size(): return false
+	return fits(s,0) and fits(s,1) and k not in spool(s,0) and k not in spool(s,1)
+
+static func sweep_preview(s,k: int) -> Vector4:
+	if not can_sweep(s,k): return Vector4.ZERO
+	var lower := live_yarn(s,0) if running(s,0) else k
+	var upper := live_yarn(s,1) if running(s,1) else k
+	return forecast(s,0,lower,upper)
+
+static func suggested_yarn(s) -> int:
+	if active(s) or count(s)>=copy_at(s): return -1
+	for dye in 3:
+		if s.brass>=2*PRICE[dye] and sweep_preview(s,dye).z>0.: return dye
+	return -1
+
+static func sweep(s,k: int) -> bool:
+	if not can_sweep(s,k) or s.brass<2*PRICE[k] or sweep_preview(s,k).z<=0.: return false
+	collect(s)
+	for j in 2: spool(s,j).append(k)
+	s.brass -= 2*PRICE[k]
+	plan(s)
+	return true
+
 static func copy_order(s,j: int) -> bool:
 	if j not in range(2) or count(s)<copy_at(s) or count(s)>=SIZE or s.Honey.pending(s): return false
 	if spool(s,j) or s.brass<PRICE[0]+PRICE[1]+PRICE[2]: return false

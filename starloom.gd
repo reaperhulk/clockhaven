@@ -22,6 +22,7 @@ var wide := false
 var focus := -1
 var held := -1
 var stage := -1
+var caught := -1
 var heard := -1
 var inlets := []
 var stations := []
@@ -252,7 +253,17 @@ func hit(g,p: Vector2) -> int:
 		if point(g,n,j).distance_to(p)<43: return j
 	return -1
 
+# Enter the inner ring deliberately. A release on that same bobbin
+# remains a single placement. Merely crossing the cloth is free.
+func catch_yarn(g,p: Vector2):
+	if wide or caught>=0 or stage!=W.count(g.state) or not W.can_sweep(g.state,held-10): return
+	for j in 2:
+		if point(g,stage,j).distance_to(p)<29.:
+			caught = j
+			return
+
 func press(g,p: Vector2) -> bool:
+	caught = -1
 	held = -1
 	if not inside:
 		if g.north.opal.inside and not g.north.opal.wide and W.open(g.state) and LINK.has_point(p):
@@ -321,7 +332,15 @@ func release(g,p: Vector2):
 		if not W.copy_order(s,j):
 			warn("Copy after %d tapestries   •   Empty bobbin   •   18M"%W.copy_at(s))
 			return
-	elif k>=10 and eye(g,stage).distance_to(p)<36 and W.inlay_slot(s)>=0:
+	elif k>=10 and caught>=0 and j==1-caught:
+		var dye := k-10
+		if not W.sweep(s,dye):
+			if s.brass<2*W.PRICE[dye]: warn("Need %dM brass to thread both"%(2*W.PRICE[dye]/1000000))
+			elif not W.can_sweep(s,dye): warn("Check both bobbins for a free slot")
+			else: warn("Both would stall   •   Try 24 → 40 and press 1")
+			return
+		warn("Both threaded   •   Matching colours reduce load by 24%")
+	elif k>=10 and caught<0 and eye(g,stage).distance_to(p)<36 and W.inlay_slot(s)>=0:
 		var picked_slot := W.inlay_slot(s)
 		if not W.inlay(s,picked_slot,k-10): return
 		if W.tricolour(s.fleet.weaving.inlays[stage]):
@@ -332,7 +351,7 @@ func release(g,p: Vector2):
 		else: warn("Contrast   •   %d%% less tension on this tapestry"%[W.contrast(s)*s.fleet.weaving.relief])
 	elif k>=10:
 		if j<0:
-			warn("Drag yarn to the upper or lower bobbin")
+			warn("Sweep cancelled" if caught>=0 else "Drag yarn to the upper or lower bobbin")
 			return
 		var dye := k-10
 		if not W.thread(s,j,dye):
@@ -404,7 +423,15 @@ func overlay(h) -> Array:
 	elif w.get("relief",0): sub = "%d slots   •   Inlay load −%d%%"%[W.capacity(s),W.contrast(s)*w.relief]
 	var slot := W.inlay_slot(s)
 	var card_ready := W.card_available(s)
-	if card_ready:
+	var sweeping := held in range(10,13) and caught>=0 and stage==n and n<W.SIZE
+	var across := sweeping and hit(g,g.north.pointer)==1-caught
+	var forecast := W.sweep_preview(s,held-10) if across else Vector4.ZERO
+	if sweeping:
+		var dye := held-10
+		var price: int = W.PRICE[dye]/1000000
+		h.panel(810,167,398,34,h.PANEL,TEXT[dye],9)
+		h.label(821,190,"%s   •   One %dM   •   Both %dM brass"%[W.YARN[dye],price,2*price],17,TEXT[dye],true)
+	elif card_ready:
 		var dyes := W.pattern(s)
 		if held==52 and hit(g,g.north.pointer)==1: dyes.reverse()
 		h.panel(810,167,398,34,h.PANEL,h.MINT,9)
@@ -444,7 +471,7 @@ func overlay(h) -> Array:
 		var box := card(k)
 		var y := box.position.y
 		h.panel(811,y,397,52,h.PANEL,h.GOLD if held==10+k else TEXT[k],10)
-		if slot>=0 and not (held in range(10,13) and hit(g,g.north.pointer)>=0):
+		if slot>=0 and not sweeping and not (held in range(10,13) and hit(g,g.north.pointer)>=0):
 			h.label(824,y+22,"%s   •   Free inlay"%W.YARN[k],17,TEXT[k],true)
 			var amount := "+%s brass/turn"%h.amount(roundi(trade*W.PREMIUM)) if trade>0 else "+0.20 trade"
 			h.label(824,y+43,amount if k==match_dye else "−%d%% load"%W.contrast(s),15,h.MINT if k==match_dye else h.GOLD,true)
@@ -460,13 +487,14 @@ func overlay(h) -> Array:
 			h.label(p.x-14,p.y+6,"↑" if j else "↓",18,h.INK if used else h.WHITE,false,28)
 	for j in 2:
 		var order := W.spool(s,j)
-		var copy := n>=W.copy_at(s) and order.is_empty() and n<W.SIZE
+		var copy := not sweeping and n>=W.copy_at(s) and order.is_empty() and n<W.SIZE
 		var y := strip(j).position.y
 		var tint: Color = h.MINT if copy else h.FAINT
 		h.panel(812,y,313,47,h.PANEL,tint,10)
 		var name := "Upper" if j else "Lower"
 		var summary := name
 		if n==W.SIZE: summary += "   •   Complete"
+		elif sweeping and (across or j==caught): summary += "   •   "+W.YARN[held-10]
 		elif copy: summary += "   •   Copy"
 		elif w.park==j: summary += "   •   Braked"
 		elif W.running(s,j): summary += "   •   %d%%"%(100.*W.progress(s,j)/3.)
@@ -476,6 +504,9 @@ func overlay(h) -> Array:
 		for k in 3:
 			var p := Vector2(1035+k*32,y+24)
 			h.draw_circle(p,10,TEXT[colors[k]] if k<colors.size() else h.INK)
+			if sweeping and (j==caught or across) and k==order.size():
+				h.draw_circle(p,7,TEXT[held-10])
+				h.ring(p,13,h.GOLD)
 			if not copy and k<w.cuts[j]: h.ring(p,13,h.MINT)
 		var refundable: bool = order.size()>w.cuts[j]+1
 		h.panel(1131,y,77,47,h.PANEL,h.EDGE,10)
@@ -490,23 +521,30 @@ func overlay(h) -> Array:
 		if u>0: h.draw_arc(pos,41,-PI/2,TAU*u/3.-PI/2,64,h.MINT,4,true)
 		# Leave the gilt pointer visible even while the clutch is open.
 		var label := "%dT   •   %.1f rpm"%[W.teeth(n,j),W.rpm(s,j)]
+		if across and forecast.z>0. and not W.running(s,j):
+			label = "%dT   →   %.1f rpm"%[W.teeth(n,j),forecast.z*W.gain(s,n,j)/W.gain(s,n,0)]
+			ink = TEXT[held-10]
 		if w.park==j: label = "%dT   •   Braked"%W.teeth(n,j)
-		if W.ready(s) and n>=6:
+		if W.ready(s) and n>=6 and not across:
 			label = "Light  −34%" if W.style(n,j)==W.LIGHT else "Gold  +0.35"
 		var anchor := pos+Vector2(0,-71 if j else 78)
 		h.draw_line(pos+Vector2(0,-42 if j else 42),anchor,ink,2.,true)
 		h.panel(anchor.x-68,anchor.y-15,136,30,h.INK,ink,10)
 		h.label(anchor.x-68,anchor.y+6,label,15,h.WHITE,true,136)
 	if n<W.SIZE:
+		if W.ready(s) and n<6 and held<0:
+			var a := point(g,n,0)
+			var b := point(g,n,1)
+			g.north.arrow(h,a.move_toward(b,43.),b.move_toward(a,43.),h.MINT)
 		var pass_id := W.shuttle(s)
-		if pass_id>=0 and not (slot>=0 and held in range(10,13)):
+		if pass_id>=0 and not sweeping and not (slot>=0 and held in range(10,13)):
 			var a := post(g,n,pass_id)
 			var b := post(g,n,1-pass_id)
 			for p in [a,b]:
 				h.draw_circle(p,16,h.INK)
 				h.ring(p,16,h.MINT if p==a else h.GOLD)
 			g.north.arrow(h,a,g.north.pointer if held>=40 else b,h.MINT)
-		if (slot>=0 and held<40) or (card_ready and held in [-1,52]):
+		if (slot>=0 and held<40 and not sweeping) or (card_ready and held in [-1,52]):
 			var center := eye(g,n)
 			var tint: Color = h.MINT if card_ready else TEXT[held-10 if held in range(10,13) else match_dye]
 			var points := PackedVector2Array([center+Vector2.UP*21,center+Vector2.RIGHT*21,center+Vector2.DOWN*21,center+Vector2.LEFT*21,center+Vector2.UP*21])
@@ -516,11 +554,29 @@ func overlay(h) -> Array:
 		if held in [0,1]:
 			var gold := W.ready(s) and W.style(n,held)==W.BROCADE
 			g.north.arrow(h,point(g,n,held),g.north.pointer,h.GOLD if gold else h.MINT)
-		elif held in range(10,13): g.north.arrow(h,card(held-10).get_center()-Vector2(198,0),g.north.pointer,TEXT[held-10])
+		elif held in range(10,13):
+			var origin := card(held-10).get_center()-Vector2(198,0)
+			var tint: Color = TEXT[held-10]
+			if sweeping:
+				var start := point(g,n,caught)
+				var end := point(g,n,1-caught)
+				var rim := start.move_toward(origin,30.)
+				h.draw_line(origin,rim,h.INK,7,true)
+				h.draw_line(origin,rim,tint,3,true)
+				h.ring(start,30,tint)
+				h.ring(end,30,tint)
+				if across:
+					var side := (end-start).orthogonal().normalized()*30.
+					h.draw_line(start+side,end+side,h.INK,7,true)
+					h.draw_line(start+side,end+side,tint,4,true)
+				else: g.north.arrow(h,start.move_toward(end,34.),end.move_toward(start,34.),tint)
+				if not across and start.distance_to(g.north.pointer)>12.:
+					h.draw_line(start,g.north.pointer,tint,3,true)
+			else: g.north.arrow(h,origin,g.north.pointer,tint)
 		elif held in [20,21]: g.north.arrow(h,strip(held-20).get_center()-Vector2(156,0),g.north.pointer,h.MINT)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	if n<W.SIZE:
-		var drive := "Input   %.1f / %.1f N·m   •   %s"%[v.x,v.y,pair(s,s.Honey.gear(s))]
+		var drive := ("Now   " if sweeping else "Input   ")+"%.1f / %.1f N·m   •   %s"%[v.x,v.y,pair(s,s.Honey.gear(s))]
 		h.label(812,530,drive if s.couplings[4] else "Drive disconnected",17,h.MINT)
 	var info := "Match yarns to reduce load by 24%"
 	if n==W.SIZE:
@@ -541,7 +597,7 @@ func overlay(h) -> Array:
 				tip = "Tensioners   %d%%   •   Link when both rings light"%pct
 		if w.park>=0: tip = "Tap the braked bobbin to resume both"
 		if W.ready(s):
-			tip = "Drag between the two teal bobbins to link their tensioners"
+			tip = "Drag between teal bobbins   •   −22% load and unlock inlays"
 			if n>=6:
 				tip = "Drag between bobbins   •   Start at teal for speed or gold for trade"
 				info = "Light trim −34%   •   Brocade −22% and +0.35 trade"
@@ -594,6 +650,25 @@ func overlay(h) -> Array:
 				tip = "%s   •   36M brass   •   %.1f / %.1f N·m"%[action,f.x,f.y]
 				if f.z<=0.: tip = "Drive would stall   •   Slide away to cancel"
 				elif s.brass<W.CARD_PRICE: tip = "Need 36M brass to thread both bobbins"
+	if sweeping:
+		var price: int = 2*W.PRICE[held-10]
+		var action := "Sweep to %s for %dM"%["lower" if caught else "upper",price/1000000]
+		if across:
+			tip = "On release   •   %dM brass   •   %.1f / %.1f N·m   •   %s"%[price/1000000,forecast.x,forecast.y,pair(s,int(forecast.w))]
+			info = "Matching colours   •   24% less load"
+			if W.running(s,0) or W.running(s,1): info = "Queued yarn saves load when colours align"
+			if not W.can_sweep(s,held-10): tip = "No space on both bobbins"
+			elif s.brass<price: tip = "Need %dM brass to thread both"%(price/1000000)
+			elif forecast.z<=0.: tip = "Both would stall   •   Release to cancel"
+		else:
+			info = action+"   •   Match −24%"
+			if hit(g,g.north.pointer)<0: tip = action+"   •   Release away to cancel"
+	elif n<W.SIZE and held<0 and not W.active(s) and not card_ready and n<W.copy_at(s):
+		var dye := W.suggested_yarn(s)
+		if dye>=0:
+			tip = "Drag %s to one bobbin, then across to the other   •   %dM"%[W.YARN[dye],2*W.PRICE[dye]/1000000]
+			h.draw_circle(Vector2(811,card(dye).get_center().y),8,h.INK)
+			h.draw_circle(Vector2(811,card(dye).get_center().y),5,TEXT[dye])
 	if n==W.SIZE:
 		h.panel(812,521,395,52,h.PANEL,h.GOLD,11)
 		h.label(812,553,"Set the stars   •   Astrolabes [Q]",18,h.GOLD,true,395)

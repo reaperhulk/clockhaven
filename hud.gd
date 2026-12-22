@@ -4993,7 +4993,7 @@ func controls_menu():
 				"Drag yarn to a diamond. Match the upper band for trade or use a contrasting colour to ease the load."]
 			control_section(670,175,"Starloom   [W]",[
 				["Yarn → wheel","One of each per side"],
-				["Match yarns","24% less load"],
+				["Sweep both","Match yarn for −24%"],
 				["Tap wheel","Brake or resume"],
 				["Ring → ring","Link the tensioners"],
 				["Yarn → diamond","Trade or lower tension"],
