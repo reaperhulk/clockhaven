@@ -121,6 +121,9 @@ func run():
 	if section=="prism" and "--press" in args:
 		section = "heliograph"
 		await chapter(preload("res://tests/heliograph.gd"))
+		if "--rime" in args:
+			section = "rime"
+			await chapter(preload("res://tests/rime.gd"))
 	report_captures()
 	game.free()
 	await process_frame
@@ -147,6 +150,7 @@ func click(point: Vector2,down: bool,shift := true):
 			"gale": completed = s.Wind.count(s)
 			"prism": completed = s.Prism.count(s)
 			"heliograph": completed = s.Helio.count(s)
+			"rime": completed = s.Rime.count(s)
 			"delta": completed = s.fleet.delta.order.size()
 			"indexing": completed = N.Index.done(s)
 			"dials": completed = s.Dial.count(s)

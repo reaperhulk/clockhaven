@@ -8,6 +8,8 @@ const RATIO := [24./84.,-24./60.]
 const LEVELS := ["Pier","Workshop","Gallery","Roof","Lantern"]
 const TOTAL := 60
 const HOME := 24
+const TRAINING := 5
+const TENSION := .12
 const STEP := TAU/32.
 
 static func open(s) -> bool:
@@ -96,8 +98,11 @@ static func route(s,i: int,mode: int) -> Dictionary:
 static func cycles(job: Dictionary) -> float:
 	return absf(job.steps)/32.+job.hoist
 
+static func crane_torque(job: Dictionary) -> float:
+	return job.weight*(.68 if job.brace>=0 else 1.)*(.6 if job.has("light") else 1.)
+
 static func effort(s,job: Dictionary) -> float:
-	return job.weight*absf(RATIO[job.mode])*ratio(s)*(.68 if job.brace>=0 else 1.)
+	return crane_torque(job)*absf(RATIO[job.mode])*ratio(s)
 
 static func load_at(s) -> float:
 	return effort(s,s.fleet.rime.jobs.front())
@@ -116,6 +121,7 @@ static func plan(s):
 	h.start = h.travel
 	h.stop = h.start+TAU*cycles(job)/(ratio(s)*absf(RATIO[job.mode]))
 	s.Honey.tune(s)
+	if automatic(s): rig(s)
 
 static func submit(s,i: int,mode: int) -> bool:
 	if not open(s) or s.Honey.pending(s) or mode not in range(2): return false
@@ -147,12 +153,71 @@ static func support(s,i: int) -> bool:
 	var job: Dictionary = r.jobs.front()
 	return job.brace<0 and r.tiers[i]>0 and posmod(job.site-i,12) in [1,11]
 
+static func trained(s) -> int:
+	return s.fleet.rime.get("training",0)
+
+static func automatic(s) -> bool:
+	return s.fleet.rime.get("automatic",false)
+
+static func neighbour(s) -> int:
+	if not active(s): return -1
+	var site: int = s.fleet.rime.jobs[0].site
+	for i in [(site+11)%12,(site+1)%12]:
+		if support(s,i): return i
+	return -1
+
+static func toggle(s) -> bool:
+	if not s.fleet.has("rime") or count(s)>=TOTAL or trained(s)<TRAINING: return false
+	s.fleet.rime.automatic = not automatic(s)
+	if automatic(s): rig(s)
+	return true
+
+# Stop at a shaft angle so a long offline step and a live lift tension
+# the same line at the same position. A stalled lift can brace at once.
+static func trip(s) -> float:
+	if not automatic(s) or neighbour(s)<0: return INF
+	var h: Dictionary = s.fleet.hive
+	return lerpf(h.start,h.stop,TENSION)
+
+static func rig(s):
+	var i := neighbour(s)
+	if i>=0 and can_brace(s): brace(s,i)
+
+# Once all the lifts are booked, the lanterns can heat the frozen
+# winch. This reduces resistance without changing the drum angle.
+static func can_light(s) -> bool:
+	if not active(s): return false
+	var r: Dictionary = s.fleet.rime
+	var job: Dictionary = r.jobs[0]
+	return count(s)+r.jobs.size()==TOTAL and job.brace>=0 and not job.has("light") and progress(s)>=.4
+
+static func light(s,i: int,order: int) -> bool:
+	if order!=count(s) or i not in range(12) or not can_light(s) or s.fleet.rime.tiers[i]!=5: return false
+	s.fleet.rime.jobs[0].light = i
+	s.Honey.tune(s)
+	return true
+
+static func advice(s) -> Array:
+	if not s.fleet.has("rime"): return ["Tap pier 9 or 10","Compare the two crane routes"]
+	var r: Dictionary = s.fleet.rime
+	if can_light(s): return ["Drag a lit lantern to the gold pier","Warm the winch for 40% less torque"]
+	if trained(s)==TRAINING and not r.has("automatic"):
+		return ["Tap Auto brace","Secure each lift at 12% travel"]
+	var i := neighbour(s)
+	if i>=0 and not automatic(s) and can_brace(s):
+		return ["Drag pier %d to %d"%[i+1,r.jobs[0].site+1],"Brace the crane to save 32% torque"]
+	if spare(s): return ["Spend a lift pin","Add a slot or cut load or winch turns"]
+	if not count(s) and not active(s): return ["Tap pier 9 or 10","Drag a gear handle to the pier"]
+	if r.jobs.size()>=capacity(s): return ["Crane queue full","Tap a pier to plan the next lift"]
+	return ["Tap a numbered pier","Compare routes, then drag a handle"]
+
 static func can_brace(s) -> bool:
-	return active(s) and (progress(s)>=.12 or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.)
+	return active(s) and (progress(s)>=TENSION-1.e-8 or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.)
 
 static func brace(s,i: int) -> bool:
 	if not support(s,i) or not can_brace(s): return false
 	s.fleet.rime.jobs[0].brace = i
+	if not automatic(s): s.fleet.rime.training = mini(TRAINING,trained(s)+1)
 	s.Honey.tune(s)
 	return true
 

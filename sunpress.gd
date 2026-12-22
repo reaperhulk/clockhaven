@@ -348,7 +348,7 @@ func compare(s,dt: float):
 		key = []
 		times.clear()
 		return
-	var current := [n,mask,f.printed,f.jobs.duplicate(),f.get("reserve"),s.brass>=H.FOIL,
+	var current := [n,mask,f.printed,f.jobs.duplicate(),f.get("reserve"),s.brass>=H.FOIL,H.heated(s),
 		s.drive,s.governor,s.couplings[4],s.Honey.gear(s),s.Honey.shifting(s),s.reserve>0.,s.queued_winds]
 	if key!=current:
 		key = current
@@ -369,15 +369,15 @@ func press(game,p: Vector2) -> bool:
 			return true
 		return false
 	pressed = n
+	if not side and H.can_focus(game.state):
+		exposure = H.count(game.state)
+		if source_point(game,maxi(0,exposure-H.TOTAL+2)).distance_to(p)<31:
+			held = 27
+			return true
 	if not side and H.reserved(game.state):
 		held = 28 if HINT.has_point(p) else hit(game,p)
 		if held<30 and held!=28: held = -1
 		return true
-	if not side and H.can_focus(game.state):
-		exposure = H.count(game.state)
-		if source_point(game,exposure-H.TOTAL+2).distance_to(p)<31:
-			held = 27
-			return true
 	held = 51 if side else hit(game,p)
 	preview = -1
 	if held in range(25):
@@ -410,7 +410,8 @@ func release(game,p: Vector2):
 			game.save()
 		return
 	if a==27:
-		if receiver(game,exposure-H.TOTAL+2).distance_to(p)<32 and H.focus(s,exposure):
+		if receiver(game,maxi(0,exposure-H.TOTAL+2)).distance_to(p)<32 and H.focus(s,exposure):
+			sync(game.north,s)
 			game.play_sound(game.SEAT,-6.)
 			game.save()
 		return
@@ -443,6 +444,14 @@ func release(game,p: Vector2):
 	until = 0
 	game.save()
 
+func guide_heat(h,g,i: int):
+	var a := source_point(g,i)
+	var b := receiver(g,i)
+	h.ring(a,24,h.GOLD)
+	h.ring(b,20,h.MINT)
+	var to: Vector2 = g.north.pointer if held==27 else b
+	if to.distance_squared_to(a)>16.: g.north.arrow(h,a,to,h.GOLD)
+
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -453,7 +462,7 @@ func overlay(h) -> Array:
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(814,158,"Heliograph",26,h.WHITE,true)
 	if n<H.TOTAL:
-		var reward := "Heat at 8 prints" if f.printed<8 else "Rimeworks at 24"
+		var reward := "Heat at 4 prints" if f.printed<4 else ("Auto heat at 8" if f.printed<8 else "Rimeworks at 24")
 		h.label(1013,158,reward,17,h.GOLD,false,190)
 		var stars: Array = H.PLATES[n][3]
 		var lit := 0
@@ -472,7 +481,7 @@ func overlay(h) -> Array:
 		var full: bool = f.jobs.size()==2
 		var booked := H.reserved(s)
 		var ready: bool = trace.solved and shown==mask
-		var quoted: bool = ready and times.size()==2 and key and key[0]==n and key[2]==f.printed and key[4]==f.get("reserve") and key[5]==(s.brass>=H.FOIL)
+		var quoted: bool = ready and times.size()==2 and key and key[0]==n and key[2]==f.printed and key[4]==f.get("reserve") and key[5]==(s.brass>=H.FOIL) and key[6]==H.heated(s)
 		if held in range(25):
 			note = "Path complete" if trace.solved else "Preview   •   Follow the reflected beam"
 			label = "Release to turn   •   Slide away to cancel" if preview>=0 else "Release to keep the original path"
@@ -481,7 +490,12 @@ func overlay(h) -> Array:
 			var metal := "Foil" if f.reserve else "Copper"
 			note = metal+" reserved   •   Feeds at the next opening"
 			label = "Cancel and refund 4M brass" if f.reserve else "Cancel copper reservation"
-			tip = "Beam focused   •   40% less pressure until this print finishes" if H.heated(s) else "Print eight plates to soften the press with a reserved beam"
+			tip = "Four prints unlock the heat beam   •   Eight unlock automatic heat"
+			if H.heated(s): tip = "Beam focused   •   40% less pressure until this print finishes"
+			elif H.can_focus(s):
+				guide_heat(h,g,0)
+				tip = "Drag gold light to the teal rim   •   Cut press torque by 40%"
+			elif f.printed>=4: tip = "At 40% drag gold light to teal to soften this plate"
 		elif ready:
 			label = "Drag the teal eye to reserve a plate" if full else "Drag the teal eye to a plate"
 			note = "Finish times include the queue" if f.jobs else "Choose a plate to start printing"
@@ -527,8 +541,6 @@ func overlay(h) -> Array:
 		tip = "Printing the final plates" if H.active(s) else "The heliograph is complete   •   V to inspect the sun dial"
 	if n==H.TOTAL and H.active(s):
 		var i: int = f.printed-H.TOTAL+2
-		var a := source_point(g,i)
-		var b := receiver(g,i)
 		var ready := H.can_focus(s)
 		var hot := H.heated(s)
 		var label := "Focus at 40%%   •   Plate %d"%(f.printed+1)
@@ -536,10 +548,7 @@ func overlay(h) -> Array:
 			label = "Focused   •   40% less press torque"
 			tip = "Auto can trade the saved torque for more speed" if s.Honey.shifting(s) else "Less torque needed   •   Check a faster gear"
 		elif ready:
-			h.ring(a,24,h.GOLD)
-			h.ring(b,20,h.MINT)
-			var to: Vector2 = g.north.pointer if held==27 else b
-			if to.distance_squared_to(a)>16.: g.north.arrow(h,a,to,h.GOLD)
+			guide_heat(h,g,i)
 			label = "Drag the gold light to the teal rim"
 			tip = "Focus heat to soften the plate   •   Printing continues on its own"
 		h.panel(814,352,391,86,h.PANEL,h.MINT if hot else h.GOLD,12)

@@ -1610,6 +1610,7 @@ func tick(game, delta: float):
 		foundry.sounded = game.state.Ember.count(game.state)
 	else: foundry.sounded = -1
 	if ridge.inside:
+		ridge.compare(game,delta)
 		var n: int = game.state.Rime.count(game.state)
 		if ridge.prior>=0 and n>ridge.prior: game.play_sound(game.BELL,-8.)
 		ridge.prior = n

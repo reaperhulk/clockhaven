@@ -124,6 +124,7 @@ static func cancel(s) -> bool:
 	var hot := heated(s)
 	if s.fleet.helio.reserve: s.brass += FOIL
 	s.fleet.helio.erase("reserve")
+	s.fleet.helio.erase("heated")
 	if hot: s.Honey.tune(s)
 	return true
 
@@ -133,10 +134,10 @@ static func feed(s,foil: bool) -> bool:
 
 static func advice(s) -> Array:
 	if not s.fleet.has("helio"): return ["Turn mirrors to light every star","Guide the beam to the teal eye"]
+	if can_focus(s): return ["Drag gold light to teal","Soften the plate to reduce load"]
 	if reserved(s): return ["Next plate reserved","Tap Cancel to release the draft"]
 	var n := draft(s)
 	if n==TOTAL:
-		if can_focus(s): return ["Drag gold light to teal","Soften the plate to reduce load"]
 		return ["Print the last plates","The dial opens the Rimeworks"]
 	if trace(n,s.fleet.helio.mask).solved:
 		if s.fleet.helio.jobs.size()==2: return ["Drag the eye to reserve a plate","It feeds when the press frees a slot"]
@@ -144,7 +145,9 @@ static func advice(s) -> Array:
 	return ["Hold a mirror to preview its turn","Light every star and reach the teal eye"]
 
 static func can_focus(s) -> bool:
-	return active(s) and draft(s)==TOTAL and not heated(s) and progress(s)>=.4
+	# Lamp four is fully raised after the fourth print. Automatic heat
+	# takes over on reservations after the eighth.
+	return active(s) and (draft(s)==TOTAL or (reserved(s) and count(s)>=4)) and not heated(s) and progress(s)>=.4
 
 static func focus(s,plate: int) -> bool:
 	if count(s)!=plate or not can_focus(s): return false

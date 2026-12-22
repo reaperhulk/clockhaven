@@ -41,6 +41,7 @@ func check_save(s):
 		# ConfigFile rounds floating point angles and hoist lengths.
 		var saved: Dictionary = a.fleet.rime
 		var live: Dictionary = s.fleet.rime
+		assert(R.trained(a)==R.trained(s) and R.automatic(a)==R.automatic(s))
 		for field in ["order","tiers","mode","pins"]: assert(saved[field]==live[field])
 		assert(saved.jobs.size()==live.jobs.size())
 		for j in live.jobs.size():
@@ -87,13 +88,46 @@ func clearances(b):
 	# Clear the tallest lantern while carrying the deepest module.
 	for j in 5: assert(5.77-(b.HEIGHT[j+1]-b.HEIGHT[j])>b.HEIGHT[-1])
 
+var predictions := 0
+var secured := {}
+
+func routes(t,b,s,i: int):
+	var funds: float = s.brass
+	var state: Dictionary = s.fleet.rime.duplicate(true)
+	var p: Vector2 = b.point(t.game,i)
+	t.pull(p,p)
+	b.finish_request()
+	b.compare(t.game,0.)
+	b.finish_request()
+	assert(b.quotes.size()==2 and b.site==i and state==s.fleet.rime and s.brass==funds)
+	for k in 2:
+		var trial = s.simulation_copy()
+		assert(R.submit(trial,i,k))
+		var estimate = b.quotes[k]
+		var dt: float = estimate.seconds
+		if not is_finite(dt):
+			trial.advance_offline(900.)
+			assert(R.active(trial))
+			continue
+		assert(estimate.drive.y>0.)
+		if not state.jobs:
+			assert(estimate.drive.is_equal_approx(trial.Honey.forecast(trial,trial.Honey.gear(trial))))
+			var stopped = s.simulation_copy()
+			stopped.couplings[4] = 0
+			assert(is_inf(stopped.crane_forecast(i,k).seconds))
+		trial.advance_offline(dt-.04)
+		assert(R.active(trial) and trial.fleet.rime.jobs.size()==1)
+		trial.advance(.08)
+		assert(not R.active(trial))
+		predictions += 1
+
 func play(t):
 	var start: float = t.elapsed
 	var g = t.game
 	var s = g.state
 	var b = t.map.ridge
 	var fast: bool = t.decision==1.
-	if fast: t.key(KEY_N)
+	if fast and "--rime" not in OS.get_cmdline_user_args(): t.key(KEY_N)
 	else:
 		t.key(KEY_H)
 		t.settle()
@@ -107,8 +141,11 @@ func play(t):
 	var poor = s.simulation_copy()
 	poor.brass = 0.
 	assert(not R.submit(poor,8,1))
+	var auto := "--auto-brace" in OS.get_cmdline_user_args()
+	if auto: assert(not R.toggle(s))
 	var pins := 0
 	var braces := 0
+	var heated := 0
 	var modes := [0,0]
 	var checked := false
 	var refunded := false
@@ -121,7 +158,18 @@ func play(t):
 			t.pull(b.card(k).get_center(),b.card(k).get_center())
 			assert(R.spare(s)==0)
 			pins += 1
+		if auto and braces==5 and not R.automatic(s):
+			assert(R.trained(s)==5 and g.survey.goal(s,19,-1)==R.advice(s))
+			var button: Vector2 = b.RIG.get_center()
+			t.pull(button,b.card(0).get_center())
+			assert(not R.automatic(s))
+			await t.capture("rig-unlock")
+			t.pull(button,button)
+			assert(R.automatic(s))
 		if fast and R.active(s) and R.progress(s)>=.12:
+			if R.automatic(s):
+				assert(r.jobs[0].brace>=0)
+				if n>5: secured[n] = true
 			for i in 12:
 				if not R.support(s,i): continue
 				var load_before := R.load_at(s)
@@ -129,6 +177,19 @@ func play(t):
 				assert(is_equal_approx(R.load_at(s),load_before*.68))
 				braces += 1
 				break
+		if auto and R.can_light(s):
+			var source: int = r.tiers.find(5)
+			var u := R.progress(s)
+			var load := R.load_at(s)
+			assert(source>=0 and not R.light(s,source,n-1))
+			if not heated: await t.capture("light-ready")
+			t.pull(b.point(g,source),b.point(g,r.jobs[0].site))
+			assert(is_equal_approx(R.progress(s),u) and is_equal_approx(R.load_at(s),load*.6))
+			assert(not R.can_light(s))
+			if not heated:
+				check_save(s)
+				await t.capture("lit-winch")
+			heated += 1
 		var booked: int = R.count(s)+r.jobs.size()
 		if booked<60 and r.jobs.size()<(R.capacity(s) if fast else 1):
 			t.wait_for_drive(t.decision)
@@ -138,7 +199,11 @@ func play(t):
 			assert(i>=0 and b.hit(g,b.point(g,i))==i)
 			var price := R.cost(i,R.projected(s,i))
 			var before: float = s.brass
-			if booked==0:
+			if auto:
+				await routes(t,b,s,i)
+				if booked in [0,12,32]:
+					await t.capture("routes%d"%booked)
+			elif booked==0:
 				t.pull(b.point(g,i),b.point(g,i))
 				assert(b.site==i)
 				await t.capture("compare")
@@ -175,10 +240,16 @@ func play(t):
 			motion(t,.3)
 		else: motion(t,1.)
 	assert(checked and pins==9 and R.count(s)==60 and not R.active(s))
-	assert(not fast or (braces>45 and modes.min()>0 and refunded))
+	assert(not fast or ((braces>45 or auto) and modes.min()>0 and refunded))
+	if auto:
+		print("Rime rigging | ",predictions," predictions | ",secured.size()," automatic braces | ",braces," manual")
+		assert(braces==5 and secured.size()==54 and predictions>=100 and not R.toggle(s))
+		assert(heated>=4)
+		print("PASS: Rime lanterns ",heated)
 	for i in 12: assert(r.tiers[i]==5 and not R.ready(s,i))
 	var duration: float = t.elapsed-start
-	if fast: assert(duration>640. and duration<760.)
+	if auto: assert(absf(duration-683.30)<6.)
+	elif fast: assert(duration>640. and duration<760.)
 	else: assert(duration>1100. and duration<1350.)
 	await t.capture("lanterns")
 	t.key(KEY_ESCAPE)

@@ -156,6 +156,8 @@ func play(t):
 	var check := "--press" in OS.get_cmdline_user_args()
 	var reserve := check and "--reserve" in OS.get_cmdline_user_args()
 	var booked := 0
+	var early := 0
+	var practice := "--practice" in OS.get_cmdline_user_args()
 	var hot := 0
 	for n in H.TOTAL:
 		assert(b.n==n and not b.trace.solved and not H.submit(s,false))
@@ -218,6 +220,17 @@ func play(t):
 			booked += 1
 			for tick in 200:
 				if not H.reserved(s): break
+				if practice and H.can_focus(s):
+					assert(f.printed>=4 and f.printed<8)
+					if not early: await t.capture("practice")
+					var u := H.progress(s)
+					var load_before := H.load_at(s)
+					t.pull(b.source_point(g,0),b.receiver(g,0))
+					assert(H.heated(s) and b.beams[0].visible and is_equal_approx(u,H.progress(s)))
+					assert(is_equal_approx(load_before*H.HEAT_LOAD,H.load_at(s)))
+					var cancel = s.simulation_copy()
+					assert(H.cancel(cancel) and not H.heated(cancel))
+					early += 1
 				t.wait_for_drive(.5)
 			assert(f.jobs.size()==2 and f.jobs.back()==bool(k) and not H.heated(s))
 		assert(H.draft(s)==n+1,str([n,b.held,f,b.trace]))
@@ -273,7 +286,11 @@ func play(t):
 	assert(b.face.visible and not b.sockets.visible and b.face.get_parent()==b.gears.back())
 	if t.crown>0: assert(absf(t.elapsed-start-(536.32 if assist else 541.92 if fast else 711.52))<4.)
 	if reserve:
-		assert(booked>=12 and hot>=8 and absf(t.elapsed-start-497.22)<5.)
+		assert(booked>=12 and hot>=8)
+		if practice:
+			assert(early==4 and t.elapsed-start<497.22)
+			print("PASS: Guided heat ",early)
+		else: assert(absf(t.elapsed-start-497.22)<5.)
 		print("PASS: Press reservations ",booked," heated ",hot)
 	await t.capture("press24")
 	t.key(KEY_V)

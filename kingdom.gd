@@ -1724,6 +1724,23 @@ const WATCH_DOCK := -5
 const WATCH_CHORD := -6
 const WATCH_PRISM := -7
 const WATCH_HELIO := -8
+const WATCH_RIME := -9
+
+class CraneQuote extends StageQuote:
+	var drive := Vector3.ZERO
+	func sample(s):
+		if drive==Vector3.ZERO and s.fleet.rime.jobs.size()==1:
+			drive = Honey.forecast(s,Honey.gear(s))
+
+# Preserve the actual queue, clutch, acceleration and automatic rigging.
+# Read the drive when this lift starts, after all preceding handoffs.
+func crane_forecast(site: int,mode: int) -> CraneQuote:
+	var quote := CraneQuote.new()
+	var trial = simulation_copy()
+	if not trial.couplings[4] or not Rime.submit(trial,site,mode): return quote
+	quote.sample(trial)
+	trial._integrate(28800.,WATCH_RIME,quote)
+	return quote
 
 # Include all waiting plates and a reserved draft. Never assume the
 # player will wind again or focus the last two plates by hand.
@@ -2696,6 +2713,9 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		# Commit the entire shaft stroke before returning a forecast.
 		# Another lift can change cam or finish on the same stroke.
 		var reached := watch==WATCH_NORTH and north_site<0
+		if watch==WATCH_RIME:
+			reached = not Rime.active(self)
+			if not reached: (estimate as CraneQuote).sample(self)
 		if watch==WATCH_HELIO: reached = not Helio.active(self)
 		if watch==WATCH_PRISM: reached = not Prism.active(self)
 		if watch==WATCH_DOCK: reached = Air.total(self)>estimate.parts

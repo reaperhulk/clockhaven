@@ -14,6 +14,7 @@ const ICE := Color("97e5ea")
 const PAINT := [Color("18747c"),Color("a3442c"),Color("434780")]
 const HEIGHT := [.28,.76,1.83,2.44,3.53,4.41]
 const LINK := Rect2(814,360,391,46)
+const RIG := Rect2(1003,128,202,43)
 const BRAKE := Rect2(814,522,392,46)
 var root: Node3D
 var line := []
@@ -38,6 +39,7 @@ var side := false
 var held := -1
 var prior := -1
 var site := -1
+var lifted := -1
 var last_order: Array = [-1]
 var status := ""
 var until := 0
@@ -341,6 +343,9 @@ func press(game,p: Vector2) -> bool:
 	if side:
 		held = 51
 		return true
+	if RIG.has_point(p) and R.count(game.state)<R.TOTAL:
+		held = 41
+		return true
 	if BRAKE.has_point(p):
 		held = 40
 		return true
@@ -353,6 +358,7 @@ func press(game,p: Vector2) -> bool:
 			held = 44+k
 			return true
 	held = hit(game,p)
+	lifted = R.count(game.state)
 	return true
 
 func warn(text: String):
@@ -372,7 +378,13 @@ func release(game,p: Vector2):
 	if a<0 or not inside: return
 	var i := hit(game,p)
 	var r: Dictionary = s.fleet.rime
-	if a in [20,21]:
+	if a==41:
+		if not RIG.has_point(p): return
+		if not R.toggle(s):
+			warn("Drag a teal neighbour to the gold pier on five lifts")
+			return
+		warn("Automatic lines at 12% travel" if R.automatic(s) else "Manual bracing   •   Existing line stays attached")
+	elif a in [20,21]:
 		if i<0 or i>=12: return
 		if not R.submit(s,i,a-20):
 			if r.jobs.size()>=R.capacity(s): warn("Queue full   •   Refund the last lift or let one finish")
@@ -385,8 +397,12 @@ func release(game,p: Vector2):
 		if i==a:
 			site = a if R.ready(s,a) else -1
 			return
-		if not r.jobs or i!=r.jobs.front().site or not R.brace(s,a): return
-		warn("Guy line secured   •   32% less torque")
+		if lifted!=R.count(s) or not r.jobs or i!=r.jobs.front().site: return
+		if R.light(s,a,lifted):
+			warn("Winch warmed   •   40% less crane torque")
+		elif R.brace(s,a):
+			warn("Auto brace unlocked   •   Tap to enable" if R.trained(s)==R.TRAINING and not r.has("automatic") else "Guy line secured   •   32% less torque")
+		else: return
 	elif a in range(30,33):
 		if not card(a-30).has_point(p) or not R.pin(s,a-30):
 			warn("Earn a pin every six lifts   •   Three per upgrade")
@@ -401,6 +417,51 @@ func release(game,p: Vector2):
 			s.Honey.shift(s,a-44)
 	game.play_sound(game.LATCH if a>=30 else game.SEAT,-6.)
 	game.save()
+
+class Paths:
+	var key: Array
+	var forecasts := []
+	func run(trial,i: int):
+		for k in 2: forecasts.append(trial.crane_forecast(i,k))
+
+var task := -1
+var pending: Paths
+var key := []
+var quotes := []
+var refresh := 0.
+
+func finish_request():
+	if task<0: return
+	WorkerThreadPool.wait_for_task_completion(task)
+	task = -1
+	if key==pending.key: quotes = pending.forecasts
+	pending = null
+
+func selected(game) -> int:
+	var i := hit(game,game.north.pointer) if held in [20,21] else site
+	return i if i in range(12) and R.ready(game.state,i) else -1
+
+func compare(game,dt: float):
+	if task>=0 and WorkerThreadPool.is_task_completed(task): finish_request()
+	var s = game.state
+	var i := selected(game)
+	var r: Dictionary = s.fleet.rime
+	if side or i<0 or r.jobs.size()>=R.capacity(s) or s.brass<R.cost(i,R.projected(s,i)):
+		key = []
+		quotes = []
+		return
+	var current := [i,R.count(s),r.jobs.duplicate(true),r.pins.duplicate(),R.automatic(s),
+		s.drive,s.governor,s.couplings[4],s.Honey.gear(s),s.Honey.shifting(s),s.reserve>0.,s.queued_winds]
+	if current!=key:
+		key = current
+		quotes = []
+		refresh = 0.
+	refresh -= dt
+	if task>=0 or refresh>0.: return
+	refresh = .3
+	pending = Paths.new()
+	pending.key = key
+	task = WorkerThreadPool.add_task(pending.run.bind(s.simulation_copy(),i),false,"Rimeworks routes")
 
 func preview(h,chosen: int):
 	var g = h.game
@@ -428,8 +489,11 @@ func overlay(h) -> Array:
 	var title := "Rimeworks   •   %d / 60 lifts"%n
 	if side: return [title,"V or tap to return to the crane"]
 	var help := "Drag a gear handle to a numbered pier   •   Tap a pier to compare routes"
-	var chosen := hit(g,g.north.pointer) if held in [20,21] else site
-	if chosen not in range(12) or not R.ready(s,chosen): chosen = -1
+	var chosen := selected(g)
+	var full: bool = r.jobs.size()>=R.capacity(s)
+	var quoted: bool = chosen>=0 and quotes.size()==2 and key and key[0]==chosen and key[1]==n and key[2]==r.jobs and key[3]==r.pins and key[4]==R.automatic(s)
+	if not n and not r.jobs: help = "Tap pier 9 or 10   •   Drag a gear handle to your chosen pier"
+	if full: help = "Queue full   •   Tap a pier to plan the next lift"
 	var active: int = r.jobs[0].site if r.jobs else -1
 	if chosen>=0: preview(h,chosen)
 	if active>=0 and r.jobs[0].brace>=0:
@@ -438,15 +502,23 @@ func overlay(h) -> Array:
 		h.draw_line(a,p,h.INK,6,true)
 		h.draw_dashed_line(a,p,h.MINT,3,8,true,true)
 		help = "Braced from pier %d   •   32%% less crane torque"%(r.jobs[0].brace+1)
+	var lighting := R.can_light(s)
+	if active>=0 and r.jobs[0].has("light"):
+		var src := point(g,r.jobs[0].light)
+		var dst := point(g,active)
+		h.draw_line(src,dst,Color(1.,.66,.12,.32),9,true)
+		h.draw_line(src,dst,h.GOLD,2,true)
+		help = "Winch warmed   •   40% less crane torque"
 	var assist := false
 	for i in 12:
 		var p := point(g,i)
-		var can := R.support(s,i) and R.can_brace(s)
+		var can := not R.automatic(s) and R.support(s,i) and R.can_brace(s)
 		if r.tiers[i]==5:
 			var tip: Vector2 = g.screen_point(root.global_position+place(i)+U*3.8)
 			for size in [19,13,8]:
 				h.draw_circle(tip,size,Color(1.,.74,.18,.13))
 			h.draw_circle(tip,4,Color("fffbc0"))
+		if lighting and r.tiers[i]==5: h.ring(p,26,h.MINT)
 		if can:
 			h.ring(p,31,h.MINT)
 			assist = true
@@ -456,7 +528,11 @@ func overlay(h) -> Array:
 			var tint: Color = h.GOLD if i==active or i==chosen else h.WHITE
 			h.draw_circle(p,18,h.INK)
 			h.label(p.x-18,p.y+6,str(i+1),17,tint,true,36)
-	if assist: help = "Drag a teal neighbour to the gold pier to brace the crane"
+	if lighting:
+		help = "Drag a lit lantern to the gold pier   •   Warm the winch for 40% less torque"
+	elif assist: help = "Drag a teal neighbour to the gold pier   •   32% less crane torque"
+	elif R.trained(s)==R.TRAINING and not r.has("automatic"): help = "Auto brace unlocked   •   Tap to secure future lifts at 12% travel"
+	elif R.spare(s): help = "Spend a pin   •   Add a queue slot, lighten the load or shorten the hoist"
 	for k in 2:
 		var p := lever(g,k)
 		var tint: Color = h.MINT if k==0 else h.GOLD
@@ -465,10 +541,20 @@ func overlay(h) -> Array:
 		h.label(p.x-30,p.y+6,"2/7" if k==0 else "−2/5",17,tint,true,60)
 	if held in [20,21]:
 		g.north.arrow(h,lever(g,held-20),g.north.pointer,h.MINT if held==20 else h.GOLD)
-	if held in range(12) and R.support(s,held): g.north.arrow(h,point(g,held),g.north.pointer,h.MINT)
+	if held in range(12) and (R.support(s,held) or (lighting and r.tiers[held]==5)): g.north.arrow(h,point(g,held),g.north.pointer,h.MINT)
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(814,158,"Rimeworks",26,h.WHITE,true)
+	if n<R.TOTAL:
+		var trained := R.trained(s)
+		var text := "Brace   %d / %d"%[trained,R.TRAINING] if trained<R.TRAINING else ("Auto brace   On" if R.automatic(s) else "Auto brace   Off")
+		var ink: Color = h.MINT if R.automatic(s) else (h.GOLD if trained==R.TRAINING else h.FAINT)
+		h.panel(RIG.position.x,RIG.position.y,RIG.size.x,RIG.size.y,h.PANEL,ink,12)
+		h.label(RIG.position.x,156,text,17,ink,true,RIG.size.x)
 	var desc := "Ring brake or carrier brake"
+	if active>=0 and r.jobs[0].brace>=0:
+		var job: Dictionary = r.jobs[0]
+		var before: float = job.weight*(.68 if job.has("light") else 1.)
+		desc = "Crane   %.1f → %.1f N·m   •   %s"%[before,R.crane_torque(job),"Warm" if job.has("light") else "Braced"]
 	if chosen>=0:
 		var level := R.projected(s,chosen)
 		desc = "Pier %d   •   %s   •   %.1fM brass"%[chosen+1,R.LEVELS[level],R.cost(chosen,level)/1000000.]
@@ -478,23 +564,42 @@ func overlay(h) -> Array:
 		var value: String = ["2/7   •   Counterclockwise, stronger","−2/5   •   Clockwise, faster"][k]
 		if chosen>=0:
 			var job := R.route(s,chosen,k)
-			var v := R.forecast(s,job)
 			var label := "2/7" if k==0 else "−2/5"
-			value = "%s   •   %.0f°   •   %.1f / %.1f N·m   •   ~%.0f s"%[label,absf(job.steps)*360./32.,v.x,v.y,v.z]
-			if v.y==0.: value = label+"   •   Overloaded, brace at start"
+			value = "%s   •   %.0f°"%[label,absf(job.steps)*360./32.]
+			if full: value += "   •   Queue full"
+			elif s.brass<R.cost(chosen,job.tier): value += "   •   Need "+h.amount(ceili(R.cost(chosen,job.tier)-s.brass))+" brass"
+			elif quoted:
+				var drive: Vector3 = quotes[k].drive
+				if drive!=Vector3.ZERO: value += "   •   %.1f / %.1f N·m"%[drive.x,drive.y]
+				value += "   •   ~"+h.duration_text(quotes[k].seconds) if is_finite(quotes[k].seconds) else "   •   Stall"
+			else: value += "   •   Comparing routes"
 		h.label(814,225+k*31,value,17,h.MINT if k==0 else h.GOLD)
-	h.label(814,301,"Upgrades   •   %d spare pins"%R.spare(s),17,h.FAINT)
+	var pins := "Next pin in %d lifts"%(6-n%6) if n<54 else "All pins earned"
+	if n%6==5 and n<54: pins = "Next lift earns a pin"
+	if R.spare(s): pins = "Spend a pin   •   +1 slot or −11% load or turns"
+	h.label(814,301,pins,17,h.FAINT)
 	for k in 3:
 		var p := card(k).position
 		h.panel(p.x,p.y,124,77,h.PANEL,h.GOLD if R.spare(s) and r.pins[k]<3 else h.EDGE,12)
 		h.label(p.x,p.y+28,["Queue","Load","Winch"][k],17,h.WHITE,true,124)
-		h.label(p.x,p.y+57,["+%d slots"%r.pins[0],"−%d%%"%(11*r.pins[1]),"−%d%%"%(11*r.pins[2])][k],16,h.MINT,false,124)
+		var bonus := ["+1 slot","−11%","−11%"][k] as String
+		if r.pins[k]>0: bonus = ("+%d slot%s"%[r.pins[k],"s" if r.pins[k]>1 else ""]) if k==0 else "−%d%%"%(11*r.pins[k])
+		else: bonus = "Next "+bonus
+		h.label(p.x,p.y+57,bonus,16,h.MINT if r.pins[k]>0 else h.FAINT,false,124)
 	var info := "Select a pier beside the inlet"
 	if r.jobs:
 		var j: Dictionary = r.jobs[0]
 		info = "Pier %d   •   %s   •   %d%%   •   %d / %d queued"%[j.site+1,R.LEVELS[j.tier],R.progress(s)*100,r.jobs.size()-1,R.capacity(s)-1]
 	elif n: info = "Ready for another lift" if n<60 else "The ridge is restored"
-	if chosen>=0: info = "Best gears   •   Required / available torque"
+	if chosen>=0:
+		info = "Lift start   •   Required / available torque"
+		if full: info = "Wait for a slot or refund the last lift"
+		elif quoted and is_finite(quotes[0].seconds) and is_finite(quotes[1].seconds):
+			var gain: float = quotes[0].seconds-quotes[1].seconds
+			var faster := "−2/5" if gain>0. else "2/7"
+			if absf(gain)>.1:
+				var cue := "Times include queued lifts" if r.jobs else "Drag the handle to pier %d"%(chosen+1)
+				help = "%s saves ~%s   •   %s"%[faster,h.duration_text(absf(gain)),cue]
 	h.label(814,444,info,18,h.GOLD,true)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	h.label(814,488,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
@@ -507,7 +612,7 @@ func overlay(h) -> Array:
 		h.label(814,552,"Emberfall   [E]",18,h.GOLD,true,392)
 		help = "All lifts complete   •   E to open Emberfall"
 	if v.z<=0. and r.jobs and not assist: help = "Stalled   •   Choose 24 → 40 and press 1"
-	if n<60 and held<0 and Time.get_ticks_msec()<until: help = status
+	if n<60 and not lighting and chosen<0 and held<0 and Time.get_ticks_msec()<until: help = status
 	for k in 4:
 		var box: Rect2 = g.north.organ.button(k+4)
 		var on: bool = s.Honey.shifting(s) if k==3 else k==s.Honey.gear(s)

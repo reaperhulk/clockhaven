@@ -5025,8 +5025,8 @@ func controls_menu():
 				["V","See the whole district"]])
 		elif game.north.ridge.inside:
 			advice = [
-				"Tap a pier to compare both paths. Check the live drive before choosing a faster or stronger lift.",
-				"After 12% travel, pull a teal neighbour onto the gold pier to brace it."]
+				"Tap a pier for finish times including the queue. Drag either handle to book the lift.",
+				"Five braces unlock Auto brace. Once all lifts are booked, drag a lit lantern to a braced pier at 40%."]
 			control_section(670,175,"Rimeworks   [N]",[
 				["Tap pier","Compare both routes"],
 				["Drag handle","Book the numbered pier"],
@@ -5044,7 +5044,7 @@ func controls_menu():
 				["Teal eye","Drag to choose a plate"],
 				["Copper","Free and lighter"],
 				["Foil","Faster, heavier, 4M brass"],
-				["Queue","Plan during printing"],
+				["Queue","Reserve to focus after 4 prints"],
 				["Last two plates","Drag gold light to teal at 40%"]])
 		elif game.north.fjord.inside:
 			advice = [
