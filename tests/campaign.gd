@@ -511,6 +511,7 @@ func check_roller():
 		var batch := s.yield_per_turn()
 		var path = s.compare_pairs(site).paths[0][0]
 		var offline = s.simulation_copy()
+		var full_bonus: float = s.jobs[site+3].handoff*s.roller_batch()/TAU
 		assert(not s.roller_region())
 		s.advance(path.seconds+0.01)
 		assert(s.roller_region()==site and is_equal_approx(s.yield_per_turn(),batch*2))
@@ -521,11 +522,24 @@ func check_roller():
 		assert(is_equal_approx(s.brass-cash,delta*batch*4/(3*TAU)))
 		offline.advance_offline(path.seconds+0.51)
 		assert(is_equal_approx(offline.brass,s.brass))
+		var paid: float = s.jobs[site+3].stamped
+		assert(is_equal_approx(paid,offline.jobs[site+3].stamped))
+		assert(is_equal_approx(paid,full_bonus-s.jobs[site+3].left*s.roller_batch()/TAU))
+		var cfg := ConfigFile.new()
+		for key in s.SAVE_KEYS: cfg.set_value("town",key,s.get(key))
+		var copy := ConfigFile.new()
+		assert(copy.parse(cfg.encode_to_text())==OK)
+		var resumed := State.new()
+		resumed.restore_config(copy,0.)
+		assert(is_equal_approx(resumed.jobs[site+3].stamped,paid))
+		assert(resumed.fit(site,1))
+		resumed.advance(60)
+		assert(is_equal_approx(resumed.finished_stamps[site+3],paid))
 		s.grip_rim(site)
 		assert(s.roller_region()==0 and s.yield_per_turn()==batch)
 		before = s.shafts[site-1]
 		s.advance(0.5)
-		assert(s.shafts[site-1]==before)
+		assert(s.shafts[site-1]==before and s.jobs[site+3].stamped==paid)
 		s.release_rim(site)
 		while s.jobs.has(site+3):
 			var moved := 0.0
@@ -547,6 +561,7 @@ func check_roller():
 		assert(s.jobs.has(site+3))
 		s.advance(60)
 		assert(not s.roller_region() and not s.jobs.has(site+3))
+		assert(is_equal_approx(s.finished_stamps[site+3],full_bonus))
 	print("PASS: three rollers under motor and hand drive, cam timing, clutch and offline brass")
 
 func _initialize():

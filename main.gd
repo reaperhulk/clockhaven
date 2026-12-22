@@ -3206,7 +3206,10 @@ func finish_builds(before: Array):
 				# is already affordable by the time the pointer comes up.
 				abort_drag()
 				moved = true
-			hud.notify(state.PROJECTS[id-4][state.projects[id-4]-1]+" complete")
+			var receipt: String = state.PROJECTS[id-4][state.projects[id-4]-1]+" complete"
+			var stamped: float = state.finished_stamps.get(id,0.)
+			if stamped>=.005: receipt += "   •   Roller +%s brass"%hud.amount(stamped)
+			hud.notify(receipt)
 			if region == id-3 and state.complete(region): destination = 0
 	if additions & Districts.WEST: destination = 1
 	elif additions & Districts.EAST: destination = 2

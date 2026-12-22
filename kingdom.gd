@@ -861,7 +861,9 @@ func _hand_travel(region: int, radians: float, remaining: float) -> float:
 		# cam reaches the roller, even on a stroke crossing the handoff.
 		if slot==2 and roller_stage(region):
 			var stamped := travel if job.handoff==0 else maxf(0,travel-(job.left-job.handoff))
-			brass += stamped*roller_batch()/TAU
+			var payout := stamped*roller_batch()/TAU
+			brass += payout
+			job.stamped = job.get("stamped",0.)+payout
 		job.left -= travel
 		# A manual stroke can reach the cam boundary between physics
 		# frames. Set the new load before another quote or save.
@@ -1134,6 +1136,8 @@ func next_goal() -> String:
 # Workshop IDs 0–3, then one independent hoist per district.
 # Each hoist adds viscous load until its drum has turned the required angle.
 var jobs := {}
+# Completion notices only. Live stamp totals travel with their job in saves.
+var finished_stamps := {}
 const WORK = [[10,1.1],[13,3.2],[16,4.8],[24,7.2]]
 # Each staged cam specifies angle, initial resistance, fraction at
 # handoff, final resistance and the two named operations. Resistance
@@ -1359,10 +1363,12 @@ const ROLLER_YIELD := 2.0/3.0
 func roller_batch() -> float:
 	return main_batch()*ROLLER_YIELD
 
-func yield_per_turn(after := 0) -> float:
+func rolled_batch(batch: float,roller: int) -> float:
 	# The 24:16 pair produces one extra batch per main shaft turn.
-	var batch := main_batch(after)
-	return batch*(1.0+gearing(2)*ROLLER_YIELD) if roller_region() else batch
+	return batch*(1.0+gearing(2)*ROLLER_YIELD) if roller else batch
+
+func yield_per_turn(after := 0) -> float:
+	return rolled_batch(main_batch(after),roller_region())
 
 # Viscous workshop load in N m s/rad. More machines add bearings, while
 # higher grades share some of the existing line shaft.
@@ -2393,7 +2399,9 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			if g>0: limit = minf(limit,(jobs[id].left-jobs[id].get("handoff",0.0))/g)
 		# Brass is minted by output angle, so funding is another exact
 		# event like reaching the end of a lift, even during offline play.
-		var value := yield_per_turn()/TAU
+		var roller := roller_region()
+		var batch := main_batch()
+		var value := rolled_batch(batch,roller)/TAU
 		if north_site>=0:
 			# A single stroke can straddle docking, payment and a governor
 			# shift. Reprice only its remaining hub arc at the new ratio.
@@ -2426,6 +2434,10 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			angle = limit
 		made += value*angle
 		brass += value*angle
+		if roller:
+			# Track the extra part of the payment already made.
+			var press: Dictionary = jobs[roller+3]
+			press.stamped = press.get("stamped",0.)+(value-batch/TAU)*angle
 		speed = maxf(0,steady + (speed-steady)*exp(-dt/tau))
 		input_angle += angle/r
 		output_angle += angle
@@ -2511,7 +2523,9 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			if id==watch and (change or jobs[id].left<=1e-8): reached = true
 			if jobs[id].left<=1e-8:
 				if id < 4: levels[id] += 1
-				else: projects[id-4] += 1
+				else:
+					projects[id-4] += 1
+					finished_stamps[id] = jobs[id].get("stamped",0.)
 				jobs.erase(id)
 				if waiting:
 					for slot in waiting.keys():
@@ -2661,6 +2675,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 
 func restore_config(cfg: ConfigFile,now: float) -> float:
 	test_clutch(0)
+	finished_stamps.clear()
 	learned_charts = 0
 	guide = -1
 	primed = 0

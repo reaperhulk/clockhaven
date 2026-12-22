@@ -206,6 +206,7 @@ func check_shift_cue(scheduled := false, late := false):
 	assert(hud.purchase_cue(hud.lift_paths[0][0].followup,hud.purchase_gain(s,1)).begins_with("Skyport ready "))
 	var path = hud.lift_paths[0][0]
 	game._process(path.seconds-2)
+	assert(hud.roller_reward(s,1,"Sails")=="Sails   ·   Overdrive stamps ~62 brass")
 	await photo("shift-coming")
 	var spare: Vector2 = game.screen_point(game.island.districts.lines[1].ports[1])
 	if gallery:
@@ -257,6 +258,7 @@ func check_shift_cue(scheduled := false, late := false):
 				assert(die.basis.is_equal_approx(drive.wheels[1][1].basis))
 		assert(not s.cam_slot(1) and worst<0.00001)
 		print("Timed shift | peak pinion step error ",worst," rad")
+		assert(hud.roller_reward(s,1,"Sails").contains("Roller +"))
 		await photo("shift-fired")
 		# Inspect the same die through powered travel, a hand stroke
 		# and the return to the motor. Zoom into the actual bridge.
@@ -282,6 +284,7 @@ func check_shift_cue(scheduled := false, late := false):
 		assert(cap.mesh==fork.selector_castings[3])
 		assert(cap.basis.is_equal_approx(fork.wheels[1][1].basis))
 		assert(is_equal_approx(s.brass-cash,s.roller_batch()*stroke/TAU))
+		assert(hud.roller_reward(s,1,"Sails").begins_with("Hand roller"))
 		await photo("roller-hand")
 		s.release_rim(1)
 		game._process(0)
@@ -327,6 +330,9 @@ func check_shift_cue(scheduled := false, late := false):
 	assert(s.jobs.has(4))
 	game._process(0.04)
 	assert(s.complete(1))
+	assert(hud.message=="Windmill complete   •   Roller +%s brass"%hud.amount(s.finished_stamps[4]))
+	assert(roundi(s.finished_stamps[4])==62)
+	await photo("roller-receipt")
 	game.free()
 
 # Record only the live joint. Leave the motor on during the hand

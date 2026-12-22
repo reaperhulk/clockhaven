@@ -2122,6 +2122,20 @@ func test_dials(s,slot: int):
 		label(center.x-69,265,"Output" if i else "Input",14,FAINT,false,138)
 	label(23,296,"Lift torque up to %.1f N·m"%s.drum_capacity(1,slot),16,WHITE,false,301)
 
+func roller_reward(s,region: int,stage: String) -> String:
+	var job: Dictionary = s.jobs[region+3]
+	var earned: float = job.get("stamped",0.)
+	if s.roller_ready(region):
+		var total := "+%s brass"%amount(earned)
+		if s.roller_engaged(region): return "2× per turn   ·   Roller "+total
+		if s.output_slot(region)==2: return "Hand roller   ·   "+total
+		if earned>0: return "Roller paused   ·   "+total
+	# Only unpassed material can still reach the roller. Quote at today's
+	# batch size, since another workshop can finish during this lift.
+	var remaining: float = job.left if s.roller_ready(region) else job.handoff
+	var estimate: float = remaining*s.roller_batch()/TAU
+	return "%s   ·   Overdrive stamps ~%s brass"%[stage,amount(roundf(estimate) if estimate>=1 else estimate)]
+
 func stages(s, region: int):
 	var id := region+3
 	var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
@@ -2288,11 +2302,7 @@ func stages(s, region: int):
 				var earlier: bool = ready+.05<lift_paths[shift][1-i].ready
 				label(x,y+38,duration_text(ready) if is_finite(ready) else "—",14,GOLD if earlier else FAINT,false,92)
 	if s.roller_stage(region):
-		var roller := "%s   ·   Overdrive earns 2× brass" % spec[5]
-		if s.roller_engaged(region): roller = "Roller on   ·   2× brass per turn"
-		elif s.roller_ready(region) and s.output_slot(region)==2:
-			roller = "Hand roller   ·   %s brass / turn" % amount(s.roller_batch())
-		label(23,bottom,roller,14,GOLD,false,301)
+		label(23,bottom,roller_reward(s,region,spec[5]),14,GOLD,false,301)
 	else:
 		var outcome := key_result(s,region) if not game.winding_hub else ""
 		if outcome: label(23,bottom,outcome,15,MINT if is_finite(key_finish) else GOLD,false,301)
@@ -3191,7 +3201,6 @@ func world():
 		label(489,55,"%s brass" % balance(s.brass),22,WHITE,true)
 		var rolling: bool = s.roller_region()!=0
 		var rate_text := "+%s / sec" % amount(s.rate())
-		if rolling: rate_text += "   ·   2×"
 		label(489,80,rate_text,15,GOLD if rolling else MINT)
 	var winding_text: String = "+%s per 60°" % amount(s.starter_value()) if starter else "Wind spring"
 	if s.starting() and not s.accepts_wind(): winding_text = "Mill funded"
