@@ -4990,7 +4990,7 @@ func controls_menu():
 		elif game.north.loom.inside:
 			advice = [
 				"Link the glowing rings. From bay two, start at teal for −34% load or gold for −22% and +0.35 trade.",
-				"Drag yarn to a diamond. Match the upper band for trade or use a contrasting colour to ease the load."]
+				"Pull from the upper bobbin to the diamond for trade. Use a different yarn to reduce the load."]
 			control_section(670,175,"Starloom   [W]",[
 				["Yarn → wheel","One of each per side"],
 				["Sweep both","Match yarn for −24%"],
@@ -4998,7 +4998,7 @@ func controls_menu():
 				["Ring → ring","Link the tensioners"],
 				["Yarn → diamond","Trade or lower tension"],
 				["Copy → wheel","After %d tapestries"%game.state.Weave.copy_at(game.state)],
-				["3 inlay colours","Card for both from bay 3"]])
+				["3 inlay colours","2× rows, auto in bay 3"]])
 		elif game.north.opal.inside:
 			advice = [
 				"Graft from the row below for the first tree in a new row. Use the same row for the next five.",

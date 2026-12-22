@@ -34,9 +34,9 @@ Once the catalogue is full, graft several trees at once. Hold a ripe opal over t
 
 Start with Dawn. Pause over one bobbin and then the other without releasing. How much would each drop cost? Try cancelling, then thread both in one pass. Can you tell what matching does and what linking the teal rings will unlock?
 
-1. Try to earn a pattern card before the end of bay two. Hold a repeated colour over the diamond. Can you predict what it will cost and whether it will make a new card? After finishing the cloth, how many tapestries are left before you can use your card?
-2. Hold the card over each bobbin and then over the diamond. Which drop would you choose for a faster finish? Which would you choose for more income?
-3. Use the diamond. Can you tell when the first inlay will land and what still needs your hand? Brake a bobbin and resume it. Is the next reward easy to spot?
+1. Try to earn a pattern on the first tapestry. Can you find three free matches without using the yarn cards? When the cloth finishes, where would you pick up its pattern?
+2. Carry that pattern to the next loom. Hold it over each bobbin before dropping it. Can you predict the thread order and tell how to earn another card?
+3. In bay three, try the diamond instead. Can you tell when the first inlay will land and what still needs your hand? Brake a bobbin and resume it. Is the next reward easy to spot?
 4. After another bay, which parts of weaving still feel worth doing yourself?
 
 ## First impressions

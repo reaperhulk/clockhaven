@@ -190,20 +190,27 @@ static func copy_order(s,j: int) -> bool:
 
 # Read the last complete three-colour inlay directly from the cloth
 # history. Older saves receive their cards without migrating any data.
-const CARD_AT := 12
+const AUTO_AT := 12
 const CARD_PRICE := 36000000
 
 static func tricolour(dyes: Array) -> bool:
 	return dyes.size()==3 and 0 in dyes and 1 in dyes and 2 in dyes
 
-static func pattern(s) -> Array:
+static func pattern_source(s) -> int:
 	var inlays: Dictionary = s.fleet.weaving.get("inlays",{})
 	for i in range(count(s)-1,-1,-1):
-		if inlays.has(i) and tricolour(inlays[i]): return inlays[i].duplicate()
-	return []
+		if inlays.has(i) and tricolour(inlays[i]): return i
+		# Hand-fed cards last for one cloth. A fresh three-colour inlay
+		# renews the card. The automatic reader can recall any prior card.
+		if count(s)<AUTO_AT and paired(s,i): break
+	return -1
+
+static func pattern(s) -> Array:
+	var source := pattern_source(s)
+	return s.fleet.weaving.inlays[source].duplicate() if source>=0 else []
 
 static func card_available(s) -> bool:
-	return count(s)>=CARD_AT and count(s)<SIZE and not spool(s,0) and not spool(s,1) and not pattern(s).is_empty()
+	return count(s)>0 and count(s)<SIZE and not spool(s,0) and not spool(s,1) and pattern_source(s)>=0
 
 static func card_preview(s,j: int) -> Vector4:
 	if j not in [0,1] or not card_available(s): return Vector4.ZERO
@@ -212,6 +219,7 @@ static func card_preview(s,j: int) -> Vector4:
 
 static func feed_card(s,j: int,auto_inlay := false) -> bool:
 	if not open(s) or not card_available(s) or s.Honey.pending(s) or s.brass<CARD_PRICE: return false
+	if auto_inlay and count(s)<AUTO_AT: return false
 	if card_preview(s,j).z<=0.: return false
 	var order := pattern(s)
 	if j: order.reverse()
@@ -263,12 +271,13 @@ static func link_at(n: int) -> float:
 	return .5 if n<6 else .34
 
 static func ready(s) -> bool:
-	if not active(s) or s.fleet.weaving.joined & (1<<count(s)): return false
+	if not s.fleet.has("weaving") or count(s)>=SIZE or s.fleet.weaving.joined & (1<<count(s)): return false
 	return minf(progress(s,0),progress(s,1))>=link_at(count(s))
 
 static func join(s,source: int) -> bool:
 	if source not in [0,1] or not ready(s): return false
-	collect(s)
+	var moving := active(s)
+	if moving: collect(s)
 	var w: Dictionary = s.fleet.weaving
 	var kind := style(w.done,source)
 	if kind!=PLAIN:
@@ -276,7 +285,7 @@ static func join(s,source: int) -> bool:
 		w.edges[w.done] = kind
 		if kind==BROCADE: w.brocades = w.get("brocades",0)+1
 	w.joined |= 1<<w.done
-	plan(s)
+	if moving: plan(s)
 	return true
 
 static func embroidery(s) -> int:
@@ -347,18 +356,30 @@ static func next_punch(s) -> float:
 	return INF
 
 static func inlay_slot(s) -> int:
-	if not active(s) or automatic(s): return -1
+	# A completed band leaves its offcut behind even if both queues
+	# have run dry. The next cloth clears the old sockets.
+	if not s.fleet.has("weaving") or count(s)>=SIZE or automatic(s): return -1
 	var w: Dictionary = s.fleet.weaving
 	if not (w.joined & (1<<w.done)): return -1
 	var k: int = w.get("inlays",{}).get(w.done,[]).size()
 	if k>=3 or minf(progress(s,0),progress(s,1))<(INLAY_AT if w.done<6 else EARLY_INLAY)[k]: return -1
 	return k
 
+# Prefer the free trade match unless it would repeat an inlay.
+static func suggested_inlay(s,slot: int) -> int:
+	var dye: int = spool(s,1)[slot]
+	var used: Array = s.fleet.weaving.get("inlays",{}).get(count(s),[])
+	if count(s)==SIZE-1 or not dye in used or (slot==2 and used[0]==used[1]): return dye
+	for k in 3:
+		if not k in used: return k
+	return dye
+
 static func inlay(s, slot: int, dye: int) -> bool:
 	if slot not in range(3) or dye not in range(3) or inlay_slot(s)!=slot: return false
-	collect(s)
+	var moving := active(s)
+	if moving: collect(s)
 	place_offcut(s,slot,dye)
-	plan(s)
+	if moving: plan(s)
 	return true
 
 static func place_offcut(s,slot: int,dye: int):

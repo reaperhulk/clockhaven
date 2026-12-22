@@ -189,7 +189,9 @@ func play(t):
 	var braked := false
 	# The focused manual run earns the same pattern two tapestries early.
 	var earn_at := 9 if cards and "--bank-card" in OS.get_cmdline_user_args() else 11
-	var test_early := cards and "--check-drives" in OS.get_cmdline_user_args()
+	var first_card := cards and "--first-card" in OS.get_cmdline_user_args()
+	if first_card: earn_at = 0
+	var test_early := cards and not first_card and "--check-drives" in OS.get_cmdline_user_args()
 	var early := false
 	for tick in 18000:
 		var n := W.count(s)
@@ -208,6 +210,11 @@ func play(t):
 			assert(not W.join(s,-1) and not W.join(s,2))
 			var a: Vector2 = b.point(g,n,source)
 			var dest: Vector2 = b.point(g,n,1-source)
+			if first_card and n==0:
+				var late = s.simulation_copy()
+				late.advance_offline(90.)
+				assert(not W.active(late) and W.ready(late))
+				assert(W.join(late,0) and W.inlay_slot(late)==0 and not W.active(late))
 			if n==6:
 				b.notice = ""
 				await t.capture("trim-choice")
@@ -255,12 +262,33 @@ func play(t):
 			var old_angle := W.angle(s,1)
 			var old_trade := W.reward(s)
 			var match_yarn: int = W.spool(s,1)[slot]
-			var contrast := (slot==1 and not (cards and n==earn_at)) or (cards and n>=12)
+			var contrast := (slot==1 and not (cards and n==earn_at) and not first_card) or (cards and n>=12)
 			var dye := (match_yarn+1)%3 if contrast else match_yarn
 			if cards and n==earn_at and slot==2: await t.capture("punch")
 			assert(not W.inlay(s,slot,3))
-			if n==9 and slot==2: await t.capture("inlay")
-			if cards and n==earn_at and slot in [1,2]:
+			if n==9 and slot==2:
+				if not cards: assert(W.suggested_inlay(s,slot)!=match_yarn)
+				await t.capture("inlay")
+			if first_card and n<12:
+				assert(W.suggested_inlay(s,slot)==match_yarn)
+				var upper: Vector2 = b.point(g,n,1)
+				if n==0 and not slot:
+					var waiting = s.simulation_copy()
+					waiting.advance_offline(90.)
+					assert(not W.active(waiting) and W.inlay_slot(waiting)==0)
+					var phase := W.angle(waiting,1)
+					assert(W.inlay(waiting,0,dye) and not W.inlay(waiting,0,dye))
+					assert(W.angle(waiting,1)==phase and not W.active(waiting))
+					t.pull(upper,Vector2(720,110))
+					assert(W.inlay_slot(s)==slot and W.reward(s)==old_trade)
+				b.notice = ""
+				if n==0: await t.capture("offcut-hint%d"%slot)
+				t.click(upper,true,false)
+				t.move_to(target)
+				assert(b.held==1 and b.offcut==slot and W.reward(s)==old_trade)
+				if n==0: await t.capture("offcut-pull%d"%slot)
+				t.click(target,false,false)
+			elif cards and n==earn_at and slot in [1,2]:
 				assert(b.card_result(s,w.inlays[n][0])=="No card")
 				assert(b.card_result(s,dye)==("New card" if slot==2 else "2/3 colours"))
 				if not (early and slot==2): t.click(b.card(dye).get_center(),true,false)
@@ -288,13 +316,23 @@ func play(t):
 				continuity(s)
 			inlaid += 1
 		if cards and n>earn_at and n<12 and not W.spool(s,0) and not W.spool(s,1):
-			assert(W.pattern(s)==w.inlays[earn_at] and not W.card_available(s))
+			assert(W.pattern(s)==w.inlays[n-1 if first_card else earn_at] and W.card_available(s))
 			assert(not W.feed_card(s,0,true) and not W.automatic(s))
-			await t.capture("banked%d"%n)
-		if cards and n>=12 and not W.spool(s,0) and not W.spool(s,1):
+			if n==1:
+				assert("card" in g.survey.goal(s,22,-1)[0])
+				var prior: float = s.brass
+				t.pull(b.CARD.get_center(),b.eye(g,n))
+				assert(s.brass==prior and W.card_available(s))
+			if not first_card or n==1: await t.capture("banked%d"%n)
+		if cards and (n>=12 or first_card and n>=1) and not W.spool(s,0) and not W.spool(s,1):
 			assert(W.card_available(s))
 			var j := 0 if auto_inlay else n%2
 			var card: Vector2 = b.CARD.get_center()
+			var source := W.pattern_source(s)
+			var physical := first_card and source/6==n/6
+			if physical:
+				card = b.eye(g,source)
+				assert(Rect2(32,120,737,514).has_point(card))
 			var cash: float = s.brass
 			var pattern := W.pattern(s)
 			var expected := pattern.duplicate()
@@ -319,26 +357,34 @@ func play(t):
 				assert(s.brass==cash and not W.active(s))
 			motion(t,t.decision)
 			cash = s.brass
-			var dest: Vector2 = b.eye(g,n) if auto_inlay else b.point(g,n,j)
+			var punch := auto_inlay and n>=W.AUTO_AT
+			var dest: Vector2 = b.eye(g,n) if punch else b.point(g,n,j)
 			var preview := W.card_preview(s,j)
 			t.click(card,true,false)
+			assert(b.pickup==(source if physical else -1))
 			t.move_to(dest)
-			if n in [12,13]: await t.capture("pattern%d"%n)
+			if n in [1,12,13]: await t.capture("pattern%d"%n)
 			assert(s.brass==cash and b.held==52)
 			t.click(dest,false,false)
 			assert(is_equal_approx(cash-s.brass,W.CARD_PRICE) and W.matching(s))
 			assert(W.spool(s,0)==expected and W.spool(s,1)==expected)
-			assert(W.automatic(s)==auto_inlay)
+			assert(W.automatic(s)==punch)
 			assert(is_equal_approx(W.end(s,0,3),TAU*11.9*(1.+.05*(n/6))*.5))
 			assert(W.pattern(s)==pattern and not W.feed_card(s,j))
 			check_forecast(s,j,preview)
 			if n==12 and auto_inlay: check_feeder(s)
-			if n in [12,13]:
+			if n in [1,12,13]:
 				continuity(s)
 				t.wait_for_drive(0.)
 				await t.capture("paired%d"%n)
 				var undo = s.simulation_copy()
 				assert(W.refund(undo,0) and W.spool(undo,1)==expected and not W.automatic(undo))
+				if n==1:
+					refunded = true
+					var spent = s.simulation_copy()
+					spent.advance_offline(600.)
+					assert(W.count(spent)==2 and not W.card_available(spent))
+					assert(W.copy_at(spent)==W.copy_at(s))
 			loaded += 1
 			motion(t,.1)
 			continue
@@ -449,12 +495,13 @@ func play(t):
 	if sweeping:
 		print("Yarn sweeps ",sweeps)
 		assert(sweeps==(4 if cards else 12))
-	assert(not fast or (braked and refunded and copies==(8 if cards else 40)+(6 if W.copy_at(s)==2 else 0)))
+	assert(not fast or (braked and refunded and copies==(0 if first_card else (8 if cards else 40)+(6 if W.copy_at(s)==2 else 0))))
 	if decorating:
 		assert(linked==36 and stitched==72 and inlaid==(36 if auto_inlay else 108))
-		assert(w.premiums==(97 if auto_inlay else 25 if cards else 72) and w.relief==0)
+		var premiums := (97 if auto_inlay else 25 if cards else 72)+(11 if first_card else 0)
+		assert(w.premiums==premiums and w.relief==0)
 		if cards:
-			assert(loaded==24 and not W.card_available(s) and (not test_early or early))
+			assert(loaded==(35 if first_card else 24) and not W.card_available(s) and (not test_early or early))
 			print("Pattern cards ",loaded," | manual inlays ",inlaid)
 			assert(not W.automatic(s))
 		for i in 72:
@@ -463,14 +510,14 @@ func play(t):
 			var border = b.stations[i].cloth.material_override.get_shader_parameter("selvedge")
 			assert(int(border)==W.edge(s,i/2))
 			var seal = b.stations[i].cloth.material_override.get_shader_parameter("tricolour")
-			assert(seal==(cards and (i/2==earn_at or i/2>=12)))
+			assert(seal==(cards and (first_card or i/2==earn_at or i/2>=12)))
 		assert(w.edges.size()==30 and (not fast or excess<90.))
 		assert(w.get("brocades",0)==w.edges.values().count(W.BROCADE))
 		# Older saves have no border history. Their links retain 22% relief.
 		var legacy = s.simulation_copy()
 		legacy.fleet.weaving.erase("edges")
 		legacy.fleet.weaving.erase("brocades")
-		assert(W.edge(legacy,35)==W.PLAIN and is_equal_approx(W.reward(legacy),50. if auto_inlay else 35.6 if cards else 45.))
+		assert(W.edge(legacy,35)==W.PLAIN and is_equal_approx(W.reward(legacy),30.6+.2*premiums))
 	for order in w.threads:
 		assert(order.size()==3 and order.has(0) and order.has(1) and order.has(2))
 	check(t)

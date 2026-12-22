@@ -323,9 +323,15 @@ func goal(s,site: int,route: int) -> Array:
 		if s.Dial.can_link(s): return ["Drag through gold to the other drive","Aim and queue fine motion in one stroke"]
 		return ["Drag the faster drive to gold","Each star earns more brass per turn"]
 	if site==22 and s.fleet.has("weaving") and s.Weave.count(s)<s.Weave.SIZE:
+		if s.Weave.card_available(s) and s.Weave.count(s)<s.Weave.AUTO_AT:
+			return ["Drag the card onto either bobbin","Double rows now   •   Auto inlays in bay 3"]
 		if s.Weave.card_available(s): return ["Drag the card to the diamond","Auto inlays   •   Bobbins keep manual control"]
 		if s.Weave.shuttle(s)>=0: return ["Draw the shuttle from teal to gold","Embroider the cloth to cut tension"]
-		if s.Weave.inlay_slot(s)>=0: return ["Drag a free offcut to the diamond","3 colours unlock double rows from bay 3"]
+		var slot: int = s.Weave.inlay_slot(s)
+		if slot>=0:
+			var dye: int = s.Weave.suggested_inlay(s,slot)
+			var source: String = "Upper bobbin" if dye==s.Weave.spool(s,1)[slot] else s.Weave.YARN[dye]
+			return [source+" to diamond", "Match for trade or contrast for speed" if s.Weave.count(s)==s.Weave.SIZE-1 else "3 colours unlock double rows next cloth"]
 		if s.Weave.ready(s): return ["Drag between the two bobbins","Link the tensioners to unlock inlays"]
 		if s.fleet.weaving.park>=0: return ["Tap the braked bobbin","Resume weaving on both sides"]
 		if s.Weave.count(s)>=s.Weave.copy_at(s) and s.brass>=18000000 and (s.Weave.spool(s,0).is_empty() or s.Weave.spool(s,1).is_empty()):
