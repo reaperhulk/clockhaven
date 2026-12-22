@@ -2,6 +2,8 @@ extends RefCounted
 ## The driven wheel winds a hoist on its own axle. Each finished span
 ## hands rotation on through a 32-tooth wheel, restoring the line ratio.
 const RISE := 4.
+const SHOP_TRADE := .02
+
 const TRIAL_OPEN := .35
 const LINKED := .42
 const TEETH := [16,32,48]
@@ -9,6 +11,18 @@ const LOAD := [6.,11.,18.,26.,12.,30.,37.,19.,33.,41.,28.,46.]
 const NAMES := ["Landing","Quay","Parapet","Watch","Chimes","Gate","Causeway","Market","Belfry","Locks","Citadel","Crown"]
 const TURNS := [5,7,7,7,9,7,7,9,8,7,10,7]
 const COURSE := [.12,.44,.75,.95,.58,.22,-.15,-.56,-.25,.14,.46,.8]
+
+# One shop per 16 teeth. Derive the trading frontage from the
+# installed wheels so old spans and freshly restored ones agree.
+static func shops(s) -> int:
+	var total := 0
+	if not s.fleet.has("spans"): return 0
+	for span in s.fleet.spans:
+		if span.latched: total += frontage(span.gear)
+	return total
+
+static func frontage(k: int) -> int:
+	return TEETH[k]/16
 
 static func ready(s) -> bool:
 	return s.Air.total(s)==12

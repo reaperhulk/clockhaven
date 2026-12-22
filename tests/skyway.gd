@@ -94,6 +94,7 @@ func check(t):
 		# Compare screw travel with the actual line shaft, including
 		# a drum that continues to turn after the moving nut seats.
 		var span: Dictionary = S.spans(t.game.state)[j]
+		assert(d.lamps.get_parent()==d.beam and d.lamps.visible==span.latched)
 		var turns: float = minf(S.TURNS[j],(travel-span.start)*S.ratio(d.k)/TAU)
 		assert(absf(angle_difference(d.screw.rotation.y,-turns*TAU))<.00001)
 		assert(absf(d.beam.position.y+S.RISE-turns*S.RISE/S.TURNS[j])<.00001)
@@ -297,7 +298,9 @@ func play(t):
 	var empty = s.simulation_copy()
 	empty.brass = 0
 	assert(not S.place(empty,0) and not S.place(empty,0,S.Launch.FLEET))
+	var shops := 0
 	for n in S.LOAD.size():
+		assert(S.shops(s)==shops)
 		assert(S.count(s)==n)
 		if audit: check_view(t,n)
 		if fast and n==6:
@@ -408,6 +411,7 @@ func play(t):
 				var saved = s.get_script().new()
 				saved.restore(0.)
 				assert(S.spans(saved).size()==S.spans(s).size())
+				assert(S.shops(saved)==shops)
 				for index in S.spans(s).size():
 					var live: Dictionary = S.spans(s)[index]
 					var restored: Dictionary = S.spans(saved)[index]
@@ -445,7 +449,16 @@ func play(t):
 			await t.capture("moored-trained")
 		if n==7: await t.capture("latch")
 		t.wait_for_drive(t.decision)
+		assert(S.shops(s)==shops)
+		var before: float = s.yield_per_turn()
+		var quoted: float = s.North.trade_gain(s,S.SHOP_TRADE)*(k+1)
 		t.pull(b.card(0).get_center(),b.point(t.game,k,true))
+		shops += k+1
+		assert(S.shops(s)==shops and quoted>0.)
+		assert(is_equal_approx(s.yield_per_turn()-before,quoted))
+		if n==7:
+			b.sync(t.map,s)
+			await t.capture("shops-open")
 		t.settle()
 		t.wait_for_drive(.8)
 		assert(S.count(s)==n+1 and not S.latch(s))
@@ -462,6 +475,11 @@ func play(t):
 		assert(views==36 and samples>=100)
 	assert(b.wide and not S.place(s,2))
 	if rings or assist or dispatch: assert(S.trained(s) and S.spans(s)[4].harness)
+	var plain = s.simulation_copy()
+	plain.fleet.erase("spans")
+	var gain: float = s.yield_per_turn()-plain.yield_per_turn()
+	assert(is_equal_approx(gain,s.North.trade_gain(s,S.SHOP_TRADE*shops)))
+	print("Skyway shops | ",shops," | ",gain," brass/turn")
 	await t.capture("panorama")
 	t.key(KEY_V)
 	t.settle()

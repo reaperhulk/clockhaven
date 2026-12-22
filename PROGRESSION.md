@@ -352,6 +352,8 @@ The twelve spans are the first specialization challenge. A chosen gear remains p
 | 32 teeth | 6.4 | Same as input |
 | 48 teeth | 8.0 | Two thirds of input |
 
+Each span carries one, two or three shops in order of wheel size. Seating the output lights the windows and adds 0.02 per shop to the northern trade multiplier inside the trade formula. This scales with the trade factor and current gearing. The card quotes the marginal brass per main shaft turn. The game counts latched wheels on existing saves too. A trial or a raised pier alone earns nothing.
+
 Each Trade ship cuts wheel prices by 20% of list price. Each towing Lift ship removes 30% of the remaining load, compared with 12% for a towing Trade ship. Linking three ships removes another 58% of the remaining load. Players can refit ships for free even during a stall.
 
 The faster route starts with one Lift and two Trade ships, then changes one Trade ship to Lift after six spans. It compares hoist rpm with all three towing, sends the ships one at a time and joins their lines when possible. The four-second route tries each wheel in turn, then uses large wheels and only tows when needed to start the lift. Both routes measure the time to afford each wheel. A choice that minimizes lifting time can still lose time waiting for brass.

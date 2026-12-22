@@ -237,6 +237,30 @@ func lead_screw(c,parent,n: int):
 	m.disk(.244,-.28,.17,Color(GILT),18,false)
 	return m.attach(parent,c.metal)
 
+# Bolt the arcades to the lifting rail, below the moving teeth.
+# Bake the cases with the pier and switch a single bank of windows
+# when the output wheel seats.
+func arcade(c,beam,span: float,k: int,lit: bool):
+	var count := S.frontage(k)
+	for i in count:
+		var z := 1.5*span+.14+(i-(count-1)*.5)*.93
+		var p := Vector3(-1.26,-.92,z)
+		if lit:
+			for j in [-1,0,1]:
+				c.box(beam,p+Vector3(-.39,-.21,j*.212),Vector3(.024,.79,.16),c.LIT)
+			continue
+		c.box(beam,p+Vector3(.146,-.87,0),Vector3(1.2,.12,.88),GILT)
+		c.box(beam,p-UP*.21,Vector3(.76,1.22,.82),"16324a")
+		for side in [-1,1]:
+			c.box(beam,p+Vector3(-.388,-.21,side*.366),Vector3(.07,1.19,.07),GILT)
+			c.box(beam,p+Vector3(.51,.32,side*.32),Vector3(.38,.11,.11),GILT)
+		c.box(beam,p+UP*.406,Vector3(.88,.078,.88),GILT)
+		for stripe in 5:
+			var awning = c.box(beam,p+Vector3(-.446,.315,(stripe-2)*.168),Vector3(.32,.078,.168),COPPER if stripe%2==0 else "f1ce83")
+			awning.rotation.z = .34
+		c.drum(beam,p+UP*.53,.33,.17,SEA,.18,8)
+		c.drum(beam,p+UP*.63,.14,.03,GILT,-1.,8)
+
 func add_span(map,s,n: int):
 	var c = map.city
 	var k: int = S.spans(s)[n].gear
@@ -261,7 +285,11 @@ func add_span(map,s,n: int):
 		c.box(nut,post*.77,Vector3(.23,.17,.15),shade)
 		c.drum(nut,post,.108,.37,SEA)
 		c.drum(nut,post,.117,.132,"80fff6")
+	arcade(c,beam,span,k,false)
 	map.Batch.bake_upright(beam,c.metal)
+	var lamps = c.group(beam,Vector3.ZERO)
+	arcade(c,lamps,span,k,true)
+	map.Batch.bake_upright(lamps,c.metal)
 	var collar := Metal.new()
 	collar.ring(.243,.39,0.,.35,Color(shade),20)
 	for y in [-.19,.19]: collar.ring(.243,.406,y,.065,Color(GILT),20)
@@ -308,7 +336,7 @@ func add_span(map,s,n: int):
 	c.drum(cap,UP*(.65+rise),.34,.44,shade,.05,8)
 	c.drum(cap,UP*(.91+rise),.058,.08,GILT)
 	map.Batch.bake_upright(cap,c.metal)
-	decks.append({"drum":drum,"out":out,"foot":foot,"beam":beam,"screw":screw,"k":k})
+	decks.append({"lamps":lamps,"drum":drum,"out":out,"foot":foot,"beam":beam,"screw":screw,"k":k})
 
 func sync(map,s):
 	var progress := S.beacon_progress(s)
@@ -348,6 +376,7 @@ func sync(map,s):
 		d.drum.rotation.y = fmod(last,TAU)
 		last = map.city.mesh_phase(bearing(n),last,teeth,32)
 		d.out.visible = line[n].latched
+		d.lamps.visible = d.out.visible
 		if d.out.visible: d.out.rotation.y = fmod(last,TAU)
 		var lift := 1. if d.out.visible else S.fraction(s)
 		d.beam.position.y = -S.RISE*(1.-lift)
@@ -551,6 +580,9 @@ func span_guide(h,k: int,show_seat: bool):
 	h.panel(middle-57,y-16,114,32,h.INK,h.MINT,10)
 	h.label(middle-57,y+5,"Span  %.1f"%length_of(k),16,h.MINT,true,114)
 
+func income(h,shops: int,unit: float) -> String:
+	return "%d %s   •   +%s brass/turn"%[shops,"shop" if shops==1 else "shops",h.amount(roundf(unit*shops))]
+
 func overlay(h) -> Array:
 	var game = h.game
 	var s = game.state
@@ -558,7 +590,9 @@ func overlay(h) -> Array:
 	var line := S.spans(s)
 	var title := "Skyway   •   %d / 12 spans"%n
 	var help := "Press V to inspect the entire skyway"
-	if wide: return [title,"Click the skyway or press V to return"]
+	var unit: float = s.North.trade_gain(s,S.SHOP_TRADE)
+	var earned := income(h,S.shops(s),unit)
+	if wide: return [title+"   •   "+earned,"Click the skyway or press V to return"]
 	h.panel(784,113,456,550,h.PANEL,h.EDGE,20)
 	h.label(812,156,title,26,h.WHITE,true)
 	h.panel(810,595,399,50,h.INK,h.MINT,12)
@@ -577,6 +611,7 @@ func overlay(h) -> Array:
 		h.label(808,490,"Rose lathe   →",21,h.GOLD,true,406)
 		h.label(798,285,"The causeway is turning",24,h.GOLD,true,424)
 		h.label(798,326,"All twelve spans share the Harbor drive",17,h.WHITE,false,424)
+		h.label(798,366,earned,18,h.MINT,false,424)
 		return [title,help]
 	var span_name: String = S.NAMES[n]+"   •   "
 	if line.size()==n:
@@ -592,9 +627,10 @@ func overlay(h) -> Array:
 			var price := S.price(s,k)
 			h.panel(808,y,406,74,h.INK,h.GOLD if held==k or test==k else h.EDGE,12)
 			h.cog(Vector2(844,y+37),13+k*4,h.GOLD)
-			h.label(874,y+24,"%d teeth   •   %s brass"%[S.TEETH[k],h.amount(price)],17,h.WHITE if s.brass>=price else h.CORAL,true)
-			h.label(874,y+45,"Solo   •   %.1f / %.1f N·m   •   %s"%[f.x,f.y,estimate(n,f.z)],15,h.WHITE if f.z else h.CORAL)
-			h.label(874,y+64,"Fleet   •   %.1f / %.1f N·m"%[fleet.x,fleet.y],15,h.MINT if fleet.z else h.CORAL)
+			h.label(874,y+18,"%d teeth   •   %s brass"%[S.TEETH[k],h.amount(price)],17,h.WHITE if s.brass>=price else h.CORAL,true)
+			h.label(874,y+35,income(h,S.frontage(k),unit),14,h.MINT)
+			h.label(874,y+52,"Solo   •   %.1f / %.1f N·m   •   %s"%[f.x,f.y,estimate(n,f.z)],15,h.WHITE if f.z else h.CORAL)
+			h.label(874,y+68,"Fleet   •   %.1f / %.1f N·m"%[fleet.x,fleet.y],15,h.MINT if fleet.z else h.CORAL)
 			var grip := fleet_grip(k)
 			var enabled := waiting or test in [-1,k]
 			var selected := test==k and S.trial_tow(s)
@@ -719,7 +755,8 @@ func overlay(h) -> Array:
 		h.panel(808,195,406,74,h.INK,h.GOLD,12)
 		h.cog(Vector2(850,232),21,h.GOLD)
 		h.label(891,239,"32 teeth   •   Output",21,h.WHITE,true)
-		h.label(798,343,"The pier is seated",23,h.MINT,true,424)
+		h.label(798,308,"Fit the output to open trade",20,h.WHITE,true,424)
+		h.label(798,343,income(h,S.frontage(line.back().gear),unit),20,h.MINT,true,424)
 		h.label(798,381,"A second mesh restores the line speed",17,h.WHITE,false,424)
 		if S.moored(s):
 			if S.can_link(s):
