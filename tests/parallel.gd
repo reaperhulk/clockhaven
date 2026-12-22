@@ -166,9 +166,9 @@ func check_overlap():
 
 # Find the actual first completion on the purchase queue, then start
 # the second order at that instant and straddle the forecast by 1 ms.
-func check_sequence(s, first: int, eta: float):
+func check_sequence(s, first: int, eta: float, a: int, b: int):
 	var live = s.simulation_copy()
-	assert(live.stage(first,1))
+	assert(live.stage(first,a))
 	# An already funded order must not reuse its price as a negative
 	# angular stop, even when enough remains to buy the same lift again.
 	if s.brass>=2*s.PROJECT_COSTS[first-1][s.projects[first-1]]:
@@ -188,7 +188,7 @@ func check_sequence(s, first: int, eta: float):
 	if live.jobs.has(first+3):
 		assert(is_inf(eta) and live.overloaded())
 		return
-	assert(live.stage(7-first,1))
+	assert(live.stage(7-first,b))
 	live.advance(eta-high-0.001 if is_finite(eta) else 600.0)
 	assert(live.jobs.has(10-first))
 	if is_finite(eta):
@@ -214,16 +214,44 @@ func check_sequences():
 					var title: String = game.hud.branch_sequence(s)
 					widest = maxf(widest,ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)
 					for first in [3,4]:
-						var eta: float = s.branch_time(first)
+						var times: Array[float] = s.branch_times(first)
 						assert(s.brass==cash and not s.order and s.jobs.is_empty())
 						assert(s.projects[2]==t and s.projects[3]==c)
+						var best: float = times.min()
 						if title.contains(s.REGIONS[first]+" first"):
-							assert(eta<s.branch_time(7-first))
+							assert(best<s.branch_times(7-first).min())
+							var pair := times.find(best)
+							assert(title.contains(game.hud.PAIRS[pair>>1]) and title.contains(game.hud.PAIRS[pair%2]))
 							choices[first] = true
-						check_sequence(s,first,eta)
-						cases += 1
+						for i in 4:
+							check_sequence(s,first,times[i],1+(i>>1),1+i%2)
+							cases += 1
 	print("Bridge sequences ",cases," | widest ",widest)
-	assert(cases==192 and choices.size()==2 and widest<=475)
+	assert(cases==768 and choices.size()==2 and widest<=475)
+
+func check_bridge_grips():
+	var s = game.state
+	var hud = game.hud
+	assert(hud.bell_choice(s))
+	var cash: float = s.brass
+	for site in [3,4]:
+		var line = game.island.districts.lines[site]
+		var hub: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y).round()
+		await capture("hub-"+str(site),hub)
+		assert(hud.branch_grip(site) and hud.branch_hover(hud.target(hub))==Vector2i(site,0))
+		var expected = s.compare_drop(site,true)
+		for j in 2:
+			assert(is_equal_approx(expected.times[j],hud.quote[j]))
+			var wheel: Vector2 = game.screen_point(line.wheels[j][0].global_position).round()
+			await capture("gear-%d-%d"%[site,j],wheel)
+			assert(hud.branch_hover(hud.target(wheel))==Vector2i(site,j+1))
+			button(wheel,true)
+			move(hub)
+			assert(game.map_drop(hub)==j+1)
+			move(Vector2(50,170))
+			button(Vector2(50,170),false)
+			assert(s.brass==cash and s.jobs.is_empty() and not s.order)
+	hud.mouse = Vector2.ZERO
 
 func run():
 	game = preload("res://main.tscn").instantiate()
@@ -278,11 +306,15 @@ func run():
 	var balance: float = s.brass
 	s.brass = 0
 	game.hud.tick(0.11)
-	await capture("trade-first",Vector2.ZERO)
-	assert(game.hud.branch_preview(s,null)[0].contains("Cloudspire first"))
+	await capture("low-brass",Vector2.ZERO)
+	# With no cash, finishing the first lift faster can leave too
+	# little brass for the second. With savings, both can go fast.
+	assert(game.hud.branch_preview(s,null)[0].contains("Reduction → Overdrive"))
 	s.brass = balance
 	game.hud.tick(0.11)
 	await capture("fork",Vector2.ZERO)
+	assert(game.hud.branch_preview(s,null)[0].contains("Both in Overdrive"))
+	await check_bridge_grips()
 	var footer := PackedByteArray()
 	for site in [3,4]:
 		var target := "visit"+str(site)

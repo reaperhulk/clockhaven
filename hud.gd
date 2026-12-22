@@ -278,19 +278,23 @@ func reserve_controls():
 		controls.append(Rect2(selector-Vector2.ONE*shift_radius,Vector2.ONE*2*shift_radius))
 		# Remote clutch and lift controls are hidden in the gearbox.
 		if game.inspecting: return
+		if bell_choice(game.state):
+			for site in [3,4]: reserve_bridge(site)
 		for job in game.state.jobs:
 			if job<4: continue
-			var id: int = job-3
-			controls.append(lift_bounds(id))
-			var line = game.island.districts.lines[id]
-			var clutch: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
-			var grip: float = 0.72*800/game.zoom+10
-			controls.append(Rect2(clutch-Vector2.ONE*grip,Vector2.ONE*grip*2))
-			for i in 2:
-				var path := pair_outline(line,i)
-				var pair := Rect2(path[0],Vector2.ZERO)
-				for p in path: pair = pair.expand(p)
-				controls.append(pair.grow(5))
+			controls.append(lift_bounds(job-3))
+			reserve_bridge(job-3)
+
+func reserve_bridge(id: int):
+	var line = game.island.districts.lines[id]
+	var clutch: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	var grip: float = 0.72*800/game.zoom+10
+	controls.append(Rect2(clutch-Vector2.ONE*grip,Vector2.ONE*grip*2))
+	for i in 2:
+		var path := pair_outline(line,i)
+		var pair := Rect2(path[0],Vector2.ZERO)
+		for p in path: pair = pair.expand(p)
+		controls.append(pair.grow(5))
 
 # Sample a ring of possible steps, preferring the one closest to the goal.
 # The fallback is already clear when escaping a closing gap.
@@ -431,12 +435,15 @@ func workshop_pin(s, i: int) -> String:
 		title += "Heavier lifts  ·  "+mill_reward(s)+" max" if not i else "Earn faster  ·  +%s brass/s"%amount(s.gain(i))
 	return title
 
-func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO, radius := 0.0, outboard := false, lift := 0):
+func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO, radius := 0.0, outboard := false, lift := 0, detail := ""):
 	var p: Vector2 = game.screen_point(world)
 	var w := maxf(112,ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+29)
 	if p.x < 10 or p.x > 1270 or p.y < 156 or p.y > 695: return
 	var x := clampf(p.x-w/2,10,1270-w)
 	var rect := Rect2(x,p.y-51,w,36)
+	if detail:
+		w = maxf(w,ThemeDB.fallback_font.get_string_size(detail,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+28)
+		rect = Rect2(clampf(p.x-w/2,10,1270-w),p.y-69,w,54)
 	var anchor := p
 	var stem := p-Vector2(0,16)
 	if radius>0 or outboard:
@@ -474,8 +481,9 @@ func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO,
 	var color := GOLD if ready else FAINT
 	draw_line(p,stem,color,2,true)
 	draw_circle(p,4,color)
-	panel(rect.position.x,rect.position.y,w,36,INK,color,17,id,true)
-	label(rect.position.x,rect.position.y+24,title,15,color,false,w)
+	panel(rect.position.x,rect.position.y,w,rect.size.y,INK,color,17,id,true)
+	label(rect.position.x,rect.position.y+(21 if detail else 24),title,15,color,false,w)
+	if detail: label(rect.position.x,rect.position.y+41,detail,14,MINT,false,w)
 
 func sun_radius() -> float:
 	return maxf(21,game.Outer.SOLAR_RADIUS*800/game.zoom)
@@ -529,6 +537,27 @@ func ring(p: Vector2, radius: float, color: Color, opacity := 1.):
 
 # Connect the district name to its actual pickup in the overview.
 # A disconnected lift keeps its marker until the player finds it.
+# Only show the comparison when both bridge clutches are available.
+func bell_choice(s) -> bool:
+	return not game.region and s.levels[3]>0 and s.jobs.is_empty() and s.planned_job()<0 and game.map_buildable(3) and game.map_buildable(4)
+
+func branch_gain(s,site: int) -> String:
+	var gain := "+%s brass/s"%amount(roundf(s.branch_rate(site)-s.branch_rate()))
+	if site==3: gain = "+%s N·m   ·   "%amount(s.base_shaft_capacity(site)-s.base_shaft_capacity())+gain
+	return gain
+
+func branch_hover(hover) -> Vector2i:
+	if hover not in ["visit3","visit4"] or game.dragging or game.panning: return Vector2i.ZERO
+	var site := 3 if hover=="visit3" else 4
+	if pins.get(hover,Rect2()).has_point(mouse): return Vector2i.ZERO
+	var part := bridge_part(mouse,site)
+	return Vector2i(site,part) if part>=0 and branch_grip(site) else Vector2i.ZERO
+
+func branch_grip(site: int) -> bool:
+	var line = game.island.districts.lines[site]
+	var hub: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	return Rect2(0,105,1280,598).grow(-0.72*800/game.zoom-9).has_point(hub) and is_same(target(hub),"visit"+str(site)) and not pins.get("visit"+str(site),Rect2()).has_point(hub)
+
 func bridge_guide(hover):
 	if game.region or game.ledger or game.inspecting or game.placing or game.panning or (game.dragging and game.moved): return
 	if confirm or game.controls_open or game.display.opened or (game.flight and game.flight.is_running()): return
@@ -537,6 +566,19 @@ func bridge_guide(hover):
 		for branch in [3,4]:
 			shared_hub(game.island.districts.lines[branch],CORAL)
 		mark_selector()
+		return
+	if bell_choice(s) and not game.connected_drag:
+		var focus := branch_hover(hover)
+		for site in [3,4]:
+			if not branch_grip(site): continue
+			var bridge = game.island.districts.lines[site]
+			shared_hub(bridge,MINT)
+			if focus.x==site:
+				for j in 2:
+					if focus.y and focus.y!=j+1: continue
+					var outline := pair_outline(bridge,j)
+					draw_polyline(outline,INK,5,true)
+					draw_polyline(outline,GOLD,2,true)
 		return
 	var id := 0
 	if hover is String and hover.begins_with("visit"):
@@ -3244,6 +3286,7 @@ func world():
 	choice_cues.clear()
 	# A stationary pointer often rests on the center gear when a lift ends.
 	# Wait for deliberate movement before opening the route comparison.
+	var choosing := bell_choice(s)
 	var destination: int = s.return_site() if not game.region else -1
 	var stage: int = s.levels[1] if s.sunwheel_choice() else -1
 	if stage!=choice_stage:
@@ -3315,7 +3358,7 @@ func world():
 							choice_cue(s,i)
 							continue
 						var occupied: bool = live>=0 or s.workshop_order>=0
-						var hover: bool = (occupied or s.region_open(5) or (destination>=0 and i!=destination)) and s.levels[i]>0
+						var hover: bool = (occupied or choosing or s.region_open(5) or (destination>=0 and i!=destination)) and s.levels[i]>0
 						pin(pos+Vector3.UP*h,workshop_pin(s,i),i,s.brass>=s.cost(i),
 							game.screen_point(game.mount_point(i)),maxf(32,1500/game.zoom) if hover else 0.0,(i==2 and s.levels[2]>0) or (i==3 and destination==3))
 			for i in range(1,6):
@@ -3325,7 +3368,8 @@ func world():
 					var anchor: Vector3 = game.region_point(i)
 					anchor.y = game.Districts.location(i).y+0.74 + s.projects[i-1]*0.77
 					pin(anchor,job_status(i+3) if s.jobs.has(i+3) else (s.REGIONS[i]+"  ·  Planned" if s.order==i else s.REGIONS[i]),"visit"+str(i),true,
-						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) else 0.0,false,i if s.jobs.has(i+3) else 0)
+						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) else 0.0,false,i if s.jobs.has(i+3) else 0,
+						branch_gain(s,i) if choosing and i in [3,4] else "")
 			preview_workshop(s)
 			workshop_forecast(s,s.workshop_order if s.workshop_order>=0 else live)
 			roof_button()
@@ -3562,9 +3606,19 @@ func world():
 			for district in range(1,6):
 				if not s.region_open(district) or s.complete(district): continue
 				if district in [3,4]:
-					var choice := branch_preview(s,target(mouse))
+					var hovered = target(mouse)
+					var choice := branch_preview(s,hovered)
 					goal = choice[0]
 					help = choice[1]
+					if choosing and not game.panning and not game.dragging:
+						var focus := branch_hover(hovered)
+						if focus.x:
+							lift_times(s,focus.x)
+							var action: String = "Drag to either gold pair" if not focus.y else "Drag "+PAIRS[focus.y-1]+" to the teal hub"
+							goal = s.job_name(focus.x+3)+"   •   "+action
+							help = map_advice(focus.x,0)
+						elif hovered not in ["visit3","visit4"] and branch_grip(3) and branch_grip(4):
+							help = "Drag a teal hub to a gear pair   •   Restore both for Meridian"
 				elif district==1 and mill_visit>0:
 					goal = "Gearmill 3   •   %d brass   •   %s max" % [s.cost(0),mill_reward(s)]
 					help = "Drag the drive gear to the Gearmill roof"
@@ -4193,17 +4247,22 @@ func branch_sequence(s) -> String:
 	if branch_age<0.1 and branch_key==key: return branch_tip
 	branch_key = key
 	branch_age = 0
-	var tide: float = s.branch_time(3)
-	var trade: float = s.branch_time(4)
+	var tide: Array[float] = s.branch_times(3)
+	var trade: Array[float] = s.branch_times(4)
+	var first := 3 if tide.min()<trade.min() else 4
+	var winner := tide if first==3 else trade
+	var fastest: float = winner.min()
+	var other: float = trade.min() if first==3 else tide.min()
 	branch_tip = "Choose a bridge   •   Restore both for Meridian"
-	if is_finite(tide) and is_finite(trade):
-		var gain := absf(tide-trade)
-		if gain>=1:
-			branch_tip = "One each in Reduction   •   %s first saves %ds" % [s.REGIONS[3 if tide<trade else 4],roundi(gain)]
-	elif is_finite(tide) or is_finite(trade):
-		branch_tip = "One each in Reduction   •   %s first avoids a stall" % s.REGIONS[3 if tide<trade else 4]
-	elif s.drive:
-		branch_tip = "Both orders stall in Reduction   •   X for Torque"
+	if not is_finite(fastest):
+		if s.drive: branch_tip = "Both orders stall   •   X for Torque"
+	elif other-fastest>=1:
+		var best := winner.find(fastest)
+		var a: String = PAIRS[best >> 1]
+		var b: String = PAIRS[best % 2]
+		var ratios := "Both in "+a if a==b else a+" → "+b
+		var gain := "saves %ds"%roundi(other-fastest) if is_finite(other) else "avoids stall"
+		branch_tip = "%s first %s   •   %s"%[s.REGIONS[first],gain,ratios]
 	return branch_tip
 
 # Compare the permanent mechanical gain in the current main ratio.

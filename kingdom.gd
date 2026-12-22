@@ -1515,23 +1515,32 @@ func equilibrium_speed(fast: bool, base: float, boost: float) -> float:
 func steady_speed(fast: bool) -> float:
 	return equilibrium_speed(fast,stall_torque(),spring_multiplier())
 
-# Time one purchase on each bridge in sequence. Keep the main gear,
-# use Reduction at both drums and carry the first reward into the second.
-func branch_time(first: int) -> float:
-	if first not in [3,4] or not region_open(3) or complete(3) or complete(4): return INF
-	if not jobs.is_empty() or planned_job()>=0: return INF
-	var trial = simulation_copy()
-	var elapsed := 0.0
-	for site in [first,7-first]:
-		var id: int = site+3
-		var wait: float = trial.wait_for_purchase(id)
-		if not is_finite(wait): return INF
-		trial.brass = maxf(trial.brass,trial.order_price())
-		if not trial.invest(site,trial.projects[site-1],1): return INF
-		var lift := lift_path(trial,id)
-		if not is_finite(lift.finish): return INF
-		elapsed += wait+lift.finish
-	return elapsed
+# One lift per bridge, in the chosen order. Reuse the wait for payment
+# across both ratios. Each second lift inherits the first lift's actual
+# surplus, new production rate, spring reserve and angular velocity.
+# The four entries are RR, RO, OR, OO (Reduction and Overdrive).
+func branch_times(first: int) -> Array[float]:
+	var times: Array[float] = [INF,INF,INF,INF]
+	if first not in [3,4] or not region_open(3) or complete(3) or complete(4): return times
+	if not jobs.is_empty() or planned_job()>=0: return times
+	var second := 7-first
+	var start = simulation_copy()
+	var wait: float = start.wait_for_purchase(first+3)
+	if not is_finite(wait): return times
+	for a in [1,2]:
+		var midway = start.simulation_copy()
+		midway.brass = maxf(midway.brass,midway.order_price())
+		if not midway.invest(first,projects[first-1],a): continue
+		var lift := lift_path(midway,first+3)
+		if not is_finite(lift.finish): continue
+		var saving: float = midway.wait_for_purchase(second+3)
+		if not is_finite(saving): continue
+		for b in [1,2]:
+			var last = midway.simulation_copy()
+			last.brass = maxf(last.brass,last.order_price())
+			if last.invest(second,projects[second-1],b):
+				times[(a-1)*2+b-1] = wait+lift.finish+saving+lift_path(last,second+3).finish
+	return times
 
 # At the Bell fork both lifts leave bearing drag unchanged. Tideforge
 # changes the motor curve as well as the value of each output turn.
