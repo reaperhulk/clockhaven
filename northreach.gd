@@ -3279,10 +3279,10 @@ func draw_latch(h, i: int):
 	var cost := N.stage_price(i,step)
 	var task: String = N.STAGES[step]
 	if not s.latch_ready():
-		h.panel(34,650,270,37,h.INK,h.EDGE,12)
-		h.label(34,673,"Turn gear to queue "+task,15,h.GOLD,false,270)
-		h.draw_rect(Rect2(48,680,242,3),h.EDGE)
-		h.draw_rect(Rect2(48,680,242*s.latch_work/s.LATCH_WORK,3),h.GOLD)
+		h.panel(34,682,270,28,h.INK,h.EDGE,9)
+		h.label(34,700,"Turn gear to queue "+task,15,h.GOLD,false,270)
+		h.draw_rect(Rect2(48,704,242,3),h.EDGE)
+		h.draw_rect(Rect2(48,704,242*s.latch_work/s.LATCH_WORK,3),h.GOLD)
 		return
 	var held_gear: bool = assist.held
 	if held_gear:
@@ -3294,7 +3294,7 @@ func draw_latch(h, i: int):
 		var center := assist.center(game)
 		if dragging_latch(game):
 			h.draw_arc(center,assist.radius(game),0,TAU,48,h.GOLD,3,true)
-			var end := pointer if pointer.y<=689 else center.lerp(pointer,clampf((689.-center.y)/maxf(1,pointer.y-center.y),0.,1.))
+			var end := pointer if pointer.y<=680 else center.lerp(pointer,clampf((680.-center.y)/maxf(1,pointer.y-center.y),0.,1.))
 			h.draw_line(center,end,h.INK,5,true)
 			h.draw_dashed_line(center,end,h.MINT,2,7,true,true)
 	var status := "Drag gear to a ratio below"
@@ -3304,10 +3304,9 @@ func draw_latch(h, i: int):
 		status = h.PAIRS[slot-1]+"   •   Release to queue"
 		if s.latched_slot==slot: status = "Release to cancel"
 		elif not is_finite(latch_eta[slot-1]): status = "Stall   •   Choose another ratio"
-		h.draw_line(Vector2(101+139*(slot-1),687),Vector2(101+139*(slot-1),711),h.GOLD,3,true)
-	h.panel(34,622,270,65,h.INK,h.MINT,12)
-	h.label(34,648,"Next  ·  %s  ·  %s brass"%[task,h.amount(cost)],16,h.WHITE,false,270)
-	h.label(34,674,status,15,h.MINT,false,270)
+	h.panel(34,682,508,28,h.INK,h.MINT,9)
+	h.label(34,701,status,15,h.MINT,false,270)
+	h.label(304,701,"Next  ·  %s  ·  %s brass"%[task,h.amount(cost)],15,h.WHITE,false,238)
 
 func overlay(h):
 	var game = h.game
@@ -4054,9 +4053,9 @@ func overlay(h):
 	if live==i and not following:
 		var hand = assist.timing
 		if detail and not busy and recovery==N.Shift.NONE and hand.sample_age>0 and hand.saved>=.05 and hand.same_stage(s):
-			var y := 578 if latch_view else 650
-			h.panel(34,y,270,37,h.INK,h.MINT,12)
-			h.label(34,y+25,"Hand drive   •   "+h.duration_text(hand.saved)+" saved",16,h.MINT,false,270)
+			var x := 550 if latch_view and s.latch_ready() else (312 if latch_view else 34)
+			h.panel(x,682,242,28,h.INK,h.MINT,9)
+			h.label(x,701,"Hand drive   •   "+h.duration_text(hand.saved)+" saved",15,h.MINT,false,242)
 		var saving: bool = s.north_left==0
 		var progress: float = s.brass/N.price(s,i) if saving else N.fraction(s,i)
 		if s.north_delivery>=0:
