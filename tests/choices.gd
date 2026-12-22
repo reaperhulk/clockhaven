@@ -1171,8 +1171,133 @@ func check_returns():
 			assert(s.return_site()==-1)
 	game.free()
 
+func check_meridian_times():
+	var count := 0
+	for step in [1,3]:
+		for mill in [2,3,5]:
+			for reserve in [0.,.5,12.]:
+				for paid in [0.,.35]:
+					var s = preload("res://kingdom.gd").new()
+					s.levels = [mill,2,3,1]
+					s.projects = [3,3,4,4,step]
+					s.brass = 100000
+					s.reserve = reserve
+					s.prepared[4] = paid*s.LIFTS[4][step][0]
+					s.speed = s.steady_speed(false)
+					assert(s.can_pair_cam(5))
+					var comparison = s.compare_pairs(5)
+					for shift in 2:
+						for slot in [1,2]:
+							var path = comparison.paths[shift][slot-1]
+							var actual = s.simulation_copy()
+							actual.shift(bool(shift))
+							assert(actual.invest(5,step,slot) and actual.toggle_cam(5))
+							if is_finite(path.change_finish):
+								actual.advance(path.change_finish-.001)
+								assert(actual.jobs.has(8) and actual.couplings[4]==3-slot)
+								actual.advance(.002)
+								assert(actual.projects[4]==step+1)
+							else:
+								actual.advance(28800.)
+								assert(actual.jobs.has(8) and actual.overloaded())
+							count += 1
+	print("Two-stage Meridian forecasts ",count)
+
+func meridian_cam():
+	check_meridian_times()
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,1]
+	s.couplings = [1,1,1,1,1]
+	s.brass = 200000
+	game.island.populate(s)
+	game.act("home")
+	game.fly_to(5)
+	settle()
+	game._process(1)
+	for step in [1,3]:
+		if step==3:
+			s.projects[4] = 3
+			game.island.populate(s)
+			s.shift(true)
+			game._process(.1)
+		await photo("cam-ready"+str(step))
+		var line = game.island.districts.lines[5]
+		var a: Vector2 = game.screen_point(line.wheels[0 if step==1 else 1][0].global_position)
+		var b: Vector2 = game.screen_point(line.wheels[1 if step==1 else 0][0].global_position)
+		var cash: float = s.brass
+		var slot := 1 if step==1 else 2
+		var cost: int = s.PROJECT_COSTS[4][step]
+		s.brass = cost-1
+		button(a,true)
+		move(b)
+		s.brass = cash
+		assert(not game.cam_drop(b))
+		button(b,false)
+		assert(s.jobs.is_empty())
+		button(b,true)
+		move(a)
+		await photo("cam-reverse"+str(step))
+		assert(game.cam_drop(a))
+		if step==3: assert(is_inf(game.hud.lift_paths[0][0].change_finish))
+		var outside := Vector2(639,177)
+		move(outside)
+		button(outside,false)
+		assert(s.jobs.is_empty() and s.brass==cash)
+		button(a,true)
+		move(b)
+		await photo("cam-fit"+str(step))
+		assert(game.cam_drop(b) and game.spare_pair==slot)
+		var path = game.hud.lift_paths[0][slot-1]
+		var time: float = path.change_finish
+		assert(is_finite(time) and time<path.finish)
+		print("Meridian ",step," fixed ",path.finish," with shift ",time)
+		if step==3:
+			var faster: float = game.hud.lift_paths[1][slot-1].change_finish
+			var key := InputEventKey.new()
+			key.keycode = KEY_X
+			key.pressed = true
+			game._input(key)
+			game._process(0.)
+			await photo("cam-torque")
+			assert(not s.drive and game.cam_drop(b) and faster<time)
+			game.hud.lift_times(s,5)
+			path = game.hud.lift_paths[0][slot-1]
+			time = path.change_finish
+			assert(absf(time-faster)<.001)
+		button(b,false)
+		assert(s.brass==cash-cost and s.couplings[4]==slot and s.cam_slot(5)==3-slot)
+		var offline = s.simulation_copy()
+		offline.advance_offline(time-.001)
+		assert(offline.jobs.has(8) and offline.couplings[4]==3-slot)
+		offline.advance_offline(.002)
+		assert(offline.projects[4]==step+1)
+		game._process(path.seconds-.001)
+		assert(s.couplings[4]==slot and s.phase_index(8)==0)
+		var angle: float = s.shafts[4]
+		game._process(.002)
+		assert(s.couplings[4]==3-slot and not s.cam_slot(5) and s.phase_index(8)==1)
+		assert(absf(s.shafts[4]-angle)<.05)
+		await photo("cam-fired"+str(step))
+		game._process(time-path.seconds-.002)
+		assert(s.jobs.has(8))
+		game._process(.002)
+		assert(s.projects[4]==step+1)
+	game.free()
+
 func run():
 	if gallery: DirAccess.make_dir_recursive_absolute(gallery)
+	if OS.get_cmdline_user_args().is_empty() or "--meridian" in OS.get_cmdline_user_args():
+		await meridian_cam()
+	if "--meridian" in OS.get_cmdline_user_args():
+		print("PASS: Meridian")
+		quit()
+		return
 	if OS.get_cmdline_user_args().is_empty() or "--returns" in OS.get_cmdline_user_args():
 		await check_returns()
 	if "--returns" in OS.get_cmdline_user_args():

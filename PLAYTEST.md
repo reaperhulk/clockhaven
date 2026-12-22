@@ -227,6 +227,8 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Raise the Viaduct.** At Meridian, turn the rim to 25%. At 19,520 brass, can you find the blue handle? Watch what happens at 40% and after payment. Can you tell when the motor takes over? Hold it still, turn it clockwise, reverse briefly and let go. Does the winch stay under your finger or cursor? Can you follow the copper gear from below the deck to the edge of the Zodiac dial? Which part of the build still feels like waiting?
 
+**Set up two gears.** With enough brass for the Zodiac dial, can you set a change of ratio before starting construction? Predict the time to finish, then watch which shaft takes over at the halfway mark. On the Eternal Sun, try reversing the sequence. What makes one order more useful than the other?
+
 **Set the Zodiac inlay.** Once the face seats, watch the gold marks. Can you find the copper gear and tell which way to turn it? Reverse briefly and then continue. Does the dial follow the gear at the speed you expect?
 
 **Raise the Celestial rings.** After the Zodiac dial releases, can you find another way to help? Try letting go halfway along the tilted arc. Which gear takes over? Does the highlighted stud stay under your pointer as the ring rises?

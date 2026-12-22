@@ -1805,6 +1805,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 				click_marker(trail[-1])
 		else: clockwise_arrow(center,radius,-1.76)
 	var outlines := [pair_outline(line,0),pair_outline(line,1),hub]
+	var sequence: bool = game.cam_drop(game.pointer)
 	var candidate: int = game.spare_pair if game.spare_pair else (game.pair_drop(game.pointer) if game.connected_drag else 0)
 	if game.connected_drag:
 		# The idle pressure plate follows the pull. Torque transfers on release.
@@ -1839,6 +1840,8 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		if stuck and not armed: tint = CORAL
 		var suggested := i+1==route.y and route.y!=selected
 		if restart or after==i+1 or (suggested and not stuck): tint = MINT
+		if game.cam_project>=0 and game.spare_pair==2-i:
+			tint = MINT if is_finite(lift_paths[0][game.spare_pair-1].change_finish) else CORAL
 		var outline: PackedVector2Array = outlines[i]
 		if teach and not game.connected_drag:
 			first_pair_arrow(tip,outline,source,hub)
@@ -1863,6 +1866,14 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var title: String = ["1   Reduction","2   Overdrive"][i]
 		if armed: title = PAIRS[i]+"   ✓"
 		label(x,y+21,title,14,tint,false,142)
+		if sequence:
+			var second: bool = game.spare_pair!=i+1
+			var path = lift_paths[0][game.spare_pair-1]
+			var seconds: float = path.change_finish-path.seconds if second else path.seconds
+			var load: String = s.LIFTS[4][game.cam_project][5 if second else 4]
+			label(x,y+41,("Then  ·  " if second else "Start  ·  ")+load,14,WHITE,false,142)
+			label(x,y+60,duration_text(seconds) if is_finite(seconds) else "Stall",14,tint,false,142)
+			continue
 		if after==i+1:
 			var gain: float = lift_paths[0][selected-1].finish-lift_paths[0][i].finish
 			label(x,y+41,"Saves "+duration_text(gain),14,WHITE,false,142)
@@ -2222,6 +2233,35 @@ func roller_reward(s,region: int,stage: String) -> String:
 	var estimate: float = remaining*s.roller_batch()/TAU
 	return "%s   ·   Overdrive stamps ~%s brass"%[stage,amount(roundf(estimate) if estimate>=1 else estimate)]
 
+func timed_preview(s, spec: Array):
+	var first: int = game.spare_pair-1
+	var path = lift_paths[0][first]
+	var tint := MINT if is_finite(path.change_finish) else CORAL
+	label(41,137,"Shift at 50%",18,tint)
+	label(41,166,"Drum",14,FAINT)
+	label(148,166,"Available",14,FAINT,false,86)
+	label(231,166,"Needed",14,FAINT,false,84)
+	for stage in 2:
+		var y := 189+stage*46
+		var need: float = s.holding(spec[1+2*stage])
+		var available: float = path.change_torque if stage else s.drum_capacity(5,first+1)
+		var fmt := torque_format(available,need)
+		label(41,y,spec[4+stage],15,WHITE)
+		label(41,y+17,PAIRS[1-first if stage else first],13,GOLD)
+		label(148,y,fmt%available,15,MINT if available>need else CORAL,false,86)
+		label(231,y,fmt%need if need else "Light",15,WHITE,false,84)
+	label(41,289,"Both stages",14,FAINT)
+	label(148,289,"Fixed",14,FAINT,false,86)
+	label(231,289,"Shift",14,FAINT,false,84)
+	for shift in 2:
+		var route = lift_paths[shift][first]
+		var y := 315+shift*26
+		label(41,y,"X → "+("Torque" if s.drive else "Speed") if shift else "Now",14,GOLD if shift else WHITE)
+		for i in 2:
+			var eta: float = route.change_finish if i else route.finish
+			label(148+84*i,y,duration_text(eta) if is_finite(eta) else "Stall",14,(MINT if i else WHITE) if is_finite(eta) else CORAL,false,86)
+	label(23,379,"Torque in N·m at each stage start",14,FAINT,false,301)
+
 func stages(s, region: int):
 	var id := region+3
 	var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
@@ -2233,6 +2273,9 @@ func stages(s, region: int):
 	panel(area.position.x,area.position.y,area.size.x,area.size.y,INK,EDGE,16)
 	if first_pair(s) and s.test_slot:
 		test_dials(s,s.test_slot)
+		return
+	if game.cam_drop(game.pointer):
+		timed_preview(s,spec)
 		return
 	var slot := torque_slot(s,region)
 	var current: int = s.phase_index(id)
@@ -3787,12 +3830,15 @@ func world():
 				var extra := ""
 				if k==0 and s.projects[k]==2: extra = "2× spring charge"
 				if k==2: extra = "+%s N·m motor" % amount(s.TIDE_TORQUE)
-				if k==4 and s.projects[k]==3: extra = "Power Northreach"
+				if k==4:
+					extra = ["Unlock Zodiac","Unlock a tune","Unlock Eternal Sun","Power Northreach"][s.projects[k]]
 				var verb := "Fit" if s.brass>=price else ("Replace plan" if s.planned_job()>=0 else "Plan")
 				help = verb+" by dragging a gear pair to the hub"
 				if first_pair(s):
 					help = "Drag a pair to the teal hub   •   Hold to test, release to "+("build" if s.brass>=price else "plan")
 				if extra: help = extra+"   •   "+help
+				if s.can_pair_cam(game.region):
+					help = extra+"   •   Drag pair to pair to shift at 50%"
 		else:
 			if not s.couplings[k]:
 				goal = job_status(k+4)+"   •   Motor disconnected"
@@ -4225,7 +4271,24 @@ func world():
 		else:
 			goal = "Choose a gear pair"
 			help = "Drag onto either wheel to compare the drive"
-		if (game.releasing or game.spare_pair) and not hub_in_view():
+		# Compare the actual second load before paying.
+		if game.cam_project>=0 and game.spare_pair and not docked:
+			var first: int = game.spare_pair-1
+			var route = lift_paths[0][first]
+			var timed := is_finite(route.change_finish)
+			var single := duration_text(route.finish) if is_finite(route.finish) else "Stall"
+			var both := duration_text(route.change_finish) if timed else "Stall"
+			goal = "%s → %s at 50%%   •   %d brass"%[PAIRS[first],PAIRS[1-first],s.PROJECT_COSTS[4][game.cam_project]]
+			help = "Hub  ·  %s   •   Other pair  ·  %s"%[single,both]
+			help_tint = WHITE
+			if game.cam_drop(game.pointer):
+				help = "Release to build in %s   •   Without shift  ·  %s"%[both,single] if timed else "Shift would stall   •   Move away to cancel"
+				var shifted: float = lift_paths[1][first].change_finish
+				if shifted+5<route.change_finish:
+					help = "Release for "+both if timed else "Shift would stall"
+					help += "   •   X before release for "+duration_text(shifted)
+				help_tint = MINT if timed else CORAL
+		elif (game.releasing or game.spare_pair) and not hub_in_view():
 			var tip: Vector2 = game.pair_target(hub)
 			var dir := tip.direction_to(hub)
 			var wing := dir.orthogonal()*7

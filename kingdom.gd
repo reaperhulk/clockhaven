@@ -1186,6 +1186,14 @@ func cam_slot(region: int) -> int:
 	if not jobs.has(region+3): return 0
 	return jobs[region+3].get("cam_slot",0)
 
+# Meridian lets the builder lay both forks in one stroke. A prepared
+# lift already on its second cam has no remaining shift to schedule.
+func can_pair_cam(region: int) -> bool:
+	if region!=5 or complete(5) or not region_open(5) or not jobs.is_empty() or planned_job()>=0: return false
+	var step: int = projects[4]
+	var spec: Array = LIFTS[4][step]
+	return spec.size()>2 and brass>=PROJECT_COSTS[4][step] and prepared[4]+1e-8<spec[0]*work_factor()*spec[2]
+
 func can_set_cam(region: int) -> bool:
 	return region>=1 and region<=5 and couplings[region-1]!=0 and changing_load(region+3) and phase_index(region+3)==0
 
@@ -1683,6 +1691,7 @@ class StageQuote:
 	var start_torque := 0.0
 	var finish := INF
 	var change_finish := INF
+	var change_torque := 0.0
 	var followup := ""
 	var ready := INF
 	var change_ready := INF
@@ -2095,6 +2104,7 @@ func lift_path(trial, id: int, compare_change := false, follow := false) -> Stag
 		if compare_change:
 			change = trial.simulation_copy()
 			if change.fit(id-3,3-change.couplings[id-4]):
+				path.change_torque = change.drum_capacity(id-3,change.couplings[id-4])
 				var after := StageQuote.new()
 				change._integrate(28800.0,id,after)
 				path.change_finish = path.seconds+after.seconds
@@ -2258,6 +2268,7 @@ func compare_overlap(region: int, result: Comparison):
 
 func compare_pairs(region: int, follow := false) -> Comparison:
 	var result := Comparison.new()
+	var sequence := can_pair_cam(region)
 	var solo: bool = changing_load(region+3) and jobs.size()==1 and planned_job()<0 and couplings[region-1]!=0
 	for i in 2:
 		var fork = stage_trial(region,i+1)
@@ -2265,8 +2276,8 @@ func compare_pairs(region: int, follow := false) -> Comparison:
 		var alternate = fork.simulation_copy()
 		alternate.shift(not drive)
 		var engaged: bool = jobs.has(region+3) and couplings[region-1]==i+1
-		var option := lift_path(fork,region+3,engaged,follow or (solo and (engaged or phase_index(region+3)==1)))
-		var shifted := lift_path(alternate,region+3,false,follow)
+		var option := lift_path(fork,region+3,engaged or sequence,follow or (solo and (engaged or phase_index(region+3)==1)))
+		var shifted := lift_path(alternate,region+3,sequence,follow)
 		result.paths[0].append(option)
 		result.paths[1].append(shifted)
 		result.next_stall[i] = is_finite(option.seconds) and not is_finite(option.finish)

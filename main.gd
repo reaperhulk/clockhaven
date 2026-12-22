@@ -344,6 +344,7 @@ var connected_drag := 0
 var map_project := -1
 var releasing := false
 var spare_pair := 0
+var cam_project := -1
 var restart_pick := 0
 var cam_pick := Vector2i.ZERO
 var payment_pick := Vector3i.ZERO
@@ -1872,6 +1873,11 @@ func hub_drop(p: Vector2) -> bool:
 	var hub := screen_point(island.districts.lines[region].origin)-pair_shift
 	return p.distance_to(start)>=clutch_travel(start,hub) and (p-start).dot(start.direction_to(hub))>=8
 
+func cam_drop(p: Vector2) -> bool:
+	if cam_project<0 or not spare_pair or connected_drag!=region or not state.can_pair_cam(region): return false
+	if state.projects[4]!=cam_project or p.distance_to(start)<16 or not Rect2(0,105,1280,599).has_point(p): return false
+	return port_at(p)==3-spare_pair and not hub_hit(p,3-spare_pair,true)
+
 func pair_drop(p: Vector2) -> int:
 	if p.distance_to(start)<11: return 0
 	var slot := port_at(p)
@@ -2094,6 +2100,7 @@ func abort_drag():
 	pair_progress = 0.0
 	pair_shift = Vector2.ZERO
 	spare_pair = 0
+	cam_project = -1
 	restart_pick = 0
 	cam_pick = Vector2i.ZERO
 	payment_pick = Vector3i.ZERO
@@ -3175,7 +3182,7 @@ func build_project(step: int, slot := 1):
 		return
 	fit_project(region,step,slot)
 
-func fit_project(district: int, step: int, slot: int):
+func fit_project(district: int, step: int, slot: int, timed := false):
 	if not state.invest(district,step,slot):
 		var cost: int = state.PROJECT_COSTS[district-1][state.projects[district-1]]
 		if state.brass < cost and step == state.projects[district-1]:
@@ -3186,7 +3193,10 @@ func fit_project(district: int, step: int, slot: int):
 				save()
 		return
 	island.sync_sections(state)
-	hud.notify(state.job_name(district+3)+" engaged")
+	if timed and state.toggle_cam(district):
+		hud.notify(state.job_name(district+3)+"   •   "+hud.PAIRS[2-slot]+" at 50%")
+	else:
+		hud.notify(state.job_name(district+3)+" engaged")
 	play_sound(SEAT)
 	save()
 
@@ -4215,6 +4225,7 @@ func _input(event):
 						if releasing and state.order==region and is_same(hit,"pair"):
 							payment_pick = payment_target()
 						spare_pair = slot if not releasing else 0
+						if spare_pair and state.can_pair_cam(region): cam_project = state.projects[4]
 						restart_pick = region if spare_pair==1 and state.can_tap_reduction(region) else 0
 						if slot or at_hub:
 							connected_drag = region
@@ -4271,13 +4282,15 @@ func _input(event):
 				if connected_drag:
 					var slot := pair_drop(event.position)
 					var docked := hub_drop(event.position)
+					var timed := cam_drop(event.position)
 					var detach: bool = releasing and docked
 					var payment := payment_pick
 					var spare := spare_pair
 					var restart := restart_pick
 					var tap: bool = not moved and event.position.distance_to(start) < 8
 					abort_drag()
-					if detach and not tap: uncouple()
+					if timed: fit_project(region,state.projects[region-1],spare,true)
+					elif detach and not tap: uncouple()
 					elif tap and payment.x:
 						if port_at(event.position)==payment.y and payment==payment_target(): set_cam()
 					elif tap and restart:
