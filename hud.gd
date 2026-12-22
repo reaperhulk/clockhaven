@@ -37,6 +37,9 @@ var preview_age := INF
 var preview_key := []
 var preview_rows: Array[Vector2] = []
 var bridge_times := {}
+var choice_cues := {}
+var choice_origin := Vector2.INF
+var choice_stage := -1
 var route_times: Array[Vector2] = []
 var route_rewards: Array[Vector3] = []
 var workshop_saved := 0.0
@@ -424,8 +427,8 @@ func workshop_return(s, i: int) -> Array:
 func workshop_pin(s, i: int) -> String:
 	var title := "%s  ·  %d" % [s.NAMES[i],s.cost(i)]
 	if i in [0,1] and s.sunwheel_choice():
-		title += "  ·  +%s/s" % amount(s.gain(i))
-		if i==0: title += "  ·  "+mill_reward(s)+" max"
+		title += " brass\n"
+		title += "Heavier lifts  ·  "+mill_reward(s)+" max" if not i else "Earn faster  ·  +%s brass/s"%amount(s.gain(i))
 	return title
 
 func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO, radius := 0.0, outboard := false, lift := 0):
@@ -878,6 +881,9 @@ func first_fit_path(carry := false) -> PackedVector2Array:
 		if not game.placing or not game.island.loose.visible or game.mount_at(game.pointer)>=0: return []
 	elif game.dragging or not game.offer_driver(): return []
 	if (not s.jobs.is_empty() and partner<0) or s.planned_job()>=0: return []
+	return fit_path(id,carry)
+
+func fit_path(id: int,carry: bool) -> PackedVector2Array:
 	var start: Vector2 = game.screen_point(game.island.loose.global_position if carry else game.bench_source())
 	var end: Vector2 = game.screen_point(game.mount_point(id))
 	var safe := Rect2(16,120,1248,569)
@@ -891,8 +897,24 @@ func first_fit_path(carry := false) -> PackedVector2Array:
 	return [start+axis*(rim+6),end-axis*(gap+8)]
 
 func first_fit_guide(carry := false):
+	if not carry and game.state.sunwheel_choice():
+		var left := fit_path(0,false)
+		var right := fit_path(1,false)
+		# A split guide must show both choices without implying one is required.
+		if not left or not right: return
+		if left[0].direction_to(left[1]).dot(right[0].direction_to(right[1]))>.6: return
+		for i in 2:
+			fit_arrow(right if i else left,false)
+			socket_outline(placement_outline(i),false,game.state.brass>=game.state.cost(i))
+		return
 	var path := first_fit_path(carry)
 	if path.is_empty(): return
+	fit_arrow(path,carry)
+	if not carry and not game.state.starting():
+		var id := maxi(0,game.state.sunwheel_partner())
+		socket_outline(placement_outline(id),false,game.state.brass>=game.state.cost(id))
+
+func fit_arrow(path: PackedVector2Array,carry: bool):
 	var a := path[0]
 	var b := path[1]
 	var direction := a.direction_to(b)
@@ -910,9 +932,6 @@ func first_fit_guide(carry := false):
 	var arrow := PackedVector2Array([tip-10*direction+normal*6,tip,tip-10*direction-normal*6])
 	draw_polyline(arrow,Color(INK,fade),8,true)
 	draw_polyline(arrow,Color(MINT,fade),4,true)
-	if not carry and not game.state.starting():
-		var id := maxi(0,game.state.sunwheel_partner())
-		socket_outline(placement_outline(id),false,game.state.brass>=game.state.cost(id))
 
 func socket_outline(path: PackedVector2Array, selected: bool, ready: bool):
 	draw_polyline(path,INK,5,true)
@@ -2867,6 +2886,50 @@ func sunwheel_times(s) -> Array[Vector2]:
 				rows.append(legs.get(second,Vector2(INF,INF)))
 	return rows
 
+# Use the same outboard labels while carrying. Only idle labels can
+# receive input. A drop always has to land on the physical fitting.
+func choice_cue(s,i: int) -> bool:
+	var point: Vector2 = game.screen_point(game.mount_point(i))
+	if not Rect2(10,120,1260,574).has_point(point): return false
+	var other: Vector2 = game.screen_point(game.mount_point(1-i))
+	# Travel around the drive as the camera orbits. Use coplanar feet
+	# to find the outward direction even when a roof passes above a socket.
+	var radial: Vector2 = game.screen_point(s.PLOTS[i])-game.screen_point(s.PLOTS[1-i])
+	radial = (radial/Vector2(1,game.view_sine)).normalized()
+	var gap: float = game.placement_axes(i).x+10
+	# Fade at the edge-on crossover instead of sliding a price across
+	# the drive. Keep each card on the outside of its own workshop.
+	var opacity := snappedf(smoothstep(.045,.30,absf(radial.x)),.05)
+	if opacity<=0.: return false
+	var reach := gap+163.+205.*(1.-absf(radial.x))
+	var offset := Vector2(signf(radial.x)*reach,44. if s.levels[1] else 0.)
+	var box := Rect2(point+offset-Vector2(118,25),Vector2(236,50))
+	box.position = box.position.clamp(Vector2(10,105),Vector2(1034,654))
+	var count := controls.size()
+	for site in [point,other]:
+		var extent := Vector2(gap-6,(gap-6)*game.view_sine)
+		controls.append(Rect2(site-extent,extent*2))
+	if game.placing:
+		for cue in choice_cues.values(): controls.append(cue.rect.grow(8))
+	box = place_pin(box,i,point,0)
+	controls.resize(count)
+	if not box.has_area() or workshop_area.intersects(box.grow(8)): return false
+	if game.placing and box.grow(game.pickup_radius()+8).has_point(game.pointer): return false
+	var end := point.clamp(box.position,box.end)
+	var start := point.move_toward(end,game.drop_radius(i,end-point)+6.)
+	var lines := workshop_pin(s,i).split("\n")
+	var title := lines[0]
+	var detail := lines[1]
+	var color := Color(GOLD if s.brass>=s.cost(i) else MINT,opacity)
+	choice_cues[i] = {"rect":box,"text":title,"detail":detail}
+	draw_line(start,end,Color(INK,opacity),6,true)
+	draw_line(start,end,color,2,true)
+	draw_circle(start,4,color,true,-1.,true)
+	panel(box.position.x,box.position.y,236,50,Color(INK,opacity),color,14,null if game.placing else i,true)
+	label(box.position.x,box.position.y+20,title,18,color,true,236)
+	label(box.position.x,box.position.y+40,detail,15,Color(WHITE,opacity),false,236)
+	return true
+
 func preview_sunwheel(s):
 	var width := 300 if s.levels[1] else 375
 	var area := Rect2(1257-width,107,width,188 if s.levels[1] else 214)
@@ -2921,7 +2984,8 @@ func preview_workshop(s):
 	if not game.placing and (game.dragging or game.panning): return
 	var id = game.mount_at(game.pointer) if game.placing else target(mouse)
 	if s.sunwheel_choice() and not is_same(id,0) and not is_same(id,1):
-		preview_sunwheel(s)
+		if not game.placing and choice_origin==Vector2.INF and (is_same(id,"driver") or is_same(id,"shift")):
+			preview_sunwheel(s)
 		return
 	if game.first_roof_fit():
 		id = 0
@@ -3127,6 +3191,15 @@ func world():
 	if s.starting() and (s.accepts_wind() or game.island.taps_pending()) and not game.region:
 		crank_guide(s)
 	workshop_area = Rect2()
+	choice_cues.clear()
+	# A stationary pointer often rests on the center gear when a lift ends.
+	# Wait for deliberate movement before opening the route comparison.
+	var stage: int = s.levels[1] if s.sunwheel_choice() else -1
+	if stage!=choice_stage:
+		choice_stage = stage
+		choice_origin = mouse
+	elif stage>=0 and choice_origin.distance_to(mouse)>5:
+		choice_origin = Vector2.INF
 	socket_area = Rect2()
 	# The camera follows the first shaft during deployment. Keep its
 	# instrument visible even when the other workshop pins are hidden.
@@ -3187,6 +3260,9 @@ func world():
 						pin(pos+Vector3.UP*h,title,"cancel_plan",true,Vector2.ZERO,0,i==3 or (i==2 and s.levels[2]>0))
 						if s.can_seat(i): socket_guide(s,i)
 					else:
+						if i<2 and s.sunwheel_choice():
+							choice_cue(s,i)
+							continue
 						var occupied: bool = live>=0 or s.workshop_order>=0
 						var hover: bool = (occupied or s.region_open(5)) and s.levels[i]>0
 						pin(pos+Vector3.UP*h,workshop_pin(s,i),i,s.brass>=s.cost(i),
@@ -3215,6 +3291,9 @@ func world():
 					ring(pickup,game.pickup_core(),MINT)
 		elif not game.region and game.placing:
 			preview_workshop(s)
+			if s.sunwheel_choice():
+				reserve_controls()
+				for i in 2: choice_cue(s,i)
 		elif game.region and not connecting and not s.complete(game.region):
 			stroke = paddle_path() if game.paddle_ready() else fitting_path()
 			fittings(s,times,stroke)
@@ -3240,9 +3319,11 @@ func world():
 	if s.starting() and game.island.taps_pending() and game.island.starter_slack(s)>0.0001:
 		help = "Turn clockwise to catch the ratchet   •   Your progress is held"
 	if s.sunwheel_choice() and not game.region:
-		help = choice_tip(s)
-		if workshop_area.size.y>168 and not preview_key.is_empty() and is_same(preview_key[0],"routes"):
-			goal = "Drag to either site   •   Skyport needs two presses"
+		goal = "Either upgrade opens Sunwheel" if s.levels[1] else "Sunwheel   •   Fit two gears, one or both at Brassworks"
+		help = "Drag the center gear to either site   •   Hover over it to compare"
+		if choice_cues.size()<2: help = choice_tip(s)
+		if workshop_area.has_area() and not preview_key.is_empty() and is_same(preview_key[0],"routes"):
+			goal = "Either opens Sunwheel   •   Skyport needs two presses" if s.levels[1] else "Fit a mill and a press, or two presses"
 			help = "Steady output in %s   •   Times assume no extra winding"%("Speed" if s.drive else "Torque")
 	if s.levels[0]==1 and not game.region:
 		help = "Drag the center gear onto the mill roof"
@@ -3502,8 +3583,10 @@ func world():
 			help = "Drop on the gold ring to build" if s.brass>=s.cost(0) else "Drop on the dashed ring to plan   •   Builds at %d brass"%s.cost(0)
 		else:
 			goal = "Choose a foundation"
-			if s.sunwheel_choice(): goal = "Gearmill for torque   •   Brassworks for income"
 			help = "Gold to build   •   Dashed to plan   •   Hold over a site for cost"
+			if s.sunwheel_choice():
+				goal = "Gearmill for torque   •   Brassworks for income"
+				help = "Drop on a ring   •   Gold builds now   •   Dashed plans ahead"
 	if game.region and not s.complete(game.region):
 		var k: int = game.region-1
 		var stop := roundi(100*(s.hand_start(game.region)+s.HAND_LIMIT))

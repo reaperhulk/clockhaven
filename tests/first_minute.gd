@@ -411,16 +411,27 @@ func compare_routes(count: int):
 	var original: float = s.brass
 	hud.mouse = Vector2.ZERO
 	await capture("idle-%d"%count)
-	assert(hud.workshop_area.size.y>168 and hud.route_rewards==s.sunwheel_outcomes())
+	assert(not hud.workshop_area.has_area() and hud.choice_cues.size()==2)
+	var labels := {}
+	for i in 2:
+		var cue: Dictionary = hud.choice_cues[i]
+		assert(cue.rect==hud.pins[i] and hud.target(cue.rect.get_center())==i)
+		assert(cue.text.contains(str(s.cost(i))))
+		assert(hud.TITLE.get_string_size(cue.text,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x<cue.rect.size.x-12)
+		assert(ThemeDB.fallback_font.get_string_size(cue.detail,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x<cue.rect.size.x-12)
+		labels[i] = cue.rect
+	assert(not labels[0].intersects(labels[1]))
 	for rect in hud.pins.values(): assert(not hud.workshop_area.intersects(rect))
 	hud.mouse = source
 	await capture("routes-%d"%count)
-	assert(hud.route_times.size()==count and hud.workshop_area.has_area())
+	assert(hud.route_times.size()==count and hud.workshop_area.size.y>168 and hud.route_rewards==s.sunwheel_outcomes())
 	for rect in hud.pins.values(): assert(not hud.workshop_area.intersects(rect))
 	var times: Array = hud.route_times.duplicate()
 	button(source,true)
 	await capture("carry-%d"%count)
-	assert(game.placing and hud.workshop_area.has_area() and hud.route_times==times)
+	assert(game.placing and not hud.workshop_area.has_area() and hud.route_times==times)
+	assert(hud.choice_cues.size()==2 and not hud.pins.has(0) and not hud.pins.has(1))
+	for i in 2: assert(hud.choice_cues[i].rect==labels[i])
 	button(source,false)
 	assert(s.brass==original and s.planned_job()<0 and s.jobs.is_empty())
 	hud.mouse = Vector2.ZERO

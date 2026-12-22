@@ -40,9 +40,10 @@ func run():
 	for i in 32: await process_frame
 	var hz := roundi(1.0/game.get_process_delta_time())
 	assert(hz in [30,60,120],"Run with --fixed-fps 30, 60 or 120")
-	for stage in 3:
-		s.levels = [[2,0,0,0],[3,2,0,0],[4,3,2,0]][stage]
-		s.projects = [[0,0,0,0,0],[3,0,0,0,0],[3,3,0,0,0]][stage]
+	for stage in 4:
+		s.levels = [[2,0,0,0],[2,1,0,0],[3,2,0,0],[4,3,2,0]][stage]
+		s.projects = [[0,0,0,0,0],[0,0,0,0,0],[3,0,0,0,0],[3,3,0,0,0]][stage]
+		var before := seen
 		s.brass = 1000
 		game.island.populate(s)
 		game.act("home")
@@ -62,6 +63,8 @@ func run():
 					game.hud.queue_redraw()
 					await process_frame
 					check_frame()
+		if stage<2:
+			assert(seen-before>95*hz,"Workshop choices hidden during orbit")
 	game.pitch = 1.09
 	# At a steep pitch the Skyport price can get trapped between controls.
 	for yaw in [-180,-165]:
@@ -72,7 +75,7 @@ func run():
 			game.hud.queue_redraw()
 			await process_frame
 			if frame>hz*0.75: assert(game.hud.pins==prior,"Stationary prices drifted")
-	assert(seen>=405*hz,"Prices disappeared")
+	assert(seen>=500*hz,"Prices disappeared")
 	assert(peak<maxf(26,2100.0/hz),"Sudden price jump of %f pixels" % peak)
 	print("PASS: orbit labels | ",hz," Hz | ",seen," prices | largest step ",peak," px")
 	if hz==60: await check_lifts()
