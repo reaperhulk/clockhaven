@@ -1363,6 +1363,10 @@ Pick an interior clock to meet, slide the brass pin into the ring, and launch. T
 
 Run `godot --headless --script tests/noon.gd` to solve all twelve crossings on the chapter save. For visual inspection, omit `--headless` and set `NORTH_SHOTS` to a capture folder.
 
+The medal gauge updates as you trace. **Within reach** means your route can still win that medal. **Separate runs** means you can pursue either medal from here, but each needs its own solution. If you see **Change meeting**, try another clock on the same path.
+
+If the current path rules out every medal you still need, **Undo to fork** keeps the longest useful stretch of pipe. You choose where to go from there. In Double Watch, **Retry pair** appears when the first route or its meeting already rules out every remaining medal. Both controls are optional. You can always finish a valid route.
+
 ### Double Watch
 
 Finish the 23 Daybreak meetings and choose **Double Watch** beside High Noon. For a shortcut, open **Display → Choose chapter → Songlines → High Noon**, then **All suns → Double Watch**.

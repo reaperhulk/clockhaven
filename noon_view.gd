@@ -1,5 +1,6 @@
 extends RefCounted
 const N = preload("res://noon.gd")
+const RECOVER := Rect2(1048,575,194,49)
 const REDRAW := Rect2(1056,183,178,46)
 var last := -1
 var note := ""
@@ -29,7 +30,6 @@ func board(a,v,h,d: Dictionary) -> Array:
 	var t: Dictionary = d.day.noon
 	var watch := N.paired(t)
 	var path: Array = d.path
-	a.shade_plan(h,Color("031526c4"),650)
 	var exits := N.exits(a.A.EDGES,t,path)
 	h.panel(242,119,796,49,h.INK,h.EDGE,12)
 	var hover: int = a.hit(v,g,h.mouse)
@@ -91,10 +91,15 @@ func board(a,v,h,d: Dictionary) -> Array:
 		return ["Double Watch   •   %d / 12   •   Route %d / 2   •   %d / 24 medals"%[t.index+1,leg,N.total(d.day,true)],note if note else guide]
 	return ["High Noon   •   Crossing %d / 12   •   %d / 24 medals"%[t.index+1,N.total(d.day)],note if note else "Trace a teal pipe   •   Tap an earlier clock to unwind"]
 
-func targets(h,d: Dictionary,angle := -1.):
+func targets(c,h,d: Dictionary,angle := -1.) -> String:
 	var t: Dictionary = d.day.noon
 	var watch := N.paired(t)
 	var mask := N.earned(d.day,t.index,watch)
+	var edges: Array = h.game.state.Beacons.High.Stars.Aurora.EDGES
+	var possible := N.prospects(edges,t,d.path)
+	var selected := N.prospects(edges,t,d.path,angle/TAU) if angle>=0 else possible
+	var start := N.prospects(edges,t,[d.path.front()]) if t.has("first_path") else 3
+	var restart := (start&(3^mask))==0
 	h.panel(1048,250,194,192,h.INK,h.EDGE,14)
 	var load: float = h.game.state.Beacons.High.Stars.Aurora.load_for(h.game.state,d.path)
 	var score := N.score(t,load,angle/TAU)
@@ -105,13 +110,28 @@ func targets(h,d: Dictionary,angle := -1.):
 		var target: float = t.load if not j else t.turns
 		var name := "Pipe N·m" if not j else "Drive turns"
 		if watch: name = "Peak N·m" if not j else "Total turns"
+		if not j and not N.connected(d): name = "N·m so far" if not watch else "Peak N·m so far"
 		h.label(1054,y,name,17,col,true,182)
 		var actual := "—" if value<0 else "%.3f"%value
 		h.label(1054,y+24,actual+" / %.3f"%target,17,h.WHITE,true,182)
 		var line := "Target met" if N.connected(d) and is_equal_approx(target,value) else "Lowest wins"
 		if N.first(t): line = "First of two"
-		if mask&(1<<j): line = "Medal earned"
+		if possible>=0:
+			line = "Within reach"
+			if possible==3 and not mask: line = "Separate runs"
+			if angle>=0 and not N.first(t): line = "Target met"
+			if not (possible&(1<<j)):
+				line = "Change route" if start&(1<<j) else "Retry pair"
+				col = Color("ffa367")
+			elif not (selected&(1<<j)):
+				line = "Change meeting"
+				col = Color("ffa367")
+		if mask&(1<<j):
+			line = "Medal earned"
+			col = h.MINT if not j else h.GOLD
 		h.label(1054,y+46,line,15,col,false,182)
+	if mask!=3 and (possible&(3^mask))==0:
+		c.button(h,RECOVER,"Retry pair" if restart else "Undo to fork",true)
 
 	if t.has("first_path"):
 		h.panel(1048,460,194,96,h.INK,h.EDGE,12)
@@ -125,3 +145,10 @@ func targets(h,d: Dictionary,angle := -1.):
 		h.label(1048,486,"Crossing %d"%(last[0]+1),16,h.FAINT,false,194)
 		h.label(1048,512,result,18,h.GOLD,true,194)
 		h.label(1048,537,"+%d trade"%(last[1]*N.PRIZE) if last[1] else "Try another path",16,h.MINT,true,194)
+
+	if mask==3 or possible<0: return ""
+	if restart: return "First route misses the remaining targets   •   Retry pair to replace it"
+	if (possible&(3^mask))==0: return "No new medal on this path   •   Undo to fork keeps useful pipes"
+	if (selected&(3^mask))==0: return "Try another meeting clock   •   Keep the same pipes"
+	if possible==3 and not mask: return "Each medal needs a different route   •   Choose torque or turns"
+	return ""

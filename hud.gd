@@ -4133,8 +4133,8 @@ const CONTROL_FOOTER := 646
 var control_bounds := {}
 
 func control_section(x: int, y: int, title: String, rows: Array):
-	# Seven rows share the same vertical space as six above the second heading.
-	var spacing := 28 if rows.size()==7 else 33
+	# Keep longer sections clear of the second heading.
+	var spacing := 28 if rows.size() in [7,10] else 33
 	control_bounds[title] = Rect2(x,y-24,450,42+spacing*(rows.size()-1)+30)
 	label(x,y,title,24,GOLD,true)
 	draw_line(Vector2(x,y+12),Vector2(x+450,y+12),EDGE)
@@ -4228,7 +4228,8 @@ func controls_menu():
 						["Crossing number","Restart or switch pairs" if paired else "Switch routes"],
 						["Trace teal pipes","A to B in ten pipes or less"],
 						["Tap earlier clock","Unwind to that clock"],
-						["Redraw","Start the path again"],
+						["Undo to fork","Keep medal chances"],
+						["Retry pair","Replace the first route"] if paired else ["Redraw","Start the path again"],
 						["Interior clock","Pick a meeting point"],
 						["Slide pin to ring","Delay the shorter run"],
 						["Teal medal","Lowest peak torque" if paired else "Lowest pipe torque"],

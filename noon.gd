@@ -53,6 +53,61 @@ static func first(t: Dictionary) -> bool:
 static func paired(t: Dictionary) -> bool:
 	return first(t) or t.has("first_path")
 
+# Keep just the medal-winning routes as the existing search finds them.
+# For a pair, either route can be played first. A legal prefix starting
+# at A identifies the direction of every pipe in a simple route.
+static func consider(t: Dictionary,a: Dictionary,b: Dictionary = {}):
+	var load := maxf(a.load,b.get("load",0.))
+	var turns: float = a.turns+b.get("turns",0.)
+	if load<t.load and not is_equal_approx(load,t.load): t.light.clear()
+	if turns<t.turns and not is_equal_approx(turns,t.turns): t.fast.clear()
+	t.load = minf(t.load,load)
+	t.turns = minf(t.turns,turns)
+	var low := is_equal_approx(load,t.load)
+	var quick := is_equal_approx(turns,t.turns)
+	if not low and not quick: return
+	var routes := [[a.mask,b.get("mask",0),a.turns,b.get("turns",0.)]]
+	if b: routes.append([b.mask,a.mask,b.turns,a.turns])
+	if low: t.light.append_array(routes)
+	if quick: t.fast.append_array(routes)
+
+# Bits 1 and 2 are independently reachable medals. Bit 4 means that
+# one launch (or pair of launches) can still win both at once.
+static func prospects(edges: Array,t: Dictionary,path: Array,turns := -1.) -> int:
+	if not t.has("light"): return -1 # A crossing saved before the gauge.
+	var used := pipes(edges,path)
+	var prior := pipes(edges,t.first_path) if t.has("first_path") else 0
+	var result := 0
+	for j in 2:
+		for route in (t.light if not j else t.fast):
+			if prior and route[0]!=prior: continue
+			var mask: int = route[1] if prior else route[0]
+			if mask&used!=used: continue
+			if j:
+				if prior and not is_equal_approx(t.first_turns,route[2]): continue
+				if turns>=0 and not is_equal_approx(turns,route[3] if prior else route[2]): continue
+				if route in t.light: return 7
+			result |= 1<<j
+	return result
+
+static func lost(edges: Array,d: Dictionary) -> bool:
+	var t: Dictionary = d.day.noon
+	var wanted := 3^earned(d.day,t.index,paired(t))
+	return wanted!=0 and (prospects(edges,t,d.path)&wanted)==0
+
+# Backtrack to the last fork that can still pay. Never draw the next pipe.
+static func recover(s) -> bool:
+	var a = s.Beacons.High.Stars.Aurora
+	if not a.Day.inside(s) or s.Post.busy(s): return false
+	var d: Dictionary = s.fleet.beacons.aurora
+	if not d.day.has("noon") or not lost(a.EDGES,d): return false
+	var t: Dictionary = d.day.noon
+	var wanted := 3^earned(d.day,t.index,paired(t))
+	for n in range(d.path.size()-1,0,-1):
+		if prospects(a.EDGES,t,d.path.slice(0,n))&wanted:
+			return extend(s,d.path[n-1])
+	return t.has("first_path") and select(s,t.index,true)
+
 static func combine(t: Dictionary,options: Array):
 	for i in options.size():
 		var a: Dictionary = options[i]
@@ -61,8 +116,7 @@ static func combine(t: Dictionary,options: Array):
 			if a.mask&b.mask: continue
 			t.viable[a.mask] = true
 			t.viable[b.mask] = true
-			t.load = minf(t.load,maxf(a.load,b.load))
-			t.turns = minf(t.turns,a.turns+b.turns)
+			consider(t,a,b)
 
 static func search(s,trial: Dictionary,path: Array,rates: Array,options: Array):
 	if path.back()==trial.end:
@@ -81,11 +135,9 @@ static func search(s,trial: Dictionary,path: Array,rates: Array,options: Array):
 		for j in range(1,path.size()-1):
 			best = minf(best,maxf(left,turns-left-gates[j]))
 			left += gates[j]
-		if first(trial):
-			options.append({"mask":pipes(s.Beacons.High.Stars.Aurora.EDGES,path),"load":cost,"turns":best})
-		else:
-			trial.load = minf(trial.load,cost)
-			trial.turns = minf(trial.turns,best)
+		var route := {"mask":pipes(s.Beacons.High.Stars.Aurora.EDGES,path),"load":cost,"turns":best}
+		if first(trial): options.append(route)
+		else: consider(trial,route)
 		return
 	if path.size()>LIMIT: return
 	for k in trial.links[path.back()]:
@@ -101,7 +153,7 @@ static func select(s,i: int,watch := false) -> bool:
 	if a.Day.count(s)!=a.Day.SIZE: return false
 	if d.day.at!=a.Day.SIZE and not d.day.has("noon"): return false
 	var run: Array = d.routes[RUNS[i]+1]
-	var trial := {"index":i,"end":run.back(),"links":network(d),"load":INF,"turns":INF}
+	var trial := {"index":i,"end":run.back(),"links":network(d),"load":INF,"turns":INF,"light":[],"fast":[]}
 	# The optional challenge can lay spare pipes on Aurora's existing
 	# mounts. Even a sparse original build has two feasible routes.
 	if watch:

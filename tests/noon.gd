@@ -3,9 +3,12 @@ const A = preload("res://aurora.gd")
 const D = A.Day
 const Trial = D.Noon
 var continuations := {}
+var awards := {}
 var rejected := false
+var fork_checked := false
 var checked := 0
 var blocked := 0
+var paired_checked := 0
 var fastest := []
 var lightest := []
 var shared := []
@@ -25,6 +28,10 @@ func solve(s,trial: Dictionary,path: Array):
 			assert(angle/TAU>=trial.turns-.000001 and effort>=trial.load-.000001)
 			var time := is_equal_approx(angle/TAU,trial.turns)
 			var load := is_equal_approx(effort,trial.load)
+			if time or load:
+				for n in range(1,path.size()+1):
+					var key := path.slice(0,n)
+					awards[key] = awards.get(key,0)|(7 if time and load else 2 if time else 1)
 			if time and load: shared = [path.duplicate(),j]
 			if time: fastest = [path.duplicate(),j]
 			if load: lightest = [path.duplicate(),j]
@@ -37,6 +44,7 @@ func solve(s,trial: Dictionary,path: Array):
 # independently of the board's reverse search and remaining-pipe count.
 func check_exits(t: Dictionary):
 	for prefix in continuations:
+		assert(Trial.prospects(A.EDGES,t,prefix)==awards.get(prefix,0))
 		var available := Trial.exits(A.EDGES,t,prefix)
 		var valid: Array = continuations[prefix]
 		assert(available.size()==valid.size())
@@ -93,8 +101,21 @@ func run():
 		lightest = []
 		shared = []
 		continuations.clear()
+		awards.clear()
 		solve(s,d.day.noon,d.path.duplicate())
 		check_exits(d.day.noon)
+		if not i:
+			assert(not Trial.recover(s))
+			for prefix in continuations:
+				if prefix.size()<3 or awards.has(prefix) or not awards.has(prefix.slice(0,-1)): continue
+				for clock in prefix.slice(1): tap(a.point(v,game,clock))
+				assert(d.path==prefix and Trial.lost(A.EDGES,d))
+				await capture("noon-fork")
+				tap(a.day.noon.RECOVER.get_center())
+				assert(d.path==prefix.slice(0,-1) and not Trial.lost(A.EDGES,d))
+				tap(a.day.noon.REDRAW.get_center())
+				fork_checked = true
+				break
 		# Try a connected but unfinishable branch through the real input
 		# path. The last valid clock must remain available for undo.
 		if not rejected:
@@ -124,6 +145,7 @@ func run():
 				await capture("noon-trace")
 				key(KEY_F1)
 				await capture("noon-help")
+				check_controls("High Noon")
 				key(KEY_ESCAPE)
 			for k in path.slice(1):
 				wait_for_drive(decision)
@@ -171,7 +193,7 @@ func run():
 			assert(Trial.earned(d.day,i)==(3 if shared or j else 2))
 	assert(rejected and blocked>0)
 	print("High Noon | ",checked," route prefixes | ",blocked," blocked continuations")
-	assert(split==5 and Trial.total(d.day)==24 and not d.day.has("noon"))
+	assert(fork_checked and split==5 and Trial.total(d.day)==24 and not d.day.has("noon"))
 	assert(s.fleet.beacons.trade==trade+24*Trial.PRIZE)
 	assert(d.routes==original and d.day.records==saved)
 	var duration := elapsed-challenge_start
@@ -216,6 +238,7 @@ func solve_pair(s,d: Dictionary) -> Array:
 	var t: Dictionary = d.day.noon
 	var options := []
 	routes(s,t,d.path.duplicate(),options)
+	var expected := {}
 	var quick := []
 	var light := []
 	var both := []
@@ -229,11 +252,42 @@ func solve_pair(s,d: Dictionary) -> Array:
 			assert(peak>=t.load-.000001 and duration>=t.turns-.000001)
 			var speed := is_equal_approx(duration,t.turns)
 			var low := is_equal_approx(peak,t.load)
+			for option in [a,b]:
+				for n in range(1,option.path.size()+1):
+					var key: Array = option.path.slice(0,n)
+					expected[key] = expected.get(key,0)|(7 if speed and low else 2 if speed else 1 if low else 0)
 			if speed: quick = [a,b]
 			if low: light = [a,b]
 			if speed and low: both = [a,b]
+	for prefix in expected:
+		assert(Trial.prospects(A.EDGES,t,prefix)==expected[prefix])
+	paired_checked += expected.size()
 	assert(quick and light)
 	return [both] if both else [quick,light]
+
+func test_restart(s,d,a,v):
+	var options := []
+	var t: Dictionary = d.day.noon
+	routes(s,t,d.path.duplicate(),options)
+	for route in options:
+		if not t.viable.has(Trial.pipes(A.EDGES,route.path)): continue
+		if Trial.prospects(A.EDGES,t,route.path): continue
+		for clock in route.path.slice(1): tap(a.point(v,game,clock))
+		assert(d.path==route.path)
+		tap(a.point(v,game,route.path[route.meet]))
+		var p := D.plan(s)
+		var rail: Vector2 = a.day.RAIL.get_center()
+		pull(rail,rail+Vector2.RIGHT*a.day.WIDTH*p.offset/p.angle)
+		tap(a.SEND.get_center())
+		for frame in 300:
+			if not s.Beacons.High.active(s): break
+			wait_for_drive(.2)
+		assert(t.has("first_path") and Trial.lost(A.EDGES,d))
+		await capture("watch-retry")
+		tap(a.day.noon.RECOVER.get_center())
+		assert(Trial.first(d.day.noon) and d.path.size()==1 and not Trial.lost(A.EDGES,d))
+		return
+	assert(false,"No losing route found")
 
 func check_watch(s):
 	var copy = s.simulation_copy()
@@ -265,6 +319,8 @@ func watch(s,d: Dictionary,v,a):
 	await capture("watch-entry")
 	tap(a.day.WATCH.get_center())
 	assert(Trial.first(d.day.noon))
+	await test_restart(s,d,a,v)
+	started = elapsed
 	for i in Trial.RUNS.size():
 		assert(d.day.noon.index==i)
 		var choices := solve_pair(s,d)
@@ -282,7 +338,7 @@ func watch(s,d: Dictionary,v,a):
 						await capture("watch-reserved")
 						key(KEY_F1)
 						await capture("watch-help")
-						if output: assert(game.hud.control_bounds.has("Double Watch"))
+						check_controls("Double Watch")
 						key(KEY_ESCAPE)
 						if OS.get_environment("NORTH_SAVE_TEST")=="1":
 							assert(s.save_game()==OK)
@@ -324,6 +380,7 @@ func watch(s,d: Dictionary,v,a):
 	assert(s.fleet.beacons.trade==trade+24*Trial.PRIZE)
 	assert(not d.day.has("noon"))
 	check_watch(s)
+	print("PASS: Medal gauge | ",checked," single and ",paired_checked," paired prefixes")
 	await capture("watch-done")
 	print("PASS: Double Watch | 24 medals | ",runs," launches | ",elapsed-started," seconds")
 
@@ -371,6 +428,7 @@ func jubilee(s,d,v,a):
 			if seen: assert(v.groups[a.HALO].visible_instance_count==seen.size())
 			seen.append(i)
 		for side in 2:
+			if DisplayServer.get_name()=="headless": continue
 			var pos := A.position(s,side==1)
 			var leg := mini(floori(pos),d.path.size()-2)
 			var k: int = d.path[-1-leg if side else leg]

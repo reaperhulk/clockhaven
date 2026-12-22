@@ -44,6 +44,7 @@ func press(a,v,g,p: Vector2):
 	elif d.day.at==D.SIZE and a.DAY.has_point(p): held = 28
 	elif d.day.at==D.SIZE and WATCH.has_point(p): held = 43
 	elif d.day.has("noon") and noon.REDRAW.has_point(p): held = 29
+	elif d.day.has("noon") and noon.RECOVER.has_point(p) and N.lost(a.A.EDGES,d): held = 46
 	elif d.day.has("noon") and not N.connected(d):
 		for i in N.RUNS.size():
 			if noon.card(i).has_point(p):
@@ -90,6 +91,9 @@ func release(a,v,g,p: Vector2):
 		if N.select(s,N.next(d.day,watch),watch):
 			d.day.erase("last_noon")
 			noon.note = ""
+	elif pick==46 and noon.RECOVER.has_point(p) and N.recover(s):
+		noon.note = ""
+		g.play_sound(a.REEL,-12.,p.x)
 	elif pick==29 and noon.REDRAW.has_point(p):
 		if N.extend(s,d.path.front()): noon.note = ""
 	elif pick in range(30,42) and noon.card(pick-30).has_point(p):
@@ -145,6 +149,9 @@ func overlay(a,v,c,h) -> Array:
 	var watch := challenge and N.paired(day.noon)
 	var retry: bool = not challenge and day.at<D.count(s)
 	if D.playing(s): return jubilee(a,v,c,h,d)
+	if not live and day.at<D.SIZE:
+		if challenge and not N.connected(d): a.shade_plan(h,Color("031526c4"),650)
+		else: a.shade_plan(h)
 	c.button(h,a.BACK,"All suns" if retry or challenge else "Aurora",not live)
 	if day.at==D.SIZE:
 		c.button(h,PLAY,"Replay Jubilee" if day.has("program") else "Play Jubilee",true)
@@ -172,7 +179,8 @@ func overlay(a,v,c,h) -> Array:
 		c.button(h,noon.REDRAW,"Redraw",d.path.size()>1)
 		if not N.connected(d):
 			var info := noon.board(a,v,h,d)
-			noon.targets(h,d)
+			var hint := noon.targets(c,h,d)
+			if hint and not noon.note: info[1] = hint
 			return info
 	var path: Array = d.path
 	var m: int = day.meet
@@ -213,7 +221,7 @@ func overlay(a,v,c,h) -> Array:
 		var hover := path.find(clock_at(a,v,g,h.mouse))
 		draw_path(a,v,h,d,hover)
 		if plan.pairs.size()>1: draw_turns(h,plan.pairs,m,hover)
-		if challenge: noon.targets(h,d,plan.angle if m>=0 else -1.)
+		var hint := noon.targets(c,h,d,plan.angle if m>=0 else -1.) if challenge else ""
 		if m<0:
 			var prompt := "Compare the larger number in each row   •   Lowest wins   •   Sun +250"
 			if challenge: prompt = "Choose a meeting clock   •   Match either target for +300 trade"
@@ -235,6 +243,7 @@ func overlay(a,v,c,h) -> Array:
 						send = "Launch   +%d"%(N.PRIZE*((gains&1)+(gains>>1)))
 					if watch and N.first(day.noon): send = "Run first route"
 					tip = wait+"   •   Load %.1f / %.1f N·m   •   "%[drive.x,drive.y]+("%.1f s"%drive.w if is_finite(drive.w) else "Try Reduction")
+		if hint: tip = hint
 	c.button(h,a.SEND,send,ready and not live)
 	return [title,tip,plans if m>=0 else []]
 
@@ -255,7 +264,6 @@ func draw_rail(h,day: Dictionary,p: Dictionary):
 func draw_path(a,v,h,d: Dictionary,hover: int):
 	var path: Array = d.path
 	var m: int = d.day.meet
-	a.shade_plan(h)
 	for j in path.size()-1:
 		var x: Vector2 = a.point(v,h.game,path[j])
 		var y: Vector2 = a.point(v,h.game,path[j+1])
