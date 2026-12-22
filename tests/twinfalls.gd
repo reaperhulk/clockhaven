@@ -363,6 +363,9 @@ func play(t):
 			recalls += 1
 		else:
 			for k in 2:
+				if i==0 and k==0 and "--plan-streets" in OS.get_cmdline_user_args() and "--hoists" in OS.get_cmdline_user_args():
+					assert(F.draft(s)==[plan[0],-1])
+					continue
 				t.wait_for_drive(t.decision)
 				t.pull(f.tray(plan[k]),f.socket(g,k))
 				assert(F.draft(s)[k]==plan[k],str([i,k,plan,F.draft(s),v.held,f.socket(g,k)]))

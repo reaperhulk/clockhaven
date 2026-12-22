@@ -25,6 +25,7 @@ var sound := -1
 var drag_bay := -1
 var proposal := []
 var clutch := -1
+var selected := -1
 var estimate_key := []
 var estimate_until := 0
 var speeds := Vector2.ZERO
@@ -532,6 +533,16 @@ func press(v,g,p: Vector2):
 	drag_bay = E.count(g.state)
 	if v.close==-4 or VIEW.has_point(p): v.held = 21
 	elif UNDO.has_point(p): v.held = 22
+	elif E.planning(g.state) and PLAN.has_point(p):
+		v.held = 28
+		selected = -1
+		if drag_bay==E.SIZE-1:
+			if not E.west_ready(g.state):
+				for j in g.state.Falls.available(0):
+					if pump_row(j).has_point(p): selected = j
+		elif E.planned(g.state)<0:
+			for target in E.targets(drag_bay+1).slice(0,2):
+				if pin(target).distance_to(p)<22.: selected = target
 	elif E.can_arm(g.state) and hit(g,p)==E.cache(drag_bay): v.held = 27
 	elif E.can_balance(g.state) and hit(g,p)==E.cache(drag_bay): v.held = 24
 	elif E.recoverable(g.state) and hit(g,p)==E.EXIT: v.held = 25
@@ -558,7 +569,13 @@ func release(v,g,k: int,p: Vector2):
 			else: v.note = "Finish the current job first"
 		proposal = []
 	elif k==21: view(g,v.close==-3)
-	elif k==22 and UNDO.has_point(p):
+	elif k==28 and drag_bay==E.count(g.state) and selected>=0 and pin(E.SOURCE).distance_to(p)<23.:
+		var fitted := E.stage_west(g.state,selected) if drag_bay==E.SIZE-1 else E.book(g.state,selected)
+		if fitted:
+			v.note = ""
+			g.play_sound(g.SEAT,-8.)
+	elif k==22 and drag_bay==E.count(g.state) and UNDO.has_point(p):
+		v.note = ""
 		if not E.undo(g.state): v.note = "A seated lift locks the gears leading to it"
 	elif k==20 and E.count(g.state)==drag_bay:
 		if clutch>=0 and clutch==hit(g,p) and clutch==E.second(g.state) and E.toggle(g.state):
@@ -622,7 +639,7 @@ func overlay(v,h) -> Array:
 			h.panel(p.x-35,p.y-15,70,30,h.INK,GOLD if i!=E.cache(n) else MINT,10)
 			h.label(p.x-35,p.y+6,caption,15,h.WHITE,true,70)
 	h.panel(1075,608,150,53,h.INK,h.EDGE,13)
-	h.label(1075,641,"Undo",17,h.WHITE,true,150)
+	h.label(1075,641,"Clear pump" if E.west_ready(s) else "Refund plan" if E.planned(s)>=0 else "Undo",17,h.WHITE,true,150)
 	var info := "%s   •   %02d"%[NAMES[n%8],n+1]
 	h.panel(53,133,166,112,h.INK,h.EDGE,14)
 	h.label(53,165,info,17,GOLD,true,166)
@@ -737,9 +754,85 @@ func overlay(v,h) -> Array:
 			h.label(53,316,"Second   %d%%"%(height*100.),16,h.WHITE,false,166)
 			h.label(53,345,"%+.2f N·m"%(-extra if moving else extra),16,tint,false,166)
 			h.label(53,373,("Split" if moving else "Link")+"   "+("%.1f rpm"%rpm if rpm>.01 else "Stall"),16,h.WHITE,false,166)
-			goal = "Tap Split to pause the second tower and keep its height" if moving else "Tap Link on the second tower to share the drive   •   Or lift in sequence"
+			goal = "Tap Link on the second tower to share the drive   •   Or lift in sequence"
+			if E.EXIT in path:
+				goal = "Bridge queued   •   Towers finish first   •   Tap Split to pause one" if moving else "Bridge queued   •   Tap Link to resume both hoists"
+			elif moving:
+				goal = "Both supports ready   •   Hold Bridge and drag to Fit" if E.bridge_ready(s) else "Fit Bridge when both reach 50%   •   Split pauses the second tower"
+	if E.planning(s):
+		var dragging: bool = v.held==28 and drag_bay==n
+		var hint := draw_pump(h,s,dragging) if n==E.SIZE-1 else draw_plan(h,s,n+1,dragging)
+		if dragging or (v.held==-1 and not E.can_arm(s) and not E.recoverable(s) and not E.can_balance(s)):
+			goal = hint
 	if v.held==26 and proposal and drag_bay==n: goal = trace(h,n,proposal)
 	return [title,v.note if v.note else goal]
+
+const PLAN := Rect2(1061,405,173,191)
+
+func pin(i: int) -> Vector2:
+	return Vector2(1081+22*(i%7),455+24*(i/7))
+
+func pump_row(j: int) -> Rect2:
+	return Rect2(1111,443+41*j,111,36)
+
+func draw_pump(h,s,dragging: bool) -> String:
+	var ready := E.west_ready(s)
+	var pick: int = s.fleet.east.west if ready else selected if dragging else -1
+	var ink: Color = MINT if ready else GOLD
+	h.panel(1061,405,173,191,h.INK,ink,14)
+	h.label(1061,432,"West pump",17,ink,true,173)
+	var hub := pin(E.SOURCE)
+	h.cog(hub,12,MINT)
+	for j in s.Falls.available(0):
+		var r := pump_row(j)
+		var tint: Color = MINT if s.Falls.matches(s,0,[j,j],4) else Color.SALMON
+		h.panel(r.position.x,r.position.y,111,36,DARK,tint if pick==j else h.EDGE,10)
+		h.label(r.position.x,r.position.y+24,"%s×  →  %d"%[s.Falls.RATIOS[j],s.Falls.volume(j,4)],16,tint if pick==j else h.WHITE,true,111)
+		if pick==j:
+			h.ring(hub,17,tint)
+			if ready: h.draw_line(hub+Vector2(17,0),r.get_center()-Vector2(55,0),tint,3,true)
+			elif r.get_center().distance_to(h.game.north.pointer)>5.:
+				h.game.north.arrow(h,r.get_center(),h.game.north.pointer,tint)
+	h.label(1061,585,"4 turns   •   Need 4",15,h.WHITE,false,173)
+	if ready: return "West ready   •   Fit East in Twinfalls to earn 13 trade on the first fill"
+	if pick<0: return "Twinfalls   •   Drag a ratio to teal to pump 4 measures in 4 turns"
+	if s.Falls.volume(pick,4)!=4: return "That pumps %d measures   •   Choose a ratio that gives 4"%s.Falls.volume(pick,4)
+	return "Release on teal to prepare the west pump   •   4 turns × 1 = 4"
+
+func draw_plan(h,s,n: int,dragging: bool) -> String:
+	var booked := E.planned(s)>=0
+	var pick := E.planned(s) if booked else selected if dragging else -1
+	var route := E.booked(s) if booked else E.blueprint(s,pick)
+	var towers := E.targets(n)
+	var ink: Color = MINT if booked else GOLD
+	h.panel(1061,405,173,191,h.INK,ink,14)
+	h.label(1061,432,("Reserved" if booked else "Street")+"   %02d"%(n+1),17,ink,true,173)
+	for i in 35:
+		if not E.blocked(n,i): h.draw_circle(pin(i),3,h.EDGE,true,-1,true)
+	for i in range(1,route.size()):
+		h.draw_line(pin(route[i-1]),pin(route[i]),ink,3,true)
+	for j in 2:
+		var p := pin(towers[j])
+		var tint: Color = h.FAINT if route and pick!=towers[j] else ink
+		h.draw_circle(p,13,DARK,true,-1,true)
+		h.ring(p,13,tint)
+		h.label(p.x-13,p.y+6,str(E.floors(n,j)),16,tint,true,26)
+	var hub := pin(E.SOURCE)
+	h.cog(hub,12,MINT)
+	if dragging and route:
+		h.ring(hub,17,MINT)
+		if pin(pick).distance_to(h.game.north.pointer)>5.:
+			h.game.north.arrow(h,pin(pick),h.game.north.pointer,ink)
+	var label := "Floors → gear"
+	var tip := "Next street   •   Drag a floor count to the teal gear to start early"
+	if route:
+		var cost := (route.size()-1)*E.COST
+		label = "%d gears   %dM"%[route.size()-1,cost/1000000]
+		tip = "Release on teal   •   A taller first tower leaves less load for Link"
+		if booked: tip = "First tower starts when the bridge opens   •   Refund plan to change"
+		elif s.brass<cost: tip = "Need %dM brass to reserve this tower"%(cost/1000000)
+	h.label(1061,585,label,15,h.WHITE,false,173)
+	return tip
 
 func trace(h,n: int,route: Array) -> String:
 	var g = h.game
@@ -748,7 +841,7 @@ func trace(h,n: int,route: Array) -> String:
 	var anchor: Vector2 = at(g,route[0])
 	var over: bool = hit(g,g.north.pointer)==route[0]
 	var length := route.size()-1
-	var waiting: bool = goal==E.EXIT and E.active(s) and s.fleet.east.queue.size()>1
+	var waiting: bool = goal==E.EXIT and not E.bridge_ready(s)
 	var ok: bool = s.brass>=E.COST*length and not waiting
 	var ink: Color = MINT if ok else Color.SALMON
 	for i in length:
@@ -775,7 +868,7 @@ func trace(h,n: int,route: Array) -> String:
 	h.label(53,316,"%dM brass"%(65*length),16,ink,false,166)
 	h.label(53,345,"%.2f N·m"%load,16,h.WHITE,false,166)
 	h.label(53,373,"%.1f rpm"%rpm,16,h.WHITE,false,166)
-	if waiting: return "The first tower must finish before the bridge can engage"
+	if waiting: return "Link both towers and raise them halfway, or finish the first lift" if n>=8 else "The first tower must finish before the bridge can engage"
 	if not ok: return "Need %dM brass   •   Release to cancel"%(65*length)
 	if over:
 		if goal==E.cache(n): return "Release to fit   •   Save for a pump pair or speed up the bridge"

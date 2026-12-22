@@ -4486,7 +4486,7 @@ func controls_menu():
 				["Drag from a gear","Lay a continuous path"],
 				["Tap teal ring","Fit one gear   •   X is blocked"],
 				["Tap weight dial","Auto catch from street 17"],
-				["Undo","Refund the last idler"],
+				["Undo","Refund a loose gear or plan"],
 				["Link / Split","Share torque from street 9"],
 				["V / T","Survey / Sunburst"]])
 		elif game.north.sunline.inside and game.state.Mosaic.ready(game.state):
@@ -5404,7 +5404,7 @@ func controls_menu():
 			return
 		elif game.north.sunline.inside and game.north.sunline.close<=-3:
 			label(147,673,"Hold a tower, +15 or bridge. Drag to Fit to build. Release on empty ground to cancel. A lift locks its route.",17,WHITE,false,986)
-			label(147,698,"Link lifts both towers. Split pauses the second. Drag weight to bridge for speed or keep 15 for twin pumps.",16,MINT,false,986)
+			label(147,698,"Link both to fit Bridge at half height. From street 17, drag floors to teal to reserve the next tower.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.state.Mosaic.ready(game.state):
 			label(147,673,"Match Preview to the top row. Each press flips every marked tile, even if another press already flipped it.",17,WHITE,false,986)

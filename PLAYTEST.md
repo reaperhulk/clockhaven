@@ -6,7 +6,9 @@ Open **Display → Start a fresh playtest**. Your regular save stays intact. The
 
 1. After Sunburst, start a street without the controls guide. Can you buy a whole branch with a single drag? When both hoists become available, what would make you leave them separate?
 2. Starting on street 17, send a counterweight to the bridge and tap its dial. Before it stops, predict the bonus and when the next pump pair will be funded. Can you override the brake?
-3. In Twinfalls, try to use a pair. Did that payoff justify the slower bridge? Mark the first street where you felt you were repeating a solved job.
+3. While a bridge rises, try to reserve a tower and change your mind. When do you expect the brass to leave your balance and the new gears to start turning?
+4. On the last bridge, can you prepare a pump? After crossing, which ring still needs a gear and where do you set the stop?
+5. In Twinfalls, try to use a pair. Did that payoff justify the slower bridge? Mark the first street where you felt you were repeating a solved job.
 
 ## Starloom in Northreach
 

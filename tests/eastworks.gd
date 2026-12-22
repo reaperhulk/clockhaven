@@ -47,8 +47,8 @@ func check(v):
 func continuity(s):
 	var idle = s.simulation_copy()
 	idle.couplings[4] = 0
-	idle.advance_offline(200.)
-	assert(E.progress(s)==E.progress(idle))
+	idle.advance_offline(210.)
+	assert(idle.fleet.east==s.fleet.east and E.progress(idle)==E.progress(s))
 	var a = s.simulation_copy()
 	var b = s.simulation_copy()
 	if OS.get_environment("NORTH_SAVE_TEST")=="1":
@@ -68,6 +68,7 @@ func continuity(s):
 	a.advance_offline(210.)
 	for i in 420: b.advance(.5)
 	assert(not E.active(a) and a.fleet.east==b.fleet.east and is_equal_approx(a.brass,b.brass))
+	assert(a.Falls.draft(a)==b.Falls.draft(b))
 
 func play(t):
 	var g = t.game
@@ -90,6 +91,8 @@ func play(t):
 	assert(E.path(s)==[14] and s.brass==cash)
 	var bonus: bool = t.decision>1. and not t.fieldwork
 	var hoists := "--hoists" in OS.get_cmdline_user_args()
+	var planning := hoists and "--plan-streets" in OS.get_cmdline_user_args()
+	var plans := 0
 	var halfway := (hoists or "--catch-weights" in OS.get_cmdline_user_args()) and not bonus
 	var links := 0
 	var branches := 0
@@ -107,10 +110,34 @@ func play(t):
 				assert(branch.size()>1)
 				if goal==E.EXIT:
 					for tick in 240:
-						if s.fleet.east.queue.size()<2: break
+						var ready: bool = E.bridge_ready(s) if planning else s.fleet.east.queue.size()<2
+						if ready: break
 						t.wait_for_drive(.5)
 				t.wait_for_drive(t.decision)
+				if planning and goal==E.EXIT and n==8: await t.capture("supports")
 				t.pull(e.at(g,goal),e.at(g,branch[0]))
+				if planning and goal==E.EXIT and n>=8:
+					assert(E.paired(s) and s.fleet.east.queue.size()==3)
+					if n==8:
+						t.wait_for_drive(.1)
+						await t.capture("early-bridge")
+						continuity(s)
+						var sim = s.simulation_copy()
+						var w: Dictionary = sim.fleet.east
+						var prior := E.second_height(sim)
+						assert(E.toggle(sim))
+						sim.advance(.5)
+						assert(E.second_height(sim)==prior)
+						assert(E.toggle(sim))
+						w.start = w.clutch-w.credit
+						for tick in 600:
+							if w.queue[0]==E.EXIT: break
+							sim.advance(.1)
+						assert(w.queue==[E.EXIT] and E.progress(sim)<.02)
+					for tick in 240:
+						if E.can_balance(s): break
+						t.wait_for_drive(.5)
+					assert(E.can_balance(s))
 				assert(goal in E.path(s),str([n,goal,branch,v.note]))
 				branches += 1
 				if n>=8 and goal==goals[1]:
@@ -196,6 +223,47 @@ func play(t):
 				assert(E.banked(s)==112 and not E.can_arm(s) and not E.stop_trade(s))
 				assert(is_equal_approx(E.load_at(s),E.full_load(s,E.path(s).size())))
 				await t.capture("brake-caught")
+			if planning and n==E.SIZE-1 and E.planning(s) and not E.west_ready(s):
+				var hub: Vector2 = e.pin(E.SOURCE)
+				var funds: float = s.brass
+				var old := E.load_at(s)
+				assert(not E.book(s,E.SOURCE) and not E.stage_west(s,0) and not E.stage_west(s,2))
+				await t.capture("first-pump")
+				t.pull(e.pump_row(1).get_center(),hub)
+				assert(E.west_ready(s) and not E.stage_west(s,1) and E.load_at(s)==old)
+				assert(s.brass==funds and not s.Falls.open(s) and s.Falls.draft(s)==[-1,-1])
+				var clear = s.simulation_copy()
+				assert(E.undo(clear) and not E.west_ready(clear) and clear.brass==funds)
+				await t.capture("west-ready")
+				continuity(s)
+			elif planning and n<E.SIZE-1 and E.planning(s) and E.planned(s)<0:
+				var j := int(E.floors(n+1,0)<E.floors(n+1,1))
+				var tower: int = E.targets(n+1)[j]
+				var quote := E.blueprint(s,tower)
+				var fee := (quote.size()-1)*E.COST
+				var pos: Vector2 = e.pin(tower)
+				var hub: Vector2 = e.pin(E.SOURCE)
+				var balance: float = s.brass
+				var old := E.load_at(s)
+				if n==16 and OS.get_environment("NORTH_SHOTS"):
+					await t.capture("next-street")
+					t.pull(pos,Vector2(30,380))
+					assert(E.planned(s)<0 and s.brass==balance)
+					t.pull(pos,hub)
+					assert(E.planned(s)==tower and is_equal_approx(s.brass,balance-fee))
+					t.pull(back,back)
+					assert(E.planned(s)<0 and is_equal_approx(s.brass,balance))
+				t.click(pos,true,false)
+				t.move_to(hub)
+				if n==16: await t.capture("trace-next")
+				t.click(hub,false,false)
+				assert(E.planned(s)==tower and is_equal_approx(s.brass,balance-fee),str([n,E.planned(s),tower]))
+				assert(E.load_at(s)==old and not E.book(s,tower))
+				plans += 1
+				branches += 1
+				if n==16:
+					await t.capture("booked")
+					continuity(s)
 			var bed: Node3D = e.bays[n].bed
 			var inlet: Vector3 = e.tile(n,E.SOURCE)
 			assert((bed.transform*inlet).distance_to(inlet)<.0001)
@@ -212,6 +280,9 @@ func play(t):
 				frames += 1
 		t.settle()
 		assert(E.count(s)==n+1)
+		if planning and n>=16 and n<39:
+			assert(E.planned(s)==-1 and E.active(s))
+			assert(E.progress(s)<.05 and s.fleet.east.queue.size()==1)
 		if hoists:
 			assert(E.banked(s)==saved and E.caught(s,n))
 			if n>=E.BRAKE_AT:
@@ -225,6 +296,9 @@ func play(t):
 	assert(e.bays.all(func(b): return b.truss and not b.deck and not b.bed and b.truss.get_child_count()==1))
 	if hoists:
 		assert(t.has_meta("checked_brake") and t.has_meta("caught_brake") and links==32 and saved==293)
+		if planning:
+			assert(plans==23 and not E.west_ready(s))
+			assert(s.Falls.draft(s)==[1,-1] and not s.Falls.active(s))
 		print("Eastworks hoists ",links," | branches ",branches," | bonus ",saved)
 	assert(E.reward(s)==(1373 if hoists else 1680 if bonus else 1360 if halfway else 1080))
 	assert(e.grouped==e.wheels.size())
