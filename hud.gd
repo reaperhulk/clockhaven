@@ -4968,13 +4968,13 @@ func controls_menu():
 				"With queues from station 3, send a 30% bloom across for −38% load. Auto runoff starts at station 11."]
 			control_section(670,175,"Rainworks   [Z]",[
 				["Gears → hub","Fit or exchange the set"],
-				["Pump → bed","Water that bank"],
+				["Pump → bed","Water now"],
+				["Bed → pump","Queue one lift for 12M"],
 				["Tap pump","Brake one of two lifts"],
 				["Drops → bed","Prime across for −38%"],
 				["Flower → pump","Return at 50% for −32%"],
 				["Tap beds","Compare one or both"],
-				["V","View six terraces"],
-				["Esc","Return to the map"]])
+				["V / Esc","Terraces / Map"]])
 		elif game.north.dial.inside:
 			advice = [
 				"Compare required and available input torque in N·m. Pick a gear pair to hold it or use Auto.",

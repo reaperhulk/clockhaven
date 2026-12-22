@@ -258,8 +258,12 @@ static func remaining_time(s,k: int,done: int,water: Array) -> float:
 	var n := count(s)
 	var ratio := gain(s,k)
 	var seconds := 0.
-	for id in 6:
-		if done & (1<<id): continue
+	# A queued solo lift gets first use of the available water.
+	var first: int = s.fleet.rain.get("single",-1)
+	for slot in range(-1,6):
+		var id := first if slot<0 else slot
+		if id<0 or (done & (1<<id)): continue
+		done |= 1<<id
 		var j := id/3
 		var load := pressure(n,id)*ratio
 		if n>=10 and water[1-j]>0:
@@ -328,6 +332,23 @@ static func lesson(s) -> Vector2i:
 		if not pairing(s,a,b): return Vector2i(a,b)
 	return Vector2i(-1,-1)
 
+# Reserve one bed on either bank for the next time both clutches open.
+static func solo_warning(s,id: int) -> String:
+	if not queue_open(s): return "Unlock queues with a matching pair first"
+	if not active(s) or not fitted(s): return "Drag the pump to the bed to start now"
+	var r: Dictionary = s.fleet.rain
+	if id not in range(6) or (r.beds[r.done] & (1<<id)) or id in r.pump: return "Choose an empty bed"
+	if s.brass<SEED: return "Need 12M brass for one bed"
+	if not is_finite(compare(s,id,r.kits.back()).w): return "Lift would stall   •   Try a lighter bed"
+	return ""
+
+static func reserve(s,id: int) -> bool:
+	if solo_warning(s,id): return false
+	var r: Dictionary = s.fleet.rain
+	r.erase("pair")
+	r.single = id
+	return true
+
 # Store only bed ids. A return or gear change can invalidate the forecast
 # before the last clutch opens, so repeat every check at the handoff.
 static func pairing(s,a: int,b: int) -> String:
@@ -348,6 +369,7 @@ static func connect_beds(s,a: int,b: int) -> bool:
 	var r: Dictionary = s.fleet.rain
 	var beds := [mini(a,b),maxi(a,b)]
 	if active(s):
+		r.erase("single")
 		r.pair = beds
 		return true
 	# A reservation cannot lock in its forecast. Check it at engagement.
@@ -374,6 +396,7 @@ static func feed(s,id: int,prime := false) -> bool:
 	var recycled := with_runoff(s,id,prime)
 	if prime and not recycled: return false
 	collect(s)
+	if id==r.get("single",-1): r.erase("single")
 	if id in r.get("pair",[]): r.erase("pair")
 	r.pump[j] = id
 	s.brass -= SEED
@@ -425,6 +448,11 @@ static func finish(s):
 	if r.beds[r.done]==63:
 		r.done += 1
 		r.water = [0,0]
+	if r.has("single") and r.pump==[-1,-1]:
+		var next: int = r.single
+		r.erase("single")
+		r.load = 0.
+		if fitted(s) and preview(s,next).z>0. and feed(s,next): return
 	if r.has("pair") and r.pump==[-1,-1]:
 		var beds: Array = r.pair
 		r.erase("pair")

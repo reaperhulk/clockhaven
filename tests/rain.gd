@@ -54,7 +54,8 @@ func move(t,dt: float):
 		if r.done==n and orders[j]>=0 and r.pump[j]<0:
 			var earned := 0 if spent & (1<<j) else 1
 			if R.gold_mask(s,n)&(1<<orders[j]): earned += 1
-			assert(r.water[j]==mini(3,water[j]+earned))
+			var used := int(orders[1-j]<0 and r.pump[1-j]>=0 and r.reuse[1-j])
+			assert(r.water[j]==mini(3,water[j]+earned)-used)
 			assert(not R.return_flow(s,orders[j]))
 		if r.done==n and orders==r.pump and park==r.park:
 			var angle: float = spin[j]-arc if R.running(s,j) else spin[j]
@@ -72,6 +73,7 @@ func continuity(s):
 		assert(s.fleet.rain.get("sent",0)==b.fleet.rain.get("sent",0))
 		assert(s.fleet.rain.get("assist",0)==b.fleet.rain.get("assist",0))
 		assert(s.fleet.rain.get("pair",[])==b.fleet.rain.get("pair",[]))
+		assert(s.fleet.rain.get("single",-1)==b.fleet.rain.get("single",-1))
 		assert(s.fleet.rain.get("gilded",{})==b.fleet.rain.get("gilded",{}))
 		for key in ["done","kits","beds","pump","park","water","reuse"]:
 			assert(b.fleet.rain[key]==s.fleet.rain[key])
@@ -391,6 +393,70 @@ func beds(t,start: float):
 	await t.capture("bloom")
 	print("PASS: Rainworks | %.2f seconds | %d pairs | %d queued | %d shared | %d returned"%[t.elapsed-start,total,handoffs,sent,returns])
 
+func queue_one(t,n: int,id: int):
+	var g = t.game
+	var s = g.state
+	var r: Dictionary = s.fleet.rain
+	var b = t.map.rain
+	var p: Vector2 = b.target(g,n,id)
+	var to: Vector2 = b.port(g,n,id/3)
+	var cash: float = s.brass
+	var before := [R.lift(s,0),R.lift(s,1)]
+	if n==5 and id==1:
+		await t.capture("invite")
+		t.pull(p,b.port(g,n,1))
+		assert(not r.has("single"))
+		var poor = s.simulation_copy()
+		poor.brass = 0.
+		assert(not R.reserve(poor,id))
+		assert(not R.reserve(s,0) and not R.reserve(s,6))
+	t.click(p,true,false)
+	t.move_to(to)
+	if n==5 and id==1: await t.capture("order")
+	t.click(to,false)
+	assert(r.get("single",-1)==id and not r.has("pair"),str([n,id,b.notice]))
+	if n==5 and id==1:
+		await t.capture("reserved")
+		t.pull(p,p)
+		assert(not r.has("single"))
+		t.pull(b.target(g,n,2),to)
+		assert(r.single==2)
+		t.pull(p,to)
+		assert(r.single==id)
+		var poor = s.simulation_copy()
+		poor.brass = 0.
+		R.collect(poor)
+		poor.fleet.rain.angles[0] = TAU*R.turns(n,0)
+		R.finish(poor)
+		assert(not R.active(poor) and not poor.fleet.rain.has("single") and poor.brass==0.)
+		var parallel = s.simulation_copy()
+		assert(R.feed(parallel,3) and parallel.fleet.rain.single==1)
+		parallel.advance_offline(360.)
+		assert(not R.active(parallel) and parallel.fleet.rain.beds[n]==11)
+		assert(not parallel.fleet.rain.has("single"))
+		var now = s.simulation_copy()
+		assert(R.reserve(now,3) and R.feed(now,3) and not now.fleet.rain.has("single"))
+		var both = s.simulation_copy()
+		assert(R.connect_beds(both,1,3) and not both.fleet.rain.has("single"))
+		assert(R.reserve(both,1) and not both.fleet.rain.has("pair"))
+	if n==10 and id==1:
+		var jump = s.simulation_copy()
+		assert(R.reserve(jump,5))
+		var water: Array = jump.fleet.rain.water.duplicate()
+		water[0] += 1
+		var projected := R.remaining_time(jump,2,1,water)
+		var predicted := R.compare(jump,5,2)
+		R.collect(jump)
+		jump.fleet.rain.angles[0] = TAU*R.turns(n,0)
+		R.finish(jump)
+		assert(jump.fleet.rain.pump==[-1,5] and jump.fleet.rain.reuse[1])
+		R.collect(jump)
+		jump.fleet.rain.angles[1] = TAU*R.turns(n,5)
+		R.finish(jump)
+		assert(is_equal_approx(projected,predicted.w+R.solo_time(jump,2)))
+	if (n==5 and id==1) or (n==10 and id==3): continuity(s)
+	assert(s.brass==cash and before==[R.lift(s,0),R.lift(s,1)])
+
 func play(t):
 	var g = t.game
 	var b = t.map.rain
@@ -425,6 +491,8 @@ func play(t):
 	var solo := "--solo" in OS.get_cmdline_user_args()
 	var solo_errors := []
 	var relief := solo and "--returns" in OS.get_cmdline_user_args()
+	var reserve := solo and "--reserve" in OS.get_cmdline_user_args()
+	var starts := 0
 	var compare := "--compare" in OS.get_cmdline_user_args()
 	var errors := []
 	var chosen: Vector4
@@ -654,7 +722,25 @@ func play(t):
 			if n==8 and tick==9 and fast and OS.get_environment("RAIN_FILM"):
 				await film(t,OS.get_environment("RAIN_FILM"))
 			if n==12 and tick==24: await t.capture("garden-lift")
+			var upcoming := -1
+			var expected := Vector4.ZERO
+			if reserve and R.queue_open(s):
+				var live := maxi(r.pump[0],r.pump[1])
+				if live>=0 and live<5 and not r.has("single") and R.fraction(s,live/3)>=.45:
+					await queue_one(t,n,live+1)
+				upcoming = r.get("single",-1)
+				if upcoming>=0: expected = R.compare(s,upcoming,kit)
 			move(t,1. if fast else 2.)
+			if upcoming>=0 and not r.has("single"):
+				assert(r.pump[upcoming/3]==upcoming and R.active(s))
+				var actual: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+				assert(Vector3(expected.x,expected.y,expected.z).is_equal_approx(Vector3(actual.x,actual.y,actual.z*R.gain(s,kit))))
+				remaining -= expected.w
+				starts += 1
+				if r.reuse[upcoming/3]:
+					automatic += 1
+					reused += 1
+				if starts==1: await t.capture("started")
 			if compare and not R.active(s):
 				errors.append(absf(t.elapsed-began-chosen.w))
 		if solo:
@@ -676,6 +762,9 @@ func play(t):
 		errors.sort()
 		assert(errors.size()==180 and errors.back()<2.25)
 		print("Rainworks estimates | ",errors.size()," lifts | median ",errors[90]," | p95 ",errors[171]," | worst ",errors.back())
+	if reserve:
+		print("Rainworks single handoffs | ",starts)
+		assert(starts==125)
 	if solo:
 		solo_errors.sort()
 		print("Solo timing errors | median ",solo_errors[15]," | max ",solo_errors.back())

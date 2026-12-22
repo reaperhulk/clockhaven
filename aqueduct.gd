@@ -400,11 +400,22 @@ func release(g,p: Vector2):
 		var id := k-COMPARE
 		var dest := bed_at(g,p)
 		if dest==id:
-			if id in s.fleet.rain.get("pair",[]):
+			if id==s.fleet.rain.get("single",-1):
+				s.fleet.rain.erase("single")
+				warn("Lift cleared   •   No brass spent")
+				g.save()
+			elif id in s.fleet.rain.get("pair",[]):
 				s.fleet.rain.erase("pair")
 				warn("Pair cleared   •   No brass spent")
 				g.save()
 			else: pins[id/3] = -1 if pins[id/3]==id else id
+		elif hit(g,stage,p)==id/3:
+			if not R.reserve(s,id):
+				warn(R.solo_warning(s,id))
+				return
+			pins.fill(-1)
+			g.play_sound(g.LATCH,-7.)
+			g.save()
 		elif dest>=0 and R.fitted(s):
 			var queued := R.active(s)
 			if not R.connect_beds(s,id,dest):
@@ -474,7 +485,7 @@ var refresh_at := 0
 func refresh(s,n: int,kit: int):
 	var r: Dictionary = s.fleet.rain
 	var now := Time.get_ticks_msec()
-	var key := [n,kit,r.beds[n] if n<R.SIZE else 0,r.pump[0],r.pump[1],r.load,r.water[0],r.water[1],s.drive,s.governor,s.couplings[4],
+	var key := [n,kit,r.beds[n] if n<R.SIZE else 0,r.pump[0],r.pump[1],r.get("single",-1),r.load,r.water[0],r.water[1],s.drive,s.governor,s.couplings[4],
 		s.Honey.gear(s),s.Honey.shifting(s),s.Rime.ratio(s)]
 	if now<refresh_at and key==last_drive: return
 	last_drive = key
@@ -573,10 +584,11 @@ func overlay(h) -> Array:
 	var dest_id := bed_at(g,g.north.pointer) if joining else -1
 	var origin := held-COMPARE
 	var queued: Array = r.get("pair",[])
+	var single: int = r.get("single",-1)
 	var lesson := Vector2i(-1,-1)
 	if held<0 and lower<0 and upper<0 and v.z>0.: lesson = R.lesson(s)
 	var spend := -1
-	if queued and held in range(20,26) and held-20 in r.pump:
+	if (queued or single>=0) and held in range(20,26) and held-20 in r.pump:
 		spend = (held-20)/3
 	if joining:
 		if dest_id>=0 and dest_id/3==origin/3: dest_id = -1
@@ -620,14 +632,14 @@ func overlay(h) -> Array:
 				h.label(dest.x-40,dest.y-4,R.FLOWER[R.kind(n,id)],16,rim,true,80)
 				h.label(dest.x-40,dest.y+15,"%.1f rpm"%pair_rpm if pair_rpm>0 else "Stall",14,rim,false,80)
 				continue
-			if id in queued: h.panel(dest.x-44,dest.y-28,88,57,h.MINT,h.MINT,14)
+			if id in queued or id==single: h.panel(dest.x-44,dest.y-28,88,57,h.MINT,h.MINT,14)
 			elif id in pins: h.panel(dest.x-44,dest.y-28,88,57,h.GOLD,h.GOLD,14)
 			if kit>=0 and r.pump[id/3]<0: continue
 			var kind := R.kind(n,id)
 			var ink: Color = DYE[kind].lightened(.29)
 			h.panel(dest.x-40,dest.y-24,80,49,h.INK,ink,11)
 			h.label(dest.x-40,dest.y-4,R.FLOWER[kind],16,ink,true,80)
-			h.label(dest.x-40,dest.y+15,"Queued" if id in queued else "Pinned" if id in pins else "%.2f turns"%R.turns(n,id),14,h.GOLD if id in pins else h.FAINT,false,80)
+			h.label(dest.x-40,dest.y+15,"Queued" if id in queued or id==single else "Pinned" if id in pins else "%.2f turns"%R.turns(n,id),14,h.GOLD if id in pins else h.FAINT,false,80)
 		if kit>=0:
 			tip = "Drag either pump to a bed on its bank   •   Run both if torque allows"
 			if r.pump[0]>=0 and r.pump[1]>=0: tip = "Tap a pump to brake it or release the brake"
@@ -688,7 +700,7 @@ func overlay(h) -> Array:
 						h.panel(dest.x-43,dest.y-27,86,55,ink,ink,13)
 					h.panel(dest.x-40,dest.y-24,80,49,h.INK,ink,11)
 					h.label(dest.x-40,dest.y-4,R.FLOWER[R.kind(n,id)],16,ink,true,80)
-					h.label(dest.x-40,dest.y+15,"Queued" if id in queued else speed,14,h.MINT if id in queued else h.WHITE,false,80)
+					h.label(dest.x-40,dest.y+15,"Queued" if id in queued or id==single else speed,14,h.MINT if id in queued or id==single else h.WHITE,false,80)
 				if r.water[j] and not r.reuse[1-j] and r.pump[1-j]>=0:
 					tip = "Drag the pump with blue drops to the opposite pump for 38% less load"
 				if r.water[j]:
@@ -893,10 +905,21 @@ func overlay(h) -> Array:
 				var warning := R.pairing(s,origin,dest_id)
 				if warning: tint = h.GOLD
 				var action := "Queue" if R.active(s) else "Start"
-				if queued: action = "Replace queued pair"
+				if queued or single>=0: action = "Replace queue"
 				tip = warning if warning else "Release   •   %s   •   24M for both beds"%action
 				end = target(g,n,dest_id).move_toward(a,36.)
-			if a.distance_to(end)>50.: g.north.arrow(h,a.move_toward(end,33.),end,tint)
+			elif R.active(s) and R.queue_open(s):
+				var pump := port(g,n,origin/3)
+				h.ring(pump,41,h.MINT)
+				tip = "Drag to this bank’s pump for one bed or across for a pair"
+				if hit(g,n,end)==origin/3:
+					var warning := R.solo_warning(s,origin)
+					if warning: tint = h.GOLD
+					var action := "Replace queue" if queued or single>=0 else "Queue one bed"
+					tip = warning if warning else "Release   •   %s   •   12M when both pumps stop"%action
+					footer = "Solo lift   •   Starts after both pumps stop"
+					end = pump.move_toward(a,15.)
+			if a.distance_to(end)>48.: g.north.arrow(h,a.move_toward(end,33.),end,tint)
 	var sender := maxi(sharing,returning)
 	if sender>=0 and gold & (1<<r.pump[sender]):
 		footer = footer.replace("No runoff saved","Gold keeps 1 drop")
@@ -963,6 +986,21 @@ func overlay(h) -> Array:
 			footer = "Solo stall   •   Try %d → %d"%[teeth,64-teeth]
 		elif times[kit]-shortest>=2.:
 			footer = "%d → %d saves ~%s solo"%[teeth,64-teeth,h.duration_text(times[kit]-shortest)]
+	if single>=0 and not joining:
+		var later := comparison(s,single,kit)
+		if not is_finite(later.w) or s.brass<R.SEED:
+			footer = "Queued lift needs 12M" if s.brass<R.SEED else "Queued lift would stall"
+			tip = "Tap the queued bed to cancel   •   No charge if it cannot start"
+		elif spend>=0 and not is_finite(comparison(s,single,kit,-1,spend).w):
+			tip = "Keep this runoff   •   Spending it would stall the next lift"
+		elif held in [0,1,RESERVOIR,RESERVOIR+1] and forecast_id==single:
+			tip = "Start the queued bed now for 12M"
+		elif held<0:
+			footer = "Next   •   %s %s ~%.1fs   •   12M"%["Upper" if single>=3 else "Lower",R.FLOWER[R.kind(n,single)],later.w]
+			if not ready and not cross: tip = "12M when both pumps stop   •   Tap the queued bed to cancel"
+	elif not queued and R.active(s) and R.queue_open(s) and held<0 and not ready and not cross and forecast_id<0 and -1 in r.pump:
+		if (r.beds[n] | (1<<maxi(r.pump[0],r.pump[1]))) != 63:
+			tip = "Queue for 12M   •   Drag an empty bed to its own pump"
 	if n<R.SIZE: h.label(812,547,footer,16,h.FAINT)
 	else:
 		h.panel(812,500,396,58,h.PANEL,h.GOLD,12)

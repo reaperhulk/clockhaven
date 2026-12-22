@@ -350,6 +350,7 @@ func goal(s,site: int,route: int) -> Array:
 		if not s.Rain.active(s): return ["Drag between opposite beds for 24M","Or pull a pump to one bed for 12M"]
 		if not s.Honey.forecast(s,s.Honey.gear(s)).z and -1 not in rain.pump: return ["Tap a pump to brake it","Free torque for the other bank"]
 		if s.Rain.blocked(s): return ["Tap a queued bed to clear the pair","Too much load for the fitted gears"]
+		if rain.has("single"): return ["Tap the queued bed to cancel","12M when both pumps stop"]
 		if rain.has("pair"): return ["Tap a queued bed to cancel the pair","Both start when the pumps are free"]
 		var lesson: Vector2i = s.Rain.lesson(s)
 		if lesson.x>=0:
