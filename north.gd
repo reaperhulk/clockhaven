@@ -192,6 +192,8 @@ static func start(s, i: int, counterweight := false, shipment := -1) -> bool:
 		s.brass -= weight_price(s,i)
 		s.north_weights |= 1<<i
 	s.north_site = i
+	s.latch_work = 0.
+	s.latched_slot = 0
 	s.north_delivery = shipment
 	if not s.couplings[4]: s.couplings[4] = 1
 	fund(s)

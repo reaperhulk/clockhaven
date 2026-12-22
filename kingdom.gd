@@ -107,6 +107,10 @@ var round_stop := 0.
 var arrangements := []
 var encore := -1
 var north_weights := 0
+# One radian of hub travel at full hand torque seats the next-stage latch.
+const LATCH_WORK := 6.0
+var latch_work := 0.0
+var latched_slot := 0
 
 # One pre-fitted clutch can wait for funds. No brass is reserved. The player
 # may spend elsewhere, replace the order or pull the shaft off at any time.
@@ -1918,6 +1922,37 @@ func governor_comparison() -> Vector2:
 		times[i] = quote.seconds
 	return times
 
+func latch_ready() -> bool:
+	return north_site>=0 and north_left>0 and north[north_site]<2 and latch_work>=LATCH_WORK
+
+func start_latched(site: int, slot: int) -> bool:
+	if not North.start(self,site): return false
+	# Like a manual shift, override the governor until the next load change.
+	couplings[4] = slot
+	return true
+
+func latch_times() -> Vector2:
+	var result := Vector2.INF
+	if not latch_ready(): return result
+	var trial = simulation_copy()
+	var first := StageQuote.new()
+	trial._integrate(28800.,WATCH_NORTH,first)
+	if not is_finite(first.seconds): return result
+	for slot in [1,2]:
+		var route = trial.simulation_copy()
+		if route.start_latched(north_site,slot):
+			result[slot-1] = first.seconds+route.north_seconds(slot)
+	return result
+
+func latch(slot: int) -> bool:
+	if slot not in [1,2] or not latch_ready(): return false
+	if latched_slot==slot:
+		latched_slot = 0
+		return true
+	if not is_finite(latch_times()[slot-1]): return false
+	latched_slot = slot
+	return true
+
 func north_seconds(slot: int, fast: bool = drive, start_site := -1) -> float:
 	if north_site<0 and start_site<0: return INF
 	var trial = simulation_copy()
@@ -2545,14 +2580,24 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		if push:
 			hand_arc = maxf(0,hand_arc-angle*gearing(couplings[4]))
 			hand_work += extra*angle
+			if north_left>0 and north[north_site]<2:
+				latch_work = minf(LATCH_WORK,latch_work+extra*angle)
 		if north_left>0:
 			var transition := North.change_at(self,north_site)
 			var crossing := north_left>transition+1e-8
 			north_left -= angle*gearing(couplings[4])
 			if north_left<=1e-8:
-				north[north_site] += 1
+				var completed := north_site
+				north[completed] += 1
 				north_site = -1
 				north_left = 0
+				hand_arc = 0.
+				var next := latched_slot
+				latched_slot = 0
+				latch_work = 0.
+				# A one-stage quote must still end here. Live and offline
+				# advances use the remaining frame on the new load.
+				if next and watch!=WATCH_NORTH: start_latched(completed,next)
 			elif crossing and north_left<=transition+1e-8:
 				North.govern(self)
 		elif north_site>=0: North.fund(self)
@@ -2661,6 +2706,8 @@ func rewind(choice := -1) -> void:
 		shuttle.fill(0)
 		encore = -1
 		north_weights = 0
+		latch_work = 0.
+		latched_slot = 0
 		governor = false
 		north_site = -1
 		north_delivery = -1
@@ -2687,7 +2734,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","north_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -2744,6 +2791,8 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	shuttle.fill(0)
 	encore = -1
 	north_weights = 0
+	latch_work = 0.
+	latched_slot = 0
 	chimes.fill(0)
 	banked_tunes = 0
 	banked_freight = 0
@@ -2777,6 +2826,9 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		# An orphaned reservation must never silently buy a standard lift.
 		north_delivery = -1
 		if north_left==0: north_site = -1
+	if north_site<0 or north_left<=0 or north[north_site]>=2 or not is_finite(latch_work): latch_work = 0.
+	latch_work = clampf(latch_work,0,LATCH_WORK)
+	if latch_work<LATCH_WORK or latched_slot not in [1,2]: latched_slot = 0
 	if not cfg.has_section_key("town","couplings"):
 		for i in projects.size():
 			if projects[i] or jobs.has(i+4): couplings[i] = 1

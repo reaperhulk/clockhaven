@@ -267,6 +267,8 @@ At your usual resolution, press **P** in the finished kingdom. Try **Display →
 
 **Compare two strokes.** At Dawn Gate, let the tower run for a few seconds, then turn the copper wheel for three seconds. How much time did that save? Pause and try another stroke. Did you see the benefit before you let go? Was the extra effort worthwhile?
 
+**Plan a lift by hand.** Start the Dawn Gate bridge. Can you tell what turning the gear earns besides a faster finish? Try to set up the tower before the bridge finishes. When you drag down to the ratios, which lift will change speed? When will you pay? Change your mind once, then watch the handoff without clicking. Would you do this again at the next district or save the choice for a counterweight?
+
 **Restore Dawn Gate.** Turn the marked copper gear clockwise, pause, then reverse. When does your hand add torque? Can you feel the motor take over? Try Speed and Overdrive on the tower. Does the collar stop with the gear train? Can you predict the stall and choose a ratio to restart it? Does the whole section regain color together? Compare it while stalled and after shifting.
 
 **Catch the beacon rim.** Hold its front edge while it rises. Can you tell when to turn without looking at the footer? Try turning early, then moving in the indicated direction without letting go. When does the shaft speed change?

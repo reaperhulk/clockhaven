@@ -169,7 +169,58 @@ func check_lenses():
 	print("Lens forecasts | no shift, reduction, torque, both ",predictions)
 	print("Lens pickups | ",cases," lifts | ",combined," double shifts | ",automatic," automatic reductions")
 
+func check_latches():
+	var checked := 0
+	var stalls := 0
+	for site in 10:
+		for stage in 2:
+			for fast in [false,true]:
+				var s := State.new()
+				s.levels = [3,2,3,1]
+				s.projects = [3,3,4,4,4]
+				s.couplings.fill(1)
+				s.north.fill(3)
+				s.north[9] = 0
+				s.north[site] = stage
+				s.brass = 1e6
+				assert(N.start(s,site))
+				s.advance(2.)
+				assert(not s.latch_work and not s.latch(1))
+				for tick in 300:
+					if s.latch_ready(): break
+					s.advance(1./60,0,false,4.8/60)
+				assert(s.latch_ready())
+				s.shift(fast)
+				var times := s.latch_times()
+				for slot in [1,2]:
+					var trial = s.simulation_copy()
+					var eta := times[slot-1]
+					assert(trial.latch(slot)==is_finite(eta))
+					if not is_finite(eta):
+						assert(not trial.latched_slot)
+						stalls += 1
+						continue
+					trial.advance_offline(eta-.002)
+					assert(trial.north_site==site and trial.north[site]==stage+1)
+					trial.advance(.004)
+					assert(trial.north_site<0 and trial.north[site]==stage+2)
+					checked += 1
+				if site==0 and not stage and not fast:
+					s.north_left = .1
+					s.brass = 0.
+					var eta := s.latch_times().x
+					assert(s.latch(1))
+					s.advance(.5)
+					assert(s.north_site==0 and s.north[0]==1 and s.north_left==0 and not s.latched_slot)
+					s.advance_offline(eta-.502)
+					assert(s.north_left>0)
+					s.advance(.004)
+					assert(s.north[0]==2)
+	assert(stalls and checked)
+	print("Latch routes ",checked," complete, ",stalls," blocked")
+
 func _initialize():
+	check_latches()
 	check_planned_towers()
 	check_relays()
 	check_relays(true)
