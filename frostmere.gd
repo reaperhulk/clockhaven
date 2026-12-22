@@ -231,7 +231,7 @@ func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	held = -1
 	if side:
-		held = 10
+		held = 15 if game.state.Wind.open(game.state) and game.north.RIDGE_LINK.has_point(p) else 10
 		return true
 	if game.state.Locks.open(game.state) and (p.x<780 or p.y<576):
 		yard.press(self,game,p)
@@ -259,6 +259,9 @@ func release(game,p: Vector2):
 	var k := held
 	held = -1
 	var s = game.state
+	if k==15:
+		if s.Wind.open(s) and game.north.RIDGE_LINK.has_point(p): game.north.view_gale(game,false)
+		return
 	if k==14:
 		yard.drop_pressure(self,game,p)
 		return
@@ -300,6 +303,7 @@ func overlay(h) -> Array:
 	var busy := current>=0
 	var title := "Frostmere   •   %d / 30 thawed"%n
 	if side and s.Locks.open(s):
+		if s.Wind.open(s): game.north.ridge_link(h,"Gale Reach   [Y]","Rig wind towers to power the organ")
 		title = "North Locks   •   %d / 18 lifts"%s.Locks.count(s)
 		var gate: int = s.Locks.primed(s)
 		if gate>=0: title += "   •   %s primed"%s.Locks.NAME[gate]

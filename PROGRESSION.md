@@ -513,6 +513,8 @@ The central lock drives a common shaft through twenty spur meshes. Each of eight
 
 The ratio of a pair is driver teeth divided by driven teeth. Each mesh reverses rotation. Multiply the ratios to obtain rotor speed relative to the input. Multiply rotor torque by the ratios downstream of an intermediate shaft to predict its load. Moving a reduction toward the rotor can protect that shaft without changing the overall speed.
 
+A tap on a fitted pair exchanges the driver and driven gears. A drag between two numbered slots exchanges their positions. Holding a number previews a flip and leaving its tap radius cancels that preview. **Suggest a move** searches from the installed draft. For equal numbers of edits it prefers swaps and flips over replacements. The winch replay checks all 1,758 drafts across 18 towers, verifying that each sequence reaches a valid train and no legal edit can shorten that sequence by more than one step.
+
 Each lift needs five to nine rotor turns. A queued tower starts from rest at the previous lift’s final drive angle. The player may trim the sail after 10% deployment to reduce the rotor load by 65%. Trimming preserves angular progress. A finished train adds a steady 0.11 N·m of rotor demand reflected through its ratio, with an equivalent bonus to the northern trade multiplier.
 
 The active simulation chooses the fastest valid ratio, queues two lifts and trims all 18 sails in 7:48. The exploratory run chooses the lowest ratios, waits for each lift and leaves the wind unused, taking 17:43. The solver verifies at least one solution for each tower. Neither strategy establishes the fastest possible completion time.

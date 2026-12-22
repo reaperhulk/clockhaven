@@ -522,7 +522,8 @@ func overlay(b,h) -> Array:
 			detail = "Pump %.1f N·m   •   %.2f turns left"%[s.Honey.work(s),(s.fleet.hive.stop-s.Honey.travel(s))/TAU]
 		h.label(792,432,detail,17,h.FAINT,false,444)
 	elif L.count(s)==18:
-		h.label(792,340,"The northern pass is clear",19,h.WHITE,true,444)
+		h.label(792,316,"The northern pass is clear",19,h.WHITE,true,444)
+		h.label(792,347,"Rig wind towers to power the organ",17,h.MINT,false,444)
 		h.panel(803,368,420,83,h.INK,h.GOLD,14)
 		h.label(803,418,"Gale Reach   [Y]",23,h.GOLD,true,420)
 	if busy:

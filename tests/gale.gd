@@ -194,6 +194,73 @@ func shift_hoist(t):
 	sample(t)
 	assert(absf(W.progress(s)-u-2.*(s.Honey.travel(s)-angle)*W.ratio(w.orders[0])/(TAU*(5.+id/4)))<1e-8)
 
+# Check the full edit graph, including incomplete and unsafe drafts.
+# If each hint reaches a safe train and no legal move can cut more than
+# one step off that distance, every suggested route is shortest.
+func check_repairs(s):
+	var trial = s.simulation_copy()
+	var w: Dictionary = trial.fleet.wind
+	var checked := 0
+	for i in W.SIZE:
+		w.built.resize(i)
+		var distance := {}
+		var moves := {}
+		var drafts := [[]]
+		var head := 0
+		while head<drafts.size():
+			var path: Array = drafts[head]
+			head += 1
+			w.draft = path
+			var edges := []
+			for j in mini(path.size()+1,W.PLAN[i][0]):
+				for k in W.TEETH.size():
+					var next := W.trial(trial,j,k)
+					edges.append(next)
+					if j==path.size(): drafts.append(next)
+				for source in j:
+					edges.append(W.trial(trial,j,path[source],source))
+			moves[path] = edges
+			var steps := 0
+			while W.fault(i,w.draft):
+				var m := W.repair(i,w.draft)
+				assert(steps<3 and W.fit(trial,m.x,m.y,m.z),str([i,w.draft,m]))
+				steps += 1
+			assert(W.repair(i,w.draft).x<0)
+			distance[path] = steps
+			checked += 1
+		for path in drafts:
+			for edge in moves[path]:
+				assert(distance[path]<=1+distance[edge])
+	print("Gale repairs | ",checked," drafts")
+
+func flip_pair(t):
+	var b = t.map.gale
+	var s = t.game.state
+	var w: Dictionary = s.fleet.wind
+	var seat: Vector2 = b.point(t.game,0,0)
+	t.pull(b.tray(4).get_center(),seat)
+	assert(w.draft==[4] and not W.submit(s))
+	t.pull(Vector2(1010,535),Vector2(1010,535))
+	assert(b.hint==0 and b.swap_hint<0)
+	t.wait_for_drive(.05)
+	await t.capture("flip-hint")
+	t.click(seat,true,false)
+	t.wait_for_drive(.05)
+	assert(w.draft==[4] and b.rows[0].path==[0] and b.reversing)
+	mesh(t)
+	await t.capture("flip-preview")
+	# Leaving the slot then returning cancels instead of flipping.
+	t.move_to(Vector2(90,290))
+	t.move_to(seat)
+	t.click(seat,false,false)
+	assert(w.draft==[4])
+	t.pull(seat,seat+Vector2(3,-2))
+	t.wait_for_drive(.05)
+	assert(w.draft==[0] and b.rows[0].path==[0] and b.hint<0)
+	mesh(t)
+	await t.capture("flip-ready")
+	print("Gale flip | cancelled and seated")
+
 func swap_pairs(t):
 	var game = t.game
 	var b = t.map.gale
@@ -212,6 +279,9 @@ func swap_pairs(t):
 	await t.capture("test-fit")
 	t.click(z,false,false)
 	assert(w.draft==[0,4] and not W.submit(s))
+	t.pull(Vector2(1010,535),Vector2(1010,535))
+	assert(b.swap_hint==1 and b.hint==4)
+	await t.capture("swap-hint")
 	t.click(a,true,false)
 	t.move_to(z)
 	t.wait_for_drive(.05)
@@ -287,7 +357,16 @@ func play(t):
 	else:
 		t.key(KEY_J)
 		t.settle()
-		t.visit(b.LINK.get_center())
+		if bench:
+			t.key(KEY_V)
+			t.settle()
+			assert(t.map.ice.side)
+			await t.capture("lock-link")
+			var link: Vector2 = t.map.RIDGE_LINK.get_center()
+			t.pull(link,Vector2(608,284))
+			assert(t.map.ice.inside and t.map.ice.side)
+			t.visit(link)
+		else: t.visit(b.LINK.get_center())
 	t.settle()
 	t.wait_for_drive(1.8)
 	assert(b.inside and W.open(s) and not W.submit(s))
@@ -298,6 +377,9 @@ func play(t):
 	if t.output: t.check_controls("Gale Reach")
 	t.key(KEY_ESCAPE)
 	var w: Dictionary = s.fleet.wind
+	if bench:
+		check_repairs(s)
+		await flip_pair(t)
 	for i in W.SIZE:
 		var solutions := W.solutions(i,[])
 		assert(solutions)
@@ -442,6 +524,13 @@ func play(t):
 	assert(check.Honey.shift(check,2) and check.North.trade(check)>baseline)
 	await t.capture("gale-complete")
 	if OS.get_environment("GALE_FILM"): await film(t,OS.get_environment("GALE_FILM"))
+	if bench:
+		var link: Vector2 = t.map.RIDGE_LINK.get_center()
+		t.pull(link,Vector2(608,284))
+		assert(b.inside and b.wide)
+		t.visit(link)
+		assert(t.map.organ.inside)
+		await t.capture("organ-landing")
 	t.key(KEY_ESCAPE)
 	t.settle()
 	print("Trims ",trims)

@@ -779,6 +779,14 @@ func view_delta(game,wide: bool):
 	coast.wide = wide
 	frame(game,true,false,false,false,false,Extension.COAST)
 
+const RIDGE_LINK := Rect2(912,115,330,83)
+
+func ridge_link(h,destination: String,action: String):
+	var r := RIDGE_LINK
+	h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.PANEL,h.GOLD,14)
+	h.label(r.position.x,r.position.y+35,destination+"   →",21,h.GOLD,true,r.size.x)
+	h.label(r.position.x,r.position.y+62,action,16,h.WHITE,false,r.size.x)
+
 func view_organ(game,side: bool):
 	selected = 0
 	organ.side = side

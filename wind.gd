@@ -53,6 +53,45 @@ static func solutions(i: int,path: Array) -> Array:
 	for k in 5: out.append_array(solutions(i,path+[k]))
 	return out
 
+static func reverse_pair(k: int) -> int:
+	return TEETH.find(72-TEETH[k])
+
+# Breadth-first search from the player's draft. A tower has at most
+# 156 drafts. Among equally short repairs prefer reusing installed pairs.
+# Return the destination slot, new pair and optional swap source.
+static func repair(i: int,path: Array) -> Vector3i:
+	var none := Vector3i(-1,-1,-1)
+	if i not in range(SIZE) or fault(i,path)==0: return none
+	var queue := [[path,none]]
+	var head := 0
+	var seen := {}
+	seen[path] = true
+	while head<queue.size():
+		var n: Array = queue[head][0]
+		var at: Vector3i = queue[head][1]
+		head += 1
+		var moves := []
+		for j in n.size():
+			for k in j:
+				if n[k]!=n[j]: moves.append(Vector3i(k,n[j],j))
+		for j in n.size():
+			var flip := reverse_pair(n[j])
+			if flip!=n[j]: moves.append(Vector3i(j,flip,-1))
+		for j in mini(n.size()+1,PLAN[i][0]):
+			for k in TEETH.size():
+				if j==n.size() or k!=n[j]: moves.append(Vector3i(j,k,-1))
+		for m in moves:
+			var draft: Array = n.duplicate()
+			if m.z>=0: draft[m.z] = draft[m.x]
+			if m.x==draft.size(): draft.append(m.y)
+			else: draft[m.x] = m.y
+			if seen.has(draft): continue
+			seen[draft] = true
+			var step: Vector3i = m if at==none else at
+			if not fault(i,draft): return step
+			queue.append([draft,step])
+	return none
+
 # A trial train stays off the live shaft and out of saves. Only the
 # unfinished tower can be edited, even if a queued lift finishes mid-drag.
 static func trial(s,j: int,k: int,source := -1) -> Array:

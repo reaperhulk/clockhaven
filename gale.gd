@@ -20,6 +20,9 @@ var source := -1
 var socket := -1
 var preview := []
 var hint := -1
+var swap_hint := -1
+var reversing := false
+var pressed_at := Vector2.ZERO
 var trimming := -1
 var outer := false
 var grip := Vector2.ZERO
@@ -321,6 +324,11 @@ func slot_at(game,p: Vector2,radius: float) -> int:
 
 func hover_pair(game,p: Vector2):
 	var j := slot_at(game,p,57.)
+	if reversing:
+		if p.distance_to(pressed_at)<=12.: return
+		reversing = false
+		socket = -1
+		preview = []
 	if j==socket: return
 	socket = j
 	preview = W.trial(game.state,j,held,source)
@@ -359,6 +367,7 @@ func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	held = -1
 	source = -1
+	reversing = false
 	socket = -1
 	preview = []
 	if W.unlocked(game.state) and cam_rect(game).has_point(p):
@@ -366,6 +375,9 @@ func press(game,p: Vector2) -> bool:
 		trimming = W.count(game.state)
 		return true
 	if wide:
+		if game.state.Organ.open(game.state) and game.north.RIDGE_LINK.has_point(p):
+			held = 18
+			return true
 		trimming = W.count(game.state)
 		held = 11
 		if W.active(game.state) and vane(game,trimming).distance_to(p)<41:
@@ -400,11 +412,17 @@ func press(game,p: Vector2) -> bool:
 			return true
 	if Rect2(808,510,411,43).has_point(p): held = 9 if W.fault(index(s),s.fleet.wind.draft)!=0 else -1
 	elif cap(game,index(s)).distance_to(p)<50: held = 10
-	elif s.fleet.wind.draft.size()>1:
+	elif s.fleet.wind.draft:
 		var j := slot_at(game,p,36.)
 		if j>=0 and j<s.fleet.wind.draft.size():
+			if s.fleet.wind.draft.size()==1 and W.step(s.fleet.wind.draft[j])==1.: return true
 			source = j
 			held = s.fleet.wind.draft[j]
+			if W.reverse_pair(held)!=held:
+				pressed_at = p
+				reversing = true
+				socket = j
+				preview = W.trial(s,j,W.reverse_pair(held))
 	return true
 
 func release(game,p: Vector2):
@@ -413,6 +431,9 @@ func release(game,p: Vector2):
 	var i := index(s)
 	var k := held
 	held = -1
+	if k==18:
+		if s.Organ.open(s) and game.north.RIDGE_LINK.has_point(p): game.north.view_organ(game,false)
+		return
 	if k==17:
 		if trimming!=W.count(s): return
 		var hub := vane(game,trimming) if wide else WINCH
@@ -445,7 +466,12 @@ func release(game,p: Vector2):
 		return
 	if k in range(5):
 		preview = []
-		if W.fit(s,slot_at(game,p,57.),k,source):
+		var dest := slot_at(game,p,57.)
+		if reversing and dest==source and pressed_at.distance_to(p)<=12.:
+			k = W.reverse_pair(k)
+			source = -1
+		reversing = false
+		if W.fit(s,dest,k,source):
 			game.play_sound(game.SEAT,-7.)
 			hint = -1
 			game.save()
@@ -459,13 +485,9 @@ func release(game,p: Vector2):
 		game.play_sound(game.SHIFT,-8.)
 		game.save()
 	elif k==9:
-		var best := -1
-		for path in W.solutions(i,[]):
-			var j := 0
-			while j<w.draft.size() and w.draft[j]==path[j]: j += 1
-			if j>best and j<path.size():
-				best = j
-				hint = j*5+path[j]
+		var move := W.repair(i,w.draft)
+		hint = move.x*5+move.y if move.x>=0 else -1
+		swap_hint = move.z
 	elif k==10 and cap(game,i).distance_to(p)<50 and W.submit(s):
 		hint = -1
 		game.play_sound(game.LATCH,-5.)
@@ -481,6 +503,7 @@ func overlay(h) -> Array:
 	var title := "Gale Reach   •   %d / 18 towers"%done
 	var help := "Press V to inspect the ridge"
 	if wide:
+		if done==W.SIZE: game.north.ridge_link(h,"Windglass Hall   [U]","Use the towers’ air to play chords")
 		draw_cam(h)
 		if not W.active(s): return [title,"Click or press V to return to the gear train"]
 		var center := vane(game,done)
@@ -557,7 +580,11 @@ func overlay(h) -> Array:
 		var spec: Array = W.PLAN[i]
 		var error := W.fault(i,draft)
 		var full: bool = draft.size()==spec[0]
-		var tip := "Suggest a pair" if hint<0 else "Try the gold pair in slot %d"%(hint/5+1)
+		var tip := "Suggest a move" if hint<0 else "Fit the gold pair in slot %d"%(hint/5+1)
+		var swap := hint>=0 and swap_hint>=0
+		var flip: bool = hint>=0 and not swap and hint/5<w.draft.size() and W.reverse_pair(w.draft[hint/5])==hint%5
+		if swap: tip = "Drag slot %d onto %d to swap"%[swap_hint+1,hint/5+1]
+		if flip: tip = "Tap slot %d to flip its gears"%(hint/5+1)
 		if not error:
 			tip = "Rotor ×%.3f   •   %.1f N·m at drive"%[W.ratio(draft),W.ratio(draft)*spec[3]]
 		if trying:
@@ -568,7 +595,7 @@ func overlay(h) -> Array:
 		for k in 5:
 			var rect := tray(k)
 			var a: int = W.TEETH[k]
-			var ink: Color = h.GOLD if held==k or hint>=0 and hint%5==k else h.WHITE
+			var ink: Color = h.GOLD if (held==k and source<0) or (hint>=0 and not swap and not flip and hint%5==k) else h.WHITE
 			h.panel(rect.position.x,rect.position.y,411,51,h.INK,ink if ink==h.GOLD else h.EDGE,10)
 			h.cog(rect.position+Vector2(56-a*.39,25),a*.39,h.CORAL)
 			h.cog(rect.position+Vector2(56+(72-a)*.39,25),(72-a)*.39,h.GOLD)
@@ -581,6 +608,8 @@ func overlay(h) -> Array:
 		h.label(62,150,"Tower %d   •   target ×%.2f–%.2f"%[i+1,spec[1],spec[2]],21,h.WHITE,true)
 		h.label(489,150,("Preview" if trying else "Train")+" ×%.3f"%W.ratio(draft),19,h.MINT if not error else h.GOLD,false,238)
 		var data := "Rotor %.1f N·m"%spec[3]
+		if spec[0]==1:
+			data += "    •    Speed = driver teeth ÷ driven teeth"
 		for j in range(1,spec[0]):
 			var load := "%.1f"%(spec[3]*W.ratio(draft,j)) if full else "–"
 			if trying and full and w.draft.size()==spec[0]:
@@ -590,7 +619,7 @@ func overlay(h) -> Array:
 		h.label(62,187,data,17,h.CORAL if error>0 else h.FAINT)
 		for j in spec[0]:
 			var p := point(game,i,j)
-			var color: Color = h.GOLD if hint>=0 and j==hint/5 else (h.MINT if j<=draft.size() else h.FAINT)
+			var color: Color = h.GOLD if hint>=0 and (j==hint/5 or j==swap_hint) else (h.MINT if j<=draft.size() else h.FAINT)
 			if dragging and j==source: color = h.GOLD
 			if trying and j==socket:
 				color = tone
@@ -604,7 +633,7 @@ func overlay(h) -> Array:
 		help = "Drag a pair onto slot %d   •   Start at the drive"%mini(spec[0],draft.size()+1)
 		if full:
 			if error<0: help = "Replace a pair to bring the train inside the target range"
-			elif error: help = "Shaft %d overloaded   •   Move the reduction toward the rotor"%error
+			elif error: help = "Shaft %d needs ×%.2f or less after it   •   Try a smaller driver"%[error,spec[3+error]/spec[3]]
 			elif w.orders.size()>=3: help = "Queue full   •   Wind assist active" if w.trim else "Queue full   •   Press V to trim sails"
 			elif s.Honey.pending(s): help = "The bee is using this drive"
 			else:
@@ -612,12 +641,27 @@ func overlay(h) -> Array:
 				h.draw_circle(p,46,h.INK,false,9,true)
 				h.draw_circle(p,46,h.MINT,false,4,true)
 				help = "Tap teal to %s   •   Windglass Hall +%.2f air / turn"%["queue" if w.orders else "lift",W.ratio(draft)]
-		if full and error>0 and w.draft.size()>1 and w.draft.min()!=w.draft.max():
-			help = "Drag one number onto another to swap pairs   •   Speed stays the same"
+		if not dragging and draft and error:
+			title = "Tap a number to flip its pair" if draft.min()!=2 or draft.max()!=2 else "Equal gears keep the same speed"
+			if draft.size()>1 and draft.min()!=draft.max(): title += "   •   Drag to swap"
+		if hint>=0 and not dragging and error:
+			var sample := W.trial(s,hint/5,hint%5,swap_hint)
+			if sample:
+				title = tip
+				if swap:
+					help = "Swap two pairs to redistribute torque without changing speed"
+					if error>0 and W.ratio(draft,error)>W.ratio(sample,error):
+						help = "Same speed   •   Shaft %d drops from %.1f to %.1f N·m"%[error,spec[3]*W.ratio(draft,error),spec[3]*W.ratio(sample,error)]
+				elif flip:
+					help = "Flipping exchanges driver and driven gears   •   ×%.3f → ×%.3f"%[W.ratio(draft),W.ratio(sample)]
+				else: help = "Train speed   ×%.3f → ×%.3f   •   Drag to test the fit"%[W.ratio(draft),W.ratio(sample)]
 		if trying:
 			title = "Swap %d ↔ %d"%[source+1,socket+1] if source>=0 else "Fit slot %d"%(socket+1)
 			help = "Release to fit   •   Move away to cancel"
 			if full and error: help = "Release to keep testing   •   Move away to cancel"
+			if reversing:
+				title = "Flip slot %d   •   %d → %d teeth"%[source+1,72-W.TEETH[held],W.TEETH[held]]
+				help = "Release to flip   •   Drag to another pair to swap" if draft.size()>1 else "Release to flip   •   Pull away to cancel"
 		elif dragging:
 			if source>=0: help = "Drag onto a fitted number to swap   •   Release elsewhere to cancel"
 			var p: Vector2 = game.north.pointer
