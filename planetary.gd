@@ -321,6 +321,25 @@ func pin_at(game,p: Vector2) -> int:
 		if spring(game,i).distance_to(p)<32: return i
 	return -1
 
+# After the horizontal pull, keep the thread in the left column.
+# A fast vertical sweep can cross a whole row between input samples.
+func sweep_stays(s,p: Vector2):
+	var lane := pull_stop(0).merge(pull_stop(2))
+	if not lane.has_point(p):
+		reached = false
+	elif not reached:
+		reached = pull_stop(held-3).has_point(p)
+	else:
+		var direction := 1 if p.y>=previous.y else -1
+		for j in 3:
+			var i := j if direction==1 else 2-j
+			var stop := pull_stop(i)
+			if maxf(previous.y,p.y)<stop.position.y or minf(previous.y,p.y)>=stop.end.y: continue
+			if A.can_tie(s,i):
+				rig[i] = A.count(s,i)
+				held = 3+i
+	previous = p
+
 func trace(game,p: Vector2):
 	if held in [0,1]:
 		var dock := hit(game,p)
@@ -336,9 +355,12 @@ func trace(game,p: Vector2):
 				threaded = dock
 				stage_at_pickup = A.count(game.state,dock)
 		return
-	if pulling or held not in [3,4,5]: return
+	if held not in [3,4,5]: return
 	var s = game.state
 	if not A.valid_run(s,rig): return
+	if pulling:
+		sweep_stays(s,p)
+		return
 	if hit(game,p)==held-3:
 		reached = true
 		return
@@ -379,6 +401,7 @@ func press(game,p: Vector2) -> bool:
 
 func release(game,p: Vector2):
 	var s = game.state
+	if pulling and held in [3,4,5] and A.valid_run(s,rig): sweep_stays(s,p)
 	var from := held
 	held = -1
 	var ok := false
@@ -499,7 +522,7 @@ func overlay(h) -> Array:
 		h.panel(x,177,199,99,ink,tint,11)
 		h.label(x,205,"Ring   •   5/7" if slot else "Sun   •   2/7",18,tint,true,199)
 		h.label(x,234,"%.1f / %.1f N·m"%[forecast.x,forecast.y],16,h.WHITE,false,199)
-		h.label(x,259,"Stall" if danger else "%.1f platform rpm"%forecast.z,15,tint,false,199)
+		h.label(x,259,"Stall" if danger else "%.1f steady rpm"%forecast.z,15,tint,false,199)
 	for i in 3:
 		var n := A.count(s,i)
 		var active := A.active(s,i)
@@ -538,6 +561,15 @@ func overlay(h) -> Array:
 		if active: h.draw_arc(p,24,-PI/2,TAU*A.fraction(s,i)-PI/2,48,h.MINT,4,true)
 		if held in [0,1] and not active: h.ring(p,29,h.MINT if i==want else h.GOLD)
 		h.panel(810,y,399,48,ink,h.MINT if (tying and held==i+3) or (not tying and want==i) else h.EDGE,11)
+		if sliding and reached and A.can_tie(s,i) and A.valid_run(s,rig):
+			var chosen := rig.has(i)
+			var marked: Color = h.GOLD if chosen else h.MINT
+			h.panel(814,y+5,154,38,marked if chosen else h.PANEL,marked,8)
+			var action := "Dock %d  •  Ready"%(i+1) if chosen else "Add dock %d"%(i+1)
+			h.label(814,y+30,action,16,ink if chosen else marked,true,154)
+			h.label(975,y+30,type,16,h.WHITE,true,104)
+			if times: h.label(1080,y+30,eta(assisted[i]),15,h.MINT,false,100)
+			continue
 		if sliding and held==3+i and A.valid_run(s,rig):
 			var stop := pull_stop(i)
 			var grip_box := pull_grip(i)
@@ -641,6 +673,8 @@ func overlay(h) -> Array:
 		h.label(800,616,earnings,17,h.MINT,false,424)
 		var tip := "Route silk through a dock to its pin to train it"
 		if loose: tip = "A spring carries 70% of the part’s weight"
+		if current==2 and not trained: tip = "Auto shifts gears   •   Tie once per dock to train its crew"
+		if sliding and reached: tip = "Gold rows train together   •   Pull away to cancel"
 		if trained:
 			var lesson := "Shift to Auto to rig for you"
 			if current==2: lesson = "Auto ties trained docks"
@@ -660,7 +694,15 @@ func overlay(h) -> Array:
 			title = "Part finished   •   Release and start a new line"
 			help = ""
 		elif sliding:
-			help = "Release to tie dock %d and train its crew"%(held-2) if latched else "Pull left to Dock %d   •   Release outside it to cancel"%(held-2)
+			help = "Pull left to Dock %d   •   Release outside it to cancel"%(held-2)
+			if latched:
+				help = "Release to tie dock %d   •   Pull away to cancel"%(held-2)
+				if rig.size()>1: help = "Release to tie %d docks   •   Pull away to cancel"%rig.size()
+				if more: help = "Slide to another row to add it   •   Release to tie %d"%rig.size()
+				elif current==2 and trained+rig.size()==3:
+					help = "Release to finish training   •   Auto ties all future lifts"
+				elif not unlocked: help = "Release to train the crew and unlock Auto"
+			elif reached: help = "Slide onto a highlighted dock to tie   •   Pull away to cancel"
 		elif want==held-3:
 			help = "Release to tie %d   •   Keep dragging to another teal pin" %rig.size() if more else "Release to secure the rigging"
 		elif reached and more:
@@ -696,7 +738,7 @@ func overlay(h) -> Array:
 		help = "Drag silk to refit for free   •   V for a side view"
 	elif A.weight(s)>0:
 		var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*60/TAU
-		title = "Carrier %.1f rpm   •   %.1f N·m on the line"%[rpm*A.ratio(s),A.load_at(s)]
+		title = "Carrier now %.1f rpm   •   %.1f N·m on the line"%[rpm*A.ratio(s),A.load_at(s)]
 		help = "Fill another dock or move the clutch to change speed" if not unlocked else ("Auto selects the fastest drive at each load change" if current==2 else "Drag the gold clutch to Auto to follow the fastest drive")
 		if trained and current!=2: help = "Drag the clutch to Auto to tie trained docks and shift gears"
 		if s.Skyway.accessible(s): help = "Test the first Skyway wheel while the beacons rise"
@@ -705,6 +747,12 @@ func overlay(h) -> Array:
 		if times and loose and assisted.is_finite():
 			var current_eta := "All docks "+fleet_eta(arrivals) if arrivals.is_finite() else "Stalled"
 			title = "%s   •   With springs %s   •   %.1f rpm"%[current_eta,fleet_eta(assisted),rpm*A.ratio(s)]
+		if loose>1:
+			help = "Pull Tie left, then sweep across the other dock numbers"
+			if times and arrivals.is_finite() and assisted.is_finite():
+				var saved := arrivals[arrivals.max_axis_index()]-assisted[assisted.max_axis_index()]
+				if saved>=1.:
+					title = "Tie %d docks   •   Save ~%d s   •   Last arrival %s → %s"%[loose,roundi(saved),fleet_eta(arrivals),fleet_eta(assisted)]
 		if s.North.required_shift(s,s.North.cam_load(s))!=s.North.Shift.NONE:
 			help = "Overloaded   •   Drag the gold clutch to Sun" if fast else "Press X for Torque and 1 for Reduction"
 		if not arrivals.is_finite() and assisted.is_finite():

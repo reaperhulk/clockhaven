@@ -342,6 +342,62 @@ func pull_stay(t,i: int):
 	assert(is_equal_approx(before-A.weight(s),.70*A.WEIGHT[0]))
 	assert(s.fleet.tie_start[i]==at and A.angles(s)==initial)
 
+# Recover after discovering Auto with three landed parts but no crew.
+# Use the stationary grips on the first simultaneous untrained lifts.
+func sweep_stays(t):
+	var s = t.game.state
+	var y = t.map.yard
+	var a: Vector2 = y.pull_grip(0).get_center()
+	var top: Vector2 = y.pull_stop(0).get_center()
+	var bottom: Vector2 = y.pull_stop(2).get_center()
+	assert(A.automatic(s) and A.total(s)==3)
+	var loose := {0:1,1:1,2:1}
+	assert(A.valid_run(s,loose))
+	var released: float = t.released
+	var gestures: int = t.gaps.size()
+	for stale in [false,true]:
+		var trial = s.simulation_copy()
+		t.game.state = trial
+		t.click(y.pull_grip(2).get_center(),true,false)
+		t.move_to(bottom)
+		for step in range(1,23): t.move_to(bottom.lerp(top,step/22.))
+		assert(y.held==3 and y.rig==loose)
+		t.move_to(bottom)
+		assert(y.held==5 and y.rig==loose and A.valid_run(trial,y.rig))
+		if stale:
+			trial.shafts[4] = A.limit(trial)+.0001
+			assert(not A.valid_run(trial,y.rig))
+		t.click(bottom if stale else Vector2(740,335),false,false)
+		assert(y.held==-1 and not y.pulling and not y.rig)
+		assert(trial.fleet.stays==[-1,-1,-1] and trial.brass==s.brass)
+	t.game.state = s
+	t.released = released
+	t.gaps.resize(gestures)
+	y.sync(t.map,s)
+	await capture(t,"sweep-offer")
+	t.wait_for_drive(t.decision)
+	t.click(a,true,false)
+	for step in 10:
+		t.move_to(a.lerp(top,(step+1)/10.))
+		t.wait_for_drive(.075)
+	assert(y.reached and y.rig.size()==1)
+	await capture(t,"sweep-start")
+	t.move_to(bottom)
+	t.wait_for_drive(.5)
+	assert(y.held==5 and y.rig==loose and A.valid_run(s,loose))
+	var before := A.arrivals(s)
+	var after := A.arrivals(s,y.rig)
+	if audit: check_arrivals(s,y.rig)
+	await capture(t,"sweep-preview")
+	var angles := A.angles(s)
+	t.click(bottom,false,false)
+	assert(not y.pulling and not y.rig and angles==A.angles(s))
+	assert(A.arrivals(s).is_equal_approx(after))
+	assert(after[after.max_axis_index()]+20.<before[before.max_axis_index()])
+	for i in 3: assert(A.crew(s,i) and not A.can_tie(s,i))
+	print("Fleet sweep | ",before," -> ",after)
+	await capture(t,"sweep-done")
+
 func play(t):
 	var game = t.game
 	var s = game.state
@@ -368,6 +424,7 @@ func play(t):
 	check_crew(s)
 	var fast: bool = t.decision==1.
 	var thread := not fast and "--fleet-thread" in OS.get_cmdline_user_args()
+	var sweep := "--fleet-sweep" in OS.get_cmdline_user_args()
 	var early := "--first-tie" in OS.get_cmdline_user_args()
 	var grips := early or "--fleet-grips" in OS.get_cmdline_user_args()
 	var learn := grips or "--fleet-crew" in OS.get_cmdline_user_args()
@@ -378,7 +435,7 @@ func play(t):
 		probe.mesh(drive,g,32,32)
 		drive = g
 	for n in 4:
-		if not early and (fast or learn or "--fleet-auto" in OS.get_cmdline_user_args()) and n==1:
+		if not early and (fast or learn or sweep or "--fleet-auto" in OS.get_cmdline_user_args()) and n==1:
 			shift(t,2)
 			await capture(t,"fleet-crew")
 		for i in 3:
@@ -425,9 +482,10 @@ func play(t):
 					var restored = s.get_script().new()
 					restored.restore(0.)
 					assert(A.crew(restored,0) and not A.crew(restored,1))
-			if learn or (fast and n>0): assert(A.trained(s,i) and not A.can_tie(s,i))
+			if learn or (fast and n>0) or (sweep and n>1): assert(A.trained(s,i) and not A.can_tie(s,i))
 			assert(not A.fit(s,i,1-role))
 			assert(is_equal_approx(A.load_at(s)*1.,A.weight(s)*A.ratio(s)))
+		if sweep and n==1: await sweep_stays(t)
 		print("Fleet ",A.STAGES[n]," | ",snappedf(t.crown+t.elapsed,.1)," | ",A.weight(s)," Nm")
 		if n==2:
 			var copy = s.simulation_copy()
@@ -499,7 +557,7 @@ func play(t):
 			if frame==29: await capture(t,"fleet%d"%n)
 			if A.total(s)==3*(n+1): break
 		assert(A.total(s)==3*(n+1))
-		if learn: assert(t.elapsed-wait_start<60.)
+		if learn or sweep: assert(t.elapsed-wait_start<60.)
 	assert(A.total(s)==12 and s.stall_torque()>base and N.trade(s)>trade)
 	if A.high(s): shift(t,0)
 	t.wait_for_drive(.5)
