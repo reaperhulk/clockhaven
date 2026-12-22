@@ -86,6 +86,7 @@ func continuity(s):
 		assert(s.save_game()==OK)
 		a = s.get_script().new()
 		a.restore(0.)
+		assert(P.cooled(a)==P.cooled(s) and P.automatic(a)==P.automatic(s))
 		assert(a.fleet.prism.beds==s.fleet.prism.beds and a.fleet.prism.pins==s.fleet.prism.pins)
 	a.advance_offline(900.)
 	for i in 900: b.advance(1.)
@@ -124,7 +125,7 @@ func sweep(t,k: int,mode: int):
 	var u := P.progress(s,i)
 	var forecast := P.preview(s,k,i,mode)
 	var installed := P.preview(s,k,i,mode,true)
-	var load_before := P.load_of(s,k,i)
+	var load_before := P.dry_load(s,k,i)
 	var turns := P.turns(s,k,i)
 	t.click(cursor,false,false)
 	assert(P.finish_mode(s,i)==mode and not P.polish(s,k,i,-mode))
@@ -136,7 +137,7 @@ func sweep(t,k: int,mode: int):
 	var v: Vector3 = s.Delta.output(s,P.load_at(s))
 	assert(absf(v.x-forecast.x)<.0001 and absf(v.y-forecast.y)<.0001)
 	assert(absf(60.*P.turns(s,k,i)*(1.-u)/(v.z*P.ratio(s,k))-forecast.z)<.001)
-	assert(is_equal_approx(P.load_of(s,k,i),load_before*(1.22 if mode>0 else .62)))
+	assert(is_equal_approx(P.dry_load(s,k,i),load_before*(1.22 if mode>0 else .62)))
 	assert(is_equal_approx(P.turns(s,k,i),turns*(.62 if mode>0 else 1.)))
 	if not sampled_pass:
 		var a = s.simulation_copy()
@@ -158,12 +159,107 @@ func record(t):
 	gaps.append(t.elapsed-last)
 	last = t.elapsed
 
+var quotes := 0
+var faster := 0
+var timings := PackedInt64Array()
+
+# Run real motor steps on either side of every proposed handoff. This
+# also checks the predictions for beds that the route does not choose.
+func check_choices(t,i: int):
+	var g = t.game
+	var s = g.state
+	var b = t.map.fjord
+	var f: Dictionary = s.fleet.prism
+	var before := f.duplicate(true)
+	var angle: float = s.Honey.travel(s)
+	var funds: float = s.brass
+	var p: Vector2 = b.card(i).get_center()
+	var start := Time.get_ticks_usec()
+	t.click(p,true,false)
+	timings.append(Time.get_ticks_usec()-start)
+	b.finish_request()
+	b.compare(s,0.)
+	b.finish_request()
+	assert(b.times.size()==3 and f==before and s.brass==funds and s.Honey.travel(s)==angle)
+	var same := P.kind(s,i)
+	for k in 3:
+		var trial = s.simulation_copy()
+		var time: float = b.times[k]
+		if not P.place(trial,i,k):
+			assert(f.beds[k].size()==P.capacity(s) and is_inf(time))
+			continue
+		if not is_finite(time):
+			trial.advance_offline(600.)
+			assert(P.active(trial))
+			continue
+		quotes += 1
+		trial.advance_offline(time-.05)
+		assert(P.active(trial),str([P.count(s),i,k,time,"early"]))
+		trial.advance(.10)
+		assert(not P.active(trial),str([P.count(s),i,k,time,"late"]))
+		if k!=same and time+1.<b.times[same]:
+			if not faster:
+				t.move_to(b.point(g,k))
+				await t.capture("faster-bed")
+				print("Alternate bed ",P.GLASS[k]," vs ",P.GLASS[same]," | ",time," vs ",b.times[same])
+			faster += 1
+
+func crowded(s):
+	# Banked brass lets a returning player fill the third slot immediately.
+	var a = s.simulation_copy()
+	a.brass = 1.e9
+	assert(P.place(a,1,2) and P.place(a,3,2))
+	assert(P.cool(a,2) and not P.automatic(a))
+	var match_time: float = a.prism_forecast(5,2)
+	var parallel: float = a.prism_forecast(5,0)
+	print("Crowded Iris | matched ",match_time," | parallel ",parallel)
+	assert(parallel+5.<match_time)
+	var paid: float = a.brass
+	assert(P.place(a,3,0,true) and P.location(a,3)==0)
+	assert(P.place(a,3,2,true) and a.brass==paid)
+	assert(P.place(a,5,0))
+	a.advance_offline(parallel-.05)
+	assert(P.active(a))
+	a.advance(.1)
+	assert(not P.active(a))
+
+func transfer(t,i: int,k: int):
+	var g = t.game
+	var s = g.state
+	var b = t.map.fjord
+	var f: Dictionary = s.fleet.prism
+	var p: Vector2 = b.card(i).get_center()
+	var dest: Vector2 = b.point(g,(k+1)%3)
+	var u := P.progress(s,i)
+	var brass: float = s.brass
+	var shaft: float = s.Honey.travel(s)
+	t.click(p,true,false)
+	t.move_to(dest)
+	b.finish_request()
+	b.compare(s,0.)
+	b.finish_request()
+	await t.capture("transfer")
+	t.click(dest,false,false)
+	assert(P.location(s,i)==(k+1)%3 and is_equal_approx(u,P.progress(s,i)))
+	assert(s.brass==brass and s.Honey.travel(s)==shaft)
+	t.pull(p,b.point(g,k))
+	assert(P.location(s,i)==k and is_equal_approx(u,P.progress(s,i)))
+	assert(s.brass==brass and s.Honey.travel(s)==shaft)
+	var disconnected = s.simulation_copy()
+	disconnected.couplings[4] = 0
+	assert(is_inf(disconnected.prism_forecast(i,k)))
+	var snapshot := f.duplicate(true)
+	t.pull(p,Vector2(65,180))
+	assert(f==snapshot)
+
 func play(t):
 	var s = t.game.state
 	var g = t.game
 	var b = t.map.fjord
 	var start: float = t.elapsed
 	var fast: bool = t.decision==1.
+	var check := fast and "prism" in OS.get_cmdline_user_args()
+	var auto_cool := check and "--auto-cool" in OS.get_cmdline_user_args()
 	var hands_off := "--skip-finishing" in OS.get_cmdline_user_args()
 	assert(P.open(s))
 	if fast: t.key(KEY_L)
@@ -190,6 +286,17 @@ func play(t):
 	var cooled := 0
 	var sampled := false
 	for n in P.TOTAL:
+		if auto_cool and n<3:
+			assert(P.cooled(s)==n and not P.toggle(s))
+		if auto_cool and n==3:
+			assert(P.cooled(s)==3 and g.survey.goal(s,17,-1)==P.advice(s))
+			await t.capture("auto-cool-earned")
+			var button: Vector2 = b.COOL.get_center()
+			t.pull(button,b.pin(0).get_center())
+			assert(not P.automatic(s))
+			t.pull(button,button)
+			assert(P.automatic(s))
+			record(t)
 		if P.spare(s):
 			# Prioritize speed until pressure requires a lighter cut.
 			var k: int = [1,0,1,0,0][n/2-1] if fast else int(f.pins[0]>=3)
@@ -197,6 +304,7 @@ func play(t):
 			t.pull(b.pin(k).get_center(),b.pin(k).get_center())
 			assert(not P.spare(s))
 			record(t)
+		if check and n==8: crowded(s)
 		for tick in 2000:
 			if f.lit>n: break
 			var assigned := false
@@ -210,7 +318,8 @@ func play(t):
 				var p: Vector2 = b.card(i).get_center()
 				var dest: Vector2 = b.point(g,k)
 				var funds: float = s.brass
-				t.click(p,true,false)
+				if check: await check_choices(t,i)
+				else: t.click(p,true,false)
 				t.move_to(dest)
 				if i==0 and n in [0,4]: await t.capture("prism-drag%d"%n)
 				t.click(dest,false,false)
@@ -222,6 +331,7 @@ func play(t):
 					t.wait_for_drive(2.)
 					var u := P.progress(s,i)
 					assert(u>0.)
+					if check: await transfer(t,i,k)
 					funds = s.brass
 					t.pull(dest,p)
 					assert(P.location(s,i)<0 and is_equal_approx(u,P.progress(s,i)))
@@ -238,6 +348,8 @@ func play(t):
 					if effort>peak:
 						peak = effort
 						best = k
+				if auto_cool and n>=3:
+					assert(P.automatic(s) and f.water==best)
 				if f.water!=best:
 					var before := P.load_at(s)
 					var p: Vector2 = b.point(g,best)
@@ -309,9 +421,18 @@ func play(t):
 		print("Prism ",n+1," | ",snappedf(t.elapsed-start,.1)," | ",f.pins)
 	assert(sampled and not P.active(s) and fitted==57)
 	gaps.sort()
+	if check:
+		timings.sort()
+		print("Prism forecasts ",quotes," | faster alternatives ",faster," | p95 us ",timings[int(timings.size()*.95)])
+		assert(quotes>=114)
+		if auto_cool:
+			assert(P.automatic(s) and cooled<=6 and not P.toggle(s))
+			print("PASS: Prism automatic coolant")
 	print("Finishing passes ",passes)
 	print("Prism timing | pulses ",pulses," | p95 gap ",gaps[int(gaps.size()*.95)]," | max gap ",gaps.back()," | over60 ",gaps.filter(func(x):return x>60).size())
 	assert(not P.place(s,0,0))
+	if check and not hands_off and not t.hands_on:
+		assert(absf(t.elapsed-start-(1535.90 if auto_cool else 1539.90))<12.)
 	if t.crown>0:
 		# An unattended Conservatory reaches the fjord with extra brass
 		# already banked, so fewer facets wait for their purchase price.

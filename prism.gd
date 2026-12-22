@@ -80,7 +80,12 @@ static func can_finish(s,k: int) -> bool:
 # The safety check considers all available gears. A player choosing a
 # finish needs the load and speed their current drive will actually use.
 static func preview(s,k: int,i: int,mode: int,installed := false) -> Vector3:
-	var load_after := load_at(s)+(.22 if mode>0 else -.38)*load_of(s,k,i)
+	var factor := 1.22 if mode>0 else .62
+	var water: int = heaviest(s,k,factor) if automatic(s) else s.fleet.prism.water
+	var load_after := 0.
+	for other in 3:
+		var bed: Array = s.fleet.prism.beds[other]
+		if bed: load_after += dry_load(s,other,bed[0])*(factor if k==other else 1.)*(.53 if water==other else 1.)
 	var output: Vector3
 	if installed:
 		if not s.couplings[4]: return Vector3(0.,0.,INF)
@@ -113,12 +118,15 @@ static func turns(s,k: int,i: int) -> float:
 	return rate*(5.+count(s)*.45+kind(s,i))*(1. if kind(s,i)==k else 1.55)*(1.-.09*s.fleet.prism.pins[0])
 
 static func load_of(s,k: int,i: int) -> float:
+	return dry_load(s,k,i)*(.53 if s.fleet.prism.water==k else 1.)
+
+static func dry_load(s,k: int,i: int) -> float:
 	var f: Dictionary = s.fleet.prism
 	var j := treatment(s,i)
 	var scale := .3 if j>=0 and j%3!=kind(s,i) else 1.
 	var mode := finish_mode(s,i)
 	if mode: scale *= 1.22 if mode>0 else .62
-	return scale*(7.+kind(s,i)*4.)*ratio(s,k)*(.53 if f.water==k else 1.)*(1.-.11*f.pins[1])
+	return scale*(7.+kind(s,i)*4.)*ratio(s,k)*(1.-.11*f.pins[1])
 
 static func load_at(s) -> float:
 	var total := 0.
@@ -153,18 +161,24 @@ static func plan(s):
 		var arc := TAU*turns(s,k,i)/ratio(s,k)
 		h.stop = minf(h.stop,h.start+arc*(1.-s.fleet.prism.cut[i]))
 	if not active(s): h.stop = h.start
+	if automatic(s): s.fleet.prism.water = heaviest(s)
 	s.Honey.tune(s)
 
-static func place(s,i: int,k: int) -> bool:
+static func place(s,i: int,k: int,transfer := false) -> bool:
 	if not open(s) or i not in range(size(s)) or k not in range(3) or s.Honey.pending(s): return false
 	init(s)
 	var f: Dictionary = s.fleet.prism
-	if f.beds[k].size()>=capacity(s) or location(s,i)>=0 or f.cut.get(i,0.)>=1.: return false
+	var old := location(s,i)
+	if old==k or (old>=0 and not transfer): return false
+	if f.beds[k].size()>=capacity(s) or f.cut.get(i,0.)>=1.: return false
 	if not f.cut.has(i):
 		if s.brass<price(s,i): return false
 		s.brass -= price(s,i)
 		f.cut[i] = 0.
+	# Capture all three cuts at the old ratios before changing either
+	# queue. Tune once so the motor never sees a temporary empty bed.
 	settle(s)
+	if old>=0: f.beds[old].erase(i)
 	f.beds[k].append(i)
 	plan(s)
 	return true
@@ -178,8 +192,54 @@ static func lift(s,i: int) -> bool:
 	plan(s)
 	return true
 
+static func cooled(s) -> int:
+	return s.fleet.prism.get("cooled",0)
+
+static func automatic(s) -> bool:
+	return s.fleet.prism.get("auto_cool",false)
+
+# One jet can cool one head. Compare loads without coolant, including
+# any proposed change in pressure, so the valve cannot oscillate.
+static func heaviest(s,changed := -1,factor := 1.) -> int:
+	var best := -1
+	var peak := 0.
+	for k in 3:
+		var bed: Array = s.fleet.prism.beds[k]
+		if not bed: continue
+		var dry := dry_load(s,k,bed[0])*(factor if changed==k else 1.)
+		if dry>peak:
+			peak = dry
+			best = k
+	return best
+
+static func toggle(s) -> bool:
+	if not open(s) or not s.fleet.has("prism") or cooled(s)<3 or count(s)>=TOTAL: return false
+	var f: Dictionary = s.fleet.prism
+	f.auto_cool = not automatic(s)
+	if f.auto_cool: f.water = heaviest(s)
+	if active(s): s.Honey.tune(s)
+	return true
+
+static func advice(s) -> Array:
+	if not s.fleet.has("prism") or count(s)>=TOTAL: return []
+	var f: Dictionary = s.fleet.prism
+	if cooled(s)==3 and not f.has("auto_cool"):
+		return ["Tap Auto cool","Route coolant to the heaviest load"]
+	if active(s) and not automatic(s):
+		var k := heaviest(s)
+		if k!=f.water:
+			var saving := dry_load(s,k,f.beds[k][0])
+			if f.water>=0 and f.beds[f.water]:
+				saving -= dry_load(s,f.water,f.beds[f.water][0])
+			if saving>.1:
+				return ["Tap "+GLASS[k]+" for coolant","Save %.1f N·m at the inlet"%(saving*.47)]
+	if spare(s)>0:
+		return ["Fit a pin to Turns or Load","−9% turns or −11% polishing torque"]
+	return []
+
 static func cool(s,k: int) -> bool:
 	if not active(s) or k not in range(3) or not s.fleet.prism.beds[k]: return false
+	if automatic(s): s.fleet.prism.auto_cool = false
 	s.fleet.prism.water = k
 	s.Honey.tune(s)
 	return true
@@ -198,10 +258,13 @@ static func spec(s,k: int) -> bool:
 static func finish(s):
 	var f: Dictionary = s.fleet.prism
 	settle(s)
-	for bed in f.beds:
+	for k in 3:
+		var bed: Array = f.beds[k]
 		if bed and f.cut[bed[0]]>=1.-1e-7:
+			if k==f.water: f.chilled = true
 			f.cut[bed.pop_front()] = 1.
 	if f.cut.size()==size(s) and f.cut.values().all(func(v): return v==1.):
+		if f.erase("chilled"): f.cooled = mini(3,cooled(s)+1)
 		f.lit += 1
 		f.cut.clear()
 		f.erase("light")

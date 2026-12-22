@@ -5051,7 +5051,7 @@ func controls_menu():
 				"Match glass to its bed for a shorter cut. Move coolant to a busy bed to lower its load.",
 				"At 20%, drag a lit beacon to the glass. Match colours to save turns or use another to ease torque."]
 			control_section(670,175,"Prism Fjord   [L]",[
-				["Drag glass","Match the bed for speed"],
+				["Drag glass","Compare times or move"],
 				["Tap bed","Route coolant to ease load"],
 				["Tap card","Lift without losing work"],
 				["Beam at 20%","Drag beacon to glass"],

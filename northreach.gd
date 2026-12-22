@@ -1519,6 +1519,7 @@ func tick(game, delta: float):
 		coast.prior = -1
 		coast.trained_rank = -1
 	if fjord.inside:
+		fjord.compare(game.state,delta)
 		var n: int = game.state.Prism.count(game.state)
 		if fjord.prior>=0 and n>fjord.prior: game.play_sound(game.BELL,-8.)
 		fjord.prior = n

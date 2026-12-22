@@ -388,7 +388,7 @@ func play(t):
 	var b = t.map.coast
 	var start: float = t.elapsed
 	var fast: bool = t.decision==1.
-	var focused := "delta" in OS.get_cmdline_user_args()
+	var focused := "delta" in OS.get_cmdline_user_args() or "prism" in OS.get_cmdline_user_args()
 	var chapter := fast and focused
 	var casting := "--delta-cast" in OS.get_cmdline_user_args()
 	var planning := casting or "--delta-queue" in OS.get_cmdline_user_args()

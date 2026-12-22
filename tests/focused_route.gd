@@ -14,6 +14,7 @@ const FOCUSED_SUITES := {
 	"garden": preload("res://tests/garden.gd"),
 	"gale": preload("res://tests/gale.gd"),
 	"delta": preload("res://tests/delta.gd"),
+	"prism": preload("res://tests/prism.gd"),
 	"indexing": preload("res://tests/indexing.gd"),
 	"dials": preload("res://tests/dials.gd"),
 	"loom": preload("res://tests/loom.gd"),
@@ -32,7 +33,7 @@ func run():
 		quit(2)
 		return
 	section = args[0]
-	if audit_frames and section=="delta":
+	if audit_frames and section in ["delta","prism"]:
 		var lagoon: Shader = preload("res://lagoon.gdshader")
 		lagoon.code = lagoon.code.replace("TIME","1.0")
 	if output:
@@ -42,7 +43,7 @@ func run():
 			return
 		DirAccess.make_dir_recursive_absolute(output)
 	game = load("res://main.tscn").instantiate()
-	var fixture: String = {"silk":"atlas","organ":"delta","skyway":"atlas","locks":"delta","fleet":"atlas","garden":"atlas","gale":"delta","loom":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
+	var fixture: String = {"silk":"atlas","organ":"delta","prism":"delta","skyway":"atlas","locks":"delta","fleet":"atlas","garden":"atlas","gale":"delta","loom":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
 	var carry := section=="highlift" and "--carry-water" in args
 	if carry: fixture = "rain"
 	var index: int = game.chapters.STARTS.find_custom(func(entry): return entry[1]==fixture)
@@ -85,7 +86,7 @@ func run():
 		for subsystem in ["rain","dials"]: s.fleet.erase(subsystem)
 		assert(s.Dial.open(s))
 	s.muted = true
-	set_meta("chapter",[-1 if section!=fixture and not carry else index,s,""])
+	set_meta("chapter",[-1 if section!=fixture and not carry and section!="prism" else index,s,""])
 	set_meta("playtest",true)
 	root.add_child(game)
 	game.set_process(false)
@@ -103,7 +104,7 @@ func run():
 	key(KEY_ESCAPE)
 	settle()
 	# Replay the prerequisite so ship roles and tower ratios match the policy.
-	var prerequisite := {"skyway":"fleet","organ":"gale"}
+	var prerequisite := {"skyway":"fleet","organ":"gale","prism":"delta"}
 	if carry:
 		prerequisite.highlift = "rain"
 		decision = 4.
@@ -141,6 +142,7 @@ func click(point: Vector2,down: bool,shift := true):
 			"fleet": completed = s.Air.total(s)
 			"garden": completed = s.Water.total(s)
 			"gale": completed = s.Wind.count(s)
+			"prism": completed = s.Prism.count(s)
 			"delta": completed = s.fleet.delta.order.size()
 			"indexing": completed = N.Index.done(s)
 			"dials": completed = s.Dial.count(s)

@@ -10,6 +10,7 @@ const INK := Color("12223d")
 const ICE := Color("95eaf0")
 const GLASS := [Color("ffae42"),Color("51f1bd"),Color("ce94ff")]
 const LENGTH := [6,4,6]
+const COOL := Rect2(1018,129,190,42)
 const LINK := Rect2(814,540,392,49)
 var inside := false
 var close := false
@@ -304,6 +305,75 @@ func trace(game,p: Vector2):
 	sweep += step
 	if absf(sweep)>.15: tapped = false
 
+# Forecast off the input thread. The worker owns its simulation and
+# results until joined. A new drag invalidates even a same-card replay.
+class BedTimes:
+	var key: Array
+	var values := PackedFloat64Array()
+	func calculate(trial,i: int):
+		for k in 3: values.append(trial.prism_forecast(i,k))
+
+var times := PackedFloat64Array()
+var refresh := 0.
+var quote_key := []
+var serial := 0
+var request := -1
+var pending: BedTimes
+
+func finish_request():
+	if request<0: return
+	WorkerThreadPool.wait_for_task_completion(request)
+	request = -1
+	if pending.key==quote_key and held>=0: times = pending.values
+	pending = null
+
+func compare(s,dt: float):
+	if request>=0 and WorkerThreadPool.is_task_completed(request): finish_request()
+	if held<0 or held>=P.size(s) or stage!=P.count(s): return
+	var f: Dictionary = s.fleet.prism
+	var paid: bool = f.cut.has(held) or s.brass>=P.price(s,held)
+	var key := [serial,stage,held,f.beds[0].size(),f.beds[1].size(),f.beds[2].size(),
+		s.drive,s.governor,s.couplings[4],s.Honey.gear(s),s.Honey.shifting(s),
+		s.reserve>0.,s.queued_winds,paid]
+	if key!=quote_key:
+		quote_key = key
+		times.clear()
+		refresh = 0.
+	refresh -= dt
+	if request>=0 or refresh>0. or not paid or P.progress(s,held)>=1.: return
+	refresh = .25
+	pending = BedTimes.new()
+	pending.key = key
+	var work := pending.calculate.bind(s.simulation_copy(),held)
+	request = WorkerThreadPool.add_task(work,false,"Prism bed times")
+
+func comparison(h,s,aim: int) -> Array:
+	var f: Dictionary = s.fleet.prism
+	var old := P.location(s,held)
+	if P.progress(s,held)>=1.: return ["Polished","Choose an unfinished facet"]
+	if not f.cut.has(held) and s.brass<P.price(s,held):
+		return ["Need %s more brass"%h.amount(ceili(P.price(s,held)-s.brass)),"Release away from the beds to cancel"]
+	if times.size()!=3: return ["Comparing beds","Hold over a bed to preview"]
+	var best := 0
+	for k in range(1,3):
+		if times[k]<times[best]: best = k
+	if aim<0:
+		if old>=0: return ["Move glass to another bed","Progress stays with the glass   •   Tap the card to lift"]
+		return ["Compare the three beds","Times include all assigned glass   •   Release away to cancel"]
+	var name := "%s   •   %.1f turns left"%[P.GLASS[aim],(1.-P.progress(s,held))*P.turns(s,aim,held)]
+	if old!=aim and f.beds[aim].size()>=P.capacity(s):
+		return [name,"Bed full   •   Try another bed"]
+	if is_inf(times[aim]): return [name,"Drive would stop   •   Release away to cancel"]
+	var time: String = h.duration_text(times[aim])
+	if old==aim: return [name,"Keep here   •   All assigned glass in ~"+time]
+	var verb := "Move" if old>=0 else "Fit"
+	if f.beds[aim]: verb = "Queue #%d"%(f.beds[aim].size()+1)
+	if old>=0 and is_finite(times[old]):
+		return [name,"%s   •   All glass   ~%s → ~%s"%[verb,h.duration_text(times[old]),time]]
+	if times[aim]>times[best]+.1:
+		return [name,"%s   •   %s saves ~%s"%[verb,P.GLASS[best],h.duration_text(times[aim]-times[best])]]
+	return [name,verb+"   •   Fastest   •   All assigned glass in ~"+time]
+
 func press(game,p: Vector2) -> bool:
 	held = -1
 	if not inside:
@@ -311,9 +381,16 @@ func press(game,p: Vector2) -> bool:
 			held = 50
 			return true
 		return false
+	serial += 1
+	times.clear()
+	refresh = 0.
+	until = 0
 	stage = P.count(game.state)
 	if close:
 		held = 51
+		return true
+	if stage<P.TOTAL and COOL.has_point(p):
+		held = 52
 		return true
 	for i in P.size(game.state):
 		if card(i).has_point(p): held = i
@@ -337,6 +414,7 @@ func press(game,p: Vector2) -> bool:
 			sweep = 0.
 			off_rim = false
 			tapped = true
+	if held in range(6): compare(game.state,0.)
 	return true
 
 func warn_player(message: String):
@@ -357,6 +435,15 @@ func release(game,p: Vector2):
 	if not inside or stage!=P.count(s): return
 	var k := hit(game,p)
 	var f: Dictionary = s.fleet.prism
+	if a==52:
+		if not COOL.has_point(p): return
+		if not P.toggle(s):
+			warn_player("Finish a cooled facet on three lenses to unlock Auto cool")
+			return
+		warn_player("Auto cool   •   Tap a bed to take over" if P.automatic(s) else "Manual cooling   •   Tap a busy bed")
+		game.play_sound(game.LATCH,-6.)
+		game.save()
+		return
 	if a in range(80,83):
 		focus = a-80
 		if not f.beds[focus] or f.beds[focus][0]!=piece: return
@@ -384,9 +471,9 @@ func release(game,p: Vector2):
 		if P.location(s,a)>=0 and card(a).has_point(p):
 			if not P.lift(s,a): return
 		elif k>=0:
-			if not P.place(s,a,k):
+			if P.location(s,a)==k: return
+			if not P.place(s,a,k,true):
 				if f.cut.get(a,0.)==1.: warn_player("Facet already polished")
-				elif P.location(s,a)>=0: warn_player("Tap its card to lift the facet first")
 				elif f.beds[k].size()>=P.capacity(s): warn_player("Bed full   •   Tap a card to lift a facet")
 				elif s.Honey.pending(s): warn_player("Wait for the Apiary drive to clear")
 				else: warn_player("Need more brass to buy the blank")
@@ -472,9 +559,19 @@ func overlay(h) -> Array:
 	if close: return ["%s   •   %.1f rpm"%[P.GLASS[focus],rpm*P.ratio(s,focus)],"V or tap to return"]
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(814,158,"Prism Fjord",26,h.WHITE,true)
+	if f.lit<P.TOTAL:
+		var trained := P.cooled(s)
+		var ink: Color = h.MINT if P.automatic(s) else (h.GOLD if trained==3 else h.FAINT)
+		var text := "Cool lenses   %d / 3"%trained if trained<3 else ("Auto cool   On" if P.automatic(s) else "Auto cool   Off")
+		h.panel(COOL.position.x,COOL.position.y,COOL.size.x,COOL.size.y,h.PANEL,ink,12)
+		h.label(COOL.position.x,156,text,17,ink,true,COOL.size.x)
 	var subtitle := "Lens %d   •   %d slot%s per bed"%[mini(f.lit+1,12),P.capacity(s),"s" if P.capacity(s)>1 else ""]
-	if held in range(P.size(s)): subtitle = "Turns shown at each polishing bed"
-	h.label(814,193,subtitle,17,h.FAINT)
+	var comparing: bool = stage==f.lit and held in range(P.size(s))
+	var aim := hit(game,game.north.pointer) if comparing else -1
+	if comparing: subtitle = "Time to finish all assigned glass" if times else "Turns remaining on this facet"
+	var unlocked: bool = not comparing and f.lit<P.TOTAL and P.cooled(s)==3 and not f.has("auto_cool")
+	if unlocked: subtitle = "Auto cool unlocked   •   Follows the heaviest bed"
+	h.label(814,193,subtitle,16 if unlocked else 17,h.GOLD if unlocked else h.FAINT)
 	for k in 3:
 		var p := point(game,k)
 		var bed: Array = f.beds[k]
@@ -484,8 +581,13 @@ func overlay(h) -> Array:
 			h.draw_arc(p,51,-PI/2,TAU*P.progress(s,bed[0])-PI/2,64,h.GOLD,5,true)
 		if wet: h.ring(p,56,h.MINT)
 		var line := "%.1f rpm"%(rpm*P.ratio(s,k))
-		if held in range(P.size(s)):
-			line = "%.1f turns"%P.turns(s,k,held)
+		if comparing:
+			line = "%.1f turns"%((1.-P.progress(s,held))*P.turns(s,k,held))
+			if times:
+				if bed.size()>=P.capacity(s) and P.location(s,held)!=k: line = "Full"
+				elif is_inf(times[k]): line = "Stall"
+				else: line = "~"+h.duration_text(times[k])
+			if k==aim: h.ring(p,54,h.GOLD)
 		elif bed:
 			line = "%.1f N·m"%P.load_of(s,k,bed[0])
 		var tag := p+Vector2([-111.,-101.,86.][k],78.)
@@ -515,7 +617,7 @@ func overlay(h) -> Array:
 		h.label(x+14,y+50,label,16,h.MINT if done==1. else h.WHITE)
 	if f.lit<2:
 		h.label(815,366,"Match the bed to save turns.",18,h.WHITE)
-		h.label(815,396,"Tap a busy bed for coolant.",18,h.MINT)
+		h.label(815,396,"Cool a facet on 3 lenses for Auto cool.",17,h.MINT)
 		h.label(815,426,"At 45%, sweep the rim to finish faster.",17,h.GOLD)
 	if f.lit==2:
 		h.label(815,392,"Next beacon adds a slot to each bed.",17,h.MINT)
@@ -526,14 +628,15 @@ func overlay(h) -> Array:
 		h.label(814,398,"Heliograph   [H]",18,h.GOLD,true,390)
 		tip = "Select a bed and press V to inspect the drive"
 	elif P.active(s):
-		tip = "Tap a bed to cool it   •   Tap its card to lift the glass   •   V to inspect"
+		tip = ("Tap a bed to take over cooling" if P.automatic(s) else "Tap a bed to cool it") + "   •   Drag a card to move it   •   V to inspect"
 	if held<0 or held in range(60,72):
 		var prompt := guide(h,s)
 		if prompt: tip = prompt
 	var rim_tip := finishing_guide(h,s)
 	if rim_tip: tip = rim_tip
 	var info := "First pin at two beacons"
-	if f.lit>=2: info = "%d free pins   •   Tap to fit or transfer"%P.spare(s)
+	if f.lit>=2:
+		info = "Tap a bonus to transfer a pin" if not P.spare(s) else "Fit a pin   •   Choose Turns or Load"
 	if held in range(80,83) and not off_rim:
 		info = "Current drive   •   Torque needed / available"
 	h.label(815,460,info,17,h.FAINT)
@@ -543,7 +646,11 @@ func overlay(h) -> Array:
 		h.label(r.position.x,508,["Turns   %d × 9%%"%f.pins[0],"Load   %d × 11%%"%f.pins[1]][k],18,h.WHITE,false,194)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	if P.active(s) and v.z<=0.: tip = "Stalled   •   Choose 24 → 40 and press 1 or lift a facet"
-	if held<0 and Time.get_ticks_msec()<until: tip = feedback
+	if held<0 and f.lit<P.TOTAL:
+		var advice := P.advice(s)
+		if advice and (not P.active(s) or v.z>0.):
+			tip = advice[0]+"   •   "+advice[1]
+		if Time.get_ticks_msec()<until: tip = feedback
 	h.label(814,568,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
 	for k in 4:
 		var r: Rect2 = game.north.organ.button(k+4)
@@ -551,5 +658,8 @@ func overlay(h) -> Array:
 		var ink: Color = h.GOLD if on else h.WHITE
 		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.PANEL,ink if on else h.EDGE,11)
 		h.label(r.position.x,r.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,r.size.x)
-	if held in range(P.size(s)): game.north.arrow(h,card(held).get_center(),game.north.pointer,GLASS[P.kind(s,held)])
+	if comparing:
+		if game.north.pointer.x<767.:
+			game.north.arrow(h,Vector2(781,card(held).get_center().y),game.north.pointer,GLASS[P.kind(s,held)])
+		return comparison(h,s,aim)
 	return [title,tip]

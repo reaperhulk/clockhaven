@@ -265,6 +265,11 @@ func goal(s,site: int,route: int) -> Array:
 			if s.Delta.gates(s): return ["Watch the gate on the inlet shaft","It diverts at 15% and drains at 55%"]
 			return ["At 15% drag a teal hub to gold","Finish three drained sites to earn auto gates"]
 		if s.Delta.salvage(s)>0: return ["Drag the gold hub to the full ring","Recover 20% and finish at half flow"]
+	if site==17 and s.Prism.open(s) and s.Prism.count(s)<s.Prism.TOTAL:
+		var advice: Array = s.Prism.advice(s)
+		if advice: return advice
+		if not s.Prism.active(s): return ["Drag glass to a matching bed","Hold to compare all three finish times"]
+		return ["At 20% drag a beacon to glass","Sweep the rim at 45% to choose a finish"]
 	if site==13:
 		if s.Locks.pressure(s)>0:
 			return ["Drag the gold gear to Load or Turns","Spend pressure to ease or shorten the lift"]
