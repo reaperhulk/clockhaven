@@ -3433,7 +3433,10 @@ func _process(delta):
 		state.test_clutch(fork)
 	elif state.test_slot: state.test_clutch(0)
 	var spinning := state.test_input()
-	state.advance(motor_time,turning_rim if held else 0,winding,north.assist.consume(self,motor_time),north.assist.at_hub)
+	var arc: float = north.assist.consume(self,motor_time)
+	north.assist.timing.measure(state,arc)
+	state.advance(motor_time,turning_rim if held else 0,winding,arc,north.assist.at_hub)
+	north.assist.timing.record(state,motor_time)
 	if not spinning and state.test_input(): play_sound(SEAT,-15.,pointer.x)
 	# A stationary press leaves the motor running. Never let that old
 	# press catch a second pawl, even across a long frame.

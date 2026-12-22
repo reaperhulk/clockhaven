@@ -7,7 +7,9 @@ var last_source := 0.0
 var contacts := 0
 var worst := 0.0
 var seconds := 0
-var output := OS.get_environment("NORTH_SHOTS")
+# Headless runs have no frame_post_draw signal, even if a previous
+# rendered replay exported the capture directory in the same shell.
+var output := "" if DisplayServer.get_name()=="headless" else OS.get_environment("NORTH_SHOTS")
 var single_frame := false
 var audit_frames := OS.get_environment("NORTH_FRAME_AUDIT")=="1"
 

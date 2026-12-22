@@ -15,8 +15,12 @@ func transition(s):
 		trial.couplings[4] = 1
 		trial.north_left = N.change_at(trial,trial.north_site)+.15
 		var energy := 0.
+		var motor = trial.simulation_copy()
+		var meter = preload("res://tower_assist.gd").HandTiming.new()
 		for step in hz:
+			meter.measure(trial,4.8/hz)
 			trial.advance(1./hz,0,false,4.8/hz)
+			meter.record(trial,1./hz)
 			energy += trial.hand_work
 			assert(trial.hand_work<=trial.HAND_TORQUE*4.8/hz+.00001)
 		var result := Vector3(trial.speed,trial.north_left,energy)
@@ -30,6 +34,9 @@ func transition(s):
 			assert(absf(result.y-previous.y)<.0001)
 			assert(absf(result.z-previous.z)<.001)
 		assert(trial.couplings[4]==2)
+		motor.advance(1.)
+		var lead_time: float = motor.north_seconds(motor.couplings[4])-trial.north_seconds(2)
+		assert(lead_time>0 and absf(meter.saved-lead_time)<.0001)
 
 var workshop_checks := 0
 
@@ -214,6 +221,8 @@ func tower(i: int, weight: bool):
 		check_meshes()
 		if k==30 and i in [1,4,9]: await capture(id+"-pushing")
 	base.advance(1.)
+	var lead_time: float = base.north_seconds(1)-s.north_seconds(1)
+	assert(lead_time>0 and absf(map.assist.timing.saved-lead_time)<.0001)
 	var gain: float = (s.shafts[4]-first)/(base.shafts[4]-first)
 	print("Push ",id," | ",total," J | travel ",gain)
 	assert(gain>1 and s.reserve==0)
@@ -339,6 +348,7 @@ func bridge(i: int):
 	assert(map.assist.held)
 	var hz: int = [30,60,120][i%3]
 	var hand := 0.
+	var motor = s.simulation_copy()
 	for step in hz:
 		p = center+Vector2.from_angle(-driver_sign*(step+1)*4.8/hz)*Vector2(1.,game.view_sine)*radius*.78
 		move_to(p)
@@ -346,6 +356,9 @@ func bridge(i: int):
 		hand += s.hand_work
 		assert(absf(wrapf(hub.rotation.y-at_rest,-PI,PI))<.00001)
 		assert(absf(wrapf(driver.rotation.y-old_driver-2*driver_sign*(s.shafts[4]-start),-PI,PI))<.00001)
+	motor.advance(1.)
+	var lead_time: float = motor.north_seconds(1)-s.north_seconds(1)
+	assert(lead_time>0 and absf(map.assist.timing.saved-lead_time)<.0001)
 	assert(hand>0 and hand<=s.HAND_TORQUE*4.8+.0001)
 	click(p,false,false)
 	var lift: MeshInstance3D = relay.get_child(0)

@@ -33,6 +33,91 @@ var quiet := 0.0
 var tracking := false
 var shaft := 0.0
 
+# Compare the finish time without the hand at each end of a stroke.
+# Quotes include the work already done, spring decay and free coasting.
+# Reuse the closing quote for the next sample on a continuous pull.
+class HandTiming:
+	var measured
+	var site := -1
+	var stage := -1
+	var saved := 0.0
+	var baseline := INF
+	var elapsed := 0.0
+	var sampling := false
+	var pushed := false
+	var sample_age := 0.0
+	var slot := 0
+	var fast := false
+	var governor := false
+	var reserve := 0.0
+	var winds := 0
+
+	func same_stage(s) -> bool:
+		return measured==s and site>=0 and site==s.north_site and stage==s.north[site]
+
+	func same_drive(s) -> bool:
+		return slot==s.couplings[4] and fast==s.drive and governor==s.governor and s.reserve<=reserve and s.queued_winds<=winds
+
+	func measure(s, arc: float):
+		if not arc and not measured: return
+		if not same_stage(s):
+			sampling = false
+			measured = null
+			saved = 0.
+			sample_age = 0.
+			if arc:
+				measured = s
+				site = s.north_site
+				stage = s.north[site]
+		if sampling and not same_drive(s): sampling = false
+		if not sampling and arc:
+			sampling = true
+			pushed = false
+			slot = s.couplings[4]
+			fast = s.drive
+			governor = s.governor
+			baseline = s.north_seconds(slot)
+			elapsed = 0.
+
+	func record(s, dt: float):
+		if not measured: return
+		sample_age = maxf(0,sample_age-dt)
+		if not sampling: return
+		if not same_stage(s):
+			sampling = false
+			return
+		# Changes inside the motor step (automatic shifts and queued winds)
+		# are part of the forecast. Only external input resets the comparison.
+		slot = s.couplings[4]
+		fast = s.drive
+		reserve = s.reserve
+		winds = s.queued_winds
+		pushed = pushed or s.hand_work>0
+		elapsed += dt
+		if elapsed>=.2-1e-8: sample_gain()
+
+	func sample_gain():
+		# A stationary grip, blocked pawl or reversal earns no credit.
+		# Avoid repeating the forecast every frame on a stalled motor.
+		if not pushed:
+			sampling = false
+			return
+		pushed = false
+		var remaining: float = measured.north_seconds(slot)
+		if is_finite(baseline) and is_finite(remaining):
+			var gain := baseline-elapsed-remaining
+			if gain>1e-6:
+				saved += gain
+				sample_age = 3.
+		baseline = remaining
+		elapsed = 0.
+
+	func close_stroke():
+		if sampling and same_stage(measured) and same_drive(measured): sample_gain()
+		sampling = false
+
+var timing := HandTiming.new()
+
 func available(game) -> bool:
 	if at_hub: return hub_ready(game)
 	return in_view(game) and N.can_push(game.state) and not game.controls_open
@@ -119,6 +204,7 @@ func reset_samples():
 	tracking = false
 
 func release():
+	timing.close_stroke()
 	at_hub = false
 	held = false
 	waiting = false

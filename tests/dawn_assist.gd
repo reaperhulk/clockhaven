@@ -81,6 +81,9 @@ func check_collar():
 # motor. A 30 Hz mouse on a 144 Hz display alternates 4 and 5 frame gaps.
 func cadence():
 	var saved = game.state
+	var passive = saved.simulation_copy()
+	passive.advance(2.)
+	var passive_time: float = passive.north_seconds(1)
 	var reference := Vector2.ZERO
 	for pixels in [false,true]:
 		for hz in [30,60,120,144,165,240]:
@@ -109,6 +112,7 @@ func cadence():
 				assert(work>0 and absf(work/reference.x-1)<.03)
 				assert(absf(travel/reference.y-1)<.01)
 				click(p,false,false)
+				assert(absf(map.assist.timing.saved-(passive_time-s.north_seconds(1)))<.0001)
 				game._process(1.0/hz)
 				assert(s.hand_work==0 and not map.assist.held)
 	# One packet can span four 120 Hz frames. Moving backward or off
@@ -167,6 +171,10 @@ func run():
 		await sample(p)
 		grip = p
 	base.advance(3)
+	var saved: float = base.north_seconds(1)-s.north_seconds(1)
+	print("Hand drive ",map.assist.timing.saved," saved, actual ",saved)
+	assert(saved>.1 and absf(map.assist.timing.saved-saved)<.0001)
+	await capture("tower-gain")
 	var gain: float = (s.shafts[4]-first)/(base.shafts[4]-first)
 	print("Dawn Gate | 3 seconds, ",energy," J | angular gain ",gain)
 	assert(gain>1.1 and s.speed>base.speed and s.speed>initial_speed)
@@ -182,6 +190,8 @@ func run():
 		await sample(p)
 	click(grip,false,false)
 	assert(not map.assist.held)
+	assert(absf(map.assist.timing.saved-saved)<.0001)
+	await capture("tower-released")
 	for j in 10:
 		game._process(1.0/30)
 		await sample(grip)
@@ -229,10 +239,12 @@ func run():
 	assert(s.speed==0 and s.north_site==0)
 	click(grip,true,false)
 	var stalled: float = map.collar.position.y
+	var credit: float = map.assist.timing.saved
 	for i in 24:
 		move_to(point_at(3.25+0.1*(i+1)))
 		game._process(1.0/30)
 		assert(s.speed==0 and s.hand_work==0 and map.collar.position.y==stalled)
+		assert(map.assist.timing.saved==credit)
 	key(KEY_1)
 	assert(not map.assist.held)
 	game._process(0.2)
@@ -242,6 +254,7 @@ func run():
 	game._process(180)
 	assert(is_equal_approx(map.collar.position.y,map.UPPER))
 	assert(s.north[0]==2 and not map.assist.held)
+	assert(not map.assist.timing.same_stage(s))
 	settle()
 	assert(not map.assist.available(game))
 	print("PASS: Dawn Gate assist")

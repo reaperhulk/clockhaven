@@ -102,6 +102,7 @@ func inspect_lens(i: int, weight := false):
 	p = game.screen_point(rim_contact(rim,a))
 	click(p,true,false)
 	assert(map.assist.held)
+	var credit: float = map.assist.timing.saved
 	var control = s.simulation_copy()
 	var start: float = s.shafts[4]
 	var work := 0.
@@ -118,6 +119,8 @@ func inspect_lens(i: int, weight := false):
 		work += s.hand_work
 		if k==29: await capture(name+"-push")
 	control.advance(1.)
+	var lead_time: float = control.north_seconds(s.couplings[4])-s.north_seconds(s.couplings[4])
+	assert(lead_time>0 and absf(map.assist.timing.saved-credit-lead_time)<.0001)
 	assert(s.shafts[4]>control.shafts[4] and s.reserve==0)
 	print(name," gain ",(s.shafts[4]-start)/(control.shafts[4]-start)," | ",work," joules")
 	click(p,false,false)

@@ -3970,6 +3970,10 @@ func overlay(h):
 		if fork_needs_reduction(): suggested = N.Shift.REDUCTION
 	h.panel(22,698,1236,89,h.INK,h.EDGE,20)
 	if live==i and not following:
+		var hand = assist.timing
+		if detail and not busy and recovery==N.Shift.NONE and hand.sample_age>0 and hand.saved>=.05 and hand.same_stage(s):
+			h.panel(34,650,270,37,h.INK,h.MINT,12)
+			h.label(34,675,"Hand drive   •   "+h.duration_text(hand.saved)+" saved",16,h.MINT,false,270)
 		var saving: bool = s.north_left==0
 		var progress: float = s.brass/N.price(s,i) if saving else N.fraction(s,i)
 		if s.north_delivery>=0:
