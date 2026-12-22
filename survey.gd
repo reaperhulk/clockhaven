@@ -236,6 +236,8 @@ func goal(s,site: int,route: int) -> Array:
 		if not s.fleet.wind.trim:
 			if s.Wind.progress(s)>=.1: return ["Drag the gold grip to the teal mark","Trim the sail to cut lift torque by 65%"]
 			return ["Fit more pairs or watch the rising sail","The gold grip opens at 10%"]
+		if s.Wind.unlocked(s) and not s.Wind.automatic(s) and not s.Wind.can_shift(s):
+			return ["Fit the hoist cam","After trimming, shift at 45% when faster"]
 		if s.Wind.can_shift(s):
 			var times: Vector2i = s.Wind.times(s)
 			if times.y>0 and (times.x<0 or times.y<times.x):

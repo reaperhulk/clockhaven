@@ -109,6 +109,7 @@ func offline(s):
 			assert(delta<1e-9)
 		assert(absf(W.progress(a)-W.progress(s))<1e-9)
 		assert(W.high(a)==W.high(s) and absf(W.origin(a)-W.origin(s))<1e-9)
+		assert(W.automatic(a)==W.automatic(s))
 	a.advance_offline(400.)
 	for j in 1600: b.advance(.25)
 	assert(not W.active(a) and W.count(a)==W.count(b))
@@ -130,6 +131,10 @@ func manual_shifts(s):
 			var normal: Vector3 = m.Honey.forecast(m,k)
 			var high := W.preview(m)
 			var id := W.count(m)
+			if W.unlocked(m) and normal.z>0 and high.z<=0:
+				var safe = m.simulation_copy()
+				assert(W.toggle_cam(safe) and not W.high(safe) and not is_finite(W.trip(safe)))
+				assert(W.progress(safe)==W.progress(m))
 			assert(W.shift(m,id,true))
 			assert(high.is_equal_approx(m.Honey.forecast(m,k)))
 			if normal.z<=0. or high.z>0.: continue
@@ -141,6 +146,8 @@ func manual_shifts(s):
 			m.advance_offline(3.)
 			assert(absf(W.progress(m)-u)<1e-8)
 			assert(W.shift(m,id,false))
+			if W.unlocked(m):
+				assert(W.toggle_cam(m) and not is_finite(W.trip(m)))
 			m.advance_offline(1.)
 			assert(W.progress(m)>u)
 			stalls += 1
@@ -225,6 +232,44 @@ func swap_pairs(t):
 	await t.capture("balanced")
 	print("Gale pair swap | 1x rotor | 24 to 6 Nm | preview, cancel and commit")
 
+func fit_cam(t,id: int):
+	var s = t.game.state
+	var b = t.map.gale
+	var initial := W.progress(s)
+	var button: Vector2 = b.cam_rect(t.game).get_center()
+	var hub: Vector2 = b.vane(t.game,id)
+	assert(W.unlocked(s) and b.wide and not W.automatic(s))
+	t.pull(button,Vector2(640,644))
+	assert(not W.automatic(s))
+	t.pull(button,button)
+	assert(W.automatic(s))
+	t.pull(button,button)
+	assert(not W.automatic(s))
+	t.click(button,true,false)
+	t.move_to(hub)
+	await t.capture("cam-fit")
+	t.click(hub,false,false)
+	assert(W.automatic(s) and W.progress(s)==initial and not W.high(s))
+	var auto = s.simulation_copy()
+	var manual = s.simulation_copy()
+	assert(W.toggle_cam(manual) and not W.automatic(manual))
+	var steps := 0
+	while not W.high(auto) and steps<2000:
+		auto.advance_offline(.025)
+		manual.advance(.025)
+		steps += 1
+	assert(W.high(auto) and W.count(auto)==id and W.progress(auto)>=W.SHIFT_AT)
+	assert(W.progress(auto)<W.SHIFT_AT+.01)
+	assert(W.shift(manual,id,true))
+	assert(absf(W.progress(auto)-W.progress(manual))<.01)
+	assert(absf(W.origin(auto)-W.origin(manual))<1e-9)
+	assert(W.shift(auto,id,false) and not is_finite(W.trip(auto)))
+	var position: float = auto.Honey.travel(auto)
+	auto.advance_offline(1.)
+	assert(auto.Honey.travel(auto)>position and not W.high(auto))
+	await t.capture("cam-armed")
+	offline(s)
+
 func play(t):
 	var b = t.map.gale
 	var game = t.game
@@ -235,7 +280,9 @@ func play(t):
 	var shifts := 0
 	var trims := 0
 	var assisted: bool = t.hands_on or "--hoist" in OS.get_cmdline_user_args()
+	var use_cam: bool = fast and not assisted and not bench and "--manual-hoist" not in OS.get_cmdline_user_args()
 	var start: float = t.elapsed
+	assert(not W.unlocked(s) and not W.toggle_cam(s))
 	if fast: t.key(KEY_Y)
 	else:
 		t.key(KEY_J)
@@ -248,6 +295,7 @@ func play(t):
 	await t.capture("gale")
 	t.key(KEY_F1)
 	await t.capture("gale-help")
+	if t.output: t.check_controls("Gale Reach")
 	t.key(KEY_ESCAPE)
 	var w: Dictionary = s.fleet.wind
 	for i in W.SIZE:
@@ -370,9 +418,16 @@ func play(t):
 				assert(not W.trim(s,id,W.bearing(id)))
 				if W.progress(s)<.44: assert(not W.shift(s,id,true))
 				trims += 1
+				if use_cam and id==W.CAM_UNLOCK: await fit_cam(t,id)
 				sample(t)
 			if assisted and W.can_shift(s) and not W.high(s): await shift_hoist(t)
+			var prior := W.count(s)
+			var high := W.high(s)
 			t.wait_for_drive(1.)
+			if use_cam and not high and W.high(s):
+				assert(prior==W.count(s) and prior>=W.CAM_UNLOCK and W.progress(s)>=W.SHIFT_AT)
+				shifts += 1
+				if prior==11: await t.capture("cam-fast")
 		if b.wide:
 			t.key(KEY_V)
 			t.settle()
@@ -399,5 +454,9 @@ func play(t):
 		assert(origins.size()==W.SIZE and not b.band.visible and stalls>0)
 		for id in origins: assert(w.built[id].start==origins[id])
 		assert(finish-start<420. and t.gaps.all(func(gap): return gap[0]<20.))
+	elif use_cam:
+		print("Automatic hoists ",shifts)
+		assert(shifts==12 and finish-start<435.)
+		assert(t.gaps.all(func(gap):return gap[0]<34.))
 	else: assert(absf(finish-start-(467.68 if fast else (890.48 if halfway else 1063.04)))<18.)
 	print("PASS: Gale Reach | %.2f seconds | %.2f cumulative"%[finish-start,t.crown+finish])

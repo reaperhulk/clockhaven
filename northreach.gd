@@ -1609,6 +1609,7 @@ func tick(game, delta: float):
 		ridge.prior = n
 	else: ridge.prior = -1
 	organ.listen(game,delta)
+	gale.listen(game)
 	if gale.inside and gale.wide:
 		var live: int = game.state.Wind.count(game.state) if game.state.Wind.active(game.state) else -1
 		if live!=gale.watching: view_gale(game,true)

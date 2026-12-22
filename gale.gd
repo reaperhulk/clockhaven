@@ -25,6 +25,17 @@ var outer := false
 var grip := Vector2.ZERO
 var drums: MultiMesh
 var band: MeshInstance3D
+var heard_lift := -1
+var heard_fast := false
+
+func listen(game):
+	var s = game.state
+	var id := W.count(s) if inside and W.active(s) else -1
+	var fast := id>=0 and W.high(s)
+	if id==heard_lift and fast and not heard_fast and W.automatic(s):
+		game.play_sound(game.SHIFT,-7.)
+	heard_lift = id
+	heard_fast = fast
 
 func side(i: int) -> int:
 	return -1 if i%2==0 else 1
@@ -272,9 +283,13 @@ func winch(h,s,rpm: float):
 	if rpm>0. and dir==Vector2.ZERO:
 		var goal := W.SHIFT_AT if s.fleet.wind.trim else .1
 		var remaining: float = (goal-u)*(s.fleet.hive.stop-s.fleet.hive.start)
-		label += "   •   ~%ds"%maxi(1,ceili(remaining*60./(TAU*rpm)))
+		var delay := maxi(1,ceili(remaining*60./(TAU*rpm)))
 		tip = "Fast hoist at 45%" if s.fleet.wind.trim else "Sail opens at 10%"
+		if s.fleet.wind.trim and W.automatic(s): tip = "Cam checks 2× at 45%"
+		tip += "   •   ~%ds"%delay
 		if held in [15,16]: tip = "Hold for the teal arrow"
+	if W.unlocked(s) and (held==17 or cam_rect(h.game).has_point(h.mouse)):
+		tip = "Tap to remove hoist cam" if W.automatic(s) else "Trim first   •   2× at 45% if faster"
 	h.label(920,142,label,18,h.WHITE,true)
 	h.draw_rect(Rect2(920,153,298,5),h.EDGE)
 	h.draw_rect(Rect2(920,153,298*u,5),tint)
@@ -310,12 +325,46 @@ func hover_pair(game,p: Vector2):
 	socket = j
 	preview = W.trial(game.state,j,held,source)
 
+# Keep the cam opposite the active hub so it never hides a trim target.
+func cam_rect(game) -> Rect2:
+	if not wide: return Rect2(1101,115,130,34)
+	var left := W.active(game.state) and vane(game,W.count(game.state)).x>=640
+	return Rect2(40 if left else 890,109,350,68)
+
+func draw_cam(h):
+	var game = h.game
+	var s = game.state
+	if not W.unlocked(s): return
+	var r := cam_rect(game)
+	var on := W.automatic(s)
+	var tint: Color = h.MINT if on else h.GOLD
+	var pos := r.position
+	var x := pos.x
+	var y := pos.y
+	var hover := r.has_point(h.mouse) or held==17
+	h.panel(x,y,r.size.x,r.size.y,h.INK,h.WHITE if hover else tint,12)
+	var label := "Cam on" if on else "Fit cam"
+	if wide:
+		label = "Hoist cam   •   Tap to remove" if on else "Fit hoist cam   •   Tap or drag to hub"
+		if W.count(s)==W.CAM_UNLOCK and not on: label = "New hoist cam   •   Tap to fit"
+		h.label(x,y+53,"After trim   •   2× at 45% if faster",16,h.WHITE,false,r.size.x)
+	h.cog(pos+Vector2(20,18),12,tint)
+	h.label(x+34,y+23,label,16,tint,true,r.size.x-38)
+	if held==17 and W.active(s) and not on:
+		var target := vane(game,W.count(s)) if wide else WINCH
+		h.ring(target,35,h.GOLD)
+		h.cog(game.north.pointer,15,h.GOLD)
+
 func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	held = -1
 	source = -1
 	socket = -1
 	preview = []
+	if W.unlocked(game.state) and cam_rect(game).has_point(p):
+		held = 17
+		trimming = W.count(game.state)
+		return true
 	if wide:
 		trimming = W.count(game.state)
 		held = 11
@@ -364,6 +413,14 @@ func release(game,p: Vector2):
 	var i := index(s)
 	var k := held
 	held = -1
+	if k==17:
+		if trimming!=W.count(s): return
+		var hub := vane(game,trimming) if wide else WINCH
+		var fit := W.active(s) and not W.automatic(s) and hub.distance_to(p)<42
+		if (fit or cam_rect(game).has_point(p)) and W.toggle_cam(s):
+			game.play_sound(game.LATCH,-6.)
+			game.save()
+		return
 	if k==13:
 		game.north.view_gale(game,true)
 		return
@@ -372,6 +429,7 @@ func release(game,p: Vector2):
 		if wide!=(k==14): return
 		var vertical := delta.y*(-1 if outer else 1)
 		if vertical>=(55 if wide else 25) and absf(delta.x)<vertical*.7 and W.shift(s,trimming,outer):
+			heard_fast = outer
 			game.play_sound(game.SHIFT,-7.)
 			game.save()
 		return
@@ -423,6 +481,7 @@ func overlay(h) -> Array:
 	var title := "Gale Reach   •   %d / 18 towers"%done
 	var help := "Press V to inspect the ridge"
 	if wide:
+		draw_cam(h)
 		if not W.active(s): return [title,"Click or press V to return to the gear train"]
 		var center := vane(game,done)
 		var direction := Vector2.from_angle(W.bearing(done))
@@ -439,10 +498,10 @@ func overlay(h) -> Array:
 			var times := W.times(s)
 			var now := times.x
 			var after := times.y
-			var text := "%s → %s   •   Drive %.1f / %.1f N·m"%["%d s"%now if now>0 else "Stall","%d s"%after if after>0 else "Stall",forecast.x,forecast.y]
+			var text := "%d× %s   →   %d× %s   •   %.1f / %.1f N·m"%[2 if high else 1,"%d s"%now if now>0 else "Stall",1 if high else 2,"%d s"%after if after>0 else "Stall",forecast.x,forecast.y]
 			var tint: Color = h.MINT if after>0 and (now<0 or after<now) else h.GOLD
 			h.panel(430,109,420,48,h.INK,tint,14)
-			h.label(430,140,text,19,tint,true,420)
+			h.label(430,140,text,18,tint,true,420)
 			var dir := Vector2.DOWN if high else Vector2.UP
 			var target := center+dir*85.
 			game.north.arrow(h,center,target,tint)
@@ -460,9 +519,12 @@ func overlay(h) -> Array:
 			if not s.couplings[4]: help = "Drive disconnected   •   V to return"
 			elif after<=0: help = "Shift would stall   •   V to change gearing"
 			elif high and now<0: help = "Stalled   •   Pull down to 1× to restart"
-			elif not high and now>0 and after>=now: help = "Stay at 1×   •   No time saved by shifting"
+			elif now>0 and after>=now:
+				help = "Keep %d×   •   No time saved by shifting"%(2 if high else 1)
+				if after>now: help = "Keep %d×   •   About %d s faster"%[2 if high else 1,after-now]
 		elif w.trim:
 			help = "Wind assist   •   At 45% pull up for the fast hoist"
+			if W.automatic(s): help = "Wind assist   •   Cam checks the fast hoist at 45%"
 		elif ready(s):
 			help = "Drag the gold hub to the teal wind marker   •   V to return"
 			game.north.arrow(h,center,dest,h.MINT)
@@ -484,7 +546,10 @@ func overlay(h) -> Array:
 	else:
 		h.label(805,150,"Gale Reach",26,h.WHITE,true)
 		var status := "Fit tower %d"%(i+1) if done<W.SIZE else "Sails deployed"
-		h.label(991,149,status,18,h.MINT,false,244)
+		if W.unlocked(s):
+			h.label(805,181,status+("   •   Trim for automatic hoisting" if W.automatic(s) else "   •   Fit cam for automatic hoisting"),16,h.MINT)
+		else: h.label(991,149,status,18,h.MINT,false,244)
+	draw_cam(h)
 	if W.next(s)<W.SIZE:
 		var dragging := held in range(5)
 		var trying := dragging and not preview.is_empty()
@@ -571,6 +636,7 @@ func overlay(h) -> Array:
 			if t.y>0 and (t.x<=0 or t.y<t.x):
 				help = "Pull the gold grip "+("down to 1×" if W.high(s) else "up to 2×")+"   •   V to inspect"
 			else: help = "Keep the %d× hoist   •   V to inspect"%(2 if W.high(s) else 1)
+		elif w.trim and W.automatic(s): help = "Cam checks 2× at 45%   •   V to inspect"
 		else: help = "Hold the grip until 45% for the hoist" if w.trim else "Hold the grip until 10% for wind assist"
 	if w.orders.size()>1: title += "   •   %d queued"%(w.orders.size()-1)
 	h.label(800,585,"%.1f / %.1f N·m   •   %.1f rpm"%[speed.x,speed.y,speed.z],18,h.MINT if speed.z>0 else h.CORAL,false,428)

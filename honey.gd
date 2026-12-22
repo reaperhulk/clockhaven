@@ -83,6 +83,7 @@ static func limit(s) -> float:
 	var h: Dictionary = s.fleet.hive
 	var stop: float = s.fleet.ice.raising.trip if s.Locks.active(s) else h.stop
 	if s.Ballast.active(s): stop = minf(stop,s.Ballast.next_port(s))
+	if s.Wind.active(s): stop = minf(stop,s.Wind.trip(s))
 	if s.Delta.active(s): stop = minf(stop,minf(s.Delta.gate_stop(s),s.Delta.screen_stop(s)))
 	return h.anchor+(stop-h.travel)/ratio(h.gear)
 
@@ -172,6 +173,11 @@ static func submit(s,cell: int,path: Array) -> bool:
 static func finish(s):
 	if s.shafts[4]<limit(s)-1e-8: return
 	var h: Dictionary = s.fleet.hive
+	if s.Wind.active(s) and s.Wind.trip(s)<h.stop:
+		h.travel = s.Wind.trip(s)
+		h.anchor = s.shafts[4]
+		s.Wind.check_cam(s)
+		return
 	if s.Delta.active(s) and s.Delta.gate_stop(s)<h.stop:
 		s.Delta.trip(s)
 		return

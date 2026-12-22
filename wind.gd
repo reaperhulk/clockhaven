@@ -90,6 +90,7 @@ static func start(s):
 	var h: Dictionary = s.fleet.hive
 	var w: Dictionary = s.fleet.wind
 	w.trim = false
+	w.erase("checked")
 	w.erase("origin")
 	w.erase("high")
 	h.travel = s.Honey.travel(s)
@@ -108,6 +109,34 @@ static func work(s) -> float:
 # A stepped hoist takes twice the cable and twice the load per turn on
 # its outer drum. Keep the rotor clutch angle separate from the lift scale.
 const SHIFT_AT := .45
+const CAM_UNLOCK := 6
+
+static func unlocked(s) -> bool:
+	return count(s)>=CAM_UNLOCK and count(s)<SIZE
+
+static func automatic(s) -> bool:
+	return unlocked(s) and s.fleet.wind.get("cam",false)
+
+static func toggle_cam(s) -> bool:
+	if not unlocked(s): return false
+	s.fleet.wind.cam = not automatic(s)
+	if automatic(s) and can_shift(s): check_cam(s)
+	return true
+
+# Split the motor integration at the cam tooth so even an offline lift
+# pays the extra torque from the exact turn where the drum steps up.
+static func trip(s) -> float:
+	if not active(s) or not automatic(s): return INF
+	var w: Dictionary = s.fleet.wind
+	if not w.trim or w.get("checked",false) or high(s): return INF
+	return lerpf(s.fleet.hive.start,s.fleet.hive.stop,SHIFT_AT)
+
+static func check_cam(s):
+	if not is_finite(trip(s)) or not can_shift(s): return
+	s.fleet.wind.checked = true
+	var eta := times(s)
+	if eta.y>0 and (eta.x<0 or eta.y<eta.x):
+		shift(s,count(s),true)
 
 static func high(s) -> bool:
 	return active(s) and s.fleet.wind.get("high",false)
@@ -141,6 +170,9 @@ static func shift(s,i: int,outer: bool) -> bool:
 	var at: float = s.Honey.travel(s)
 	var scale := .5 if outer else 2.
 	w.origin = origin(s)
+	# A deliberate shift owns the rest of this lift. A later cam
+	# installation must not reschedule a tooth already passed.
+	w.checked = true
 	w.high = outer
 	h.start = at+(h.start-at)*scale
 	h.stop = at+(h.stop-at)*scale
@@ -155,6 +187,7 @@ static func trim(s,i: int,angle: float) -> bool:
 	if absf(angle_difference(angle,bearing(i)))>.31: return false
 	s.fleet.wind.trim = true
 	s.Honey.tune(s)
+	if automatic(s) and can_shift(s): check_cam(s)
 	return true
 
 static func progress(s) -> float:

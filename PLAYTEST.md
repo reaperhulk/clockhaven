@@ -613,6 +613,8 @@ Jump directly to the first ring with **Display → Choose chapter → Songlines 
 
 At Tower 3, fit 24 → 48 followed by 48 → 24. Can you keep the speed and bring the shaft under its limit without returning to the tray? Try moving away before releasing. Did the preview and the final placement match what you expected? While the tower rises, grab the winch before the first mark. Is it clear when and where to pull?
 
+After the sixth lift, find the new part. Fit it, trim the next sail and keep working on a different train. What changes at 45%? Can you tell which drum is running and how many seconds you save? Pull back to 1× and check whether the machine respects your decision.
+
 ### Sunline guide rollers
 
 1. Dispatch the first two loads. When the gold gear appears at Ash, can you tell which roller it belongs to?

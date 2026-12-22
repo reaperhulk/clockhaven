@@ -5078,13 +5078,13 @@ func controls_menu():
 				"Check each intermediate shaft. Two equal pairs can overload it even at the correct final speed.",
 				"Try 48 → 24 followed by 24 → 48. The faster middle shaft carries half the torque."]
 			control_section(670,175,"Gale Reach",[
-				["Drag a pair","Preview fit • release to set"],
-				["Number to number","Swap fitted pairs"],
+				["Drag to a number","Fit from tray • swap from slot"],
 				["Speed","Multiply all ratios"],
-				["Trimmed at 45%","Pull up for 2×, down for 1×"],
+				["Trimmed at 45%","Up for 2×, down for 1×"],
 				["Shaft load","Rotor × ratios after it"],
 				["Tap teal rotor","Start or queue a lift"],
-				["Gold grip above tray","Drag along arrow • V to view"]])
+				["Gold grip above tray","Drag along arrow • V to view"],
+				["After six towers","Fit cam to shift after trim"]])
 		elif ice and game.state.Locks.open(game.state):
 			control_section(670,175,"North Locks",[
 				["West / Crown / East","Select a gate"],
