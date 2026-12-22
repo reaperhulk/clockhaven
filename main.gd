@@ -1246,7 +1246,9 @@ func advance_rim(p: Vector2, delta: float):
 		# Projecting the exact stop through the camera can leave a
 		# subpixel gap. Seat it before waiting for another event.
 		var left: float = state.dial_remaining(region,socket_pin>=0)*state.dial_ratio(region)
+		var before: float = state.brass
 		moved_by = state.turn_dial(left if delta>0 and absf(left-delta)<0.00001 else delta,region,socket_pin>=0)
+		if socket_pin>=0 and state.brass>before: hud.stamp_roof(state.brass-before)
 	else:
 		moved_by = state.turn_rim(region,delta,rim_takeover)
 		# The first forward stroke holds the clutch through payment.

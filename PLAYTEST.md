@@ -182,7 +182,7 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Trace power across the Sunwheel bridge.** Look down at the two short copper sleeves on the district side. Drag the spare gear toward the hub, pause, then release. Can you tell which pair drives the drum before and after release? Pull the active gear back to the hub early in a lift and turn the rim. Which wheels move with your hand?
 
-**Raise the Terraces.** Fit the pair early and turn the outer rim to 25%. Can you get the first roof up before you have 140 brass? What tells you which gear to turn and when to switch? Try the same grip with **F** for a closer view. Keep turning as the motor engages. Does the blue mark stay under your pointer?
+**Raise the Terraces.** Fit the pair early and turn the outer rim to 25%. Can you get the first roof up before you have 140 brass? What tells you which gear to turn and when to switch? Stop halfway and grab a different copper gear. How much brass is left to earn? Once the center gear opens, which gear would you turn and why? Try the same grip with **F** for a closer view. Keep turning as the motor engages. Does the blue mark stay under your pointer?
 
 **Raise the Sunwheel tower.** During Roof spires, seat the rim and watch the blue crown at 218 brass. Can you tell how to move it? Stop at 52% and let power engage. Is it clear that you can catch the moving crown again? Pull partway toward 72% and release. Does the shaft resume without jumping or stalling?
 

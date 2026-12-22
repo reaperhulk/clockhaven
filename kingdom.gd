@@ -676,10 +676,26 @@ func dial_remaining(region := 2, copper := false) -> float:
 	if not jobs.has(id) or progress(id)<HAND_LIMIT-1e-8: return 0
 	return maxf(0,jobs[id].left-jobs[id].angle*(1.0-DIAL_STOP))
 
+# The three copper pinions share a single stamping stroke from
+# the rim stop to the first roof. The center key bypasses the die.
+# Prepared travel survives release, replanning and saving.
+func roof_batch(region: int) -> float:
+	return PROJECT_COSTS[region-1][0]*.2
+
+func roof_brass_left(region: int) -> float:
+	if order!=region or not socket_drive(region): return 0.
+	var start := hand_stop(region)
+	var span := start*(ROW_SPAN/HAND_LIMIT-1.)
+	var used := clampf((prepared[region-1]-start)/span,0.,1.)
+	return roof_batch(region)*(1.-used)
+
 func turn_dial(radians: float, region := 2, copper := false) -> float:
 	if radians<=0 or not is_finite(radians): return 0
 	var ratio := dial_ratio(region)
-	return _hand_travel(region,radians/ratio,dial_remaining(region,copper))*ratio
+	var stock := roof_brass_left(region) if copper else 0.
+	var moved := _hand_travel(region,radians/ratio,dial_remaining(region,copper))*ratio
+	if moved>0 and stock>0: brass += maxf(0.,stock-roof_brass_left(region))
+	return moved
 
 # Seat the journal first. Each paddle radian back-drives two input
 # radians before the coupling reaches its halfway detent.

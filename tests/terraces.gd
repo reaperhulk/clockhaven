@@ -1,6 +1,7 @@
 extends "res://tests/rim.gd"
 ## Follow both Sunwheel tools across funding. Skip the saving intervals.
 var film := OS.get_environment("TERRACE_FILM")
+var stills := "--stills" in OS.get_cmdline_user_args()
 var row_film := "--row" in OS.get_cmdline_user_args()
 var cursor
 var frame := 0
@@ -9,7 +10,7 @@ var peak := 0.0
 func sample(p: Vector2, held := false):
 	game._process(1.0/30)
 	game.hud.mouse = p
-	if film:
+	if film and (not stills or frame%12==0):
 		cursor.show_at(p,held)
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_jpg(film.path_join("%03d.jpg"%frame),.89 if row_film or "--plan" in OS.get_cmdline_user_args() else .97)==OK)
@@ -41,6 +42,9 @@ func run():
 					game.free()
 					await pinions(district,hz)
 					game.free()
+				if district==1:
+					await pinions(1,0,false,true)
+					game.free()
 			var center := film and "--center" in OS.get_cmdline_user_args()
 			var pixels := film and "--pixels" in OS.get_cmdline_user_args()
 			await pinions(district,30 if pixels or center else 0,center)
@@ -59,6 +63,46 @@ func run():
 # Follow the suggested copper grip before the center handle is funded.
 # Exercise the actual price gate, whole-pixel input, gear phase and
 # continuation on the same drum after fitting a different local pair.
+# Stamp one half, refit the clutch across a save and finish the
+# stroke. Only travel supplied by a copper pinion can earn brass.
+func stamp_check(source, district: int):
+	var s = source.simulation_copy()
+	var reward := 35. if district==1 else 400.
+	var half: float = s.first_roof_remaining(district)*s.dial_ratio(district)*.5
+	var start: float = s.brass
+	assert(half>0 and s.turn_dial(-half,district,true)==0)
+	assert(is_equal_approx(s.turn_dial(half,district,true),half))
+	assert(is_equal_approx(s.brass-start,reward*.5))
+	s.cancel_order()
+	var cfg := ConfigFile.new()
+	for key in s.SAVE_KEYS: cfg.set_value("town",key,s.get(key))
+	var disk := ConfigFile.new()
+	assert(disk.parse(cfg.encode_to_text())==OK)
+	var restored = preload("res://kingdom.gd").new()
+	restored.restore_config(disk,0.)
+	assert(restored.stage(district,2))
+	assert(is_equal_approx(restored.roof_brass_left(district),reward*.5))
+	for i in 100: restored.turn_dial(half/80.,district,true)
+	assert(is_equal_approx(restored.brass-start,reward))
+	restored.cancel_order()
+	assert(restored.stage(district,1))
+	assert(restored.turn_dial(TAU,district,true)==0)
+	assert(is_equal_approx(restored.brass-start,reward))
+	for copper in [true,false]:
+		var paid = source.simulation_copy()
+		paid.brass = paid.tooling_price(district)
+		var before: float = paid.brass
+		assert(paid.turn_dial(TAU,district,copper)>0)
+		assert(is_equal_approx(paid.brass-before,reward if copper else 0.))
+		assert(paid.roof_brass_left(district)==0)
+		if district==1 and copper:
+			paid.advance(.05)
+			assert(paid.jobs.has(4) and not paid.order)
+			var balance: float = paid.brass
+			paid.turn_dial(TAU,district,true)
+			assert(paid.brass==balance)
+	print("Copper roof ",district," | ",reward," brass after refit and restore")
+
 func first_roof(district: int):
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -81,6 +125,7 @@ func first_roof(district: int):
 	game._process(.05)
 	assert(game.dial_ready(true) and not game.dial_ready() and not s.turn_dial(1,district))
 	if not film:
+		stamp_check(s,district)
 		# Reach the key price with a pinion in hand. The same drag
 		# continues to the new stop, with no jump or extra credit.
 		var before = s.simulation_copy()
@@ -139,6 +184,7 @@ func first_roof(district: int):
 		assert(game.dial_slip==0)
 	button(path[-1].round(),false)
 	assert(s.roofs_seated(s.progress(id))==1 and is_equal_approx(s.progress(id),s.ROW_SPAN))
+	assert(is_equal_approx(game.hud.roof_credit,35. if district==1 else 400.),str(game.hud.roof_credit))
 	assert(not game.dial_ready(true) and not game.dial_ready())
 	assert(is_equal_approx(s.shafts[k]-origin,s.hand_stop(district)*(s.ROW_SPAN/s.HAND_LIMIT-1)))
 	if film:
@@ -321,7 +367,7 @@ func two_strokes(p: Vector2):
 	button(p,false)
 	assert(s.couplings[0]==1 and not game.gate_ready() and s.progress(4)>0.72)
 
-func pinions(district: int, hz := 0, center := false):
+func pinions(district: int, hz := 0, center := false, early_payment := false):
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
@@ -332,7 +378,10 @@ func pinions(district: int, hz := 0, center := false):
 		game.hud.add_child(cursor)
 	var s = game.state
 	s.muted = true
-	s.levels = [3,2,1,0]
+	# Keep the first grip unfunded until the scripted mid-turn
+	# payment. Skyport income plus copper can already pay for
+	# Terraces during the first grip, so use the opening city.
+	s.levels = [2,2,0,0] if district==1 and not hz and not early_payment else [3,2,1,0]
 	if district==2: s.projects[0] = 3
 	game.island.populate(s)
 	game.act("home")
@@ -471,7 +520,7 @@ func pinions(district: int, hz := 0, center := false):
 		var shaft: float = s.shafts[k]
 		var initial := pin.rotation.y
 		for i in 21:
-			if index==1 and i==8: s.brass = s.order_price()
+			if index==1 and i==8 and not early_payment: s.brass = s.order_price()
 			var travel := .09*i
 			p = game.screen_point(axis.to_global(offset.rotated(Vector3.UP,travel)))
 			move(p)
@@ -481,7 +530,10 @@ func pinions(district: int, hz := 0, center := false):
 			error = maxf(error,absf(angle_difference(initial+travel,pin.rotation.y)))
 			assert(absf(angle_difference(-s.shafts[k],hub.rotation.y))<.0001)
 		button(p,false)
-		assert(game.socket_pin==-1 and s.couplings[k]==int(index>0))
+		assert(game.socket_pin==-1 and s.couplings[k]==int(early_payment or index>0),str([index,s.brass,s.couplings[k]]))
+		if early_payment and index==0:
+			assert(s.jobs.has(4) and not s.order)
+			print("Copper funded Terraces during first grip | ",game.hud.roof_credit," brass")
 		assert(error<.0001)
 		await sample(p)
 	if not film:

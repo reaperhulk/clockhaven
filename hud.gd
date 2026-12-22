@@ -99,7 +99,20 @@ func notify(s, district := 0):
 	message = s
 	timer = 2.2
 
+var roof_credit := 0.
+var roof_timer := 0.
+var roof_region := 0
+var roof_owner := 0
+
+func stamp_roof(value: float):
+	if roof_timer<=0 or roof_region!=game.region or roof_owner!=game.state.get_instance_id(): roof_credit = 0.
+	roof_owner = game.state.get_instance_id()
+	roof_region = game.region
+	roof_credit += value
+	roof_timer = 2.
+
 func tick(delta):
+	roof_timer = maxf(0.,roof_timer-delta) if roof_region==game.region and roof_owner==game.state.get_instance_id() else 0.
 	if mill_visit>0:
 		mill_visit = maxf(0,mill_visit-delta) if not game.region and mill_option(game.state,1) else 0.0
 	timer -= delta
@@ -1101,6 +1114,25 @@ func first_roof_path() -> PackedVector2Array:
 		depth = center.y
 	return best
 
+# The three pinions share one stroke. Let the gold drain from
+# every hub together, leaving the teeth and the pickup arc clear.
+func roof_stock(s,region: int):
+	var stock: float = s.roof_brass_left(region)
+	if stock<.001 or not game.dial_ready(true): return
+	var radius: float = game.socket_pin_radius()*.54
+	if radius<6: return
+	var span: float = TAU*stock/s.roof_batch(region)
+	var panel := torque_panel().grow(radius+3)
+	for i in 3:
+		var center: Vector2 = game.socket_pin_center(i)
+		if panel.has_point(center) or center.y<105+radius or center.y>703-radius: continue
+		var points := PackedVector2Array()
+		for j in 33:
+			var axis := Vector2.from_angle(-PI*.5+span*j/32.)
+			points.append(center+axis*Vector2(1,game.view_sine)*radius)
+		draw_polyline(points,INK,4,true)
+		draw_polyline(points,GOLD,2,true)
+
 func dial_guide():
 	var s = game.state
 	if s.socket_drive(game.region):
@@ -1957,6 +1989,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			recovery_guide(line,selected if plan.release else 1)
 	elif route.y and route.y!=selected:
 		recovery_guide(line,route.y)
+	if s.order==region and s.socket_drive(region) and not game.connected_drag: roof_stock(s,region)
 	if s.first_roof_remaining(region)>1e-7 and not game.connected_drag:
 		if not stroke.is_empty():
 			draw_turn(stroke,CORAL if game.dial_slip>.3 else MINT)
@@ -3468,7 +3501,9 @@ func world():
 		if s.levels[0] and not s.levels[1] and not rolling:
 			var detailed := "+%s/s   •   %s/turn"%[amount(s.rate()),amount(s.yield_per_turn())]
 			if ThemeDB.fallback_font.get_string_size(detailed,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x<192: rate_text = detailed
-		label(489,80,rate_text,15,GOLD if rolling else MINT)
+		if roof_timer>0:
+			rate_text = "Copper  +%.1f brass"%roof_credit
+		label(489,80,rate_text,15,GOLD if rolling or roof_timer>0 else MINT)
 	var winding_text: String = "+%s per 60°" % amount(s.starter_value()) if starter else "Wind spring"
 	if s.starting() and not s.accepts_wind(): winding_text = "Mill funded"
 	elif s.starting() and starter_payout(s)<s.starter_value(): winding_text = "+%s last click" % amount(starter_payout(s))
@@ -4177,10 +4212,10 @@ func world():
 			if s.progress(7)>=s.RAIL_STOP-1e-8: help = "Motor launching the last balloon"
 			elif s.progress(7)>=s.TOW_STOP-1e-8 and not game.dial_ready(): help = "First balloon filling   •   Watch for the teal rail"
 		if s.first_roof_remaining(game.region)>1e-7 and not game.connected_drag:
-			help = "Turn a copper gear counterclockwise to raise the first roof"
+			help = "Copper counterclockwise   •   First roof +%d brass"%ceili(s.roof_brass_left(game.region)-.00001)
 			if stroke.is_empty(): help = "Press F to see the copper gears"
 			if game.socket_pin>=0:
-				help = "12 teeth drive 32   •   Turn counterclockwise to 34%"
+				help = "Turn counterclockwise to 34%%   •   %d brass left"%ceili(s.roof_brass_left(game.region)-.00001)
 				if game.dial_slip>.3: help = "Clutch slipped   •   Regrip the copper gear and slow down"
 		elif s.order==game.region and s.socket_drive(game.region) and not game.connected_drag and s.assembling(k+4) and s.roofs_seated(s.progress(k+4))==1 and not game.dial_ready():
 			help = "First roof up   •   "+tool_hint(s,game.region,s.tooling_price(game.region))
@@ -4297,10 +4332,14 @@ func world():
 				help = action+"   •   Refit gears to resume"
 			if s.socket_drive(game.region) and not game.turning_rim and game.roof_focused and game.dial_ready() and s.progress(k+4)<s.LAST_HOUSE_START-1e-8:
 				help = "Center clockwise   •   Copper counterclockwise for fine control"
+			if not game.turning_rim and s.roof_brass_left(game.region)>.001 and s.progress(k+4)>=s.HAND_LIMIT-1e-8:
+				help = "Center for speed   •   Copper earns up to %d brass"%ceili(s.roof_brass_left(game.region)-.00001)
 			if game.turning_dial and s.socket_drive(game.region) and game.dial_slip>.3:
 				help = "Clutch slipped   •   Grab the blue mark again and slow down" if game.socket_pin<0 else "Clutch slipped   •   Turn copper more slowly"
 			elif game.socket_pin>=0 or (not game.turning_rim and game.socket_pin_at(mouse)>=0):
 				help = "Turn copper counterclockwise   •   12 → 32 teeth"
+				if s.roof_brass_left(game.region)>.001:
+					help = "Copper counterclockwise   •   %d brass left"%ceili(s.roof_brass_left(game.region)-.00001)
 			elif game.turning_pinion or (not game.turning_rim and game.on_roof_pinion(mouse)):
 				help = "Copper gear   •   Counterclockwise   •   3:1 reduction"
 	elif game.inspecting:
