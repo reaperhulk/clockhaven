@@ -598,6 +598,20 @@ func refit(t):
 	await t.capture("pin-return")
 	t.click(r,false,false)
 	assert(B.rack(s)==Vector3i(0,0,1))
+	# One return covers a pair but cannot feed both missing ranks of a triad.
+	var pair = s.simulation_copy()
+	var stop := source(pair,true)
+	var cache := {}
+	assert(B.route(pair,stop,0))
+	assert(B.suggest(pair,1,cache).automatic)
+	pair.couplings[4] = 0
+	assert(not B.suggest(pair,1,cache))
+	pair.couplings[4] = s.couplings[4]
+	assert(B.route(pair,stop,-1))
+	assert(B.suggest(pair,1,cache).has("stop"))
+	pair.fleet.organ.stage = 9
+	assert(B.route(pair,stop,0))
+	assert(B.suggest(pair,2,cache).has("stop"))
 	t.pull(b.pin_head(2,0),a)
 	assert(B.rack(s)==Vector3i(1,0,0) and before==B.pressure(s,0))
 
@@ -624,7 +638,10 @@ func play(t):
 	await t.capture("organ-help")
 	t.check_controls("Windglass Hall")
 	t.key(KEY_ESCAPE)
-	var suggested := "--organ-stops" in OS.get_cmdline_user_args()
+	var automatic := "--organ-returns" in OS.get_cmdline_user_args()
+	var passive := automatic and "--no-cranks" in OS.get_cmdline_user_args()
+	var suggested := automatic or "--organ-stops" in OS.get_cmdline_user_args()
+	var covered := 0
 	var guided := not fast and ("--organ-guide" in OS.get_cmdline_user_args() or suggested)
 	var assists := 0
 	var boost := not fast and "--bellows" in OS.get_cmdline_user_args()
@@ -640,6 +657,9 @@ func play(t):
 		var staged := false
 		var used := 0
 		if guided and n==3: await refit(t)
+		if automatic and n in [3,6]:
+			t.pull(b.pin_head(0,0),b.rack_row(2).get_center())
+			assert(B.rack(s).z==n/3)
 		if fast and n in [3,6,9,12]:
 			t.wait_for_drive(t.decision)
 			var p: Vector2 = b.pin_head(0,0)
@@ -662,6 +682,19 @@ func play(t):
 				if weight>score:
 					j = rank
 					score = weight
+			var returning := false
+			if automatic and j>=0:
+				var advice := B.suggest(s,j,b.stop_cache)
+				if advice.get("automatic",false):
+					returning = true
+					if covered<=n:
+						assert(game.survey.goal(s,15,-1)==[advice.action,advice.effect])
+						var trial = s.simulation_copy()
+						trial.advance_offline(600.)
+						assert(B.count(trial)==n+1)
+						if n in [3,9]: await t.capture("automatic%d"%n)
+						covered = n+1
+					j = -1
 			if j>=0 and B.connected(s)<B.capacity(s):
 				var i := source(s,fast)
 				if suggested:
@@ -707,8 +740,9 @@ func play(t):
 						seated = true
 						break
 				if seated: continue
-			if guided or (harmony and o.get("tuned",0)):
-				var hint := B.guide(s)
+			if (guided and not passive) or (harmony and o.get("tuned",0)):
+				var hint := B.suggest(s,B.waiting(s),b.stop_cache) if returning else B.guide(s)
+				if not hint.has("crank"): hint = {}
 				if hint:
 					var i: int = hint.crank
 					var rank: int = hint.rank
@@ -717,6 +751,7 @@ func play(t):
 					assert(seconds>=5. and seconds+3.<B.estimate(s,s.Honey.forecast(s,s.Honey.gear(s)).z))
 					assert(game.survey.goal(s,15,-1)==[hint.action,hint.effect])
 					if n in [0,11] and used==0: await t.capture("guide%d"%n)
+					if returning and n==11 and not used: await t.capture("return-crank")
 					var drop: Vector2 = b.target(game,rank)
 					t.click(b.valve(game,i),true,false)
 					t.move_to(drop)
@@ -792,7 +827,7 @@ func play(t):
 			t.key(KEY_V)
 			t.settle()
 		print("Chord ",n+1," | ",snappedf(t.elapsed-start,.01)," | ",o.swaps)
-	assert(not B.route(s,1,0) and (o.swaps>0)==fast)
+	assert(not B.route(s,1,0) and (o.swaps>0)==(fast or automatic))
 	for part in b.pipes: assert(is_equal_approx(part.scale.y,1.))
 	await t.capture("keyboard")
 	if echo:
@@ -838,7 +873,14 @@ func play(t):
 	print("Tuned ",tuned," | Windglass seconds ",t.elapsed-start)
 	if voice: assert(tuned>0)
 	else: assert(tuned==(42 if fast else 0))
-	if suggested:
+	if automatic:
+		print("Automatic route | ",moves," assignments | ",o.swaps," returns | ",tuned," tuned | ",assists," assists")
+		assert(covered==18 and moves==18 and o.swaps==24 and tuned==42)
+		if passive:
+			assert(assists==0 and t.elapsed-start<1250.)
+		else:
+			assert(assists>=30 and t.elapsed-start<1010. and t.gaps.all(func(gap):return gap[0]<30.))
+	elif suggested:
 		print("Stop suggestions | ",considered," candidates | ",lighter," below max flow | ",assists," cranks")
 		assert(considered>500 and lighter>0 and moves==42 and tuned==42 and assists>0)
 		assert(t.elapsed-start<800. and t.gaps.all(func(gap):return gap[0]<30.))

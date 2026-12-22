@@ -179,7 +179,7 @@ static func waiting(s) -> int:
 # the proposed one. At steady speed the shaft needs the same turns for
 # existing ranks under every candidate. Only their shared rpm changes.
 static func suggest(s,j: int,cache := {}) -> Dictionary:
-	if j<0 or connected(s)>=capacity(s) or s.Honey.pending(s) or not s.couplings[4]: return {}
+	if j<0 or s.Honey.pending(s) or not s.couplings[4]: return {}
 	var o: Dictionary = s.fleet.organ
 	var torque := pressure(s,j)
 	var key := [s.get_instance_id(),s.drive,s.governor,s.couplings[4],s.Honey.gear(s),s.Honey.shifting(s),
@@ -187,6 +187,27 @@ static func suggest(s,j: int,cache := {}) -> Dictionary:
 	if cache.get("key",[])!=key:
 		cache.clear()
 		cache.key = key
+	# Only promise automatic completion if the live simulation can reach
+	# the next chord. A free stop can return to an already working rank.
+	# Reuse the result while the current pump stroke and load are unchanged.
+	if active(s) and o.returns>o.spent and o.flow[j]==0:
+		var h: Dictionary = s.fleet.hive
+		var stroke := [o.stage,h.start,h.stop,o.spent,o.returns,o.flow[0],o.flow[1],o.flow[2],
+			outlet(o,0),outlet(o,1),
+			o.get("tuned",0),o.get("seated",0)]
+		if cache.get("stroke",[])!=stroke:
+			cache.stroke = stroke
+			cache.automatic = is_finite(s.chord_forecast().finish)
+		if cache.automatic:
+			var crank := guide(s,true)
+			if crank:
+				crank.action = "Optional   •   "+crank.action
+				crank.effect = crank.effect.replace("Steady estimate","Active pipes")
+				crank.automatic = true
+				return crank
+			var effect := "Prepare the next chord or tune a pipe" if o.stage<SIZE-1 else "Tune the last pipes as they turn gold"
+			return {"automatic":true,"action":"Returns will finish this chord","effect":effect}
+	if connected(s)>=capacity(s): return {}
 	var turns_left := 0.
 	for k in 3:
 		if o.flow[k]>0.: turns_left = maxf(turns_left,remaining(s,k)/(o.flow[k]+extra(o,k)))
@@ -218,8 +239,8 @@ static func suggest(s,j: int,cache := {}) -> Dictionary:
 
 # Leave existing assignments alone. Avoid asking for a drag just as
 # a wheel finishes, or when its extra load slows another wheel too much.
-static func guide(s) -> Dictionary:
-	if not active(s) or waiting(s)>=0: return {}
+static func guide(s,covered := false) -> Dictionary:
+	if not active(s) or (not covered and waiting(s)>=0): return {}
 	var before := estimate(s,s.Honey.forecast(s,s.Honey.gear(s)).z)
 	if is_inf(before): return {}
 	var best := before-3.

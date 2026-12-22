@@ -549,7 +549,7 @@ Run `godot --headless --script tests/focused_route.gd -- organ --echo-pipes` to 
 
 Each transfer gear drives two opposed chambers through a pin and sliding yoke. Drag the left crank to a working Bass or Reed wheel, or the right crank to Reed or Flute. Both pairs can supply Reed at once. Tap a crank to release it. A valve closes when the last tower leaves its rank or a new chord starts.
 
-A half turn discharges half a unit of air. The simulation uses the change in crank displacement for partial turns and solves for the angle at which the first rank will fill. Mid-stroke transfers preserve the air already delivered. Torque is averaged over each revolution. Each connected pair adds the load of one unit-rate tower on its rank, including any relief from pins and tuning. The preview compares time to finish the slowest working rank before and after the proposed gear and load changes. It uses average delivery at steady speed. Actual times change as valves close or the player tunes a pipe. Once every unfinished rank has a stop, a teal arrow suggests a free crank only if it saves over three seconds with at least five seconds of work remaining.
+A half turn discharges half a unit of air. The simulation uses the change in crank displacement for partial turns and solves for the angle at which the first rank will fill. Mid-stroke transfers preserve the air already delivered. Torque is averaged over each revolution. Each connected pair adds the load of one unit-rate tower on its rank, including any relief from pins and tuning. The preview compares time to finish the slowest working rank before and after the proposed gear and load changes. It uses average delivery at steady speed. Actual times change as valves close or the player tunes a pipe. Once every unfinished rank has a stop or a forecast confirms automatic completion, a teal arrow suggests a free crank only if it saves over three seconds with at least five seconds of work remaining.
 
 For a four-second decision replay pass `--explore --bellows` to `tests/industrial_route.gd`. The replay compares projected time for the slowest rank, allows one connection per crank per chord and spends 0.45 seconds on each drag. Add `--voice-bellows` to tune each pipe as well. Timings from the same saved entrance to the hall were as follows.
 
@@ -560,8 +560,12 @@ For a four-second decision replay pass `--explore --bellows` to `tests/industria
 | With bellows and tuning | 14:31 | 35 s |
 | Following crank suggestions and tuning | 14:29 | 26.4 s |
 | Following stop and crank suggestions and tuning | 12:35 | 22.4 s |
+| One stop per chord, returns and tuning | 20:41 | 47 s |
+| One stop per chord, returns, tuning and optional cranks | 16:17 | 23 s |
 
-Run `godot --headless --script tests/focused_route.gd -- organ --explore --organ-guide` to replay the crank-only suggestions with tuning. Use `--organ-stops` in place of `--organ-guide` for the final row. At each missing rank this replay compares every available stop on a separate simulation copy. It checks the steady estimate before valve changes. Hold a stop over a wheel to get the detailed forecast with valve changes.
+Use `--organ-returns` with `--explore` on the focused organ route to assign one tower per chord. The first two pins go to Returns and the rest stay in Relief. Add `--no-cranks` to skip the 40 crank gestures. Both routes use 18 assignments, 24 automatic handoffs and 42 tuning taps. A forecast runs the drive on a copy through the next chord boundary before marking any missing rank **Auto return**. If the pumps would stop short, the guide still asks for another stop. Crank times apply only to the currently working ranks.
+
+Run `godot --headless --script tests/focused_route.gd -- organ --explore --organ-guide` to replay the crank-only suggestions with tuning. Use `--organ-stops` in place of `--organ-guide` for the fastest row. At each missing rank this replay compares every available stop on a separate simulation copy. It checks the steady estimate before valve changes. Hold a stop over a wheel to get the detailed forecast with valve changes.
 
 On the crank-only route, the player takes the first available stop for each rank, follows 25 crank suggestions and tunes all 42 wheels at halfway. The test checks that Goals agrees with the suggested drag and that moving a crank preserves delivered air.
 

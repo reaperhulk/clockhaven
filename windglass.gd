@@ -688,6 +688,7 @@ func overlay(h) -> Array:
 	var valve_rank := -1
 	var hint := B.guide(s) if busy and not preview and held<0 else {}
 	var suggestion := B.suggest(s,B.waiting(s),stop_cache) if not preview and not complete and held<0 and not hint else {}
+	if suggestion.has("crank"): hint = suggestion
 	var reference := -1
 	var matches := {}
 	var full := assigned==B.capacity(s)
@@ -734,6 +735,9 @@ func overlay(h) -> Array:
 		if lit:
 			if not preview: flow += B.extra(o,j)
 			readout = "%.1f left   •   %.2f / turn"%[left,flow]
+			if not flow and suggestion.get("automatic",false):
+				readout = "%.1f left   •   Auto return"%left
+				ink = h.MINT
 		if lit and not preview and B.tuned(s,j): readout += "   −30%" if B.seated(s,j) else "   −18%"
 		h.label(925,y+11,readout,17,ink,false,298)
 		h.draw_rect(Rect2(807,y+21,414,5),h.EDGE)
@@ -903,7 +907,9 @@ func overlay(h) -> Array:
 	if not preview and held<0 and not complete and not s.Honey.pending(s):
 		var missing := B.waiting(s)
 		if suggestion:
-			help = suggestion.action+"   •   "+suggestion.effect
+			if suggestion.get("automatic",false) and can_tune and not hint:
+				help = "Returns cover the other pipes   •   Tap gold to tune"
+			else: help = suggestion.action+"   •   "+suggestion.effect
 		elif missing>=0 and not full:
 			help = "Drag a stop → %s   •   Hold to listen   •   Number = air per turn"%B.RANK[missing]
 		elif missing>=0:

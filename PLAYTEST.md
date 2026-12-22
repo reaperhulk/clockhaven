@@ -648,6 +648,8 @@ Look for the suggested stop on the first Bass wheel. What do you think its numbe
 
 After the third chord, what changed? Try running four stops. Before releasing your pin, can you tell what that costs? Try redirecting a pump automatically instead. Which setup would you keep for the first three-part chord, and why?
 
+Fit one return pin, then feed just one wheel on a two-part chord. Which pipe will play next? Can you tell whether the crank is required? Try letting the organ work on its own while preparing the next chord. Was it worth trading speed for fewer assignments?
+
 On chord five, try tuning Reed and Flute together. Can you tell what to do when each reaches half air? Compare the pump load before and after seating a valve. On chord ten, try playing all three gold notes in a single sweep. Can you hear each voice join in? Would you choose to do it again?
 
 ### Sunline guide rollers
