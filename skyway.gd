@@ -2,6 +2,7 @@ extends RefCounted
 ## The driven wheel winds a hoist on its own axle. Each finished span
 ## hands rotation on through a 32-tooth wheel, restoring the line ratio.
 const RISE := 4.
+const TRIAL_OPEN := .35
 const LINKED := .42
 const TEETH := [16,32,48]
 const LOAD := [6.,11.,18.,26.,12.,30.,37.,19.,33.,41.,28.,46.]
@@ -23,14 +24,19 @@ static func beacon_progress(s) -> float:
 	return progress
 
 static func accessible(s) -> bool:
-	return beacon_progress(s)>=.35
+	return beacon_progress(s)>=TRIAL_OPEN
 
 static func trial(s) -> int:
 	return s.fleet.get("landing_wheel",-1)
 
-static func fit(s,k: int) -> bool:
+static func trial_tow(s) -> bool:
+	return trial(s)>=0 and s.fleet.get("landing_tow",false)
+
+static func fit(s,k: int,tow := false) -> bool:
 	if not accessible(s) or k not in range(3) or spans(s): return false
 	s.fleet.landing_wheel = k
+	if tow: s.fleet.landing_tow = true
+	else: s.fleet.erase("landing_tow")
 	return true
 
 static func spans(s) -> Array:
@@ -115,6 +121,7 @@ static func place(s,k: int,launch := Launch.SOLO) -> bool:
 	if n>=LOAD.size() or spans(s).size()!=n or s.brass<price(s,k): return false
 	s.brass -= price(s,k)
 	s.fleet.erase("landing_wheel")
+	s.fleet.erase("landing_tow")
 	if not s.fleet.has("spans"): s.fleet.spans = []
 	s.fleet.spans.append({"gear":k,"start":s.shafts[4],"stop":s.shafts[4]+TAU*TURNS[n]/ratio(k),"latched":false,"mask":7 if fleet else 0,"harness":harness})
 	s.North.govern(s)

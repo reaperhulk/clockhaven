@@ -213,7 +213,7 @@ func thread_test(t):
 	t.released = released
 	t.gaps.resize(gestures)
 
-func try_landing(t):
+func try_landing(t,tow := false):
 	var g = t.game
 	var s = g.state
 	var b = t.map.bridge
@@ -231,12 +231,16 @@ func try_landing(t):
 	g.state = s
 	assert(late.Skyway.ready(late) and late.Skyway.trial(late)==1)
 	assert(late.brass==before and not late.Skyway.spans(late))
+	assert(late.Skyway.trial_tow(late))
+	assert(late.Skyway.fit(late,2) and not late.Skyway.trial_tow(late))
 	for k in [2,0]:
 		t.wait_for_drive(t.decision)
 		var hub: Vector2 = b.point(g,k)
 		var load := A.load_at(s)
 		var funds: float = s.brass
-		t.pull(b.card(k).get_center(),hub)
+		var plan: bool = tow and k==0
+		t.pull(b.fleet_grip(k).get_center() if plan else b.card(k).get_center(),hub)
+		assert(s.Skyway.trial_tow(s)==plan)
 		assert(s.Skyway.trial(s)==k and s.brass==funds and load==A.load_at(s))
 		t.wait_for_drive(.1)
 		var wheel: Node3D = b.samples[k]
@@ -260,7 +264,27 @@ func try_landing(t):
 	assert(copy.Skyway.ready(copy) and not copy.Skyway.spans(copy))
 	var fee: int = copy.Skyway.price(copy,0)
 	var balance: float = copy.brass
-	assert(copy.Skyway.place(copy,0) and copy.brass==balance-fee)
+	assert(copy.Skyway.trial_tow(copy)==tow)
+	if tow:
+		g.state = copy
+		g._process(0.)
+		var button: Vector2 = b.lift_button(b.point(g,0)).get_center()
+		await capture(t,"tow-ready")
+		var phase: float = b.samples[0].rotation.y
+		copy.brass = fee-1
+		t.pull(button,button)
+		assert(not copy.Skyway.spans(copy) and copy.Skyway.trial_tow(copy) and copy.brass==fee-1)
+		copy.brass = balance
+		t.pull(button,button)
+		assert(copy.Skyway.working(copy) and copy.Skyway.spans(copy)[0].mask==7)
+		assert(copy.Skyway.spans(copy)[0].harness and not copy.Skyway.trial_tow(copy))
+		b.sync(t.map,copy)
+		assert(absf(angle_difference(phase,b.decks[0].drum.rotation.y))<.00001)
+		g.state = s
+		g._process(0.)
+	else:
+		assert(copy.Skyway.place(copy,0))
+	assert(copy.brass==balance-fee)
 	assert(copy.Skyway.trial(copy)==-1 and not copy.Skyway.fit(copy,1))
 	t.visit(b.LINK.get_center())
 	assert(t.map.yard.inside)
@@ -542,6 +566,8 @@ func play(t):
 				assert(is_equal_approx(y.coils[i].scale.z,y.TRAVEL))
 		var wait_start: float = t.elapsed
 		for frame in 2000:
+			if n==3 and sweep and "--trial-tow" in OS.get_cmdline_user_args() and s.Skyway.trial(s)<0 and s.Skyway.accessible(s):
+				await try_landing(t,true)
 			if n==3 and fast and s.Skyway.trial(s)<0 and s.Skyway.beacon_progress(s)>=.5 and "--no-trial" not in OS.get_cmdline_user_args():
 				await try_landing(t)
 			var old := A.angles(s)

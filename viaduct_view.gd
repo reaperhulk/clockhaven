@@ -28,6 +28,7 @@ const FORMATION := [Vector3(-2.48,0,-1.55),Vector3(0,0,-3.),Vector3(2.48,0,-1.55
 var seated := false
 var testing := false
 var dispatch := false
+var trial_pull := false
 var gathered := 0
 var tow_span := -1
 var last_pull := Vector2.ZERO
@@ -317,14 +318,14 @@ func sync(map,s):
 		return
 	if not root: create(map)
 	root.show()
-	if progress<.35 or not deployed:
+	if progress<S.TRIAL_OPEN or not deployed:
 		# Raise the support first. Each casting keeps its pitch radius.
 		bed.scale.y = maxf(.001,smoothstep(0.,.15,progress))
 		for i in 2:
 			var rise := smoothstep(.15+.10*i,.25+.10*i,progress)
 			inlet[i].visible = rise>0.
 			inlet[i].get_child(0).scale.y = maxf(.001,rise)
-		deployed = progress>=.35
+		deployed = progress>=S.TRIAL_OPEN
 	var last: float = map.yard.drive_phase
 	for g in inlet:
 		last = map.city.mesh_phase(PI/2,last,32,32)
@@ -404,6 +405,7 @@ func press(game,p: Vector2) -> bool:
 	toast = ""
 	seated = false
 	dispatch = false
+	trial_pull = false
 	gathered = 0
 	# A free drag stays free even if the last beacon seats mid-gesture.
 	testing = not S.ready(s) or S.trial(s)>=0
@@ -417,6 +419,7 @@ func press(game,p: Vector2) -> bool:
 			for k in 3:
 				if card(k).has_point(p):
 					held = k
+					trial_pull = not S.ready(s) and fleet_grip(k).has_point(p)
 					dispatch = S.ready(s) and S.trial(s) in [-1,k] and fleet_grip(k).has_point(p)
 					if dispatch: testing = false
 		elif S.can_link(s) and (catches(game,0,p) or catches(game,2,p)):
@@ -453,7 +456,7 @@ func release(game,p: Vector2):
 	if from==11:
 		var k := S.trial(s)
 		if k>=0 and lift_hit(game,k,p):
-			ok = S.place(s,k)
+			ok = S.place(s,k,S.Launch.FLEET if S.trial_tow(s) else S.Launch.SOLO)
 			if not ok: toast = "Save more brass or refit a ship for Trade"
 	elif from==7:
 		if crossed==3 and catches(game,ship_at(2),p): ok = S.link(s)
@@ -464,7 +467,7 @@ func release(game,p: Vector2):
 		var recall := seated and outer<42 and outer<distance
 		if recall or distance<60:
 			var launch := S.Launch.FLEET if dispatch else (S.Launch.RECALL if recall else S.Launch.SOLO)
-			ok = S.fit(s,from) if testing else S.place(s,from,launch)
+			ok = S.fit(s,from,trial_pull) if testing else S.place(s,from,launch)
 			if not ok: toast = "Save more brass or refit a ship for Trade"
 	elif S.spans(s).size()>S.count(s):
 		var k: int = S.spans(s).back().gear
@@ -508,6 +511,45 @@ func link_guide(h,help: String) -> String:
 			if start.distance_to(end)>65:
 				game.north.arrow(h,start.move_toward(end,23),end.move_toward(start,27),h.MINT,false)
 	return help
+
+# The far bearing has no drive until the pier rises and its output
+# is fitted. Show a stationary pitch circle at its eventual seat.
+func span_guide(h,k: int,show_seat: bool):
+	var game = h.game
+	var s = game.state
+	var n := S.count(s)
+	var start := root.global_position+end(s,n)
+	var finish := start+Vector3.BACK.rotated(UP,bearing(n))*length_of(k)
+	var a: Vector2 = game.screen_point(start)
+	var b: Vector2 = game.screen_point(finish)
+	var clear := Rect2(20,108,745,581)
+	if not clear.has_point(a) or not clear.has_point(b) or a.distance_to(b)<90: return
+	var x: Vector2 = (game.screen_point(finish+X)-b)*1.6
+	var z: Vector2 = (game.screen_point(finish+Vector3.BACK)-b)*1.6
+	var radius := maxf(x.length(),z.length())
+	if show_seat and clear.grow(-radius).has_point(b):
+		var outline := PackedVector2Array()
+		for j in 65:
+			var angle := TAU*j/64
+			outline.append(b+x*cos(angle)+z*sin(angle))
+		h.draw_colored_polygon(outline,Color(h.INK,.55))
+		for i in 32:
+			h.draw_line(outline[i*2],outline[i*2+1],h.MINT,2,true)
+		if radius>=45:
+			h.label(b.x-40,b.y-3,"Output",15,h.MINT,true,80)
+			h.label(b.x-40,b.y+15,"32 teeth",13,h.WHITE,false,80)
+		elif radius>=20: h.label(b.x-18,b.y+5,"32",15,h.MINT,true,36)
+	var y := maxf(a.y,b.y)+radius*maxf(1.,S.TEETH[k]/32.)+36.
+	if y>665: return
+	var middle := (a.x+b.x)*.5
+	if absf(a.x-b.x)<120 or middle<95 or middle>695: return
+	for p in [a,b]:
+		var anchor := Vector2(p.x,y)
+		h.draw_dashed_line(p+Vector2.DOWN*(radius+4),anchor,h.FAINT,1.,5.,true,true)
+		h.draw_line(anchor+Vector2.UP*6,anchor+Vector2.DOWN*6,h.MINT,2,true)
+	h.draw_line(Vector2(a.x,y),Vector2(b.x,y),h.MINT,1.,true)
+	h.panel(middle-57,y-16,114,32,h.INK,h.MINT,10)
+	h.label(middle-57,y+5,"Span  %.1f"%length_of(k),16,h.MINT,true,114)
 
 func overlay(h) -> Array:
 	var game = h.game
@@ -554,8 +596,9 @@ func overlay(h) -> Array:
 			h.label(874,y+45,"Solo   •   %.1f / %.1f N·m   •   %s"%[f.x,f.y,estimate(n,f.z)],15,h.WHITE if f.z else h.CORAL)
 			h.label(874,y+64,"Fleet   •   %.1f / %.1f N·m"%[fleet.x,fleet.y],15,h.MINT if fleet.z else h.CORAL)
 			var grip := fleet_grip(k)
-			var enabled := not waiting and test in [-1,k]
-			var focus := enabled and ((held==k and dispatch) or (held<0 and grip.has_point(game.north.pointer)))
+			var enabled := waiting or test in [-1,k]
+			var selected := test==k and S.trial_tow(s)
+			var focus := enabled and ((held==k and (dispatch or trial_pull)) or (held<0 and (grip.has_point(game.north.pointer) or selected)))
 			var tint: Color = h.MINT if fleet.z else h.CORAL
 			if enabled: h.panel(grip.position.x,grip.position.y,grip.size.x,grip.size.y,tint if focus else h.PANEL,tint,10)
 			h.label(grip.position.x,y+31,mode,16,h.INK if focus else tint,true,grip.size.x)
@@ -564,10 +607,11 @@ func overlay(h) -> Array:
 		var hub := point(game,choice)
 		var tip := point(game,choice,true)
 		var guided := trained and held in range(3) and seated and not dispatch
+		if held in range(3) or test>=0: span_guide(h,choice,not guided and (waiting or held in range(3)))
 		var pulling := guided and tip.distance_to(game.north.pointer)<42 and tip.distance_to(game.north.pointer)<hub.distance_to(game.north.pointer)
 		if held in range(3):
-			var v := S.fleet_forecast(s,choice) if pulling or dispatch else S.forecast(s,choice,0)
-			title = "%s   •   %.1f / %.1f N·m   •   %.1f rpm   •   %s"%[mode if pulling or dispatch else "Solo",v.x,v.y,v.z,estimate(n,v.z)]
+			var v := S.fleet_forecast(s,choice) if pulling or dispatch or trial_pull else S.forecast(s,choice,0)
+			title = "%s   •   %.1f / %.1f N·m   •   %.1f rpm   •   %s"%[mode if pulling or dispatch or trial_pull else "Solo",v.x,v.y,v.z,estimate(n,v.z)]
 			if dispatch:
 				help = "Drop on the bearing with all three ships   •   Link the balloons in flight"
 				if prepared: help = "Drop on the bearing   •   Trained crews will secure the harness"
@@ -578,26 +622,38 @@ func overlay(h) -> Array:
 				h.ring(tip,28,h.GOLD if pulling else h.MINT)
 				h.label(tip.x-27,tip.y+6,"Tow",16,h.MINT,true,54)
 		if testing and held in range(3):
-			help = "Release on the hub to try this wheel for free   •   Hoist idle"
+			help = "Drop on the hub   •   Free solo trial"
+			if trial_pull: help = "Drop on the hub   •   Free fleet trial   •   Hoist idle"
 		elif waiting or (test>=0 and not (dispatch and held in range(3))):
 			if held not in range(3):
 				var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*S.ratio(choice)*60./TAU
 				title = "Try a wheel on the bearing" if test<0 else "%d teeth   •   %.1f rpm   •   Hoist idle"%[S.TEETH[choice],rpm]
 			help = "Try wheels for free   •   The hoist unlocks when all three beacons seat"
-			if not waiting: help = "Tap Lift for solo or drag %s to the hub   •   %s brass"%[mode,h.amount(S.price(s,test))]
+			if not waiting:
+				help = "Tap Lift for solo or drag %s to the hub   •   %s brass"%[mode,h.amount(S.price(s,test))]
+				if S.trial_tow(s): help = "Tap Tow for %s brass   •   Refit the wheel for solo"%h.amount(S.price(s,test))
 		if test>=0 and held not in range(3):
 			if not waiting:
 				var button := lift_button(hub)
 				h.draw_line(hub+Vector2(14,0),button.get_center(),h.GOLD,2,true)
 				h.ring(hub,14,h.GOLD)
 				h.panel(button.position.x,button.position.y,84,42,h.INK,h.GOLD,12)
-				h.label(button.position.x,hub.y+6,"Lift",18,h.GOLD,true,84)
+				h.label(button.position.x,hub.y+6,"Tow" if S.trial_tow(s) else "Lift",18,h.GOLD,true,84)
 		elif testing and held in range(3):
 			h.ring(hub,16,h.MINT)
 		else:
 			target(h,hub,str(S.TEETH[choice]) if held in range(3) else "+")
 		h.label(798,473,"%d turns   •   %.0f N·m at drum   •   Estimated time"%[S.TURNS[n],S.LOAD[n]],16,h.WHITE,false,424)
-		if not waiting and test<0:
+		if waiting:
+			var lesson := "Drag a wheel for solo or its %s grip for fleet"%mode
+			if test>=0:
+				lesson = "Solo planned   •   Drag %s to plan a tow"%mode
+				if S.trial_tow(s): lesson = "Fleet planned   •   Drag a wheel for solo"
+			h.label(798,501,lesson,15,h.MINT,false,424)
+		elif test>=0:
+			var stored := "Fleet tow" if S.trial_tow(s) else "Solo lift"
+			h.label(798,501,"%s ready   •   Tap the hub to pay and start"%stored,15,h.MINT,false,424)
+		else:
 			var tip_text := "Link three ships in flight to teach the harness"
 			if trained: tip_text = "Harness learned   •   Linked calls all three ships"
 			elif prepared: tip_text = "Three trained docks   •   Harness ready on launch"

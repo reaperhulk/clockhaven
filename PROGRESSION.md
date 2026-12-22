@@ -338,7 +338,9 @@ The fleet replay also compares copies of the same three-beacon lift after stall 
 
 ## Skyway
 
-The slowest beacon drives the inlet assembly. The support rises over the first 15% of travel, then each 32-tooth wheel takes another 10%. At 35% the player can mesh a trial wheel. Its speed follows the actual shaft while the hoist remains disengaged. The choice survives saving and offline progress. Only a tap on the seated hub after all three beacons finish spends brass. A drag begun during the trial stays free even if the last beacon finishes before release.
+The slowest beacon drives the inlet assembly. The support rises over the first 15% of travel, then each 32-tooth wheel takes another 10%. At 35% the player can mesh a trial wheel. Its speed follows the actual shaft while the hoist remains disengaged. The wheel and launch plan survive saving and offline progress. Pulling the fleet grip while beacons rise plans a tow. Fitting the wheel face instead resets the choice to solo. After all three beacons land, tap the seated hub to pay for the previewed lift. Dragging the mounted wheel’s fleet grip after landing also pays and launches all three ships. A drag begun during the trial stays free even if the last beacon finishes before release.
+
+With four-second decisions, compare `fleet --explore --fleet-sweep` with the same run plus `--trial-tow`. Testing the large solo wheel and small fleet wheel as soon as the trial opens reduces the longest gap between actions from 37.4 to 25.6 seconds. Both complete the fleet in 151.95 seconds. A separate copy finishes the beacons offline, tests an underfunded tap and verifies that a paid tow preserves wheel phase.
 
 Use `--no-trial` in the fleet replay to compare the direct purchase route. From the same Silk fleet save, testing 48 then 16 teeth reduced the longest gap between inputs from 39 to 26.8 seconds. Both runs took 126.1 seconds through the fleet.
 

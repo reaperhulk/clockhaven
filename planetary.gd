@@ -661,7 +661,10 @@ func overlay(h) -> Array:
 	if s.Skyway.accessible(s):
 		h.panel(810,595,399,50,h.INK,h.GOLD,12)
 		var link := "Skyway   •   %d / 12 spans   →"%s.Skyway.count(s)
-		if level<12: link = "Try Skyway gears   →"
+		if level<12:
+			link = "Try Skyway gears free   →"
+			if s.Skyway.trial(s)>=0: link = "Skyway   •   Review trial   →"
+		elif s.Skyway.trial_tow(s): link = "Skyway   •   Launch with fleet   →"
 		elif s.Skyway.trial(s)>=0: link = "Skyway   •   Engage the hoist   →"
 		h.label(810,627,link,19,h.GOLD,true,399)
 	else:
@@ -680,6 +683,11 @@ func overlay(h) -> Array:
 			if current==2: lesson = "Auto ties trained docks"
 			elif teach: lesson = "Auto shifts to the faster gear"
 			tip = "%d / 3 trained   •   %s"%[trained,lesson]
+		if s.fleet and s.fleet.docks.all(func(d): return d.size()==4) and not loose:
+			var progress: float = s.Skyway.beacon_progress(s)
+			tip = "Free Skyway trial   •   Last beacon %d%% / %d%%"%[floori(100*progress),roundi(100*s.Skyway.TRIAL_OPEN)]
+			h.draw_rect(Rect2(824,649,376,3),h.EDGE)
+			h.draw_rect(Rect2(824,649,376*clampf(progress/s.Skyway.TRIAL_OPEN,0.,1.),3),h.GOLD)
 		h.label(800,641,tip,15,h.FAINT,false,424)
 	var title := "Drag silk onto a dock or its numbered row"
 	var help := "Unlock Auto with one spring tie or three parts" if not unlocked else "Drag the gold clutch to Auto to follow the fastest drive"
@@ -741,7 +749,11 @@ func overlay(h) -> Array:
 		title = "Carrier now %.1f rpm   •   %.1f N·m on the line"%[rpm*A.ratio(s),A.load_at(s)]
 		help = "Fill another dock or move the clutch to change speed" if not unlocked else ("Auto selects the fastest drive at each load change" if current==2 else "Drag the gold clutch to Auto to follow the fastest drive")
 		if trained and current!=2: help = "Drag the clutch to Auto to tie trained docks and shift gears"
-		if s.Skyway.accessible(s): help = "Test the first Skyway wheel while the beacons rise"
+		if s.Skyway.accessible(s):
+			help = "Try a free Skyway wheel   •   Drag its fleet grip to plan a tow"
+			if s.Skyway.trial(s)>=0:
+				help = "Skyway trial fitted   •   Tap the wheel after the last beacon lands"
+				if s.Skyway.trial_tow(s): help = "Fleet tow planned   •   Launch from Skyway after landing"
 		for i in 3:
 			if A.can_tie(s,i): help = "Pull Tie left across a row or drag a teal pin to its dock"
 		if times and loose and assisted.is_finite():
