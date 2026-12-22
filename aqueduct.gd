@@ -474,12 +474,17 @@ var refresh_at := 0
 func refresh(s,n: int,kit: int):
 	var r: Dictionary = s.fleet.rain
 	var now := Time.get_ticks_msec()
-	var key := [n,kit,r.load,r.water[0],r.water[1],s.drive,s.governor,s.couplings[4],
+	var key := [n,kit,r.beds[n] if n<R.SIZE else 0,r.pump[0],r.pump[1],r.load,r.water[0],r.water[1],s.drive,s.governor,s.couplings[4],
 		s.Honey.gear(s),s.Honey.shifting(s),s.Rime.ratio(s)]
 	if now<refresh_at and key==last_drive: return
 	last_drive = key
 	refresh_at = now+160
 	readings.clear()
+
+func solo_times(s) -> Array:
+	if not readings.has("solo"):
+		readings.solo = [R.solo_time(s,0),R.solo_time(s,1),R.solo_time(s,2)]
+	return readings.solo
 
 func comparison(s,id: int,k: int,other := -1,spend := -1) -> Vector4:
 	# Include the future supply even if the other pump is currently braked.
@@ -739,8 +744,15 @@ func overlay(h) -> Array:
 				if forecast_id>=0: dest = target(g,n,forecast_id).move_toward(a,44.)
 				g.north.arrow(h,a,dest,path_color)
 		if held in range(10,13): g.north.arrow(h,card(held-10).get_center(),g.north.pointer,h.MINT)
+	var solo_plan := n<R.SIZE and not R.active(s) and pick<0
+	var times := solo_times(s) if solo_plan else []
 	var fastest := -1
 	var shortest := INF
+	if solo_plan:
+		for k in 3:
+			if times[k]<shortest and R.price(s,k)<=s.brass:
+				shortest = times[k]
+				fastest = k
 	if pick>=0:
 		for k in 3:
 			var eta := comparison(s,pick,k,pair,spend).w
@@ -773,12 +785,21 @@ func overlay(h) -> Array:
 			var rpm := "%.2f rpm"%q.z+("   •   Gold" if qualifies else "")
 			h.label(828,y+49,"%.1f / %.1f N·m   •   %s"%[q.x,q.y,rpm],16,h.GOLD if qualifies else h.FAINT)
 			continue
+		if solo_plan:
+			var eta: String = "~"+h.duration_text(times[k]) if is_finite(times[k]) else "Stall"
+			var color: Color = h.MINT if fastest==k else h.FAINT if is_finite(times[k]) else h.GOLD
+			h.label(1092,y+26,eta,17,color,true,112)
+		# Keep the unassisted torque reference alongside total time.
 		if not readings.has(6+k):
 			var peak := R.pressure(n,(2-n%3+3)%3)
 			readings[6+k] = R.forecast(s,peak*R.gain(s,k)-R.load_at(s))
 		var solo: Vector3 = readings[6+k]
 		h.label(828,y+49,"%.2f×   •   Lotus alone %.1f / %.1f N·m"%[float(teeth)/(64-teeth),solo.x,solo.y],16,h.FAINT if solo.z>0. else h.GOLD)
+	var advantage := 0.
 	for j in 2:
+		if solo_plan:
+			h.label(812,447+j*32,"Solo times   •   Lower bank first" if not j else "Tap a bed on each bank to compare pairs",17,h.FAINT)
+			continue
 		var id: int = r.pump[j]
 		var label := "Upper" if j else "Lower"
 		if id>=0:
@@ -789,6 +810,26 @@ func overlay(h) -> Array:
 			elif R.sent(s,j): label += "   •   Sent"
 			elif R.returning(s,j): label += "   •   Return"
 			elif r.reuse[j]: label += "   •   Runoff"
+			if r.pump[1-j]<0 and v.z>0.:
+				var left := R.turns(n,id)*(1.-R.fraction(s,j))
+				label += "   •   ~%.0fs"%(60.*left/(v.z*R.gain(s,kit)))
+		elif n<R.SIZE and r.pump[1-j]>=0 and v.z>0. and not queued and pick<0:
+			var other := 1-j
+			var bed: int = r.pump[other]
+			if R.can_return(s,bed):
+				if not readings.has("back"):
+					readings.back = R.forecast(s,-R.demand(s,other)*R.RETURN_RELIEF)
+				var after: Vector3 = readings.back
+				if not readings.has("later"): readings.later = R.runoff_cost(s,bed)
+				var saved := R.return_gain(s,bed,v.z,after.z)
+				advantage = snappedf(saved,.1)-snappedf(readings.later,.1) if is_finite(readings.later) else -INF
+				var future := R.reserve_for(s,other)
+				label = "Return saves ~%.1fs"%saved if saved>=.1 else "Return has little effect"
+				if future<0: label += "   •   No runoff needed"
+				elif n<10: label += "   •   Or save for "+R.FLOWER[future]
+				elif not is_finite(advantage): label = "Keep runoff   •   Check later lifts for stalls"
+				else: label = "Save ~%.1fs now or ~%.1fs with runoff"%[saved,readings.later]
+			else: label += "   •   Ready"
 		else: label += "   •   Ready" if n<R.SIZE else "   •   Complete"
 		h.label(812,447+j*32,label,17,h.MINT if id>=0 else h.FAINT)
 	var footer := "Automatic runoff" if n>=10 else "Refit between lifts for the price difference"
@@ -906,6 +947,22 @@ func overlay(h) -> Array:
 		elif r.get("assist",0): footer = "Crossflow   •   Receiving lift needs 38% less"
 		elif n>=2 and -1 not in r.pump and r.park<0 and not cross and not ready and maxf(R.fraction(s,0),R.fraction(s,1))<.3:
 			footer = "At 30%   •   Share with the opposite pump"
+	if ready and -1 in r.pump and held<0 and not queued and forecast_id<0 and pick<0:
+		var bank := 1 if r.pump[0]<0 else 0
+		if R.reserve_for(s,bank)<0:
+			tip = "Drag %s back to its pump   •   No other bed needs this water"%R.FLOWER[R.kind(n,r.pump[bank])]
+		elif n>=10 and absf(advantage)>=.5 and is_finite(advantage):
+			footer = "Solo lifts   •   Lower bank first"
+			if advantage>0.: tip = "Drag the flower back to its pump   •   Finish ~%.1fs sooner"%advantage
+			else: tip = "Keep the water for automatic runoff   •   Finish ~%.1fs sooner"%(-advantage)
+	if solo_plan and fastest>=0 and kit!=fastest and held<0 and forecast_id<0 and not offer:
+		var teeth: int = R.TEETH[fastest]
+		if kit<0:
+			tip = "Drag %d → %d to the gold socket for the fastest solo lifts"%[teeth,64-teeth]
+		elif not is_finite(times[kit]):
+			footer = "Solo stall   •   Try %d → %d"%[teeth,64-teeth]
+		elif times[kit]-shortest>=2.:
+			footer = "%d → %d saves ~%s solo"%[teeth,64-teeth,h.duration_text(times[kit]-shortest)]
 	if n<R.SIZE: h.label(812,547,footer,16,h.FAINT)
 	else:
 		h.panel(812,500,396,58,h.PANEL,h.GOLD,12)

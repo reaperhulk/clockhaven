@@ -422,6 +422,9 @@ func play(t):
 	var returned := 0
 	var stops := 0
 	var plans := [0,0,0]
+	var solo := "--solo" in OS.get_cmdline_user_args()
+	var solo_errors := []
+	var relief := solo and "--returns" in OS.get_cmdline_user_args()
 	var compare := "--compare" in OS.get_cmdline_user_args()
 	var errors := []
 	var chosen: Vector4
@@ -465,6 +468,18 @@ func play(t):
 				t.click(center+Vector2(125,26),false,false)
 				assert(not R.fitted(s))
 			assert(is_finite(best))
+		if solo:
+			assert(not fast and not compare and not t.fieldwork)
+			var original: Array = r.water.duplicate()
+			b.refresh(s,n,-1)
+			var options: Array = b.solo_times(s)
+			kit = options.find(options.min())
+			assert(is_finite(options[kit]) and r.water==original)
+			if n==0:
+				var off = s.simulation_copy()
+				off.couplings[4] = 0
+				assert(not is_finite(R.solo_time(off,kit)))
+			if n==12: await t.capture("options")
 		plans[kit] += 1
 		var before: float = s.brass
 		if n==0:
@@ -478,6 +493,9 @@ func play(t):
 		check(t)
 		if n==0: await t.capture("fitted")
 		if n==2 and fast: await test_stall(t,s)
+		var remaining := R.solo_time(s,kit) if solo else 0.
+		var station: float = t.elapsed
+		var before_solo := remaining
 		for tick in 800:
 			if r.done!=n: break
 			var did := false
@@ -506,6 +524,9 @@ func play(t):
 					t.click(b.target(g,n,next),false)
 				else: t.pull(b.port(g,n,j),b.target(g,n,next))
 				var actual: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+				if solo:
+					remaining -= 60.*R.turns(n,next)/(actual.z*R.gain(s,kit))
+					assert(not is_finite(R.solo_time(s,kit)))
 				if compare:
 					assert(Vector3(chosen.x,chosen.y,chosen.z).is_equal_approx(Vector3(actual.x,actual.y,actual.z*R.gain(s,kit))))
 				assert(actual.is_equal_approx(predicted),str([n,j,predicted,actual]))
@@ -576,10 +597,28 @@ func play(t):
 						continuity(s)
 						await t.capture("shared")
 					shared += 1
-			if fast or t.fieldwork:
+			if fast or t.fieldwork or relief:
 				for j in 2:
 					var id: int = r.pump[j]
 					if not R.can_return(s,id): continue
+					if relief:
+						if R.reserve_for(s,j)>=0:
+							var now := R.forecast(s,0.)
+							var after := R.forecast(s,-R.demand(s,j)*R.RETURN_RELIEF)
+							var delta := R.return_gain(s,id,now.z,after.z)-R.runoff_cost(s,id)
+							if n<10 or delta<.5:
+								if n>=10 and delta<-.5 and not t.get_meta("kept",false):
+									t.set_meta("kept",true)
+									await t.capture("reserve")
+								continue
+							if not t.get_meta("early_return",false):
+								t.set_meta("early_return",true)
+								await t.capture("early-return")
+						var cost := R.runoff_cost(s,id)
+						remaining += cost
+						var gain_now := R.return_gain(s,id,R.forecast(s,0.).z,R.forecast(s,-R.demand(s,j)*R.RETURN_RELIEF).z)
+						before_solo += cost-gain_now
+						if not returned: await t.capture("relieve")
 					# Save light-bed runoff for the heavier opposite bank.
 					var bank: int = (r.beds[n]>>(3*j)) & 7
 					if fast and R.kind(n,id)!=2 and bank not in [3,5,6]: continue
@@ -618,6 +657,10 @@ func play(t):
 			move(t,1. if fast else 2.)
 			if compare and not R.active(s):
 				errors.append(absf(t.elapsed-began-chosen.w))
+		if solo:
+			var elapsed: float = t.elapsed-station
+			assert(absf(remaining)<.01,str([n,remaining]))
+			solo_errors.append(absf(elapsed-before_solo))
 		assert(not R.returning(s,0) and not R.returning(s,1))
 		assert(not r.get("sent",0) and not r.get("assist",0))
 		assert(r.done==n+1 and r.beds[n]==63,str([n,r.pump,r.load,r.beds[n]]))
@@ -627,11 +670,16 @@ func play(t):
 		# The full route can cross the sharing threshold one tick earlier
 		# than the fixed chapter start. All 46 returns must still succeed.
 		assert(shared in ([43,44] if t.hands_on else [43]) and returned==46,str([shared,returned]))
+	elif relief: assert(returned>90 and t.get_meta("kept",false))
 	else: assert(returned>=60 if fast or t.fieldwork else returned==0)
 	if compare:
 		errors.sort()
 		assert(errors.size()==180 and errors.back()<2.25)
 		print("Rainworks estimates | ",errors.size()," lifts | median ",errors[90]," | p95 ",errors[171]," | worst ",errors.back())
+	if solo:
+		solo_errors.sort()
+		print("Solo timing errors | median ",solo_errors[15]," | max ",solo_errors.back())
+		assert(solo_errors.size()==30 and solo_errors.back()<13.)
 	print("Rainworks shared ",shared)
 	print("Rainworks returns ",returned," | automatic runoff ",automatic)
 	if fast: assert(automatic>0)

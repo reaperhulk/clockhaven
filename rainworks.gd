@@ -246,6 +246,53 @@ static func compare(s,id: int,k: int,other := -1,spend := -1) -> Vector4:
 	var rpm := v.z*ratio
 	return Vector4(v.x,v.y,rpm,travel*60./rpm if rpm>0. else INF)
 
+# Water each remaining bed in screen order, lower bank first. Stored
+# water is local to this projection. Pumps stay in the same gear set.
+static func solo_time(s,k: int) -> float:
+	var n := count(s)
+	if n>=SIZE or active(s) or not s.fleet.has("rain"): return INF
+	var r: Dictionary = s.fleet.rain
+	return remaining_time(s,k,r.beds[n],r.water.duplicate())
+
+static func remaining_time(s,k: int,done: int,water: Array) -> float:
+	var n := count(s)
+	var ratio := gain(s,k)
+	var seconds := 0.
+	for id in 6:
+		if done & (1<<id): continue
+		var j := id/3
+		var load := pressure(n,id)*ratio
+		if n>=10 and water[1-j]>0:
+			load *= 1.-SHARE_RELIEF
+			water[1-j] -= 1
+		var rpm := forecast(s,load-load_at(s)).z*ratio
+		if rpm<=0.: return INF
+		seconds += turns(n,id)*60./rpm
+		water[j] = mini(3,water[j]+1)
+	return seconds
+
+# Extra seconds on later solo lifts if this bloom returns its water.
+# A gold drop is paid in both cases, even when the tank is nearly full.
+static func runoff_cost(s,id: int) -> float:
+	var n := count(s)
+	if n<10 or not can_return(s,id): return 0.
+	var r: Dictionary = s.fleet.rain
+	var j := id/3
+	if r.pump[1-j]>=0 or reserve_for(s,j)<0: return 0.
+	var water: Array = r.water.duplicate()
+	if gold_mask(s,n) & (1<<id): water[j] = mini(3,water[j]+1)
+	if water[j]==3: return 0.
+	var done: int = r.beds[n] | (1<<id)
+	var dry := remaining_time(s,r.kits.back(),done,water.duplicate())
+	water[j] += 1
+	var wet := remaining_time(s,r.kits.back(),done,water)
+	return dry-wet if is_finite(wet) else INF
+
+static func return_gain(s,id: int,rpm: float,after: float) -> float:
+	if rpm<=0. or after<=0.: return 0.
+	var left := turns(count(s),id)*(1.-fraction(s,id/3))
+	return left*60./gain(s,s.fleet.rain.kits.back())*(1./rpm-1./after)
+
 static func blocked(s,spend := -1) -> bool:
 	var r: Dictionary = s.fleet.rain
 	if not r.has("pair"): return false
