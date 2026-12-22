@@ -711,6 +711,9 @@ func check_free_gears(s,line,hub: Vector2):
 		assert(trial.test_slot==j+1 and not trial.test_input())
 		var base: float = trial.output_angle
 		var teeth: Vector2i = trial.LOCAL[j]
+		var home: Vector2 = game.hud.test_angles(line.wheels[j])
+		var strip := Image.create(5*224,134,false,Image.FORMAT_RGB8) if gallery else null
+		var samples := [0,15,31,52,71]
 		var gap: float = -line.shafts[j].position.z
 		for frame in 72:
 			if frame in [16,32]:
@@ -729,13 +732,39 @@ func check_free_gears(s,line,hub: Vector2):
 			var follower: float = line.wheels[j][2]-travel*teeth.x/teeth.y
 			assert(absf(angle_difference(follower,line.wheels[j][1].rotation.y))<.00001)
 			assert(trial.turns[0][1-j]==idle.turns[0][1-j])
+			var angles: Vector2 = game.hud.test_angles(line.wheels[j])
+			# A tooth at the pitch point must face the other wheel's gap.
+			assert(absf(angle_difference(PI,angles.dot(Vector2(teeth))))<.0001)
+			assert(absf(angle_difference(home.x-travel,angles.x))<.00001)
+			assert(absf(angle_difference(home.y+travel*teeth.x/teeth.y,angles.y))<.00001)
 			assert(-line.shafts[j].position.z<=gap)
 			gap = -line.shafts[j].position.z
 			assert((gap==0)==(travel>0))
 			assert(line.drums[j].global_position.distance_to(line.plates[j].global_position)>.0179)
 			assert(trial.shafts==idle.shafts and not trial.order and trial.jobs.is_empty())
+			if gallery and frame in samples:
+				game.hud.queue_redraw()
+				await RenderingServer.frame_post_draw
+				await RenderingServer.frame_post_draw
+				var image := root.get_texture().get_image()
+				if image.get_size()!=Vector2i(1280,800): image.resize(1280,800)
+				image.convert(Image.FORMAT_RGB8)
+				strip.blit_rect(image,Rect2i(61,140,224,134),Vector2i(samples.find(frame)*224,0))
+				for i in 2:
+					var unit: float = game.hud.DIAL_UNIT
+					var center := Vector2(173+(1 if i else -1)*unit*teeth[1-i],207)
+					var mark := center+Vector2.from_angle(angles[i])*(unit*teeth[i]-12)
+					var pixel := image.get_pixelv(Vector2i(mark))
+					assert(pixel.r>.9 and pixel.g>.85 and pixel.b>.75,str([j,frame,i,pixel]))
+		if gallery: assert(strip.save_png(gallery.path_join("dial-motion-%d.png"%j))==OK)
 		assert(trial.test_input()==j+1 and trial.simulation_copy().test_slot==0)
+		game.hud.lift_times(trial,1)
 		await photo("test-overdrive" if j else "test-reduction")
+		assert(game.hud.torque_panel().size.y==(302 if j else 324))
+		if gallery: assert(game.hud.dial_meshes.size()==2)
+		if not j:
+			var paths: Array = game.hud.lift_paths[0]
+			assert(paths[0].ready<paths[1].ready and paths[0].finish>paths[1].finish)
 		var stopped: float = trial.turns[0][j]
 		move(start)
 		game._process(.15)

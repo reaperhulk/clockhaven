@@ -2142,7 +2142,7 @@ func torque_panel() -> Rect2:
 	var region: int = game.region
 	if not region or s.complete(region): return Rect2()
 	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
-	if region==1 and s.test_slot: return Rect2(23,107,301,213)
+	if region==1 and s.test_slot: return Rect2(23,107,301,324 if next_build(s,1) else 302)
 	var height := 290 if stages else 173
 	if next_build(s,region): height += 40
 	if payment_offer(s,region): height += 52
@@ -2198,27 +2198,93 @@ static func thin_margin(capacity: float, required: float) -> bool:
 
 # The first fork can run on the input shaft alone. Show actual free
 # wheel speeds separately from the torque available after engagement.
+# The fork's azimuth becomes the horizontal line of centers here.
+# Read both physical shafts, including the dead travel before engagement.
+func test_angles(pair: Array) -> Vector2:
+	var axis: Vector3 = pair[1].position-pair[0].position
+	var offset := atan2(axis.x,axis.z)
+	return Vector2(offset-pair[0].rotation.y,offset-pair[1].rotation.y)
+
+const DIAL_UNIT := 2.35
+const DialMetal = preload("res://metalwork.gd")
+var dial_meshes := {}
+
+# Cache the triangulated involute once per tooth count.
+func dial_mesh(count: int) -> ArrayMesh:
+	if dial_meshes.has(count): return dial_meshes[count]
+	var radius := DIAL_UNIT*count
+	var flank := PackedVector2Array()
+	for r in [radius-2.5*DIAL_UNIT,radius*cos(DialMetal.PRESSURE_ANGLE),radius,radius+DIAL_UNIT,radius+2*DIAL_UNIT]:
+		flank.append(Vector2.from_angle(-DialMetal.half_width(count,radius,r))*r)
+	var outline := PackedVector2Array()
+	for tooth in count:
+		var phase := TAU*tooth/count
+		for point in flank: outline.append(point.rotated(phase))
+		for j in range(flank.size()-1,-1,-1):
+			outline.append(Vector2(flank[j].x,-flank[j].y).rotated(phase))
+	# Fade a subpixel strip along the flanks. A solid outline would
+	# thicken the teeth and close the clearance between the gears.
+	var indices := Geometry2D.triangulate_polygon(outline)
+	var n := outline.size()
+	var colors := PackedColorArray()
+	colors.resize(n*2)
+	for i in n:
+		var j := (i+1)%n
+		var p := outline[i]
+		var before := outline[(i+n-1)%n].direction_to(p)
+		var after := p.direction_to(outline[j])
+		var normal := (before+after).orthogonal().normalized()
+		outline.append(p+normal*.7)
+		var shade := lerpf(.70,1.,smoothstep(radius-2.5*DIAL_UNIT,radius,p.length()))
+		colors[i] = Color(shade,shade,shade)
+		colors[i+n] = Color(shade,shade,shade,0)
+		indices.append_array(PackedInt32Array([i,j,n+i,j,n+j,n+i]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = outline
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	dial_meshes[count] = mesh
+	return mesh
+
 func test_dials(s,slot: int):
 	var teeth: Vector2i = s.LOCAL[slot-1]
-	var line = game.island.districts.lines[1]
+	var pair: Array = game.island.districts.lines[1].wheels[slot-1]
+	var phases := test_angles(pair)
 	var rpm: float = s.speed*s.ratio(s.drive)*60./TAU if s.test_input() else 0.
 	var status := "Test spin" if s.test_input() else "Engaging"
 	label(39,135,PAIRS[slot-1],19,GOLD,true)
 	label(172,135,status,15,MINT,false,146)
 	for i in 2:
-		var center := Vector2(104+139*i,188)
+		var radius := DIAL_UNIT*teeth[i]
+		var center := Vector2(173+(1 if i else -1)*DIAL_UNIT*teeth[1-i],207)
 		var color := MINT if not i else GOLD
-		var phase: float = -line.wheels[slot-1][i].rotation.y
-		ring(center,35,EDGE)
-		for j in teeth[i]:
-			var axis := Vector2.from_angle(phase+TAU*j/teeth[i])
-			draw_line(center+axis*29,center+axis*34,color,2,true)
-		draw_circle(center+Vector2.from_angle(phase)*32,4,WHITE,true,-1.,true)
-		label(center.x-47,188,str(teeth[i]),18,WHITE,true,94)
-		label(center.x-47,202,"teeth",12,FAINT,false,94)
-		label(center.x-69,244,"%.1f rpm"%(rpm*s.gearing(slot) if i else rpm),16,color,false,138)
-		label(center.x-69,265,"Output" if i else "Input",14,FAINT,false,138)
-	label(23,296,"Lift torque up to %.1f N·m"%s.drum_capacity(1,slot),16,WHITE,false,301)
+		draw_mesh(dial_mesh(teeth[i]),null,Transform2D(phases[i],center),color)
+		draw_circle(center,radius-9,INK,true,-1.,true)
+		ring(center,radius-14,color)
+		draw_circle(center+Vector2.from_angle(phases[i])*(radius-12),3.5,WHITE,true,-1.,true)
+		label(center.x-22,207,str(teeth[i]),16,WHITE,true,44)
+		label(center.x-22,219,"teeth",11,FAINT,false,44)
+		var x := 28+145*i
+		label(x,290,"%.1f rpm"%(rpm*s.gearing(slot) if i else rpm),16,color,false,145)
+		label(x,309,"Output" if i else "Input",14,FAINT,false,145)
+	label(23,335,"Lift torque up to %.1f N·m"%s.drum_capacity(1,slot),16,WHITE,false,301)
+	draw_line(Vector2(39,347),Vector2(308,347),EDGE,1)
+	var next := not next_build(s,1).is_empty()
+	label(39,369,"From now",14,FAINT)
+	for i in 2:
+		var path = lift_paths[0][i]
+		var other = lift_paths[0][1-i]
+		var x := 132+i*90
+		label(x,369,PAIRS[i],14,GOLD if i==slot-1 else FAINT,false,90)
+		for row in (2 if next else 1):
+			var y := 392+row*22
+			var t: float = path.ready if row else path.finish
+			var best: bool = t+.05<(other.ready if row else other.finish)
+			if not i: label(39,y,"Fund Spires" if row else "Terraces",14,WHITE)
+			label(x,y,duration_text(t) if is_finite(t) else "—",14,MINT if best else WHITE,false,90)
 
 func roller_reward(s,region: int,stage: String) -> String:
 	var job: Dictionary = s.jobs[region+3]
