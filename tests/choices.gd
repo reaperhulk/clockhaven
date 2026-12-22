@@ -1115,8 +1115,70 @@ func check_window(site: int, late := false):
 		assert(s.projects[4]==2)
 	game.free()
 
+# The two Windmill routes meet here. Follow the guide at normal
+# camera framing, first planning, then funding the same fitting.
+func check_returns():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	for j in 5:
+		var s = preload("res://kingdom.gd").new()
+		game.state = s
+		s.muted = true
+		s.levels = [3,1 if j==0 else 2,maxi(0,j-1),0]
+		s.projects = [3,3 if j>=2 else 0,0,0,0]
+		s.brass = 2
+		game.hud.timer = 0
+		game.island.populate(s)
+		game.fly_to(0)
+		settle()
+		game._process(.1)
+		var site: int = [1,2,2,2,3][j]
+		assert(s.return_site()==site and s.available(site))
+		var price: int = s.cost(site)
+		var title := "%s   •   %d brass"%[s.next_goal(),price]
+		assert(ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x<=475,title)
+		var start: Vector2 = game.screen_point(game.bench_source()).round()
+		var end: Vector2 = game.screen_point(game.mount_point(site)).round()
+		assert(game.mount_at(end)==site)
+		var path: PackedVector2Array = game.hud.first_fit_path()
+		assert(path.size()==2 and path[0].direction_to(path[1]).dot(start.direction_to(end))>.999)
+		await photo("return-%d"%j)
+		if gallery:
+			assert(game.hud.pins.has(site))
+			assert(not game.hud.pins[site].grow(5).has_point(end))
+		for paid in [false,true]:
+			if paid: s.brass = price
+			button(start,true)
+			assert(game.placing)
+			move(start.lerp(end,.32).round())
+			game._process(0.)
+			if not paid and j==1: await photo("return-carry")
+			move(end)
+			game._process(0.)
+			if not paid and j in [1,4]: await photo("return-fit-%d"%j)
+			button(end,false)
+			assert(s.return_site()==-1)
+			if paid: assert(s.jobs.has(site))
+			else:
+				assert(s.workshop_order==site)
+				s.cancel_order()
+				assert(s.return_site()==site)
+		if j==2:
+			s.projects[1] = 1
+			s.jobs.clear()
+			assert(s.return_site()==-1)
+	game.free()
+
 func run():
 	if gallery: DirAccess.make_dir_recursive_absolute(gallery)
+	if OS.get_cmdline_user_args().is_empty() or "--returns" in OS.get_cmdline_user_args():
+		await check_returns()
+	if "--returns" in OS.get_cmdline_user_args():
+		print("PASS: returns")
+		quit()
+		return
 	if OS.get_cmdline_user_args().is_empty() or "--terraces" in OS.get_cmdline_user_args():
 		await check_terraces()
 		await check_sunwheel_rim()

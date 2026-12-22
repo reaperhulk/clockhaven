@@ -1116,6 +1116,15 @@ func sunwheel_outcomes() -> Array[Vector3]:
 		trial.levels[id] -= 1
 	return result
 
+# The workshop that can open the next district after a return flight.
+# Leave active plans, side jobs and the two opening routes alone.
+func return_site() -> int:
+	if levels[3] or not complete(1) or not jobs.is_empty() or planned_job()>=0: return -1
+	if levels[1]<2: return 1
+	if not levels[2]: return 2
+	if not complete(2): return -1
+	return 2 if levels[2]<3 else 3
+
 func next_goal() -> String:
 	if not levels[0]: return "Wind for your first Gearmill"
 	if levels[0] < 2: return "Upgrade the Gearmill to Lv. 2"
@@ -1123,11 +1132,11 @@ func next_goal() -> String:
 	if not levels[1]: return "Build the Brassworks"
 	if not region_open(1): return "Sunwheel   •   Gearmill 3 or Brassworks 2"
 	if projects[0] < 3: return "Sunwheel  •  "+PROJECTS[0][projects[0]]
-	if levels[1] < 2: return "Upgrade the Brassworks to Lv. 2"
+	if levels[1] < 2: return "Brassworks 2 unlocks the Skyport"
 	if not levels[2]: return "Skyport opens Starwatch"
 	if projects[1] < 3: return "Starwatch  •  "+PROJECTS[1][projects[1]]
-	if levels[2] < 3: return "Skyport Lv. 3 opens sky lanes"
-	if not levels[3]: return "Restore the Great Bell"
+	if levels[2] < 3: return "Skyport %d / 3   •   Unlock the Great Bell"%levels[2]
+	if not levels[3]: return "Great Bell → Tideforge + Cloudspire"
 	if not complete(3) and not complete(4): return "Explore Tideforge or Cloudspire"
 	for i in range(3,6):
 		if not complete(i): return REGIONS[i]+"  •  "+PROJECTS[i-1][projects[i-1]]

@@ -50,6 +50,16 @@ func run():
 		game._process(0)
 		game.automatic = false
 		game.hud.mouse = Vector2.ZERO
+		if stage>=2:
+			# At home the next Skyport fitting stays visible. Optional
+			# upgrade prices must appear at their own projected sockets.
+			for site in [0,1]:
+				game.hud.mouse = game.screen_point(game.mount_point(site))
+				game.hud.queue_redraw()
+				await process_frame
+				assert(game.hud.pins.has(site))
+				assert(is_same(game.hud.target(game.hud.pins[site].get_center()),site))
+			game.hud.mouse = Vector2.ZERO
 		for direction in [1,-1]:
 			game.hud.pins.clear()
 			for pitch in [0.28,0.35,0.51,0.68,0.82,0.99,1.09,1.25,1.40]:
@@ -63,6 +73,9 @@ func run():
 					game.hud.queue_redraw()
 					await process_frame
 					check_frame()
+					if stage>=2:
+						assert(game.hud.pins.has(2),"Lost the next fitting during orbit")
+						assert(not game.hud.pins.has(0) and not game.hud.pins.has(1))
 		if stage<2:
 			assert(seen-before>95*hz,"Workshop choices hidden during orbit")
 	game.pitch = 1.09
@@ -75,7 +88,6 @@ func run():
 			game.hud.queue_redraw()
 			await process_frame
 			if frame>hz*0.75: assert(game.hud.pins==prior,"Stationary prices drifted")
-	assert(seen>=500*hz,"Prices disappeared")
 	assert(peak<maxf(26,2100.0/hz),"Sudden price jump of %f pixels" % peak)
 	print("PASS: orbit labels | ",hz," Hz | ",seen," prices | largest step ",peak," px")
 	if hz==60: await check_lifts()

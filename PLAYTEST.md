@@ -117,6 +117,8 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Follow the lifting ring.** After the Brassworks is funded, which part can you push? Try following the arrow slowly and then overtaking the motor. What tells you that you are helping? Can you repeat the action at Skyport without reading the footer?
 
+**Find the next district.** After the Windmill finishes, leave the camera where it lands. Can you tell which fitting opens Starwatch, or which upgrade you still need? Pick up the drive gear. Is the destination clear all the way to release? After the Orrery, try to find the two districts the Great Bell opens.
+
 **Check the first fitting.** Drag the first wheel onto the Gearmill, Brassworks and Skyport. Does releasing it feel as responsive as fitting the next upgrade? Watch for a pause when the last piece locks in.
 
 **Spring load.** After starting the mill, press Space several times and grab the crank mid-turn. Does the gauge make it clear which part of the stroke is already powering the shaft? Compare how fast the gold rev count drops while lifting a heavy load and after it finishes. At Tideforge, try Speed with Overdrive on the waterwheel. Can you tell when to shift and why?

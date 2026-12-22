@@ -443,6 +443,10 @@ func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO,
 		# Leave the finished landmark visible. Lead outwards unless the
 		# window edge forces the label back towards the map.
 		var side := -1 if p.x<640 else 1
+		if outboard and is_same(id,3):
+			# Lead away from the moving airship. Use its fixed mooring
+			# so that a passing balloon cannot flip the price tag.
+			side = -1 if game.screen_point(game.state.PLOTS[2]).x>p.x else 1
 		var gap := clampf(1740/game.zoom,75,140) if outboard else minf(140,radius*1.5)
 		if minf(p.x,1280-p.x)<gap+w+10: side = -side
 		rect.position.x = p.x+gap if side>0 else p.x-gap-w
@@ -870,11 +874,15 @@ func clockwise_arrow(center: Vector2, radius: float, angle: float, travel := 0.0
 		draw_polyline(head,INK,2,true)
 		click_marker(stop)
 
+func recommended_site(s) -> int:
+	var partner: int = s.sunwheel_partner()
+	return partner if partner>=0 else s.return_site()
+
 # Point from the pickup rim to the real socket, leaving both gear faces
 # clear. The first two fits teach installation and then planning.
 func first_fit_path(carry := false) -> PackedVector2Array:
 	var s = game.state
-	var partner: int = s.sunwheel_partner()
+	var partner: int = recommended_site(s)
 	if (s.levels[0]>1 and partner<0 and mill_visit<=0) or game.island.taps_pending(): return []
 	var id := maxi(0,partner)
 	if carry:
@@ -888,6 +896,7 @@ func fit_path(id: int,carry: bool) -> PackedVector2Array:
 	var end: Vector2 = game.screen_point(game.mount_point(id))
 	var safe := Rect2(16,120,1248,569)
 	if not safe.has_point(start) or not safe.has_point(end): return []
+	if game.mount_at(end)!=id: return []
 	var axis := start.direction_to(end)
 	var gap: float = game.drop_radius(id,axis)
 	# At a low angle the pickup target shrinks to clear the socket,
@@ -911,7 +920,7 @@ func first_fit_guide(carry := false):
 	if path.is_empty(): return
 	fit_arrow(path,carry)
 	if not carry and not game.state.starting():
-		var id := maxi(0,game.state.sunwheel_partner())
+		var id := maxi(0,recommended_site(game.state))
 		socket_outline(placement_outline(id),false,game.state.brass>=game.state.cost(id))
 
 func fit_arrow(path: PackedVector2Array,carry: bool):
@@ -3235,6 +3244,7 @@ func world():
 	choice_cues.clear()
 	# A stationary pointer often rests on the center gear when a lift ends.
 	# Wait for deliberate movement before opening the route comparison.
+	var destination: int = s.return_site() if not game.region else -1
 	var stage: int = s.levels[1] if s.sunwheel_choice() else -1
 	if stage!=choice_stage:
 		choice_stage = stage
@@ -3305,9 +3315,9 @@ func world():
 							choice_cue(s,i)
 							continue
 						var occupied: bool = live>=0 or s.workshop_order>=0
-						var hover: bool = (occupied or s.region_open(5)) and s.levels[i]>0
+						var hover: bool = (occupied or s.region_open(5) or (destination>=0 and i!=destination)) and s.levels[i]>0
 						pin(pos+Vector3.UP*h,workshop_pin(s,i),i,s.brass>=s.cost(i),
-							game.screen_point(game.mount_point(i)),maxf(32,1500/game.zoom) if hover else 0.0,i==2 and s.levels[2]>0)
+							game.screen_point(game.mount_point(i)),maxf(32,1500/game.zoom) if hover else 0.0,(i==2 and s.levels[2]>0) or (i==3 and destination==3))
 			for i in range(1,6):
 				if s.region_open(i):
 					if s.jobs.has(i+3) and (game.panning or (game.dragging and game.moved and not game.winding)):
@@ -3362,6 +3372,8 @@ func world():
 	var help := stroke_tip(s) if s.starting() else "Drag the drive gear onto a site   •   Fit early to plan"
 	if s.starting() and game.island.taps_pending() and game.island.starter_slack(s)>0.0001:
 		help = "Turn clockwise to catch the ratchet   •   Your progress is held"
+	if destination>=0:
+		help = "Drag the drive gear to the ring   •   Fit early to plan"
 	if s.sunwheel_choice() and not game.region:
 		goal = "Either upgrade opens Sunwheel" if s.levels[1] else "Sunwheel   •   Fit two gears, one or both at Brassworks"
 		help = "Drag the center gear to either site   •   Hover over it to compare"
@@ -3529,6 +3541,8 @@ func world():
 			help = "Drag the center to build   •   Turn the rim to lift the airship"
 		elif s.seated[2]>0 and s.jobs.is_empty():
 			help = "Airship held at %d%%   •   Turn the roof wheel to continue" % hand_percent(2)
+		elif destination==2:
+			help = "Drag to the roof to fit   •   Turn its wheel to lift the airship"
 		elif s.levels[2]<3 and s.jobs.is_empty():
 			help = "Turn the copper wheel on the Skyport roof to raise the airship"
 	if not game.region and not game.inspecting and s.workshop_order<0 and not game.pushing_roof:
@@ -3572,6 +3586,9 @@ func world():
 				var preview := workshop_return(s,site)
 				goal = preview[0]
 				help = preview[1]
+				if site==destination:
+					goal = "%s   •   %d brass"%[s.next_goal(),s.cost(site)]
+					help = "Drag the drive gear here   •   +%s brass/s"%amount(s.gain(site))
 	if game.roof_focused and live<0 and s.planned_job()<0:
 		help = "F to return to the drive   •   Drag a gear to your next site" if game.map_origin.auto and game.offer_driver() else "F for previous view   •   R for city overview"
 	if free_wheel and (game.seating==2 or game.on_socket(mouse) or game.focused_workshop==2):
@@ -3611,10 +3628,15 @@ func world():
 			if mount==0 and s.levels[0]:
 				goal = "Gearmill   •   %d brass   •   +%s/s   •   %s max" % [price,amount(gain),mill_reward(s)]
 			help = "Release to fit   •   Move away to cancel" if price<=s.brass else ("Replace plan" if s.planned_job()>=0 and s.workshop_order!=mount else "Release to plan")+"   •   %d more brass" % ceili(price-s.brass)
+			if mount==destination:
+				goal = "%s   •   %d brass"%[s.next_goal(),price]
 			var tint := MINT if price<=s.brass else GOLD
 			if mount in [1,2] and not s.levels[mount]:
 				var feed = game.island.feeds[mount]
 				draw_dashed_line(game.screen_point(feed[0].global_position),game.screen_point(feed[4].move_toward(feed[5],game.island.BEARING_RADIUS-game.island.FEED_INSET)),tint,2.0,6.0,true,true)
+		elif destination>=0:
+			goal = s.next_goal()
+			help = "Drop on the ring to build" if s.brass>=s.cost(destination) else "Drop on the dashed ring to plan"
 		elif s.sunwheel_partner()>=0:
 			var other: int = s.sunwheel_partner()
 			goal = "Fit %s next   •   %d brass"%[s.NAMES[other],s.cost(other)]
