@@ -10,6 +10,7 @@ const COST := 65000000
 const WIDE := 1.5
 const FIRST_DRUM := 3
 const PICKUP := .25
+const LENDING := 5
 
 static func open(s) -> bool:
 	return s.Post.Music.count(s)==78
@@ -79,6 +80,13 @@ static func cue(s) -> float:
 		if stage(s)==0 and s.fleet.line.k==1: return .68
 		if stage(s)==1 and power(s)==0: return .54
 	return .5 if staging(s) else .8
+
+# The extra reminder belongs to the drum, not the normal queue ring.
+static func loan_cue(s) -> float:
+	if active(s) and site(s)!=SIZE-1:
+		if loan(s) and not wide(s): return .45
+		if stage(s)==0 and lender(s)>=0: return .62
+	return cue(s)
 
 static func queued(s) -> bool:
 	return active(s) and s.fleet.line.has("next")
@@ -295,9 +303,24 @@ static func seal_pair(n: int,plinth: int) -> int:
 static func wide(s) -> bool:
 	return active(s) and s.fleet.line.has("pickup")
 
+# Five seals open the lending rack. The previous station lends its
+# sleeve only to this gallery, even if our own is already on the plinth.
+static func lender(s) -> int:
+	var n := site(s)-1
+	if n<0 or stars(s)<LENDING or missed(s,n): return -1
+	return n
+
+static func loan(s) -> bool:
+	if not active(s) or stage(s)!=1: return false
+	# A refit during winding must not retroactively free a local sleeve.
+	if wide(s): return s.fleet.line.get("sleeve",-1)!=1
+	return lender(s)>=0
+
 static func available(s) -> bool:
+	if not active(s) or wide(s) or site(s)<FIRST_DRUM: return false
+	if loan(s): return true
 	# The second cable occupies the sleeve groove until the bell seats.
-	return active(s) and site(s)>=FIRST_DRUM and not s.fleet.line.has("sleeve") and not (stage(s)==0 and bell(s,site(s)))
+	return not s.fleet.line.has("sleeve") and not (stage(s)==0 and bell(s,site(s)))
 
 static func load_at(s) -> float:
 	var n := maintenance(s)
@@ -316,12 +339,16 @@ static func drum_preview(s,large: bool) -> Vector3:
 	var rpm: float = s.Honey.forecast(s,gear,extra).z*s.Rime.ratio(s)*ratio(s,k) if s.couplings[4] else 0.
 	return Vector3(rpm,load,60.*turns(s)*(1.-progress(s))/(rpm*factor) if rpm>0. else INF)
 
-static func widen(s) -> bool:
+static func widen(s,queue_beacon := false) -> bool:
 	if not available(s) or progress(s)<PICKUP or progress(s)>=1.: return false
 	if drum_preview(s,true).x<=0.: return false
+	if queue_beacon:
+		if not loan(s): return false
+		# Exactly one pair can reach the beacon from this live gallery.
+		if not prepare(s,target(site(s))-next_power(s)+1): return false
 	var w: Dictionary = s.fleet.line
+	if not loan(s): w.sleeve = stage(s)
 	w.pickup = s.Honey.travel(s)-w.start
-	w.sleeve = stage(s)
 	s.Honey.tune(s)
 	return true
 

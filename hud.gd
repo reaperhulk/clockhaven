@@ -4400,7 +4400,7 @@ func controls_menu():
 			else:
 				advice = [
 					"From station four, pull the turning hub outward after 25% lift. Release inside the gold ring to cancel.",
-					"One wide drum per station pulls 50% more cable per turn and needs 50% more torque. Compare times first."]
+					"Wide needs 50% more torque. At five seals, drag Borrow from the gallery to queue a beacon in one move."]
 				control_section(670,175,"Crown Line",[
 					["Pull ring ← / ↓ / →","Slow / Direct / Fast"],
 					["Tap pair / again","Preview torque / cancel"],

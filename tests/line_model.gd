@@ -331,6 +331,47 @@ func check_reservation(s):
 	assert(L.count(loaded)==18 and L.stars(loaded)==6 and not L.queued(loaded))
 	assert(not loaded.fleet.line.has("plan"))
 
+func check_loan(s):
+	assert(L.site(s)==6 and L.stage(s)==1 and L.lender(s)==5)
+	assert(L.loan(s) and not L.widen(s,true))
+	while L.progress(s)<L.PICKUP: s.advance(.25)
+	var paused = s.simulation_copy()
+	paused.couplings[4] = 0
+	assert(not L.widen(paused,true) and not L.queued(paused))
+	# A late seal cannot reclaim a sleeve already fitted locally.
+	var repair = s.simulation_copy()
+	var parts := L.installed(repair,5)
+	assert(parts==[0,1,1])
+	repair.fleet.line.parts[16] = 2
+	repair.fleet.line.parts[17] = 0
+	repair.fleet.line.stars -= 1
+	assert(L.stars(repair)==5 and L.lender(repair)<0)
+	assert(not L.widen(repair,true) and not L.queued(repair))
+	var early = repair.simulation_copy()
+	assert(L.refit(early,5,parts) and L.loan(early))
+	assert(L.widen(repair) and L.refit(repair,5,parts))
+	assert(not L.loan(repair) and repair.fleet.line.sleeve==1)
+	var before := L.progress(s)
+	var own = s.simulation_copy()
+	assert(L.widen(own) and not L.queued(own) and L.loan(own))
+	assert(L.widen(s,true) and L.queued(s) and L.loan(s))
+	assert(s.save_game()==OK)
+	var saved = preload("res://kingdom.gd").new()
+	saved.restore(0.)
+	assert(L.loan(saved) and L.queued(saved) and L.wide(saved))
+	var slot = saved.couplings[4]
+	saved.couplings[4] = 0
+	saved.advance_offline(180.)
+	assert(is_equal_approx(before,L.progress(saved)))
+	saved.couplings[4] = slot
+	for tick in 300:
+		if L.stage(s)==2: break
+		s.advance(.25)
+	assert(L.stage(s)==2 and not L.wide(s) and L.available(s))
+	saved.advance_offline(180.)
+	s.advance_offline(180.)
+	assert(L.count(saved)==21 and saved.fleet.line==s.fleet.line)
+
 func _initialize():
 	combinations()
 	var menu = preload("res://chapters.gd").new()
@@ -355,6 +396,8 @@ func _initialize():
 					if L.legal(s,pair): forecast(s,pair)
 			if i in [9,10,11,14] and not seal: check_drum(s.simulation_copy())
 			if i==3 and not seal: check_live_save(s.simulation_copy())
+			if i==13 and seal: assert(not L.loan(s))
+			if i==19 and seal: check_loan(s.simulation_copy())
 			if seal and i%3==2: check_neighbour(s,i)
 			var start := total
 			if i==1 and seal:

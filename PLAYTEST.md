@@ -2,6 +2,12 @@
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
+## Crown Line
+
+1. After five seals, watch the next gallery rise. Which station can lend a drum? Can you borrow one and reserve the beacon in a single drag?
+2. Try again on a later gallery, this time without reserving the beacon. Compare the load and time preview. Did you know which action costs 65M and which leaves your own drum available?
+3. Miss a seal and see if you can get the loan back before the next gallery finishes. Did this change how you chose the plinth gears?
+
 ## Eastworks and Twinfalls
 
 1. After Sunburst, start a street without the controls guide. Can you buy a whole branch with a single drag? When both hoists become available, what would make you leave them separate?

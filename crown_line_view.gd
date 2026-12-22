@@ -508,6 +508,9 @@ func sync_drum(map,s):
 	drum.transform = gear.transform
 	drum.visible = gear.visible
 
+func drum_badge(center: Vector2) -> Rect2:
+	return Rect2(center+Vector2(-61.,-79.),Vector2(122,32))
+
 func drum_overlay(v,h,s):
 	if not L.active(s) or scouting or L.site(s)<L.FIRST_DRUM: return
 	var center := drum_point(v,h.game)
@@ -527,13 +530,14 @@ func drum_overlay(v,h,s):
 		if cursor.distance_to(center)>5: h.game.north.arrow(h,center,cursor,GOLD)
 	if not pulling and not over:
 		if open:
-			var badge := center+Vector2(-61.,-79.)
+			var badge := drum_badge(center).position
 			h.panel(badge.x,badge.y,122,32,h.INK,tint,10)
-			h.label(badge.x,badge.y+22,"Pull outward",15,tint,true,122)
+			h.label(badge.x,badge.y+22,"Borrow %02d"%(L.lender(s)+1) if L.loan(s) else "Pull outward",15,tint,true,122)
 		return
 	var normal := L.drum_preview(s,false)
 	var large := L.drum_preview(s,true)
 	var hint := "Pull past the gold ring" if pulling else "One wide drum per station"
+	if L.loan(s): hint = "From %02d   •   Keeps your drum"%(L.lender(s)+1) if not s.fleet.line.has("sleeve") else "Lent by station %02d"%(L.lender(s)+1)
 	if not open: hint = "Ready at 25% lift"
 	elif pulling and cursor.distance_to(center)>=PULL: hint = "Release for 1.5× cable per turn"
 	if large.x<=0.: hint = "Drive stopped" if not s.couplings[4] else "Not enough torque"
@@ -563,6 +567,10 @@ func shaft_choice(s,p: Vector2) -> int:
 	for k in 3:
 		if delta.normalized().dot(DIRECTIONS[k])>.72 and L.legal(s,k): return k
 	return -1
+
+func drum_hit(v,g,p: Vector2) -> bool:
+	var center := drum_point(v,g)
+	return center.distance_to(p)<=38. or drum_badge(center).has_point(p)
 
 func press(v,g,p: Vector2) -> bool:
 	v.held = 91
@@ -602,7 +610,8 @@ func press(v,g,p: Vector2) -> bool:
 			var j := nearest(v,g,p,false)
 			if j>=0: held = 5+j
 	elif REFIT.has_point(p) and latest_missed(g.state)>=0: held = 66
-	elif not scouting and L.available(g.state) and L.progress(g.state)>=L.PICKUP and drum_point(v,g).distance_to(p)<=38.:
+	elif not scouting and L.available(g.state) and L.progress(g.state)>=L.PICKUP and drum_hit(v,g,p):
+		grip = p
 		held = DRUM
 	elif route_available(g.state) and route_hit(v,g,p):
 		held = 65
@@ -669,9 +678,14 @@ func release(v,g,p: Vector2):
 		return
 	if pressed_pair!=L.count(s) or L.count(s)==L.SIZE*3: return
 	if pick==DRUM:
-		if drum_point(v,g).distance_to(p)>=PULL and L.widen(s):
+		if grip.distance_to(p)<12. or drum_point(v,g).distance_to(p)<PULL: return
+		var combine: bool = L.loan(s) and not L.queued(s) and socket(v,g).distance_to(p)<=52.
+		if L.widen(s,combine):
+			selected = -1
 			g.play_sound(g.LATCH,-8.)
 			g.save()
+		elif combine:
+			notice = "Need 65M brass   •   Pull away from the socket to borrow alone" if s.brass<L.COST else "Check torque before borrowing"
 		return
 	if pick==66 and REFIT.has_point(p):
 		var n := latest_missed(s)
@@ -806,7 +820,8 @@ func overlay(v,h) -> Array:
 		var tint: Color = MINT if held==66 or REFIT.has_point(h.mouse) else GOLD
 		h.panel(REFIT.position.x,REFIT.position.y,REFIT.size.x,REFIT.size.y,h.INK,tint,12)
 		h.label(1033,214,"Refit   •   %02d"%(missed+1),17,tint,true,157)
-		h.label(1033,243,"+60 trade",16,MINT,false,157)
+		var unlock := missed==n-1 and j<2 and L.stars(s)+1>=L.LENDING and not (j==1 and L.wide(s))
+		h.label(1033,243,"+60 & drum" if unlock else "+60 trade",16,MINT,false,157)
 	var aim := socket(v,g) if L.next_stage(s)<3 else Vector2.ZERO
 	var p := L.progress(s)
 	if live:
@@ -814,7 +829,13 @@ func overlay(v,h) -> Array:
 		var rpm: float = s.Honey.rpm(s)*s.Rime.ratio(s)*L.ratio(s,k)
 		var turns := L.revolutions(s)
 		help = "%.1f / %.1f turns   •   %.1f rpm   •   %.2f N·m at hive"%[turns,L.stroke(s)*L.turns(s)/L.travel(s),rpm,L.load_at(s)]
-		if L.wide(s): help = "Wide   •   "+help
+		if L.loan(s) and not L.wide(s):
+			title = "Station %02d lends a wide drum   •   Gallery only"%(L.lender(s)+1)
+		elif j==0 and L.lender(s)>=0:
+			title = "Next gallery   •   Borrow a wide drum from %02d"%(L.lender(s)+1)
+		elif j==0 and L.stars(s)<L.LENDING and n>=L.FIRST_DRUM:
+			title = "Earn %d seals to borrow gallery drums   •   %d / %d"%[L.LENDING,L.stars(s),L.LENDING]
+		if L.wide(s): help = ("From %02d"%(L.lender(s)+1) if L.loan(s) else "Wide")+"   •   "+help
 		if L.bell(s,n) and j==0: title = "Raising bell   •   +%d trade when seated"%L.bell_pay(n)
 		if L.bell(s,n) and j==1: title = "Bell seated   •   +%d trade   •   Line +%d"%[L.bell_pay(n),L.reward(s)]
 		if rpm<=.001: help = "Drive stopped   •   Try Reduction"
@@ -822,6 +843,14 @@ func overlay(v,h) -> Array:
 		h.panel(302,y-9,676,18,h.INK,h.EDGE,9)
 		h.draw_line(Vector2(323,y),Vector2(957,y),h.EDGE,8.,true)
 		h.draw_line(Vector2(323,y),Vector2(323+634*p,y),MINT,8.,true)
+		if j<2 and not L.queued(s) and L.lender(s)>=0 and (j==0 or not L.wide(s)):
+			var mark := L.loan_cue(s)
+			var x := 323.+634.*mark
+			var color: Color = GOLD if p>=mark else MINT
+			h.draw_line(Vector2(x,y-7),Vector2(x,y+7),color,3.,true)
+			var caption := "Queue gallery" if j==0 else "Borrow + queue"
+			h.panel(x-72,y-41,144,29,h.INK,color,10)
+			h.label(x-72,y-21,caption,15,color,true,144)
 		h.draw_circle(Vector2(323+634*p,y),8.,GOLD,true,-1.,true)
 	drum_overlay(v,h,s)
 	var pulling_drum := held==DRUM and pressed_pair==L.count(s)
@@ -876,6 +905,7 @@ func overlay(v,h) -> Array:
 				h.label(pos.x-54,pos.y+6,L.NAMES[k],16,tint,true,108)
 		else:
 			var hint := ("Tap to queue" if live else "Tap to fit") if single>=0 or selected>=0 else "Pull to queue" if cue else "Pull ring"
+			if pulling_drum and L.loan(s): hint = "Queue 65M"
 			h.panel(aim.x-48,aim.y-16,96,32,INK,rim,11)
 			h.label(aim.x-48,aim.y+6,hint,15,rim,true,96)
 		if step==2 and L.next_power(s)==L.seal(upcoming) and upcoming<5:
@@ -906,7 +936,8 @@ func overlay(v,h) -> Array:
 					h.label(x,253,saving,16,MINT if row.y>.05 else h.FAINT,false,238)
 				var duration := "~%.0f s"%seconds if is_finite(seconds) else "Drive stalls"
 				title = "3 lifts   •   %s   •   195M brass   •   +126 trade"%duration
-				help = " → ".join([L.NAMES[gears[0]],L.NAMES[gears[1]],L.NAMES[gears[2]]])+"   •   One wide drum at 25%"
+				var extra := "Gallery loan + own drum" if upcoming==n and L.lender(s)>=0 else "Wide drum at 25%"
+				help = " → ".join([L.NAMES[gears[0]],L.NAMES[gears[1]],L.NAMES[gears[2]]])+"   •   "+extra
 		if held==COPY or (held in range(3) and L.legal(s,held)):
 			h.draw_line(g.north.pointer,aim,Color(GOLD,.8),3.,true)
 			h.draw_circle(g.north.pointer,17.,GOLD,false,4.,true)
@@ -936,6 +967,18 @@ func overlay(v,h) -> Array:
 			if k==choice:
 				title = ("Queue " if live else "Fit ")+L.PART[step]+"   •   65M brass   •   +%d trade"%(82 if step==2 and stamp else 22)
 				help = "After fitting   •   North shaft %.2f of %.2f N·m"%[forecast.z,forecast.w] if s.couplings[4] else speed
+	if L.loan(s) and not L.wide(s) and not L.queued(s) and (pulling_drum or (held==-1 and selected<0)):
+		if pulling_drum and g.north.pointer.distance_to(aim)<=52.:
+			var k := L.target(n)-L.next_power(s)+1
+			var tip := "Release to borrow and queue %s for 65M brass"%L.NAMES[k]
+			if s.brass<L.COST: tip = "Need 65M brass   •   Pull away from the socket to borrow alone"
+			elif L.drum_preview(s,true).x<=0.: tip = "Not enough torque   •   Release to cancel"
+			return [title,tip]
+		if pulling_drum: return [title,"Release past gold to borrow   •   On the beacon, also queue its gears for 65M"]
+		if L.progress(s)>=L.PICKUP and not notice:
+			return [title,"Drag Borrow to the beacon ring to widen and queue for 65M"]
+	if pulling_drum and L.loan(s):
+		return [title,"Release beyond gold to borrow for this gallery   •   Release inside to cancel"]
 	if pulling_drum:
 		return [title,"One wide drum per station   •   Release inside the ring to cancel"]
 	return [title,notice if notice else help]

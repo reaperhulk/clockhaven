@@ -18,7 +18,10 @@ func run():
 		assert(gaps.all(func(gap): return gap[0]<30.) and elapsed-released<30.)
 		var excess := maxf(0.,elapsed-released-15.)
 		for gap in gaps: excess += maxf(0.,gap[0]-15.)
-		if sleeve: assert(excess<330. and elapsed<2570.)
+		if "--borrow" in OS.get_cmdline_user_args():
+			assert(sleeve and excess<205. and elapsed<2470.)
+			assert(gaps.all(func(gap): return gap[0]<27.) and elapsed-released<27.)
+		elif sleeve: assert(excess<330. and elapsed<2570.)
 		else: assert(excess<610. and elapsed<2750.)
 	report("crown_line")
 	report_captures()

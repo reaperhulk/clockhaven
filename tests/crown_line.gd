@@ -23,30 +23,47 @@ func refit(t,d,v,n: int):
 	t.settle()
 	assert(d.tuning<0 and not d.wide and not L.missed(s,n) and L.active(s))
 
-func drum(t,d,v,record: bool):
+func drum(t,d,v,record: bool,combine := false):
 	var s = t.game.state
 	var g = t.game
 	t.settle()
 	var p: Vector2 = d.drum_point(v,g)
-	var end := p+Vector2.RIGHT*92.
+	var end: Vector2 = d.socket(v,g) if combine else p+Vector2.RIGHT*92.
+	if combine:
+		assert(end.distance_to(p)>d.PULL)
+		if record:
+			var poor = s.simulation_copy()
+			poor.brass = L.COST-1
+			assert(not L.widen(poor,true) and not L.queued(poor) and not L.wide(poor))
 	var id := L.count(s)
 	assert(Rect2(80,196,1100,344).has_point(p),str([p,id]))
-	if record:
+	if record and (not combine or OS.get_environment("NORTH_SHOTS")):
 		t.pull(p,p+Vector2.RIGHT*46.)
 		assert(not L.wide(s))
-	t.click(p,true,false)
+	var grip: Vector2 = d.drum_badge(p).get_center() if combine and id%2==0 else p
+	if combine and record and OS.get_environment("NORTH_SHOTS"):
+		t.pull(grip,grip)
+		assert(not L.wide(s) and not L.queued(s))
+	t.click(grip,true,false)
 	assert(d.held==d.DRUM,str([p,id,d.held]))
 	t.move_to(end)
 	t.wait_for_drive(t.decision)
 	assert(id==L.count(s))
+	var funds: float = s.brass
 	var angle: float = d.drum.rotation.y
 	var start := L.progress(s)
 	var turns := L.revolutions(s)
 	var load := L.load_at(s)
 	var after := L.drum_preview(s,true)
-	if record: await t.capture("drum-preview-"+str(L.stage(s)))
+	if record: await t.capture("loan-preview" if combine else "drum-preview-"+str(L.stage(s)))
 	t.click(end,false,false)
 	assert(L.wide(s) and not L.widen(s))
+	if combine:
+		assert(L.queued(s) and s.brass==funds-L.COST)
+		assert(s.fleet.line.next==L.target(L.site(s))-L.next_power(s)+1)
+		if record:
+			var refund = s.simulation_copy()
+			assert(L.cancel(refund) and refund.brass==funds and L.wide(refund))
 	assert(is_equal_approx(L.load_at(s),load*L.WIDE))
 	assert(is_equal_approx(start,L.progress(s)) and is_equal_approx(turns,L.revolutions(s)))
 	assert(is_equal_approx(s.Honey.forecast(s,s.Honey.gear(s)).z*s.Rime.ratio(s)*L.ratio(s,s.fleet.line.k),after.x))
@@ -56,7 +73,7 @@ func drum(t,d,v,record: bool):
 	var moved := absf(angle_difference(angle,d.drum.rotation.y))
 	assert(absf(moved-TAU*delta)<.0003,str([id,moved,delta*TAU]))
 	assert(d.drum.transform.is_equal_approx(d.bays[L.site(s)].pairs[L.stage(s)][1].transform))
-	if record: await t.capture("drum-wide-"+str(L.stage(s)))
+	if record: await t.capture("loan-wide" if combine else "drum-wide-"+str(L.stage(s)))
 
 func play(t,from_chapter := false,early := false):
 	var use_drum: bool = t.hands_on or "--drum" in OS.get_cmdline_user_args()
@@ -85,6 +102,8 @@ func play(t,from_chapter := false,early := false):
 	var staged: bool = t.decision==1. and not t.fieldwork
 	var pending := -1
 	var sleeves := 0
+	var loans := 0
+	var borrow: bool = use_drum and "--borrow" in OS.get_cmdline_user_args()
 	for i in 126:
 		var k := pending if pending>=0 else Policy.choice(s,t.decision>1. or t.fieldwork)
 		assert(L.active(s)==(pending>=0))
@@ -98,15 +117,23 @@ func play(t,from_chapter := false,early := false):
 			if L.count(s)!=i: break
 			if i==1 and L.progress(s)>.42 and L.progress(s)<.6: await t.capture("line-hinge")
 			if staged and i%3==0 and L.progress(s)>=.12 and L.missed(s,i/3-1):
+				if borrow and i==18: await t.capture("loan-refit")
 				refit(t,d,v,i/3-1)
 				recovered += 1
 			if use_drum and L.available(s) and L.progress(s)>=L.PICKUP:
 				# Try the first two shaft positions, then save the wide
 				# drum for the longest lift at each subsequent station.
-				if i%3==mini(2,sleeves):
+				if borrow and L.loan(s) and not L.queued(s) and L.progress(s)>=L.loan_cue(s):
+					assert(L.lender(s)==i/3-1 and L.stage(s)==1)
+					if not loans: await t.capture("loan-ready")
+					await drum(t,d,v,not loans,true)
+					pending = s.fleet.line.next
+					assert(L.loan(s) and not s.fleet.line.has("sleeve"))
+					loans += 1
+				elif i%3==mini(2,sleeves):
 					await drum(t,d,v,sleeves<3)
 					sleeves += 1
-			if early and i%3<2 and not L.queued(s) and L.progress(s)>=L.cue(s):
+			if early and i%3<2 and not L.queued(s) and L.progress(s)>=(L.loan_cue(s) if borrow else L.cue(s)):
 				if i==0: await t.capture("line-cue")
 				var socket: Vector2 = d.socket(v,g)
 				for pair in [2,1,0]:
@@ -170,7 +197,8 @@ func play(t,from_chapter := false,early := false):
 		if i%3==2: t.settle()
 		if i in [2,62,125]: await t.capture("line-"+str(i))
 	if use_drum:
-		print("Wide drums ",sleeves)
+		print("Wide drums ",sleeves," | borrowed ",loans)
+		if borrow: assert(loans==L.SIZE-L.LENDING)
 		assert(sleeves==L.SIZE-L.FIRST_DRUM)
 	assert(reservations==(L.SIZE-1 if staged else 0))
 	assert(crossings==(L.STREETS.size()-1 if staged else 0) and rigged==staged)

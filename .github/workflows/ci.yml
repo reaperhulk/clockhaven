@@ -484,7 +484,7 @@ jobs:
         if: matrix.suite == 'hands-on'
         run: |
           mkdir -p "$RUNNER_TEMP/inspection/industry"
-          NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/hands-on.csv" python3 tools/check_godot.py --timeout 780 --idle-timeout 180 --expect "PASS: industrial route and automatic cams" godot --headless --script tests/industrial_route.gd -- --hands-on --pattern-card --hoists --plan-streets --link
+          NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/hands-on.csv" python3 tools/check_godot.py --timeout 780 --idle-timeout 180 --expect "PASS: industrial route and automatic cams" godot --headless --script tests/industrial_route.gd -- --hands-on --pattern-card --hoists --plan-streets --link --borrow
 
       - name: Check playtest saves, chapter entry, Delta recovery and offline deployment
         if: matrix.suite == 'saves'
@@ -691,7 +691,8 @@ jobs:
       - name: Replay Crown Line shaft gestures and reservations
         if: matrix.suite == 'chapters'
         run: |
-          XDG_DATA_HOME="$RUNNER_TEMP/line-replay" NORTH_SHOTS="$RUNNER_TEMP/inspection/crown-line" xvfb-run -a python3 tools/check_godot.py --timeout 200 --expect "PASS: Crown Line replay" godot --audio-driver Dummy --script tests/line_replay.gd -- --early --drum
+          XDG_DATA_HOME="$RUNNER_TEMP/line-rings" python3 tools/check_godot.py --timeout 160 --expect "PASS: Crown Line replay" godot --headless --script tests/line_replay.gd -- --early
+          XDG_DATA_HOME="$RUNNER_TEMP/line-replay" NORTH_SHOTS="$RUNNER_TEMP/inspection/crown-line" xvfb-run -a python3 tools/check_godot.py --timeout 200 --expect "PASS: Crown Line replay" godot --audio-driver Dummy --script tests/line_replay.gd -- --early --drum --borrow
 
       - name: Exercise chapter picker and check Duets rendering cost
         if: matrix.suite == 'chapters'
