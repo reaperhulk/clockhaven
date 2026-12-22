@@ -85,6 +85,8 @@ func continuity(s):
 	assert(not R.active(a) and not R.active(b))
 	assert(a.fleet.rain.beds==b.fleet.rain.beds and is_equal_approx(a.brass,b.brass))
 	assert(absf(a.Honey.travel(a)-b.Honey.travel(b))<.0001)
+	assert(R.queue_open(a)==R.queue_open(b))
+	if s.fleet.rain.has("pair") and not R.queue_open(s): assert(R.queue_open(a))
 	a.rewind()
 	assert(not R.open(a) and not R.count(a))
 
@@ -164,20 +166,41 @@ func join(t,n: int,k: int,orders: Array):
 	var live := R.active(s)
 	var before: Array = r.pump.duplicate()
 	var angles := [R.lift(s,0),R.lift(s,1)]
+	if not n and k==1:
+		assert(live and not R.queue_open(s))
+		assert(R.lesson(s)==Vector2i(ids[0],ids[1]))
+		await t.capture("twins")
+		t.pull(a,b.target(g,n,flower(n,0,2)))
+		assert(not r.has("pair") and s.brass==cash and not R.queue_open(s))
+	if not n and k==2:
+		assert(live and R.queue_open(s))
+		await t.capture("trained")
 	t.click(a,true,false)
 	t.move_to(z)
 	assert(b.held==b.COMPARE+ids[k%2])
 	if n==0 and k==0: await t.capture("join")
+	if n==0 and k==1: await t.capture("link")
 	if orders and n==10 and k==0: await t.capture("match")
 	if n==5 and k==1: await t.capture("lineup")
 	t.click(z,false)
 	assert(angles==[R.lift(s,0),R.lift(s,1)])
 	if live:
 		assert(r.get("pair",[])==ids and r.pump==before and s.brass==cash,str([n,ids,r.pump,b.notice]))
-		if n==5 and k==1:
-			await t.capture("queued")
+		if n in [0,5] and k==1:
+			if n==0:
+				var poor = s.simulation_copy()
+				poor.brass = R.SEED
+				R.collect(poor)
+				for j in 2: poor.fleet.rain.angles[j] = TAU*R.turns(n,before[j])
+				R.finish(poor)
+				assert(not R.active(poor) and not poor.fleet.rain.has("pair"))
+				assert(poor.brass==R.SEED and not R.queue_open(poor))
+				var fallback = s.simulation_copy()
+				fallback.fleet.rain.done = 5
+				assert(R.queue_open(fallback))
+			await t.capture("queued" if n else "learning")
 			t.pull(z,z)
-			assert(not r.has("pair") and s.brass==cash)
+			assert(not r.has("pair") and s.brass==cash and (n>0 or not R.queue_open(s)))
 			t.pull(z,a)
 			assert(r.pair==ids)
 			continuity(s)
@@ -308,7 +331,7 @@ func beds(t,start: float):
 				next_kit = -1
 				refits += 1
 				t.wait_for_drive(t.decision)
-			if not R.active(s) or (prepared and next_kit<0 and n>=5 and k<3 and not r.has("pair")):
+			if not R.active(s) or (prepared and next_kit<0 and k<3 and not r.has("pair") and (R.queue_open(s) or (n==0 and k==1))):
 				assert(k<3)
 				if R.active(s): handoffs += 1
 				await join(t,n,k,orders)
@@ -327,9 +350,12 @@ func beds(t,start: float):
 				var id: int = r.pump[j]
 				if id<0: continue
 				var p: Vector2 = b.target(g,n,id)
+				if n<2: assert(not R.can_share(s,id))
 				if R.can_share(s,id) and R.kind(n,id)<2:
+					if n==2 and sent==0: await t.capture("ridge")
 					t.pull(p,b.port(g,n,1-j))
 					assert(R.sent(s,j))
+					if n==2 and sent==0: await t.capture("relief")
 					sent += 1
 					acted = true
 				elif R.can_return(s,id) and ("--reuse" not in args or k==3 and not r.has("pair") or R.kind(n,id)==2):
@@ -343,11 +369,12 @@ func beds(t,start: float):
 				await t.capture("second")
 			move(t,t.decision if acted else 1.)
 		assert(n+1==r.done and r.beds[n]==63 and not r.has("pair"))
+		if n==2: assert(sent>0)
 		check(t)
 	if "--refit" in args:
-		assert(handoffs+refits<=50 and refits>0)
+		assert(handoffs+refits<=60 and refits>0)
 		print("Forecast refits | ",refits)
-	else: assert(handoffs==50)
+	else: assert(handoffs==60)
 	assert(total==90 and sent>0 and returns>0)
 	print("Gold pairs | ",r.get("gilded",{}).size()," | kits ",kits)
 	if gold:

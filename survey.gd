@@ -351,7 +351,14 @@ func goal(s,site: int,route: int) -> Array:
 		if not s.Honey.forecast(s,s.Honey.gear(s)).z and -1 not in rain.pump: return ["Tap a pump to brake it","Free torque for the other bank"]
 		if s.Rain.blocked(s): return ["Tap a queued bed to clear the pair","Too much load for the fitted gears"]
 		if rain.has("pair"): return ["Tap a queued bed to cancel the pair","Both start when the pumps are free"]
-		if rain.done>=5 and not rain.beds[rain.done]: return ["Drag between opposite empty beds","Queue the next pair while water flows"]
+		var lesson: Vector2i = s.Rain.lesson(s)
+		if lesson.x>=0:
+			return ["Connect both %s beds"%s.Rain.FLOWER[s.Rain.kind(rain.done,lesson.x)],"Queue for 24M to unlock all pairs"]
+		for id in rain.pump:
+			if s.Rain.can_share(s,id) and s.Rain.kind(rain.done,id)<s.Rain.kind(rain.done,rain.pump[1-id/3]):
+				var flower: String = s.Rain.FLOWER[s.Rain.kind(rain.done,id)]
+				return ["Send %s to the %s pump"%[flower,"upper" if id<3 else "lower"],"Cut the heavier lift’s load by 38%"]
+		if s.Rain.queue_open(s) and not rain.beds[rain.done]: return ["Drag between opposite empty beds","Queue the next pair while water flows"]
 		return ["Return a flower to its pump at 50%","Cut remaining load by 32% or save runoff"]
 	if site==25:
 		if s.Ballast.stalled(s): return ["Tap the gold reduction panel","Restart the shared drive"]

@@ -154,7 +154,7 @@ static func assisted(s,j: int) -> bool:
 # A single crossover pipe links the two pumps. The donor spends
 # its runoff. The charge stays with the receiving lift until it ends.
 static func can_share(s,id: int) -> bool:
-	if id not in range(6) or not active(s) or count(s)<5: return false
+	if id not in range(6) or not active(s) or count(s)<2 or not queue_open(s): return false
 	var j := id/3
 	if s.fleet.rain.pump[j]!=id or not running(s,j) or not running(s,1-j): return false
 	if sent(s,j) or returning(s,j) or s.fleet.rain.get("assist",0): return false
@@ -267,6 +267,20 @@ static func forecast(s,extra: float) -> Vector3:
 			if test.z>best.z: best = test
 	return best
 
+static func queue_open(s) -> bool:
+	return count(s)>=5 or s.fleet.get("rain",{}).get("trained",false)
+
+# Equal turns give the two clutches a common stop. Teach the queue
+# with the lightest matching lift that the current gears can drive.
+static func lesson(s) -> Vector2i:
+	if not active(s) or queue_open(s) or s.fleet.rain.has("pair"): return Vector2i(-1,-1)
+	var n := count(s)
+	for crop in 3:
+		var a := posmod(crop-n,3)
+		var b := 3+posmod(crop-n-1-n%2,3)
+		if not pairing(s,a,b): return Vector2i(a,b)
+	return Vector2i(-1,-1)
+
 # Store only bed ids. A return or gear change can invalidate the forecast
 # before the last clutch opens, so repeat every check at the handoff.
 static func pairing(s,a: int,b: int) -> String:
@@ -275,7 +289,8 @@ static func pairing(s,a: int,b: int) -> String:
 	var r: Dictionary = s.fleet.rain
 	for id in [a,b]:
 		if r.beds[r.done] & (1<<id) or id in r.pump: return "Choose two empty beds"
-	if active(s) and r.done<5: return "Finish both lifts   •   Queues open on terrace two"
+	if active(s) and not queue_open(s) and kind(r.done,a)!=kind(r.done,b):
+		return "Queue matching flowers first   •   Or wait for both pumps"
 	if s.Honey.pending(s): return "Wait for the bee to finish"
 	if s.brass<2*SEED: return "Need 24M brass for both beds"
 	if not is_finite(compare(s,a,r.kits.back(),b).w): return "Pair would stall   •   Choose a lighter bed or reduce speed"
@@ -367,5 +382,7 @@ static func finish(s):
 		var beds: Array = r.pair
 		r.erase("pair")
 		r.load = 0.
-		if connect_beds(s,beds[0],beds[1]): return
+		if connect_beds(s,beds[0],beds[1]):
+			if r.done<5 and kind(r.done,beds[0])==kind(r.done,beds[1]): r.trained = true
+			return
 	plan(s)

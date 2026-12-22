@@ -568,6 +568,8 @@ func overlay(h) -> Array:
 	var dest_id := bed_at(g,g.north.pointer) if joining else -1
 	var origin := held-COMPARE
 	var queued: Array = r.get("pair",[])
+	var lesson := Vector2i(-1,-1)
+	if held<0 and lower<0 and upper<0 and v.z>0.: lesson = R.lesson(s)
 	var spend := -1
 	if queued and held in range(20,26) and held-20 in r.pump:
 		spend = (held-20)/3
@@ -604,6 +606,8 @@ func overlay(h) -> Array:
 		for id in 6:
 			if not vacant(s,id): continue
 			var dest := target(g,n,id)
+			if lesson.x>=0 and (id==lesson.x or id==lesson.y):
+				h.panel(dest.x-44,dest.y-28,88,57,h.MINT,h.MINT,14)
 			if paired and id in [lower,upper]:
 				var rim: Color = h.MINT if pair_rpm>0 else h.GOLD
 				h.panel(dest.x-44,dest.y-28,88,57,rim,rim,14)
@@ -832,7 +836,7 @@ func overlay(h) -> Array:
 			if pick<0: footer = "Station   +%s brass / turn"%h.amount(s.North.trade_gain(s,1.4))
 		elif queued and held<0 and sharing<0 and returning<0:
 			footer = "Queued   •   Tap either queued bed to cancel"
-		elif n>=5 and held<0 and R.active(s) and not queued and not cross and not ready and forecast_id<0:
+		elif R.queue_open(s) and held<0 and R.active(s) and not queued and not cross and not ready and forecast_id<0:
 			if free_pair(s):
 				tip = "Drag between two empty beds to queue a pair"
 		if cross and held<0 and sharing<0 and returning<0 and -1 not in r.pump:
@@ -885,6 +889,23 @@ func overlay(h) -> Array:
 		elif offer and spend>=0 and R.in_range(n,comparison(s,queued[0],kit,queued[1]).z) and not R.in_range(n,comparison(s,queued[0],kit,queued[1],spend).z):
 			tip = "Keep this runoff to earn gold on the queued pair"
 			footer = "Drop away from the pumps to keep water"
+	if n<5 and not R.queue_open(s):
+		if lesson.x>=0 and forecast_id<0:
+			tip = "Drag between the two %s beds to unlock queuing"%R.FLOWER[R.kind(n,lesson.x)]
+			footer = "Link both %s beds   •   Unlock queues"%R.FLOWER[R.kind(n,lesson.x)]
+		elif queued and held<0 and not R.blocked(s) and s.brass>=2*R.SEED:
+			footer = "Unlock all pairs when this lift starts"
+		elif paired and R.active(s) and not R.pairing(s,origin,dest_id):
+			tip = "Release to queue   •   Pay 24M when the pumps stop"
+			footer = "Unlock all pairs when this lift starts"
+		elif not R.active(s) and pick<0 and held<0 and kit<0:
+			footer = "Six blooms   •   +%s brass / turn"%h.amount(s.North.trade_gain(s,1.4))
+	elif n<5 and R.active(s) and held<0 and not queued and pick<0 and forecast_id<0 and free_pair(s):
+		footer = "Queue unlocked   •   Link two opposite beds"
+		if n==1: footer = "Station 3   •   Share water at 30% growth"
+		elif r.get("assist",0): footer = "Crossflow   •   Receiving lift needs 38% less"
+		elif n>=2 and -1 not in r.pump and r.park<0 and not cross and not ready and maxf(R.fraction(s,0),R.fraction(s,1))<.3:
+			footer = "At 30%   •   Share with the opposite pump"
 	if n<R.SIZE: h.label(812,547,footer,16,h.FAINT)
 	else:
 		h.panel(812,500,396,58,h.PANEL,h.GOLD,12)
