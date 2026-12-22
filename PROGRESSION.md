@@ -576,6 +576,10 @@ Run `godot --headless --script tests/focused_route.gd -- delta --explore` with t
 | `--delta-divert` | 29m 06s | 34.44s |
 | `--delta-pumps` | 25m 53s | 48.44s |
 | `--delta-gates` | 25m 10s | 53.44s |
+| `--delta-gates --delta-queue` | 22m 48s | 40.14s |
+| `--delta-gates --delta-cast` | 20m 59s | 36.44s |
+
+With a queued station, the chapter save’s Skyway income lets the crew stop after 27 automatic recoveries. The last six stations have funding to keep both pumps engaged. With casting, the crew makes 22 recoveries and pours ten moulds.
 
 ### Saltglass chapter comparison
 
