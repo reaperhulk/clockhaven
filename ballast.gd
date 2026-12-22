@@ -53,7 +53,7 @@ static func position(s,n: int) -> float:
 
 static func depth(s) -> int:
 	if count(s)<5: return 1
-	if count(s)<30: return 2
+	if count(s)<30: return 3 if s.fleet.ballast.get("rack",false) else 2
 	return 5
 
 static func stalled(s) -> bool:
@@ -214,13 +214,13 @@ static func dry_orders(s,ahead: bool) -> Dictionary:
 
 # Compare all first choices. Each subproblem is determined by the
 # unused ore mask and how many uncommitted charges remain.
-static func orders(s,ahead: bool,use_water := true) -> Dictionary:
+static func orders(s,ahead: bool,use_water := true,whole := false) -> Dictionary:
 	if not s.fleet.has("ballast") or count(s)>=SIZE*5: return {}
 	var b: Dictionary = s.fleet.ballast
 	var n := bay(s)+int(ahead)
 	if n>=SIZE: return {}
 	var available_mask := 31
-	if not ahead:
+	if not ahead and not whole:
 		for k in b.picks: available_mask &= ~(1<<k)
 		for k in b.queue: available_mask &= ~(1<<k)
 	var budget := capacity(s,n) if ahead else free_water(s)
@@ -254,6 +254,24 @@ static func orders(s,ahead: bool,use_water := true) -> Dictionary:
 					if choice: plans[k] = option
 					else: best[key] = option
 	return plans
+
+# Compare the assigned trips and the best dry order under the same
+# drive settings. Thinking time and pauses never count against the player.
+static func balance(s) -> Vector2:
+	var b: Dictionary = s.fleet.ballast
+	var best := INF
+	for route in orders(s,false,false,true).values():
+		best = minf(best,route.seconds)
+	var assigned := 0.
+	var rates := {}
+	var trip := 0
+	for k in b.picks+b.queue:
+		assigned += estimate(s,bay(s),trip,k,false,rates)
+		trip += 1
+	return Vector2(assigned,snappedf(best*1.05,.1) if is_finite(best) else INF)
+
+static func qualifies(score: Vector2) -> bool:
+	return is_finite(score.y) and is_finite(score.x) and snappedf(score.x,.1)<=score.y+.0001
 
 static func saving(s,k: int) -> float:
 	if not eligible(s,k): return 0.
@@ -337,6 +355,8 @@ static func finish(s):
 	b.erase("water")
 	b.erase("ports")
 	b.erase("relief")
+	if b.done<25 and b.done%5==4 and not b.get("rack",false) and qualifies(balance(s)):
+		b.rack = true
 	b.picks.append(b.queue.pop_front())
 	b.done += 1
 	b.load = 0.

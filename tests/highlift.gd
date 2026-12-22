@@ -358,6 +358,17 @@ func play(t):
 	assert(not B.assign(poor,0) and not B.assign(s,5))
 	check(t)
 	await t.capture("highlift")
+	if "--plan-water" in OS.get_cmdline_user_args():
+		var target := B.balance(s)
+		var best := best_plan(B.orders(s,false))
+		assert(B.qualifies(Vector2(best.seconds,target.y)))
+		assert(not B.qualifies(Vector2(INF,INF)))
+		var heavy = s.simulation_copy()
+		for k in [4,3,2,1,0]:
+			assert(B.assign(heavy,k))
+			heavy.advance_offline(120.)
+		assert(B.count(heavy)==5 and B.depth(heavy)==2)
+		print("Highlift balance | best ",best.seconds," | target ",target.y," | heavy first ",B.orders(s,false)[4].seconds)
 	var extra: int = s.Rain.extra_fills(s)
 	if "--carry-water" in OS.get_cmdline_user_args():
 		if "--gold" in OS.get_cmdline_user_args():
@@ -377,6 +388,9 @@ func play(t):
 			wet = best.water
 		assert(B.count(s)==n*5)
 		if fast and n==7 and not b.queue: full_queue(s)
+		if optimize and n==1:
+			assert(B.depth(s)==3 and b.get("rack",false))
+			await t.capture("earned")
 		var sent: int = b.queue.size()
 		var dispatched := false
 		if sent: assert(sent==1 and b.queue[0]==plan[0])
@@ -386,8 +400,10 @@ func play(t):
 			var charge: bool = sent<5 and bool(wet & (1<<plan[sent]))
 			var travel := TAU*B.turns(n,B.count(s)%5)
 			var stage_now: bool = not fast or not B.active(s) or (b.queue.size()==1 and B.arc(s)>travel*(.33 if charge else .5))
+			if optimize and n==1 and sent>=2:
+				stage_now = B.arc(s)>travel*(.68 if sent==2 else .5)
 			if sent<5 and b.queue.size()<B.depth(s) and stage_now:
-				var k: int = plan[sent]
+				var k: int = plan[3-sent] if optimize and n==1 and sent in [1,2] else plan[sent]
 				var pos: Vector2 = view.target(g)
 				assert(Rect2(60,134,660,525).has_point(pos),str([n,pos]))
 				var from: Vector2 = view.card(k).get_center()
@@ -395,7 +411,12 @@ func play(t):
 				if n==0 and sent==0:
 					t.pull(from,Vector2(38,300))
 					assert(not B.active(s))
-				t.pull(from,pos)
+				if optimize and n==0 and sent==0:
+					t.click(from,true,false)
+					t.move_to(pos)
+					await t.capture("balance")
+					t.click(pos,false)
+				else: t.pull(from,pos)
 				assert(B.active(s) and b.queue.back()==k and not B.assign(s,k),str([n,sent,b]))
 				assert(absf(balance-s.brass-B.COST)<.001)
 				if n==1 and sent==1:
@@ -450,6 +471,24 @@ func play(t):
 					bookings += 1
 				sent += 1
 				t.wait_for_drive(t.decision)
+				if optimize and n==0 and sent==5:
+					assert(B.depth(s)==1)
+					await t.capture("qualify")
+					continuity(s)
+				if optimize and n==1 and sent==3:
+					assert(b.queue.size()==3 and not B.available(s,plan[3]))
+					assert(view.waiting[1].visible)
+					await t.capture("shelves")
+					var phase := B.arc(s)
+					var frames := B.swap_times(s,1,2)
+					assert(frames.y<=frames.x)
+					var funds: float = s.brass
+					t.click(view.pallet(g,0),true,false)
+					t.move_to(view.pallet(g,1))
+					await t.capture("shelf-swap")
+					t.click(view.pallet(g,1),false)
+					assert(b.queue==plan.slice(0,3) and s.brass==funds and B.arc(s)==phase)
+					continuity(s)
 				if n==6 and sent==(2 if fast else 5):
 					continuity(s)
 					await t.capture("staged")

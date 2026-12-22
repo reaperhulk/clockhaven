@@ -378,7 +378,10 @@ func goal(s,site: int,route: int) -> Array:
 					return ["Freight is moving","Tower %d opens the next gear train"%(s.Cross.tower(s)+1)]
 		if s.Ballast.can_fill(s):
 			return ["Drag the tank to the descending tray","Water offsets %d N·m on this trip"%s.Ballast.current_relief(s)]
-		if not s.Cross.open(s): return [work,"%d / 30 deliveries   •   Opens Crossdrive"%s.Ballast.count(s)]
+		if not s.Cross.open(s):
+			if s.Ballast.count(s)<25 and s.Ballast.depth(s)<3: work = "Meet the tower plan for an extra shelf"
+			elif s.Ballast.depth(s)==3: work = "Stage two loads or swap them on the rack"
+			return [work,"%d / 30 deliveries   •   Opens Crossdrive"%s.Ballast.count(s)]
 		if s.Cross.count(s)==s.Cross.SIZE: next = "Luminarium"
 		else: return [work,"Raise tower %d to fit its Crossdrive pairs"%(s.Cross.tower(s)+1)]
 	if site==26 and s.Cross.active(s):

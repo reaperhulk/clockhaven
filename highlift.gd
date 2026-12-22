@@ -526,6 +526,7 @@ var forward_times := {}
 var savings := {}
 var rates := []
 var key := []
+var balance := Vector2.ZERO
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -561,9 +562,13 @@ func overlay(h) -> Array:
 	var p := target(g)
 	var maximum := B.limit(s,n)
 	var current := [done,next,B.free_water(s),maximum,s.Honey.gear(s),s.Honey.shifting(s),s.couplings[4],s.governor,s.drive,b.load,b.picks.duplicate(),b.queue.duplicate(),b.get("bookings",0),s.Rime.ratio(s),s.Honey.torque(s)]
+	var trial: bool = n<5 and not b.get("rack",false)
 	if key!=current:
 		key = current
 		plans.clear()
+		if n<5:
+			balance = B.balance(s)
+			if can: plans = B.orders(s,false)
 		exchanges.clear()
 		rates.clear()
 		savings.clear()
@@ -667,6 +672,7 @@ func overlay(h) -> Array:
 			if plans[preview].water & (1<<pick): mark = "−%d H₂O"%B.ORE[pick] if pick else "0 H₂O"
 			if not is_finite(plans[preview].seconds): mark = "Stall"
 		h.label(x,257,mark,14,ink,false,75)
+	var achievable := false
 	for k in 5:
 		var y := card(k).position.y
 		var ok := B.available(s,k)
@@ -696,7 +702,13 @@ func overlay(h) -> Array:
 		if ok:
 			var rpm: float = rates[k]
 			status = "%.1f rpm   •   ~%.0f s"%[rpm,60.*B.turns(n,next)/rpm] if rpm>0 else "Would stall"
-		if preview>=0 and (ok or forward):
+		if n<5 and ok:
+			var total: float = balance.x+plans[k].seconds
+			status = "Next %.0fs   •   Tower %.1fs"%[plans[k].first,total] if is_finite(total) else "Would stall"
+			if trial and B.qualifies(Vector2(total,balance.y)):
+				achievable = true
+				ink = h.MINT
+		elif preview>=0 and (ok or forward):
 			var total: float = plans[k].seconds
 			var first: float = plans[k].first
 			status = "Next %.0fs   •   Total %.1fs"%[first,total] if is_finite(total) else "Would stall"
@@ -709,24 +721,36 @@ func overlay(h) -> Array:
 		hint = "Stage the next carrier on the descending tray" if can else "The freight climbs one screw lead per revolution"
 		if not can and offer_pair:
 			hint = "F   •   Fit gears on tower %d while freight climbs"%(s.Cross.tower(s)+1)
-		if not done: hint = "Roof hands follow the screws   •   One turn lifts the freight by one thread"
+		if not done: hint = "Each carrier works once   •   Save heavier ore for long climbs"
+		if sorting and n<5: hint = "Drag between the rack shelves to compare and swap loads"
 	if live:
 		var rpm: float = B.rpm(s)
 		if drive.z>0: h.label(813,606,"Drive %.1f / %.1f N·m   •   Screws %.1f rpm"%[drive.x,drive.y,rpm],16,h.MINT)
-		if b.queue.size()==1 and can: h.label(813,643,"Stage up to %d more   •   Drag to the tray"%mini(5-next,B.depth(s)-1),16,h.FAINT)
+		if trial and b.queue.size()==1 and is_finite(balance.y):
+			var goal := "Extra shelf   •   Tower plan ≤ %.1fs"%balance.y
+			if next==5:
+				goal = "Extra shelf on arrival   •   %.1fs"%balance.x if B.qualifies(balance) else "Tower plan   •   %.1fs / %.1fs"%[balance.x,balance.y]
+			h.label(813,643,goal,16,h.GOLD)
+		elif b.queue.size()==1 and can: h.label(813,643,"Stage up to %d more   •   Drag to the tray"%mini(5-next,B.depth(s)-1),16,h.FAINT)
 	if b.queue.size()>1:
 		h.panel(813,616,396,42,h.PANEL,h.EDGE,9)
 		var refund := "Recall both   •   Refund 36M" if ahead>=0 else "Recall last carrier   •   Refund 18M"
 		h.label(813,644,refund,17,h.WHITE,true,396)
 	if not live:
-		h.label(813,584,"Each carrier can be used once per tower",16,h.FAINT)
+		if trial and is_finite(balance.y):
+			h.label(813,584,"Extra shelf   •   Tower plan ≤ %.1fs"%balance.y,17,h.GOLD,true)
+			if achievable: hint = "Drag a carrier to gold   •   Teal times can earn an extra shelf"
+			else: hint = "Finish this tower   •   Full staging opens on tower 7" if n==4 else "Finish this tower   •   Try for the extra shelf on the next one"
+		elif n<6 and b.get("rack",false):
+			h.label(813,584,"Extra shelf earned   •   Stage two loads",17,h.GOLD,true)
+		else: h.label(813,584,"Each carrier can be used once per tower",16,h.FAINT)
 		if preview>=0:
 			var input := B.starting_drive(s,tower,begin,preview)
 			h.label(813,624,"Start   %d N·m at screw   •   %.1f / %.1f at drive"%[B.weight(tower,begin)-B.ORE[preview],input.x,input.y],16,h.MINT)
 		elif not done and s.Rain.extra_fills(s)>0:
 			h.label(813,624,"Rainworks   •   +%d fills across ridges 3–6"%s.Rain.extra_fills(s),16,h.GOLD)
 		elif offer_pair: h.label(813,624,"Queue freight   •   Fit gears while it climbs",16,h.MINT)
-		else: h.label(813,624,"Ore reduces the load on the lift screw",16,h.MINT)
+		else: h.label(813,624,"Each delivery   •   +%s brass / turn"%h.amount(s.North.trade_gain(s,.4)),16,h.MINT)
 	var hover_rack := rack_slot(g,h.mouse)
 	for i in b.queue.size()-1:
 		var center := pallet(g,i)
@@ -734,6 +758,8 @@ func overlay(h) -> Array:
 		var filled := B.booked(s,k)
 		var offer := savings.has(k) and B.free_water(s)>0
 		var selected: bool = on_rack and (source==j+i+1 or dest_slot==j+i+1)
+		if n<5 and sorting and not selected:
+			h.draw_rect(Rect2(center-Vector2(34,16),Vector2(68,32)),h.MINT,false,2.,true)
 		if filled or offer or selected:
 			var shade: Color = h.MINT if filled else h.GOLD
 			h.draw_rect(Rect2(center-Vector2(34,16),Vector2(68,32)),shade,false,2.,true)
