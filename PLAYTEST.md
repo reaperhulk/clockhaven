@@ -575,6 +575,13 @@ Jump directly to the first ring with **Display → Choose chapter → Songlines 
 3. On a run with double rings, shift gears after launch. Does the countdown ring make it clear why one light is waiting? Does it respond as you expect when you shift?
 4. Leave a sun unearned. After all 23 runs, try to recover it. Was the bonus worth revisiting the route?
 
+### Jubilee
+
+1. Choose **Display → Choose chapter → Songlines → High Noon → All suns**. What tells you that the kingdom is restored? What would you choose to do next?
+2. Start Jubilee. Try to make a distant clock play next. Before the current pair meets, can you point to where the next lights will travel? Shift into overdrive and back. What happened to the tempo?
+3. On your own save, listen for the difference between routes with and without a sun. Would you revisit a route to change its sound?
+4. Finish a performance, start another and end it early. Which order did you expect to hear on the next replay?
+
 ### North Locks
 
 1. After thawing Frostmere, raise the three gates in rotation. Train valves with the cam and queue the next pipe while the previous lift runs.

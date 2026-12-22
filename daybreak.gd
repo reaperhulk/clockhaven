@@ -101,12 +101,17 @@ static func adjust(s,fraction: float,snap: float) -> bool:
 
 static func start(s) -> bool:
 	if not inside(s) or s.Post.busy(s): return false
-	var b: Dictionary = s.fleet.beacons
-	var d: Dictionary = b.aurora
+	var d: Dictionary = s.fleet.beacons.aurora
 	if d.day.has("noon") and not Noon.connected(d): return false
 	if not d.day.aligned or d.day.meet<1: return false
 	var p := plan(s)
 	if not is_equal_approx(d.day.delay,p.offset) or (not d.day.has("noon") and d.day.at<count(s) and not p.gold): return false
+	engage(s,p)
+	return true
+
+static func engage(s,p: Dictionary):
+	var b: Dictionary = s.fleet.beacons
+	var d: Dictionary = b.aurora
 	for j in p.left.size(): p.left[j] += maxf(0.,p.offset)
 	for j in p.right.size(): p.right[j] += maxf(0.,-p.offset)
 	var ref_speed: float = s.Beacons.ratio(s,s.Beacons.High.SPANS[d.path.front()])
@@ -115,12 +120,59 @@ static func start(s) -> bool:
 		"stops":p.left,"return_stops":p.right,"gold":p.gold}
 	if d.day.has("noon"): b.proof.noon = Noon.medals(s,p.angle)
 	s.Honey.tune(s)
+
+# Jubilee uses the recorded meeting clock on each installed route,
+# including silver runs. It never changes the score or pays trade.
+static func playing(s) -> bool:
+	return inside(s) and s.fleet.beacons.aurora.day.has("jubilee")
+
+static func celebrate(s) -> bool:
+	if not inside(s) or count(s)!=SIZE or s.Post.busy(s): return false
+	var d: Dictionary = s.fleet.beacons.aurora
+	if d.day.at!=SIZE or playing(s): return false
+	d.day.jubilee = {"order":d.day.get("program",range(SIZE)).duplicate(),"beat":0}
+	conduct(s,d)
+	return true
+
+static func conduct(s,d: Dictionary):
+	var song: Dictionary = d.day.jubilee
+	select_route(d,song.order[song.beat])
+	d.day.meet = d.day.records[d.day.at].meet
+	var p := plan(s)
+	d.day.aligned = true
+	d.day.delay = p.offset
+	engage(s,p)
+
+static func request(s,i: int) -> bool:
+	if not playing(s): return false
+	var song: Dictionary = s.fleet.beacons.aurora.day.jubilee
+	var j: int = song.order.find(i)
+	if j<=song.beat: return false
+	song.order.insert(song.beat+1,song.order.pop_at(j))
+	return true
+
+static func end_show(s) -> bool:
+	if not playing(s): return false
+	var b: Dictionary = s.fleet.beacons
+	b.erase("proof")
+	b.aurora.day.erase("jubilee")
+	select_route(b.aurora,SIZE)
+	s.Honey.tune(s)
 	return true
 
 static func finish(s):
 	var b: Dictionary = s.fleet.beacons
 	if not b.get("proof",{}).has("return_stops") or s.Beacons.High.progress(s)<.999999: return
 	var d: Dictionary = b.aurora
+	if playing(s):
+		var song: Dictionary = d.day.jubilee
+		song.beat += 1
+		if song.beat==SIZE:
+			d.day.program = song.order
+			end_show(s)
+		else:
+			conduct(s,d)
+		return
 	var trial: int = d.day.noon.index if b.proof.has("noon") else -1
 	var watch := trial>=0 and Noon.paired(d.day.noon)
 	if watch:

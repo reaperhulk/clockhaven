@@ -1546,6 +1546,12 @@ The wheel draws 2 N·m plus 0.25 per pin and 0.18 per pitch step above note 1, r
 
 The campaign checks all 33 wheels with pointer input and tests the active wheel's rotation against the beacon spindle. Set `CARILLON_WAV` to a writable WAV path on a run with an audio driver to record tower 21 in real time.
 
+## Jubilee · the reward for restoring the kingdom
+
+All 23 Daybreak meetings unlock a performance, even if some suns are missing. Each saved meeting supplies one movement. A sun adds a second bell. The player can conduct by picking the next clock and shifting the drive. Completing a performance saves its order. No further play is required to finish the campaign.
+
+The mixed six-sun test save takes 136.8 seconds to play through at its starting gear. This optional replay is excluded from campaign and medal timings.
+
 ## High Noon · optional optimization after Daybreak
 
 Complete all 23 Daybreak meetings to open twelve crossings. Missed suns stay available. Each crossing uses two endpoints from the existing city. Trace up to ten installed pipes without visiting a clock twice, choose an interior meeting clock and delay the shorter trip until both lights arrive together. The proof leaves the installed routes and original meeting records intact.

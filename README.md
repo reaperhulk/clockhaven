@@ -1343,6 +1343,16 @@ Use `--daybreak` alone with `tests/echo_capture.gd` for a short replay from the 
 
 Mint plays the Aurora glass shutter. Amber strikes a shorter wooden resonator an octave below the glass, so the two contacts remain distinct even when they play the same note together. CI records the ninth and tenth meetings in `inspection-audio/daybreak.wav` and checks the pitch and stereo position of each simultaneous contact.
 
+### Jubilee
+
+Finish all 23 Daybreak meetings to restore the kingdom. **Play Jubilee** turns your installed routes into a performance. To try it on a temporary save, choose **Display → Choose chapter → Songlines → High Noon → All suns → Play Jubilee**.
+
+The two lights meet at the clock you picked for each route. That clock sets the low bell’s pitch. Earn a sun to add a higher bell at the destination. Shift to change the tempo. If the drive stalls, the lights wait for power.
+
+Tap an unplayed destination to bring it up next. Look for the white double ring. Teal halos mark clocks that have already played. Finish the performance to save your order. **End Jubilee** keeps the last complete order. Replays cost nothing and award no trade.
+
+Record a short example with sound using `godot --fixed-fps 24 --write-movie /tmp/jubilee.avi --script tests/jubilee.gd`.
+
 ### High Noon
 
 After all 23 Daybreak meetings, choose **High Noon**. Missed suns can wait. To try it immediately, use **Display → Choose chapter → Songlines → High Noon**. This temporary session leaves your main save untouched.

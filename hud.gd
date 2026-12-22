@@ -4211,7 +4211,18 @@ func controls_menu():
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.north.sunline.line.parade.watch.inside:
 			if game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
-				if game.state.fleet.beacons.aurora.day.has("noon"):
+				if game.state.fleet.beacons.aurora.day.has("jubilee") or game.state.fleet.beacons.aurora.day.at==23:
+					control_section(670,175,"Jubilee",[
+						["Play Jubilee","Hear all 23 meetings"],
+						["Tap a clock","Bring its music next"],
+						["White rings","Next destination"],
+						["Teal halo","Already played"],
+						["Gold ring","Meeting clock"],
+						["Earn a sun","Add a second bell"],
+						["Finish","Save the running order"],
+						["End Jubilee","Keep the earlier order"],
+						["Tap +","Retry a missed sun"]])
+				elif game.state.fleet.beacons.aurora.day.has("noon"):
 					var paired: bool = game.state.Beacons.High.Stars.Aurora.Day.Noon.paired(game.state.fleet.beacons.aurora.day.noon)
 					control_section(670,175,"Double Watch" if paired else "High Noon",[
 						["Crossing number","Restart or switch pairs" if paired else "Switch routes"],
@@ -4922,7 +4933,12 @@ func controls_menu():
 			label(147,673,advice[0],17,WHITE,false,986)
 			label(147,698,advice[1],16,MINT,false,986)
 			return
-		if aurora and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
+		if aurora and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state) and (game.state.fleet.beacons.aurora.day.has("jubilee") or game.state.fleet.beacons.aurora.day.at==23):
+			control_section(670,515,"Optional challenges",[
+				["High Noon","One route per crossing"],
+				["Double Watch","Two independent routes"],
+				["Medals","Save torque or turns"]])
+		elif aurora and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
 			control_section(670,515,"Reading the delay",[
 				["Bright number","Longer journey in turns"],
 				["Pin left of centre","B waits before leaving"],
@@ -5312,6 +5328,10 @@ func controls_menu():
 			label(147,698,"Two pads double polishing work and torque. Finish at 2× to unlock automatic pads.",16,MINT,false,986)
 			return
 		if aurora and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
+			if game.state.fleet.beacons.aurora.day.has("jubilee") or game.state.fleet.beacons.aurora.day.at==23:
+				label(147,673,"The Jubilee plays your restored routes. The two lights meet at the clock you chose in Daybreak.",17,WHITE,false,986)
+				label(147,698,"Tap a destination without a teal halo to play it next. The gears set the tempo.",16,MINT,false,986)
+				return
 			if game.state.fleet.beacons.aurora.day.has("noon"):
 				if game.state.Beacons.High.Stars.Aurora.Day.Noon.paired(game.state.fleet.beacons.aurora.day.noon):
 					label(147,673,"Trace two paths between the same clocks. Gold pipes belong to the first path and cannot be reused.",17,WHITE,false,986)

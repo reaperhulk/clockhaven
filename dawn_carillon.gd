@@ -16,6 +16,7 @@ static func count(s) -> int:
 static func title(s) -> String:
 	if s.Beacons.High.Stars.Aurora.Day.inside(s):
 		var day: Dictionary = s.fleet.beacons.aurora.day
+		if day.has("jubilee"): return "Jubilee"
 		if not day.has("noon"): return "Daybreak"
 		return "Double Watch" if s.Beacons.High.Stars.Aurora.Day.Noon.paired(day.noon) else "High Noon"
 	if s.Beacons.High.Stars.Aurora.inside(s): return "Aurora"
@@ -26,6 +27,7 @@ static func title(s) -> String:
 static func progress(s) -> String:
 	if s.Beacons.High.Stars.Aurora.Day.inside(s):
 		var day: Dictionary = s.fleet.beacons.aurora.day
+		if day.has("jubilee"): return "%d / 23 movements"%(day.jubilee.beat+1)
 		if day.has("noon"):
 			var trial = s.Beacons.High.Stars.Aurora.Day.Noon
 			return "%d / 24 medals"%trial.total(day,trial.paired(day.noon))

@@ -75,6 +75,9 @@ func run():
 	var split := 0
 	var launches := 0
 	await capture("noon-entry")
+	await jubilee(s,d,v,a)
+	var challenge_start := elapsed
+	assert(d.routes==original and d.day.records==saved and s.fleet.beacons.trade==trade)
 	tap(a.DAY.get_center())
 	for i in Trial.RUNS.size():
 		assert(d.day.noon.index==i)
@@ -171,7 +174,7 @@ func run():
 	assert(split==5 and Trial.total(d.day)==24 and not d.day.has("noon"))
 	assert(s.fleet.beacons.trade==trade+24*Trial.PRIZE)
 	assert(d.routes==original and d.day.records==saved)
-	var duration := elapsed
+	var duration := elapsed-challenge_start
 	await capture("noon-done")
 	# Repeating a winning run cannot pay for either medal twice.
 	tap(a.DAY.get_center())
@@ -323,3 +326,69 @@ func watch(s,d: Dictionary,v,a):
 	check_watch(s)
 	await capture("watch-done")
 	print("PASS: Double Watch | 24 medals | ",runs," launches | ",elapsed-started," seconds")
+
+func jubilee(s,d,v,a):
+	var stage = a.day
+	var button: Vector2 = stage.PLAY.get_center()
+	tap(button)
+	assert(D.playing(s) and not Trial.select(s,0))
+	key(KEY_F1)
+	await capture("jubilee-help")
+	check_controls("Jubilee")
+	key(KEY_ESCAPE)
+	wait_for_drive(.1)
+	assert(not D.celebrate(s) and not D.request(s,0))
+	tap(stage.STOP.get_center())
+	assert(not D.playing(s) and not d.day.has("program") and d.day.at==D.SIZE)
+	tap(button)
+	wait_for_drive(.1)
+	var before := A.position(s)
+	tap(a.point(v,game,A.ORDER[20]))
+	assert(d.day.jubilee.order[1]==18 and A.position(s)==before)
+	assert(not D.request(s,-1) and not D.request(s,D.SIZE))
+	var order: Array = d.day.jubilee.order.duplicate()
+	var offline = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		offline.restore(0.)
+		assert(D.playing(offline) and is_equal_approx(A.position(offline),before))
+	var speed: int = offline.couplings[4]
+	offline.couplings[4] = 0
+	offline.advance_offline(180.)
+	assert(D.playing(offline) and is_equal_approx(A.position(offline),before))
+	offline.couplings[4] = speed
+	offline.advance_offline(600.)
+	assert(not D.playing(offline) and offline.fleet.beacons.aurora.day.program==order)
+	var seen := []
+	var started := elapsed
+	for frame in 3600:
+		if not D.playing(s): break
+		var i: int = d.day.at
+		if i not in seen:
+			assert(i==order[seen.size()] and d.path==d.routes[i+1])
+			assert(is_equal_approx(A.load_for(s,d.path),s.fleet.beacons.proof.load))
+			assert(v.groups[a.CONDUIT].visible_instance_count==d.path.size()-1)
+			if seen: assert(v.groups[a.HALO].visible_instance_count==seen.size())
+			seen.append(i)
+		for side in 2:
+			var pos := A.position(s,side==1)
+			var leg := mini(floori(pos),d.path.size()-2)
+			var k: int = d.path[-1-leg if side else leg]
+			var next: int = d.path[-2-leg if side else leg+1]
+			var expected: Vector3 = a.pads[k].lerp(a.pads[next],pos-leg)
+			var spark: Transform3D = v.groups[a.FLAME if side else a.SPARK].get_instance_transform(0)
+			assert(spark.origin.distance_to(expected)<.001)
+		if i in [18,20,22] and s.Beacons.High.progress(s)>.55 and s.Beacons.High.progress(s)<.75:
+			if not has_meta(str("sample",i)):
+				set_meta(str("sample",i),true)
+				await capture("jubilee-"+str(i))
+		wait_for_drive(.1)
+	assert(seen==order and not D.playing(s) and d.day.program==order)
+	assert(d.day==offline.fleet.beacons.aurora.day)
+	await capture("jubilee-complete")
+	tap(button)
+	assert(D.playing(s) and d.day.jubilee.order==order)
+	assert(D.request(s,5))
+	tap(stage.STOP.get_center())
+	assert(d.day.program==order and not D.playing(s))
+	print("PASS: Jubilee | 23 movements | %.1f seconds"%(elapsed-started))

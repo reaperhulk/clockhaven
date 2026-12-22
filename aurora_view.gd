@@ -18,6 +18,7 @@ const SHADE := 23
 const AMBER := 24
 const FLAME := 25
 const SUN := 26
+const HALO := 27
 const DAY := Rect2(462,119,356,49)
 var day = preload("res://daybreak_view.gd").new()
 var pads := PackedVector3Array()
@@ -55,6 +56,10 @@ func mesh(v,key: int) -> Mesh:
 	elif key==CONDUIT:
 		m.bar(0.,0.,1.,.62,0.,.12,v.NAVY)
 		m.bar(0.,0.,1.,.42,.09,.06,v.GOLD)
+	elif key==HALO:
+		m.ring(1.98,2.10,.51,.06,Color("53efe1"),40)
+		for j in 8:
+			m.bar(j*TAU/8,2.12,2.41,.16,.51,.06,Color("fff0b5"))
 	elif key==SUN:
 		for j in 12: m.bar(j*TAU/12,1.43,1.9,.13,.32,.08,Color("ffc249"))
 	elif key==AMBER:
@@ -109,6 +114,10 @@ func build(v,c,s,sending: bool):
 	var records: Array = d.get("day",{}).get("records",[])
 	for j in records.size():
 		if records[j].gold: v.add(c,SUN,Transform3D(Basis.IDENTITY,pads[A.ORDER[j+2]]))
+	if A.Day.playing(s):
+		var show: Dictionary = d.day.jubilee
+		for j in show.beat:
+			v.add(c,HALO,Transform3D(Basis.IDENTITY,pads[A.ORDER[show.order[j]+2]]))
 	for route in d.routes+d.get("extras",{}).values()+d.get("spares",[]):
 		for k in route.size()-1:
 			var a: int = mini(route[k],route[k+1])

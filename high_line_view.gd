@@ -145,6 +145,9 @@ func sync(w,parent,map,s,show: bool):
 	var network := relay or (at<0 and H.Stars.Aurora.count(s)>0)
 	var draft: Array = h.drafts[at] if at>=0 and not sky else []
 	var stamp := [at,draft,H.offsets(h,at),H.count(s),H.certificates(h),sky,H.Stars.count(s),relay,sending,H.Stars.Aurora.Day.count(s),H.Stars.Aurora.Day.inside(s),H.Stars.Aurora.count(s),s.fleet.beacons.get("aurora",{}).get("extras",{}).size()]
+	# Successive Jubilee routes hand off without an idle frame.
+	if relay and H.Stars.Aurora.Day.playing(s):
+		stamp.append(s.fleet.beacons.aurora.day.at)
 	if cache!=stamp:
 		cache = stamp.duplicate(true)
 		moving.clear()
