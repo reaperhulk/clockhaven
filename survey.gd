@@ -226,7 +226,8 @@ func goal(s,site: int,route: int) -> Array:
 		if s.Skyway.can_link(s):
 			return ["Drag across all three balloons","Learn the harness for future lifts" if s.Skyway.moored(s) else "Cut the towing load by 58%"]
 		if s.Skyway.working(s):
-			if s.Skyway.spans(s).back().mask!=7: work = "Drag a ship to the rising pier to tow it"
+			if s.Skyway.spans(s).back().mask!=7:
+				return ["Sweep numbered rings to the pier","Call the trained harness" if s.Skyway.prepared(s) else "Gather ships, then link their beacons"]
 			else: work = "Fit the output wheel when the pier seats"
 		elif s.Skyway.spans(s).size()>s.Skyway.count(s):
 			return ["Drag the output wheel onto the pier","Connect the next axle to the drive"]

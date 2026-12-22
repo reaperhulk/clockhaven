@@ -28,6 +28,9 @@ const FORMATION := [Vector3(-2.48,0,-1.55),Vector3(0,0,-3.),Vector3(2.48,0,-1.55
 var seated := false
 var testing := false
 var dispatch := false
+var gathered := 0
+var tow_span := -1
+var last_pull := Vector2.ZERO
 var bed: Node3D
 var deployed := false
 var samples := []
@@ -192,6 +195,16 @@ func ship_at(step: int) -> int:
 	return 2-step if reverse else step
 
 func trace(game,p: Vector2):
+	if inside and held in range(3,6) and gathered and S.working(game.state) and tow_span==S.count(game.state):
+		var taken: int = S.spans(game.state).back().mask | gathered
+		for i in 3:
+			if taken & (1<<i): continue
+			var ring := tow_ring(i)
+			if ring.distance_to(Geometry2D.get_closest_point_to_segment(ring,last_pull,p))<=31.:
+				gathered |= 1<<i
+				game.play_sound(game.SEAT,-13.)
+		last_pull = p
+		return
 	if inside and held in range(3) and not seated and not dispatch and S.trained(game.state):
 		if point(game,held).distance_to(p)<45:
 			seated = true
@@ -364,6 +377,9 @@ func sync(map,s):
 func card(i: int) -> Rect2:
 	return Rect2(808,195+i*83,406,74)
 
+func tow_ring(i: int) -> Vector2:
+	return card(i).position+Vector2(364,37)
+
 func fleet_grip(k: int) -> Rect2:
 	return Rect2(card(k).position+Vector2(308,6),Vector2(91,62))
 
@@ -388,6 +404,7 @@ func press(game,p: Vector2) -> bool:
 	toast = ""
 	seated = false
 	dispatch = false
+	gathered = 0
 	# A free drag stays free even if the last beacon seats mid-gesture.
 	testing = not S.ready(s) or S.trial(s)>=0
 	held = -1
@@ -408,7 +425,12 @@ func press(game,p: Vector2) -> bool:
 			crossed = 1
 		elif S.working(s):
 			for i in 3:
-				if card(i).has_point(p): held = i+3
+				if not card(i).has_point(p) or S.spans(s).back().mask & (1<<i): continue
+				held = i+3
+				tow_span = S.count(s)
+				if tow_ring(i).distance_to(p)<=31.:
+					gathered = 1<<i
+					last_pull = p
 		elif card(0).has_point(p): held = 6
 	return true
 
@@ -450,7 +472,8 @@ func release(game,p: Vector2):
 			if from==6:
 				ok = S.latch(s)
 				if ok: game.north.view_bridge(game,S.count(s)==S.LOAD.size())
-			else: ok = S.tow(s,from-3)
+			elif tow_span==S.count(s):
+				ok = S.attach(s,gathered,true) if gathered else S.tow(s,from-3)
 	if ok:
 		game.play_sound(game.SEAT,-6.)
 		game.save()
@@ -585,18 +608,29 @@ func overlay(h) -> Array:
 		var p := point(game,a.gear,true)
 		target(h,p,"%d%%"%int(S.fraction(s)*100.))
 		var left := 1.-S.fraction(s)
-		var linked := S.linked(s,a.gear)
-		var comparison := "%s   •   Linked %s"%[estimate(n,f.z,left),estimate(n,linked.z,left)]
-		title = span_name+("Solo " if a.mask==0 else "Towing ")+comparison
-		help = "Drag a ship to the pier to reduce the load"
-		if not f.z: help = "Tow with Lift ships, switch to Torque [X] and Reduction [1]"
-		if S.can_link(s):
-			title = "Join the lines   •   "+comparison
+		if a.mask!=7:
+			var ready := S.prepared(s)
+			var fleet := S.fleet_forecast(s,a.gear)
+			title = "%s%s   •   %s %s"%[span_name,estimate(n,f.z,left),"Linked" if ready else "Tow 3",estimate(n,fleet.z,left)]
+			help = "Sweep the numbered rings, then drag to the pier to tow together"
+			if a.mask in [3,5,6]: help = "Drag the last numbered ring to the pier to complete the tow"
+			if held in range(3,6):
+				var mask: int = a.mask | (gathered if gathered else 1<<(held-3))
+				var secure: bool = gathered and mask==7 and ready
+				var after := S.linked(s,a.gear) if secure else S.project(s,a.gear,S.effort(s,a.gear,mask))
+				title = "%.1f → %.1f N·m   •   %s → %s"%[f.x,after.x,estimate(n,f.z,left),estimate(n,after.z,left)]
+				help = "Release at the pier to tow   •   Pull away to cancel"
+				if secure: help = "Release at the pier to tow with the learned harness"
+				elif gathered and mask!=7: help = "Collect another ring or release at the pier to tow"
+				elif not after.z: help = "Still stalled   •   Try Torque [X] and Reduction [1]"
+		elif S.can_link(s):
+			var linked := S.linked(s,a.gear)
+			title = "Join the lines   •   %s   •   Linked %s"%[estimate(n,f.z,left),estimate(n,linked.z,left)]
 			help = "Start at either end and drag through all three beacons to cut load by 58%"
 			help = link_guide(h,help)
 		elif a.harness:
 			title = span_name+("Fleet linked   •   "+estimate(n,f.z,left)+" left" if f.z else "Fleet linked   •   Stalled")
-			if f.z: help = "Fit the output wheel when the pier reaches the top"
+			help = "Fit the output wheel when the pier reaches the top" if f.z else "Try Torque [X] and Reduction [1]"
 		for i in 3:
 			var tied: bool = a.mask & (1<<i) != 0
 			var y := card(i).position.y
@@ -605,10 +639,20 @@ func overlay(h) -> Array:
 			h.panel(808,y,406,74,h.INK,tint if not tied else h.EDGE,12)
 			h.label(832,y+29,"Ship %d   •   %s"%[i+1,"Trade" if role else "Lift"],19,tint,true)
 			var label := "Linked" if a.harness else "Towing"
-			if not tied:
+			var selected := held in range(3,6) and bool(gathered & (1<<i))
+			if selected:
+				label = "Ready   •   −12% remaining load" if role else "Ready   •   −30% remaining load"
+			elif not tied:
 				var next := S.project(s,a.gear,S.effort(s,a.gear,a.mask | (1<<i)))
 				label = "Tow   •   %.1f N·m   •   %.1f rpm   •   %s"%[next.x,next.z,estimate(n,next.z,left)]
 			h.label(832,y+55,label,16,h.WHITE)
+			if not tied:
+				var ring := tow_ring(i)
+				if i and selected and gathered & (1<<(i-1)):
+					h.draw_line(ring+Vector2.UP*25,tow_ring(i-1)+Vector2.DOWN*25,h.GOLD,4,true)
+				h.draw_circle(ring,24,h.GOLD if selected else h.PANEL)
+				h.ring(ring,25,h.GOLD if selected else h.MINT)
+				h.label(ring.x-20,ring.y+6,str(i+1),18,h.INK if selected else h.WHITE,true,40)
 		var rpm := S.hoist_rpm(s)
 		h.label(798,473,"%.1f / %.1f N·m   •   %.1f hoist rpm"%[f.x,f.y,rpm],18,h.MINT if f.z else h.CORAL,false,424)
 		h.label(798,503,"%.1f turns left   •   %.1f rpm at steady speed"%[S.TURNS[n]*left,f.z],16,h.FAINT,false,424)
@@ -637,5 +681,8 @@ func overlay(h) -> Array:
 		else:
 			var pier := point(game,line.back().gear,true)
 			if drag.distance_to(pier)<65: drag = pier.move_toward(origin,32)
+		if held in range(3,6) and gathered and S.working(s):
+			for i in 3:
+				if gathered & (1<<i): h.draw_line(Vector2(810,tow_ring(i).y),origin,h.GOLD,3,true)
 		game.north.arrow(h,origin,drag)
 	return [title,toast if toast else help]

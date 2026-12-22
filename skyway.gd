@@ -121,10 +121,16 @@ static func place(s,k: int,launch := Launch.SOLO) -> bool:
 	return true
 
 static func tow(s,i: int) -> bool:
-	if i not in range(3) or not working(s): return false
+	return i in range(3) and attach(s,1<<i,false)
+
+# A group ordered from the tow rings can use a learned harness just
+# like the launch grip. Apply all lines together before shifting.
+static func attach(s,lines: int,formation: bool) -> bool:
+	if lines<1 or lines>7 or not working(s): return false
 	var a: Dictionary = spans(s).back()
-	if a.mask & (1<<i): return false
-	a.mask |= 1<<i
+	if a.mask & lines: return false
+	a.mask |= lines
+	if formation and a.mask==7 and prepared(s): a.harness = true
 	s.North.govern(s)
 	return true
 

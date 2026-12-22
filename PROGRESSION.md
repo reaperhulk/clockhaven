@@ -352,6 +352,15 @@ The faster route starts with one Lift and two Trade ships, then changes one Trad
 
 ### Skyway harness and lift inspection
 
+After a solo launch, each available ship has a numbered tow ring. Draw through one or more rings in either direction and release at the moving pier. All selected lines take the load at the same shaft angle. A full formation uses the harness if learned. An untrained fleet can link the beacons once it arrives. An incomplete or cancelled drag costs nothing, and the upper stop rejects late drops.
+
+The four-second `skyway --explore --check-harness` replay uses the first three wheel sizes in sequence and continues on 48 teeth. Its solo route calls for help only on stalls. With `--tow-rings` the player calls all three ships after each solo launch and teaches the harness in flight. This includes the benefit of towing and training together.
+
+| Route | Twelve spans | Longest pointer gap |
+| --- | ---: | ---: |
+| Tow on stall | 13:55 | 114.95 s |
+| Gather the fleet in flight | 6:27 | 29.65 s |
+
 Each wheel has a solo launch and a fleet grip. Tow 3 calls the ships with separate lines. Training all three spring crews at Silk fleet or completing one linked span upgrades this grip to Linked until rewind. The grip forecasts the current formation at the current drive ratio. A lift with three untrained ships leaves them at the upper stop until the output wheel seats. Linking there teaches the next launch without cutting any turns from the completed lift.
 
 Completing a span with three linked ships also teaches the original bearing-to-hook gesture until rewind. On subsequent spans, drag a gear through its bearing to the outer Tow marker to start with the fleet. Only the gear costs brass. The estimate uses current ship roles and governor settings. It divides required turns by the steady hoist speed, so acceleration and the time spent fitting ships by hand can change the actual time.

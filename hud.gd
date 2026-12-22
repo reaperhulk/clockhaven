@@ -5148,8 +5148,8 @@ func controls_menu():
 				["V","Lift the cutting head"]])
 		elif skyway:
 			control_section(670,175,"Skyway",[
-				["Wheel → bearing","Test during beacon lift"],
-				["Tap trial hub","Pay and start solo"],
+				["Trial wheel","Drag to test, tap to lift"],
+				["Rings → pier","Gather ships during a lift"],
 				["Tow 3 / Linked","Drag to launch with ships"],
 				["Output → pier","Connect the next span"],
 				["Bearing → Tow","Recall a linked fleet"],

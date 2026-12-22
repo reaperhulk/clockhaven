@@ -220,11 +220,68 @@ func dispatch_fleet(t,k: int):
 	assert(quote.is_equal_approx(S.forecast(s,k,7)))
 	assert(absf(angle_difference(angle,b.decks.back().drum.rotation.y))<.00001)
 
+func gather(t,k: int,n: int):
+	var b = t.map.bridge
+	var game = t.game
+	var s = game.state
+	var span: Dictionary = S.spans(s).back()
+	var load := S.load_at(s)
+	var start: Vector2 = b.tow_ring(0 if n%2==0 else 2)
+	var last: Vector2 = b.tow_ring(2 if n%2==0 else 0)
+	if n==0:
+		await t.capture("solo-tow")
+		t.click(start,true,false)
+		t.move_to(last)
+		assert(b.gathered==7)
+		t.click(Vector2(50,600),false,false)
+		assert(span.mask==0 and S.load_at(s)==load)
+		assert(not S.attach(s,0,true) and not S.attach(s,8,true))
+		# Replay a partial tow, then hold the last ring past the upper stop.
+		var trial = s.simulation_copy()
+		game.state = trial
+		t.click(start,true,false)
+		t.move_to(b.tow_ring(1))
+		assert(b.gathered==3)
+		t.click(b.point(game,k,true),false,false)
+		assert(S.spans(trial).back().mask==3 and S.spans(s).back().mask==0)
+		assert(is_equal_approx(S.load_at(trial),S.effort(trial,k,3)))
+		assert(not S.attach(trial,6,true) and S.spans(trial).back().mask==3)
+		t.click(last,true,false)
+		assert(b.gathered==4)
+		trial.advance_offline(180.)
+		t.click(b.point(game,k,true),false,false)
+		assert(not S.working(trial) and S.spans(trial).back().mask==3)
+		game.state = s
+		game.save()
+		b.sync(t.map,s)
+	t.wait_for_drive(t.decision)
+	assert(S.working(s))
+	t.click(start,true,false)
+	t.wait_for_drive(.35)
+	t.move_to(last)
+	assert(b.gathered==7 and span.mask==0 and S.load_at(s)==load)
+	t.wait_for_drive(.35)
+	var pier: Vector2 = b.point(game,k,true)
+	t.move_to(pier)
+	if n in [0,3]: await t.capture("gather%d"%n)
+	var at := S.fraction(s)
+	var funds: float = s.brass
+	var before: float = s.shafts[4]
+	var expected := S.effort(s,k,7)*(S.LINKED if S.prepared(s) else 1.)
+	t.click(pier,false,false)
+	assert(span.mask==7 and span.harness==S.prepared(s))
+	assert(is_equal_approx(S.load_at(s),expected) and S.fraction(s)==at)
+	assert(s.shafts[4]==before and s.brass==funds and not S.attach(s,7,true))
+	t.wait_for_drive(.65)
+	check(t)
+	if n==3: await t.capture("fleet-return")
+
 func play(t):
 	var b = t.map.bridge
 	var s = t.game.state
 	var start: float = t.elapsed
 	var fast: bool = t.decision==1.
+	var rings := "--tow-rings" in OS.get_cmdline_user_args()
 	var dispatch := not fast and "--sky-dispatch" in OS.get_cmdline_user_args()
 	var assist := not fast and "--sky-harness" in OS.get_cmdline_user_args()
 	t.visit(t.map.yard.mark(t.game).get_center())
@@ -323,7 +380,8 @@ func play(t):
 		t.wait_for_drive(.2)
 		check(t)
 		assert(not b.decks.back().out.visible)
-		if not dispatch and not recall and (fast or (assist and n>=2) or not S.forecast(s,k,0).z):
+		if rings: await gather(t,k,n)
+		elif not dispatch and not recall and (fast or (assist and n>=2) or not S.forecast(s,k,0).z):
 			for ship in 3:
 				t.wait_for_drive(t.decision)
 				if not S.working(s): break
@@ -335,7 +393,7 @@ func play(t):
 				if n==3 and ship==1:
 					t.wait_for_drive(.6)
 					await t.capture("tow")
-		if S.working(s) and S.can_link(s) and (fast or assist or dispatch) and "--sky-dock" not in OS.get_cmdline_user_args():
+		if S.working(s) and S.can_link(s) and (fast or assist or dispatch or rings) and "--sky-dock" not in OS.get_cmdline_user_args():
 			t.wait_for_drive(t.decision)
 			if S.working(s) and S.can_link(s):
 				if dispatch: await t.capture("teach-harness")
@@ -393,6 +451,9 @@ func play(t):
 		assert(S.count(s)==n+1 and not S.latch(s))
 		check(t)
 		if n==6: await t.capture("choose")
+	if rings:
+		assert(t.gaps.all(func(gap): return gap[0]<35.))
+		assert(t.elapsed-start<400.)
 	if dispatch:
 		assert(t.elapsed-start<370.)
 		assert(t.gaps.all(func(gap): return gap[0]<35.))
@@ -400,7 +461,7 @@ func play(t):
 		print("Skyway view | ",views," layouts | minimum projected clearance ",clearance," px | ",samples," screw steps | peak rpm error ",rpm_error)
 		assert(views==36 and samples>=100)
 	assert(b.wide and not S.place(s,2))
-	if assist or dispatch: assert(S.trained(s) and S.spans(s)[4].harness)
+	if rings or assist or dispatch: assert(S.trained(s) and S.spans(s)[4].harness)
 	await t.capture("panorama")
 	t.key(KEY_V)
 	t.settle()
