@@ -5036,10 +5036,10 @@ func controls_menu():
 				["V","Inspect the planetary gear"]])
 		elif game.north.sunpress.inside:
 			advice = [
-				"Route the beam through every star and out through the teal eye. Drag the eye to a plate.",
-				"Use free copper to ease the load or pay 4M brass for faster foil. Aim the next ray while printing."]
+				"Hold a mirror to preview the beam. Light every star and drag the teal eye to a plate.",
+				"Reserve when full. After eight prints a reservation cuts pressure by 40%. Cancel before it feeds for a refund."]
 			control_section(670,175,"Heliograph   [H]",[
-				["Tap mirror","Reflect the ray"],
+				["Slide away","Cancel a mirror turn"],
 				["Stars","Light all on the way"],
 				["Teal eye","Drag to choose a plate"],
 				["Copper","Free and lighter"],

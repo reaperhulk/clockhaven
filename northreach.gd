@@ -1525,6 +1525,7 @@ func tick(game, delta: float):
 		fjord.prior = n
 	else: fjord.prior = -1
 	if sunpress.inside:
+		sunpress.compare(game.state,delta)
 		var n: int = game.state.Helio.count(game.state)
 		if sunpress.prior>=0 and n>sunpress.prior: game.play_sound(game.BELL,-8.)
 		sunpress.prior = n
@@ -2867,6 +2868,7 @@ func input(game, event):
 		hive.trace(game,pointer)
 		ice.trace(game,pointer)
 		if fjord.inside: fjord.trace(game,pointer)
+		if sunpress.inside: sunpress.move(game,pointer)
 		chart.move(game,pointer)
 		return
 	var zoom_delta := 0.0

@@ -118,6 +118,9 @@ func run():
 			settle()
 			decision = 1.
 	await chapter(FOCUSED_SUITES[section])
+	if section=="prism" and "--press" in args:
+		section = "heliograph"
+		await chapter(preload("res://tests/heliograph.gd"))
 	report_captures()
 	game.free()
 	await process_frame
@@ -143,6 +146,7 @@ func click(point: Vector2,down: bool,shift := true):
 			"garden": completed = s.Water.total(s)
 			"gale": completed = s.Wind.count(s)
 			"prism": completed = s.Prism.count(s)
+			"heliograph": completed = s.Helio.count(s)
 			"delta": completed = s.fleet.delta.order.size()
 			"indexing": completed = N.Index.done(s)
 			"dials": completed = s.Dial.count(s)

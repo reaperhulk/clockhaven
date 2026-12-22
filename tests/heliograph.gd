@@ -111,6 +111,26 @@ func check_save(s):
 	a.rewind()
 	assert(not H.open(a) and not H.count(a))
 
+func prices(t,b,s):
+	var f: Dictionary = s.fleet.helio
+	var before := f.duplicate(true)
+	var funds: float = s.brass
+	b.finish_request()
+	b.compare(s,0.)
+	b.finish_request()
+	assert(b.times.size()==2 and f==before and funds==s.brass)
+	for k in 2:
+		var a = s.simulation_copy()
+		var eta: float = b.times[k]
+		if not H.feed(a,k==1):
+			assert(k==1 and funds<H.FOIL and is_inf(eta))
+			continue
+		assert(is_finite(eta))
+		a.advance_offline(eta-.05)
+		assert(H.active(a))
+		a.advance(.10)
+		assert(not H.active(a) and H.count(a)==b.n+1)
+
 func play(t):
 	var start: float = t.elapsed
 	var g = t.game
@@ -133,11 +153,26 @@ func play(t):
 	var f: Dictionary = s.fleet.helio
 	var flips := 0
 	var foils := 0
+	var check := "--press" in OS.get_cmdline_user_args()
+	var reserve := check and "--reserve" in OS.get_cmdline_user_args()
+	var booked := 0
+	var hot := 0
 	for n in H.TOTAL:
 		assert(b.n==n and not b.trace.solved and not H.submit(s,false))
 		assert(H.trace(n,SOLUTION[n]).solved)
 		for i in H.PLATES[n][2]:
 			assert(Rect2(25,120,721,530).has_point(b.point(g,i)))
+		if check:
+			var cell: int = H.PLATES[n][2][0]
+			var point: Vector2 = b.point(g,cell)
+			var old: int = f.mask
+			t.click(point,true,false)
+			assert(b.shown==(old^1) and f.mask==old and b.trace==H.trace(n,old^1))
+			if n==1: await t.capture("mirror-preview")
+			t.move_to(Vector2(65,180))
+			assert(b.shown==old and b.trace==H.trace(n,old))
+			t.click(Vector2(65,180),false,false)
+			assert(f.mask==old)
 		flips += align(t,b,n)
 		if n==0:
 			var poor = s.simulation_copy()
@@ -145,18 +180,47 @@ func play(t):
 			assert(not H.submit(poor,true) and H.submit(poor,false))
 		if f.jobs.size()==2: assert(not H.submit(s,false))
 		for tick in 500:
-			if f.jobs.size()<(2 if fast else 1): break
+			if reserve or f.jobs.size()<(2 if fast else 1): break
 			t.wait_for_drive(1.)
 			if tick%17==0: motion(t)
 		t.wait_for_drive(t.decision)
 		var k := int(fast and n%4!=0 and s.brass>=H.FOIL)
+		if check: prices(t,b,s)
+		var full: bool = f.jobs.size()==2
+		var load := H.load_at(s) if full else 0.
 		var dest: Vector2 = b.slot(k).get_center()
 		var funds: float = s.brass
 		t.click(b.eye(g),true,false)
 		t.move_to(dest)
 		if n in [0,11,23]: await t.capture("route-light%d"%n)
 		t.click(dest,false,false)
-		assert(H.draft(s)==n+1 and absf(funds-s.brass-H.FOIL*k)<.001,str([n,b.held,f,b.trace]))
+		assert(absf(funds-s.brass-H.FOIL*k)<.001)
+		if full:
+			assert(H.reserved(s) and H.draft(s)==n and not H.turn(s,H.PLATES[n][2][0]))
+			assert(H.heated(s)==(f.printed>=8))
+			if H.heated(s):
+				hot += 1
+				assert(is_equal_approx(H.load_at(s),load*H.HEAT_LOAD))
+			if booked==0 or hot==1:
+				check_save(s)
+				b.compare(s,0.)
+				b.finish_request()
+				b.compare(s,0.)
+				b.finish_request()
+				assert(is_finite(b.times[0]) and b.times[0]==b.times[1])
+				await t.capture("reserve%d"%n)
+				assert(b.beams[0].visible==H.heated(s))
+				t.pull(b.HINT.get_center(),b.HINT.get_center())
+				assert(not H.reserved(s) and s.brass==funds and is_equal_approx(H.load_at(s),load))
+				assert(not H.cancel(s) and not b.beams[0].visible)
+				t.pull(b.eye(g),dest)
+				assert(H.reserved(s))
+			booked += 1
+			for tick in 200:
+				if not H.reserved(s): break
+				t.wait_for_drive(.5)
+			assert(f.jobs.size()==2 and f.jobs.back()==bool(k) and not H.heated(s))
+		assert(H.draft(s)==n+1,str([n,b.held,f,b.trace]))
 		foils += k
 		motion(t)
 		if n==5: check_save(s)
@@ -208,6 +272,9 @@ func play(t):
 	assert(f.printed==24 and foils==f.quick)
 	assert(b.face.visible and not b.sockets.visible and b.face.get_parent()==b.gears.back())
 	if t.crown>0: assert(absf(t.elapsed-start-(536.32 if assist else 541.92 if fast else 711.52))<4.)
+	if reserve:
+		assert(booked>=12 and hot>=8 and absf(t.elapsed-start-497.22)<5.)
+		print("PASS: Press reservations ",booked," heated ",hot)
 	await t.capture("press24")
 	t.key(KEY_V)
 	t.settle()

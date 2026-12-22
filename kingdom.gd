@@ -1723,6 +1723,18 @@ const WATCH_FREIGHT := -4
 const WATCH_DOCK := -5
 const WATCH_CHORD := -6
 const WATCH_PRISM := -7
+const WATCH_HELIO := -8
+
+# Include all waiting plates and a reserved draft. Never assume the
+# player will wind again or focus the last two plates by hand.
+func print_time(foil: bool) -> float:
+	if not Helio.open(self) or not fleet.has("helio"): return INF
+	var trial = simulation_copy()
+	if not Helio.reserved(trial) and not Helio.feed(trial,foil): return INF
+	if not trial.couplings[4]: return INF
+	var quote := StageQuote.new()
+	trial._integrate(28800.,WATCH_HELIO,quote)
+	return quote.seconds
 
 # All beds share one drive. Recompute speed at every handoff, including
 # changes in torque and gear as the other beds finish their work.
@@ -2684,6 +2696,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		# Commit the entire shaft stroke before returning a forecast.
 		# Another lift can change cam or finish on the same stroke.
 		var reached := watch==WATCH_NORTH and north_site<0
+		if watch==WATCH_HELIO: reached = not Helio.active(self)
 		if watch==WATCH_PRISM: reached = not Prism.active(self)
 		if watch==WATCH_DOCK: reached = Air.total(self)>estimate.parts
 		if watch==WATCH_CHORD: reached = Organ.count(self)>estimate.parts or not Organ.active(self)

@@ -33,6 +33,8 @@ var goal: Node3D
 var pressed := -1
 var n := -1
 var mask := -1
+var preview := -1
+var shown := -1
 var inside := false
 var held := -1
 var hint := -1
@@ -203,6 +205,22 @@ func build(map):
 		c.drum(node,Vector3.ZERO,.39,.255,GOLD if node==origin else INK,.37,12)
 		c.drum(node,U*.232,.298,.225,c.LIT if node==origin else "54ebed",.212,8)
 
+# Only the rendered mask changes while a mirror is held. A release outside
+# the original cell leaves both the saved layout and any hint untouched.
+func show_turn(map):
+	var layout := mask
+	if preview>=0 and held==preview and pressed==n and n<H.TOTAL:
+		var index: int = H.PLATES[n][2].find(preview)
+		if index>=0: layout ^= 1<<index
+	if shown==layout: return
+	shown = layout
+	draw_path(map)
+
+func move(game,p: Vector2):
+	if held not in range(25): return
+	preview = held if hit(game,p)==held else -1
+	show_turn(game.north)
+
 func draw_path(map):
 	var c = map.city
 	for ray in rays: ray.hide()
@@ -211,14 +229,13 @@ func draw_path(map):
 		gems[i].hide()
 	origin.visible = n<H.TOTAL
 	goal.visible = n<H.TOTAL
-	hint = -1
 	if n>=H.TOTAL: return
-	trace = H.trace(n,mask)
+	trace = H.trace(n,shown)
 	var plate: Array = H.PLATES[n]
 	for j in plate[2].size():
 		var bar = bars[plate[2][j]]
 		bar.show()
-		bar.rotation.y = PI/4 if mask&(1<<j) else -PI/4
+		bar.rotation.y = PI/4 if shown&(1<<j) else -PI/4
 	for i in plate[3]: gems[i].show()
 	origin.position = cell(plate[0]*5)-X*.94
 	goal.position = cell(plate[1]*5+4)+X*.94
@@ -254,7 +271,9 @@ func sync(map,s):
 	if n!=H.draft(s) or mask!=s.fleet.helio.mask:
 		n = H.draft(s)
 		mask = s.fleet.helio.mask
-		draw_path(map)
+		hint = -1
+		shown = -1
+	show_turn(map)
 	var u := H.progress(s)
 	var reveal := 1. if H.count(s)==H.TOTAL else (u if H.count(s)==H.TOTAL-1 else 0.)
 	sockets.visible = reveal<.3
@@ -262,7 +281,8 @@ func sync(map,s):
 	trim.visible = sockets.visible
 	trim.scale.y = sockets.scale.y
 	for i in 2:
-		beams[i].visible = H.heated(s) and H.count(s)==H.TOTAL-2+i
+		# Lamp four is installed before the eighth plate unlocks preheating.
+		beams[i].visible = H.heated(s) and (i==0 if H.reserved(s) else H.count(s)==H.TOTAL-2+i)
 	face.visible = reveal>.3
 	if face.visible:
 		for j in courses.size():
@@ -300,6 +320,47 @@ func hit(game,p: Vector2) -> int:
 		if game.north.organ.button(4+k).has_point(p): return 30+k
 	return -1
 
+class PressTimes:
+	var key: Array
+	var times := PackedFloat64Array()
+	func calculate(trial):
+		times.append(trial.print_time(false))
+		times.append(trial.print_time(true) if not H.reserved(trial) else times[0])
+
+var pending: PressTimes
+var request := -1
+var key := []
+var times := PackedFloat64Array()
+var refresh := 0.
+
+func finish_request():
+	if request<0: return
+	WorkerThreadPool.wait_for_task_completion(request)
+	request = -1
+	if pending.key==key: times = pending.times
+	pending = null
+
+func compare(s,dt: float):
+	if request>=0 and WorkerThreadPool.is_task_completed(request): finish_request()
+	if not s.fleet.has("helio"): return
+	var f: Dictionary = s.fleet.helio
+	if n>=H.TOTAL or n<0 or not trace.solved or shown!=mask or mask!=f.mask or n!=H.draft(s):
+		key = []
+		times.clear()
+		return
+	var current := [n,mask,f.printed,f.jobs.duplicate(),f.get("reserve"),s.brass>=H.FOIL,
+		s.drive,s.governor,s.couplings[4],s.Honey.gear(s),s.Honey.shifting(s),s.reserve>0.,s.queued_winds]
+	if key!=current:
+		key = current
+		times.clear()
+		refresh = 0.
+	refresh -= dt
+	if request>=0 or refresh>0.: return
+	refresh = .25
+	pending = PressTimes.new()
+	pending.key = key
+	request = WorkerThreadPool.add_task(pending.calculate.bind(s.simulation_copy()),false,"Press times")
+
 func press(game,p: Vector2) -> bool:
 	held = -1
 	if not inside:
@@ -308,12 +369,20 @@ func press(game,p: Vector2) -> bool:
 			return true
 		return false
 	pressed = n
+	if not side and H.reserved(game.state):
+		held = 28 if HINT.has_point(p) else hit(game,p)
+		if held<30 and held!=28: held = -1
+		return true
 	if not side and H.can_focus(game.state):
 		exposure = H.count(game.state)
 		if source_point(game,exposure-H.TOTAL+2).distance_to(p)<31:
 			held = 27
 			return true
 	held = 51 if side else hit(game,p)
+	preview = -1
+	if held in range(25):
+		until = 0
+		move(game,p)
 	return true
 
 func warn(text: String):
@@ -323,6 +392,9 @@ func warn(text: String):
 func release(game,p: Vector2):
 	var a := held
 	held = -1
+	if a in range(25):
+		preview = -1
+		show_turn(game.north)
 	if a==51:
 		game.north.view_press(game)
 		return
@@ -331,6 +403,12 @@ func release(game,p: Vector2):
 		return
 	if not inside or a<0 or pressed!=n: return
 	var s = game.state
+	if a==28:
+		if HINT.has_point(p) and H.cancel(s):
+			sync(game.north,s)
+			game.play_sound(game.LATCH,-8.)
+			game.save()
+		return
 	if a==27:
 		if receiver(game,exposure-H.TOTAL+2).distance_to(p)<32 and H.focus(s,exposure):
 			game.play_sound(game.SEAT,-6.)
@@ -340,18 +418,21 @@ func release(game,p: Vector2):
 		var k := 0 if slot(0).has_point(p) else (1 if slot(1).has_point(p) else -1)
 		if not trace.solved: warn("Send the beam through every star to the teal eye")
 		elif k<0: warn("Drag from the eye to a plate on the right")
-		elif s.fleet.helio.jobs.size()>=2: warn("Both slots full   •   Wait for the next print")
-		elif not H.submit(s,k==1): warn("Use copper or wait for brass and a free shaft")
+		elif not H.feed(s,k==1): warn("Use copper or wait for brass and a free shaft")
 		else:
+			sync(game.north,s)
+			until = 0
 			game.play_sound(game.SEAT,-6.)
 			game.save()
 		return
 	if hit(game,p)!=a: return
 	if a==26:
-		hint = H.hint(n,mask)
+		if trace.solved: warn("Drag from the teal eye to copper or foil")
+		else: hint = H.hint(n,mask)
 		return
 	if a<25:
 		if not H.turn(s,a): return
+		sync(game.north,s)
 		game.play_sound(game.LATCH,-10.)
 	else:
 		if a==33: s.Honey.allocate(s,0)
@@ -372,6 +453,8 @@ func overlay(h) -> Array:
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(814,158,"Heliograph",26,h.WHITE,true)
 	if n<H.TOTAL:
+		var reward := "Heat at 8 prints" if f.printed<8 else "Rimeworks at 24"
+		h.label(1013,158,reward,17,h.GOLD,false,190)
 		var stars: Array = H.PLATES[n][3]
 		var lit := 0
 		for i in stars:
@@ -379,28 +462,65 @@ func overlay(h) -> Array:
 			var on: bool = trace.lit&(1<<i)!=0
 			if on: lit += 1
 			h.ring(p,22,h.MINT if on else h.GOLD)
-		if hint>=0: h.ring(point(g,hint),31,h.MINT)
+		if held in range(25): h.ring(point(g,held),30,h.GOLD)
+		elif hint>=0: h.ring(point(g,hint),31,h.MINT)
 		var eye_pos := eye(g)
 		h.ring(eye_pos,25,h.MINT)
 		h.label(814,202,"Plate %02d   •   %d / %d stars"%[n+1,lit,stars.size()],20,h.GOLD,true)
-		h.label(814,243,"Turn the mirrors to connect the stars.",17,h.WHITE)
+		var note := "Hold a mirror to try a reflection"
 		var label := "Show a mirror to turn"
-		if trace.solved:
-			label = "Path ready   •   Drag from the teal eye"
-			tip = "Drag the teal eye to copper or foil   •   Plan the next path while printing"
-			if f.jobs.size()==2: tip = "Both slots full   •   Your path is ready for the next plate"
-		h.panel(814,279,391,45,h.PANEL,h.MINT if trace.solved else h.EDGE,11)
-		h.label(814,308,label,17,h.MINT if trace.solved else h.WHITE,false,391)
-		for k in 2:
-			var r := slot(k)
-			var ink: Color = h.GOLD if k else h.MINT
-			h.panel(r.position.x,355,191,84,h.PANEL,ink if trace.solved else h.EDGE,14)
-			h.label(r.position.x,382,"Foil   •   4M" if k else "Copper   •   free",18,ink,true,191)
-			h.label(r.position.x,416,"%.2f turns"%H.cycles(n,k==1),17,h.WHITE,false,191)
-		if held==25:
-			var to: Vector2 = g.north.pointer
-			if slot(0).has_point(to) or slot(1).has_point(to): to.y = 357.
-			g.north.arrow(h,eye_pos,to,h.MINT)
+		var full: bool = f.jobs.size()==2
+		var booked := H.reserved(s)
+		var ready: bool = trace.solved and shown==mask
+		var quoted: bool = ready and times.size()==2 and key and key[0]==n and key[2]==f.printed and key[4]==f.get("reserve") and key[5]==(s.brass>=H.FOIL)
+		if held in range(25):
+			note = "Path complete" if trace.solved else "Preview   •   Follow the reflected beam"
+			label = "Release to turn   •   Slide away to cancel" if preview>=0 else "Release to keep the original path"
+			tip = "Release to keep the reflection" if trace.solved else "Turn mirrors to light every star and reach the teal eye"
+		elif booked:
+			var metal := "Foil" if f.reserve else "Copper"
+			note = metal+" reserved   •   Feeds at the next opening"
+			label = "Cancel and refund 4M brass" if f.reserve else "Cancel copper reservation"
+			tip = "Beam focused   •   40% less pressure until this print finishes" if H.heated(s) else "Print eight plates to soften the press with a reserved beam"
+		elif ready:
+			label = "Drag the teal eye to reserve a plate" if full else "Drag the teal eye to a plate"
+			note = "Finish times include the queue" if f.jobs else "Choose a plate to start printing"
+			tip = "Aim the next path while this plate prints"
+			if full: tip = "Reserve now   •   The plate feeds when a slot opens"
+			if full and f.printed>=8: tip = "Reserve to focus the beam   •   40% less pressure on this print"
+			if held==25 and quoted:
+				if s.brass<H.FOIL: tip = "Copper is free   •   Need "+h.amount(ceili(H.FOIL-s.brass))+" more brass for foil"
+				elif is_inf(times[0]): tip = "Drive stalled   •   Try Reduction"
+				elif is_inf(times[1]): tip = "Foil would stall   •   Use copper or change gear"
+				elif times[0]>times[1]+.1: tip = "Foil saves ~"+h.duration_text(times[0]-times[1])+"   •   Costs 4M brass"
+				else: tip = "Copper finishes as soon or sooner   •   Keep 4M brass"
+		elif hint>=0:
+			note = "Turn the mirror circled in teal"
+		h.label(814,243,note,17,h.WHITE)
+		h.panel(814,279,391,45,h.PANEL,h.MINT if ready else h.EDGE,11)
+		h.label(814,308,label,17,h.MINT if ready else h.WHITE,false,391)
+		if booked:
+			h.panel(814,355,392,84,h.PANEL,h.GOLD,14)
+			h.label(814,383,"Press pressure   −40%" if H.heated(s) else "Next plate secured",18,h.GOLD,true,392)
+			var eta := "Calculating finish time"
+			if quoted: eta = "Batch finishes in ~"+h.duration_text(times[0]) if is_finite(times[0]) else "Drive stalled"
+			h.label(814,416,eta,17,h.WHITE,false,392)
+		else:
+			for k in 2:
+				var r := slot(k)
+				var ink: Color = h.GOLD if k else h.MINT
+				var over := held==25 and r.has_point(g.north.pointer)
+				var line := "%.2f turns"%H.cycles(n,k==1)
+				if quoted: line = "~"+h.duration_text(times[k]) if is_finite(times[k]) else "Stall"
+				if k==1 and s.brass<H.FOIL: line = "Need "+h.amount(ceili(H.FOIL-s.brass))
+				h.panel(r.position.x,355,191,84,h.PANEL,ink if ready else h.EDGE,14)
+				if over: h.panel(r.position.x+4,359,183,76,h.PANEL,ink,10)
+				h.label(r.position.x,382,"Foil   •   4M" if k else "Copper   •   free",18,ink,true,191)
+				h.label(r.position.x,416,line,17,h.WHITE,false,191)
+			if held==25:
+				var to: Vector2 = g.north.pointer
+				if to.x>780.: to = Vector2(780.,to.y)
+				g.north.arrow(h,eye_pos,to,h.MINT)
 	else:
 		h.label(814,255,"All twenty-four paths aligned",22,h.GOLD,true)
 		h.label(814,311,"%d foil plates printed"%f.quick,18,h.WHITE)

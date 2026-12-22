@@ -94,7 +94,7 @@ static func hint(n: int,mask: int) -> int:
 	return help if best>0 else -1
 
 static func turn(s,i: int) -> bool:
-	if not open(s) or draft(s)>=TOTAL: return false
+	if not open(s) or draft(s)>=TOTAL or reserved(s): return false
 	var k: int = PLATES[draft(s)][2].find(i)
 	if k<0: return false
 	s.fleet.helio.mask ^= 1<<k
@@ -102,8 +102,46 @@ static func turn(s,i: int) -> bool:
 
 const HEAT_LOAD := .60
 
+static func reserved(s) -> bool:
+	return active(s) and s.fleet.helio.has("reserve")
+
 static func heated(s) -> bool:
-	return active(s) and s.fleet.helio.get("heated",false)
+	return active(s) and (s.fleet.helio.get("heated",false) or (reserved(s) and count(s)>=8))
+
+# The draft remains on the board until the next handoff. This protects
+# its solved mirror mask, limits the buffer and allows a full refund.
+static func reserve(s,foil: bool) -> bool:
+	if not active(s) or not open(s) or reserved(s) or draft(s)>=TOTAL: return false
+	var f: Dictionary = s.fleet.helio
+	if f.jobs.size()!=2 or (foil and s.brass<FOIL) or not trace(draft(s),f.mask).solved: return false
+	if foil: s.brass -= FOIL
+	f.reserve = foil
+	if heated(s): s.Honey.tune(s)
+	return true
+
+static func cancel(s) -> bool:
+	if not reserved(s): return false
+	var hot := heated(s)
+	if s.fleet.helio.reserve: s.brass += FOIL
+	s.fleet.helio.erase("reserve")
+	if hot: s.Honey.tune(s)
+	return true
+
+static func feed(s,foil: bool) -> bool:
+	if active(s) and s.fleet.helio.jobs.size()==2: return reserve(s,foil)
+	return submit(s,foil)
+
+static func advice(s) -> Array:
+	if not s.fleet.has("helio"): return ["Turn mirrors to light every star","Guide the beam to the teal eye"]
+	if reserved(s): return ["Next plate reserved","Tap Cancel to release the draft"]
+	var n := draft(s)
+	if n==TOTAL:
+		if can_focus(s): return ["Drag gold light to teal","Soften the plate to reduce load"]
+		return ["Print the last plates","The dial opens the Rimeworks"]
+	if trace(n,s.fleet.helio.mask).solved:
+		if s.fleet.helio.jobs.size()==2: return ["Drag the eye to reserve a plate","It feeds when the press frees a slot"]
+		return ["Drag the eye to copper or foil","Compare times before spending brass"]
+	return ["Hold a mirror to preview its turn","Light every star and reach the teal eye"]
 
 static func can_focus(s) -> bool:
 	return active(s) and draft(s)==TOTAL and not heated(s) and progress(s)>=.4
@@ -152,5 +190,9 @@ static func finish(s):
 	f.erase("heated")
 	if f.jobs.pop_front(): f.quick += 1
 	f.printed += 1
+	if f.has("reserve"):
+		f.jobs.append(f.reserve)
+		f.erase("reserve")
+		f.mask = PLATES[draft(s)][4] if draft(s)<TOTAL else 0
 	if f.jobs: plan(s)
 	else: s.Honey.tune(s)
