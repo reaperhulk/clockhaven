@@ -642,7 +642,9 @@ func overlay(h) -> Array:
 	if powered>=0:
 		tip = "Drag another colour to "+P.GLASS[powered]+"   •   25% fewer turns, 35% more load"
 	var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*s.Honey.ratio(s.Honey.gear(s))*60/TAU
-	if close: return ["%s   •   %.1f rpm"%[P.GLASS[focus],rpm*P.ratio(s,focus)],"V or tap to return"]
+	if close:
+		if f.lit==P.TOTAL: game.north.ridge_link(h,"Heliograph   [H]","Route light through the mirrors")
+		return ["%s   •   %.1f rpm"%[P.GLASS[focus],rpm*P.ratio(s,focus)],"V or tap to return"]
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(814,158,"Prism Fjord",26,h.WHITE,true)
 	if f.lit<P.TOTAL:

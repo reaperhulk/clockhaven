@@ -27,9 +27,59 @@ func optics():
 				prev = q
 			assert(ray.exit==prev+expected)
 			assert(ray.solved==(ray.exit==Vector2i(5,p[1]) and not stars))
-			if ray.solved: solved += 1
+			if ray.solved:
+				solved += 1
+				var chain := [H.ENTRY]
+				var layout: int = p[4]
+				for id in ray.path:
+					if id not in p[2]: continue
+					layout = H.stops(n,chain,layout)[id]
+					chain.append(id)
+				layout = H.stops(n,chain,layout)[H.EYE]
+				assert(H.trace(n,layout).solved)
 		assert(solved>0)
 	print("Heliograph ray layouts ",cases)
+
+var captured_fork := false
+
+func stroke(t,b,n,keep: bool):
+	var g = t.game
+	var f: Dictionary = g.state.fleet.helio
+	var old: int = f.mask
+	var brass: float = g.state.brass
+	var jobs: Array = f.jobs.duplicate()
+	var lamp: Vector2 = b.emitter(g)
+	for cancel in [true,false]:
+		t.click(lamp,true,false)
+		assert(b.held==H.ENTRY and not b.trace.lit and not b.trace.solved)
+		var last := lamp
+		for id in H.trace(n,SOLUTION[n]).path:
+			if id not in H.PLATES[n][2]: continue
+			var p: Vector2 = b.point(g,id)
+			var before: int = b.shown
+			t.move_to(p)
+			assert(b.chain.back()==id and not b.trace.solved)
+			assert(b.segments==b.chain.size()-1)
+			for j in b.rays.size(): assert(b.rays[j].visible==(j<b.segments))
+			if not cancel and not captured_fork and b.stops.size()==2:
+				captured_fork = true
+				await t.capture("fork")
+			t.move_to(last)
+			assert(b.shown==before)
+			t.move_to(p)
+			last = p
+			if not cancel and n==0 and b.chain.size()==2: await t.capture("drawing")
+		t.move_to(b.eye(g))
+		assert(b.trace.solved and f.mask==old)
+		if not cancel and n==23: await t.capture("traced")
+		t.click(Vector2(60,180) if cancel else b.eye(g),false,false)
+		assert(b.trace.solved!=cancel and g.state.brass==brass and jobs==f.jobs)
+		if cancel: assert(f.mask==old and b.shown==old)
+		else: assert(H.trace(n,f.mask).solved)
+	if keep: return
+	# Keep the timed tap and hint route comparable.
+	f.mask = old
+	b.sync(t.map,g.state)
 
 func align(t,b,n):
 	var g = t.game
@@ -139,7 +189,15 @@ func play(t):
 	var fast: bool = t.decision==1.
 	assert(H.open(s))
 	optics()
-	if fast: t.key(KEY_H)
+	if "--press" in OS.get_cmdline_user_args():
+		t.key(KEY_L)
+		t.settle()
+		t.key(KEY_V)
+		t.settle()
+		assert(t.map.fjord.close)
+		await t.capture("press-link")
+		t.visit(t.map.RIDGE_LINK.get_center())
+	elif fast: t.key(KEY_H)
 	else:
 		t.key(KEY_L)
 		t.settle()
@@ -154,6 +212,7 @@ func play(t):
 	var flips := 0
 	var foils := 0
 	var check := "--press" in OS.get_cmdline_user_args()
+	var draw := check and "--draw" in OS.get_cmdline_user_args()
 	var reserve := check and "--reserve" in OS.get_cmdline_user_args()
 	var booked := 0
 	var early := 0
@@ -175,7 +234,12 @@ func play(t):
 			assert(b.shown==old and b.trace==H.trace(n,old))
 			t.click(Vector2(65,180),false,false)
 			assert(f.mask==old)
-		flips += align(t,b,n)
+			if draw: t.wait_for_drive(t.decision)
+			await stroke(t,b,n,draw)
+		if draw:
+			t.wait_for_drive(.25*(b.chain.size()-1))
+			flips += 1
+		else: flips += align(t,b,n)
 		if n==0:
 			var poor = s.simulation_copy()
 			poor.brass = 0.
@@ -297,11 +361,15 @@ func play(t):
 	t.settle()
 	assert(b.side)
 	await t.capture("sun-dial")
-	t.key(KEY_V)
+	if check:
+		t.visit(t.map.RIDGE_LINK.get_center())
+		assert(t.map.ridge.inside)
+		t.key(KEY_H)
+	else: t.key(KEY_V)
 	t.settle()
 	t.key(KEY_ESCAPE)
 	t.settle()
-	print("PASS: Heliograph | %.2f seconds | %.2f cumulative | %d turns | %d foil"%[t.elapsed-start,t.crown+t.elapsed,flips,foils])
+	print("PASS: Heliograph | %.2f seconds | %.2f cumulative | %d %s | %d foil"%[t.elapsed-start,t.crown+t.elapsed,flips,"strokes" if draw else "turns",foils])
 
 # Start with the last sheet on press. Record at 3x time, checking every
 # gear contact throughout the transition as the sockets retract.

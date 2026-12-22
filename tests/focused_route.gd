@@ -14,6 +14,7 @@ const FOCUSED_SUITES := {
 	"garden": preload("res://tests/garden.gd"),
 	"gale": preload("res://tests/gale.gd"),
 	"delta": preload("res://tests/delta.gd"),
+	"heliograph": preload("res://tests/heliograph.gd"),
 	"prism": preload("res://tests/prism.gd"),
 	"indexing": preload("res://tests/indexing.gd"),
 	"dials": preload("res://tests/dials.gd"),
@@ -44,7 +45,7 @@ func run():
 			return
 		DirAccess.make_dir_recursive_absolute(output)
 	game = load("res://main.tscn").instantiate()
-	var fixture: String = {"silk":"atlas","organ":"delta","prism":"delta","skyway":"atlas","locks":"delta","fleet":"atlas","garden":"atlas","gale":"delta","loom":"orchard","ember":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
+	var fixture: String = {"silk":"atlas","organ":"delta","prism":"delta","heliograph":"orchard","skyway":"atlas","locks":"delta","fleet":"atlas","garden":"atlas","gale":"delta","loom":"orchard","ember":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
 	var carry := section=="highlift" and "--carry-water" in args
 	if carry: fixture = "rain"
 	var index: int = game.chapters.STARTS.find_custom(func(entry): return entry[1]==fixture)
@@ -69,6 +70,11 @@ func run():
 		assert(s.Water.open(s))
 		s.fleet.mounts = [0,0,1,1,1,1]
 		s.North.govern(s)
+	if section=="heliograph":
+		# Preserve the powered Iris bed and rewind just the press and its outputs.
+		for subsystem in ["orchard","ember","rime","helio"]: s.fleet.erase(subsystem)
+		s.Honey.tune(s)
+		assert(s.Helio.open(s) and not s.Helio.count(s))
 	if section=="ember":
 		# Fast UI iteration with the completed ridge, before the Orchard.
 		for subsystem in ["orchard","ember"]: s.fleet.erase(subsystem)
@@ -107,6 +113,7 @@ func run():
 	if section=="crossdrive": game.survey.visit(game,25)
 	if section=="dials": game.survey.visit(game,22)
 	if section=="loom": game.survey.visit(game,21)
+	if section=="heliograph": game.survey.visit(game,17)
 	if section=="ember": game.survey.visit(game,19)
 	if section=="garden": game.survey.visit(game,8)
 	if section=="silk": game.survey.visit(game,5)

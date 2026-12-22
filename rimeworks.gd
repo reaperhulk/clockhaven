@@ -336,7 +336,8 @@ func card(k: int) -> Rect2:
 func press(game,p: Vector2) -> bool:
 	held = -1
 	if not inside:
-		if game.north.sunpress.inside and not game.north.sunpress.side and R.open(game.state) and LINK.has_point(p):
+		var entrance: Rect2 = game.north.RIDGE_LINK if game.north.sunpress.side else LINK
+		if game.north.sunpress.inside and R.open(game.state) and entrance.has_point(p):
 			held = 50
 			return true
 		return false
@@ -370,7 +371,8 @@ func release(game,p: Vector2):
 	var a := held
 	held = -1
 	if a==50:
-		if LINK.has_point(p): game.north.view_rime(game)
+		var entrance: Rect2 = game.north.RIDGE_LINK if game.north.sunpress.side else LINK
+		if entrance.has_point(p): game.north.view_rime(game)
 		return
 	if a==51:
 		game.north.view_rime(game)

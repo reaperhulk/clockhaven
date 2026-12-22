@@ -5223,8 +5223,8 @@ func controls_menu():
 				"Hold a mirror to preview the beam. Light every star and drag the teal eye to a plate.",
 				"Reserve when full. After eight prints a reservation cuts pressure by 40%. Cancel before it feeds for a refund."]
 			control_section(670,175,"Heliograph   [H]",[
-				["Slide away","Cancel a mirror turn"],
-				["Stars","Light all on the way"],
+				["Drag from gold","Trace mirrors through stars"],
+				["Hold mirror","Preview • slide away to cancel"],
 				["Teal eye","Drag to choose a plate"],
 				["Copper","Free and lighter"],
 				["Foil","Faster, heavier, 4M brass"],

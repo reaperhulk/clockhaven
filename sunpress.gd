@@ -37,6 +37,10 @@ var preview := -1
 var shown := -1
 var inside := false
 var held := -1
+var segments := -1
+var chain := []
+var layouts := []
+var stops := {}
 var hint := -1
 var prior := -1
 var feedback := ""
@@ -209,14 +213,29 @@ func build(map):
 # the original cell leaves both the saved layout and any hint untouched.
 func show_turn(map):
 	var layout := mask
+	if held==H.ENTRY and pressed==n: layout = layouts.back()
 	if preview>=0 and held==preview and pressed==n and n<H.TOTAL:
 		var index: int = H.PLATES[n][2].find(preview)
 		if index>=0: layout ^= 1<<index
-	if shown==layout: return
+	var limit := chain.size()-1 if held==H.ENTRY and pressed==n and chain.back()!=H.EYE else -1
+	if shown==layout and limit==segments: return
+	segments = limit
 	shown = layout
 	draw_path(map)
 
 func move(game,p: Vector2):
+	if held==H.ENTRY and pressed==n:
+		var at := H.ENTRY if emitter(game).distance_to(p)<27 else hit(game,p)
+		if chain.size()>1 and at==chain[-2]:
+			chain.pop_back()
+			layouts.pop_back()
+		elif stops.has(at):
+			chain.append(at)
+			layouts.append(stops[at])
+		else: return
+		stops = H.stops(n,chain,layouts.back())
+		show_turn(game.north)
+		return
 	if held not in range(25): return
 	preview = held if hit(game,p)==held else -1
 	show_turn(game.north)
@@ -241,11 +260,18 @@ func draw_path(map):
 	goal.position = cell(plate[1]*5+4)+X*.94
 	var p := origin.position
 	var turns := []
+	# During a stroke only the visited part of the ray has power.
+	if segments>=0:
+		trace.lit = 0
+		trace.solved = false
 	for i in trace.path:
+		if turns.size()==segments: break
+		if i in plate[3]: trace.lit |= 1<<i
 		if i in plate[2]: turns.append(cell(i))
-	var out: Vector2i = trace.exit
-	var direction := out-out.clamp(Vector2i.ZERO,Vector2i(4,4))
-	turns.append(cell(trace.path[-1])+Vector3(direction.x,0.,direction.y)*.94)
+	if segments<0:
+		var out: Vector2i = trace.exit
+		var direction := out-out.clamp(Vector2i.ZERO,Vector2i(4,4))
+		turns.append(cell(trace.path[-1])+Vector3(direction.x,0.,direction.y)*.94)
 	for j in turns.size():
 		var q: Vector3 = turns[j]
 		if rays.size()<=j: rays.append(c.box(root,Vector3.ZERO,Vector3.ONE,c.LIT))
@@ -297,6 +323,14 @@ func sync(map,s):
 
 func point(game,i: int) -> Vector2:
 	return game.screen_point(root.global_position+cell(i)+U*.16)
+
+func emitter(game) -> Vector2:
+	return game.screen_point(origin.global_position+U*.28)
+
+func target(game,id: int) -> Vector2:
+	if id==H.ENTRY: return emitter(game)
+	if id==H.EYE: return eye(game)
+	return point(game,id)
 
 func eye(game) -> Vector2:
 	return game.screen_point(goal.global_position+U*.28)
@@ -364,7 +398,8 @@ func compare(s,dt: float):
 func press(game,p: Vector2) -> bool:
 	held = -1
 	if not inside:
-		if game.north.fjord.inside and not game.north.fjord.close and H.open(game.state) and LINK.has_point(p):
+		var entrance: Rect2 = game.north.RIDGE_LINK if game.north.fjord.close else LINK
+		if game.north.fjord.inside and H.open(game.state) and entrance.has_point(p):
 			held = 50
 			return true
 		return false
@@ -377,6 +412,15 @@ func press(game,p: Vector2) -> bool:
 	if not side and H.reserved(game.state):
 		held = 28 if HINT.has_point(p) else hit(game,p)
 		if held<30 and held!=28: held = -1
+		return true
+	if not side and n<H.TOTAL and emitter(game).distance_to(p)<27:
+		held = H.ENTRY
+		chain = [H.ENTRY]
+		layouts = [mask]
+		stops = H.stops(n,chain,mask)
+		show_turn(game.north)
+		until = 0
+		hint = -1
 		return true
 	held = 51 if side else hit(game,p)
 	preview = -1
@@ -391,7 +435,18 @@ func warn(text: String):
 
 func release(game,p: Vector2):
 	var a := held
+	if a==H.ENTRY: move(game,p)
 	held = -1
+	if a==H.ENTRY:
+		if inside and pressed==n and chain.back()==H.EYE and eye(game).distance_to(p)<31:
+			if H.align(game.state,n,layouts.front(),layouts.back()):
+				sync(game.north,game.state)
+				game.play_sound(game.LATCH,-6.)
+				game.save()
+				return
+			warn("Light every star before reaching the eye")
+		show_turn(game.north)
+		return
 	if a in range(25):
 		preview = -1
 		show_turn(game.north)
@@ -399,7 +454,8 @@ func release(game,p: Vector2):
 		game.north.view_press(game)
 		return
 	if a==50:
-		if LINK.has_point(p): game.north.view_press(game)
+		var entrance: Rect2 = game.north.RIDGE_LINK if game.north.fjord.close else LINK
+		if entrance.has_point(p): game.north.view_press(game)
 		return
 	if not inside or a<0 or pressed!=n: return
 	var s = game.state
@@ -457,8 +513,12 @@ func overlay(h) -> Array:
 	var s = g.state
 	var f: Dictionary = s.fleet.helio
 	var title := "Heliograph   •   %d / 24 plates"%f.printed
-	if side: return [title,"Tap or press V to return to the mirrors"]
-	var tip := "Tap a mirror   •   Light every star and reach the teal eye   •   V to inspect"
+	if side:
+		if f.printed==H.TOTAL: g.north.ridge_link(h,"Rimeworks   [N]","Trace a route across the ice")
+		return [title,"Tap or press V to return to the mirrors"]
+	if f.printed<H.TOTAL:
+		title = "%d / 24 printed   •   Next print +%s brass / turn"%[f.printed,h.amount(s.North.trade_gain(s,.26))]
+	var tip := "Light every star and reach the teal eye   •   Tap mirrors or drag from gold"
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(814,158,"Heliograph",26,h.WHITE,true)
 	if n<H.TOTAL:
@@ -474,15 +534,33 @@ func overlay(h) -> Array:
 		if held in range(25): h.ring(point(g,held),30,h.GOLD)
 		elif hint>=0: h.ring(point(g,hint),31,h.MINT)
 		var eye_pos := eye(g)
-		h.ring(eye_pos,25,h.MINT)
+		if held!=H.ENTRY: h.ring(eye_pos,25,h.MINT)
 		h.label(814,202,"Plate %02d   •   %d / %d stars"%[n+1,lit,stars.size()],20,h.GOLD,true)
-		var note := "Hold a mirror to try a reflection"
+		var note := "Drag gold light through mirrors to the eye"
 		var label := "Show a mirror to turn"
 		var full: bool = f.jobs.size()==2
 		var booked := H.reserved(s)
 		var ready: bool = trace.solved and shown==mask
 		var quoted: bool = ready and times.size()==2 and key and key[0]==n and key[2]==f.printed and key[4]==f.get("reserve") and key[5]==(s.brass>=H.FOIL) and key[6]==H.heated(s)
-		if held in range(25):
+		if held==H.ENTRY:
+			var head := target(g,chain.back())
+			h.ring(head,24,h.GOLD)
+			for id in stops:
+				var end := target(g,id)
+				h.draw_dashed_line(head,end,h.MINT,3,7)
+				h.draw_circle(head.lerp(end,.24+.52*(Time.get_ticks_msec()%900)/900.),4,h.MINT)
+				h.ring(end,20 if id==H.EYE else 26,h.MINT)
+			note = "Drag to a teal ring to turn the beam"
+			label = "Slide back one mirror to undo"
+			tip = "Release away from the eye to cancel"
+			if chain.back()==H.EYE and trace.solved:
+				note = "All stars lit"
+				label = "Release on the eye to keep this path"
+			elif stops.is_empty():
+				note = "Missed a star" if chain.back()==H.EYE else "Dead end"
+				if chain.size()>1: h.ring(target(g,chain[-2]),30,h.GOLD)
+				label = "Drag back to the previous gold ring"
+		elif held in range(25):
 			note = "Path complete" if trace.solved else "Preview   •   Follow the reflected beam"
 			label = "Release to turn   •   Slide away to cancel" if preview>=0 else "Release to keep the original path"
 			tip = "Release to keep the reflection" if trace.solved else "Turn mirrors to light every star and reach the teal eye"
@@ -500,8 +578,14 @@ func overlay(h) -> Array:
 			label = "Drag the teal eye to reserve a plate" if full else "Drag the teal eye to a plate"
 			note = "Finish times include the queue" if f.jobs else "Choose a plate to start printing"
 			tip = "Aim the next path while this plate prints"
-			if full: tip = "Reserve now   •   The plate feeds when a slot opens"
-			if full and f.printed>=8: tip = "Reserve to focus the beam   •   40% less pressure on this print"
+			if full:
+				note = "Reserve now to feed the next opening"
+				tip = "Cancel any reservation for a full refund"
+				if f.printed>=4:
+					note = "Reserve to unlock the heat beam"
+					tip = "At 40% drag gold light to teal   •   Reduce pressure by 40%"
+				if f.printed>=8: note = "Reserve for automatic heat   •   −40% pressure"
+			if full and f.printed>=8: tip = "Heat eases the current load as soon as you reserve"
 			if held==25 and quoted:
 				if s.brass<H.FOIL: tip = "Copper is free   •   Need "+h.amount(ceili(H.FOIL-s.brass))+" more brass for foil"
 				elif is_inf(times[0]): tip = "Drive stalled   •   Try Reduction"
@@ -510,6 +594,8 @@ func overlay(h) -> Array:
 				else: tip = "Copper finishes as soon or sooner   •   Keep 4M brass"
 		elif hint>=0:
 			note = "Turn the mirror circled in teal"
+		elif not ready:
+			h.ring(emitter(g),26,h.GOLD)
 		h.label(814,243,note,17,h.WHITE)
 		h.panel(814,279,391,45,h.PANEL,h.MINT if ready else h.EDGE,11)
 		h.label(814,308,label,17,h.MINT if ready else h.WHITE,false,391)

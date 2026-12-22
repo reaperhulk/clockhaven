@@ -71,6 +71,38 @@ static func trace(n: int,mask: int) -> Dictionary:
 		if not lit&(1<<target): solved = false
 	return {"path":path,"exit":cursor,"lit":lit,"solved":solved}
 
+const ENTRY := 29
+const EYE := 25
+
+# Only offer the next actual reflection. Revisiting a mirror must respect
+# the orientation chosen earlier in this stroke, even at a crossing.
+static func stops(n: int,chain: Array,mask: int) -> Dictionary:
+	var last: int = chain.back()
+	var options := {}
+	if last==EYE: return options
+	var mirrors: Array = PLATES[n][2]
+	var variants := [mask]
+	if last!=ENTRY and chain.find(last)==chain.size()-1:
+		variants.append(mask^(1<<mirrors.find(last)))
+	for layout in variants:
+		var ray := trace(n,layout)
+		var seen := 0
+		for id in ray.path:
+			if id not in mirrors: continue
+			seen += 1
+			if seen==chain.size():
+				options[id] = layout
+				break
+		if seen==chain.size()-1 and ray.exit==Vector2i(5,PLATES[n][1]):
+			options[EYE] = layout
+	return options
+
+static func align(s,n: int,start: int,layout: int) -> bool:
+	if not open(s) or n>=TOTAL or draft(s)!=n or reserved(s): return false
+	if s.fleet.helio.mask!=start or not trace(n,layout).solved: return false
+	s.fleet.helio.mask = layout
+	return true
+
 static func hint(n: int,mask: int) -> int:
 	# Search at most 2048 layouts, only on request. Suggest a mirror
 	# on the current ray in a solution requiring the fewest flips.
@@ -133,16 +165,20 @@ static func feed(s,foil: bool) -> bool:
 	return submit(s,foil)
 
 static func advice(s) -> Array:
-	if not s.fleet.has("helio"): return ["Turn mirrors to light every star","Guide the beam to the teal eye"]
+	if not s.fleet.has("helio"): return ["Drag gold light through the mirrors","Light every star and reach the teal eye"]
 	if can_focus(s): return ["Drag gold light to teal","Soften the plate to reduce load"]
 	if reserved(s): return ["Next plate reserved","Tap Cancel to release the draft"]
 	var n := draft(s)
 	if n==TOTAL:
 		return ["Print the last plates","The dial opens the Rimeworks"]
 	if trace(n,s.fleet.helio.mask).solved:
-		if s.fleet.helio.jobs.size()==2: return ["Drag the eye to reserve a plate","It feeds when the press frees a slot"]
+		if s.fleet.helio.jobs.size()==2:
+			var benefit := "It feeds when the press frees a slot"
+			if count(s)>=4: benefit = "Focus heat at 40% to reduce load"
+			if count(s)>=8: benefit = "Auto heat cuts pressure by 40%"
+			return ["Drag the eye to reserve a plate",benefit]
 		return ["Drag the eye to copper or foil","Compare times before spending brass"]
-	return ["Hold a mirror to preview its turn","Light every star and reach the teal eye"]
+	return ["Drag gold light through the mirrors","Light every star and reach the teal eye"]
 
 static func can_focus(s) -> bool:
 	# Lamp four is fully raised after the fourth print. Automatic heat

@@ -644,7 +644,7 @@ After restoring the delta, follow the northern shafts with **L**. Three polishin
 
 ## Heliograph
 
-Press **H** after the twelfth beacon. The beam enters from the left. Tap mirrors to route it through one to three stars and into the teal receiver on the right. The hint finds a mirror along the current path that brings the nearest solution one turn closer.
+Press **H** after the twelfth beacon. The beam enters from the left. Drag the gold lamp’s light from mirror to mirror through one to three stars and into the teal receiver on the right. Each step offers only physically reachable reflections. A mirror used twice must keep its orientation. Backtrack to revise a choice or release away from the receiver to cancel. You can also tap individual mirrors. Each printed plate adds 0.26 to the trade multiplier inside the Northreach production formula. The hint finds a mirror along the current path that brings the nearest solution one turn closer.
 
 - Drag the receiver to a plate to start printing. Copper costs no brass and needs 26 N·m at the press. Foil costs 4M brass and needs 45 N·m but uses 45% fewer turns. The initial copper plate needs 1.35 turns. This increases by 0.16 every eight plates.
 - The 48-tooth Iris bed drives the 112-tooth press wheel through four idlers. Speed drops to 3/7 of bed speed and reverses direction. The load reflects through the same ratio. The next exposure can be set up while printing. One plate can wait in the feed. A queued plate draws torque only when it engages.
@@ -654,6 +654,8 @@ Press **H** after the twelfth beacon. The beam enters from the left. Tap mirrors
 - The campaign independently checks ray directions and success conditions for all 13,660 mirror layouts. Set `HELIO_FILM` to an empty directory during the rendered active campaign to capture 240 frames of the last print at 3× speed and 30 fps.
 
 ## Rimeworks
+
+From the same Orchard checkpoint with the press reset, 96 individual turns took 9:00 and 24 drawn paths took 9:01 in the scripted replay. The press runs during alignment. Adding reservations and heat brought drawing down to 7:56 with the same 18 foil purchases. The longest gap between actions fell from 29.65 to 24.70 seconds. These are simulated timings using known solutions. Reproduce the heated run with `godot --headless --script tests/focused_route.gd -- heliograph --press --draw --reserve --practice`.
 
 During the final exposure the Heliograph extends the bed toward the Rimeworks. The bearings rise in sequence and the five 32-tooth gears seat at full pitch diameter. Each joint takes its phase from its predecessor, starting with the 112-tooth press wheel. Stopping the shaft holds both the deployment and the gear train. Once all the posts have risen, the renderer combines the bed and five posts into one mesh. The planetary clutch remains open until the final plate finishes.
 
