@@ -53,10 +53,121 @@ func source(s,fast: bool) -> int:
 		if best<0 or o.rates[i]>o.rates[best]: best = i
 	return best
 
+var forecasts := 0
+var partial := 0
+
+func check_drop(s,i: int,j: int):
+	var n := B.count(s)
+	var plan = s.chord_forecast(i,j)
+	assert(plan.valid)
+	var copy = s.simulation_copy()
+	assert(B.route(copy,i,j) and copy.fleet.organ.load==plan.start_torque)
+	if not is_finite(plan.seconds):
+		copy.advance_offline(600.)
+		assert(B.count(copy)==n and B.active(copy))
+		return
+	copy.advance_offline(maxf(0.,plan.seconds-.002))
+	assert(B.count(copy)==n and B.active(copy))
+	copy.advance(.004)
+	if is_finite(plan.finish):
+		assert(B.count(copy)==n+1)
+		forecasts += 1
+	else:
+		assert(B.count(copy)==n and not B.active(copy) and plan.missing==B.waiting(copy))
+		partial += 1
+
+func audition(t):
+	var game = t.game
+	var b = t.map.organ
+	var original = game.state
+	var s = original.simulation_copy()
+	var saved: float = t.released
+	var gestures: int = t.gaps.size()
+	game.state = s
+	var dest: Vector2 = b.target(game,0)
+	var off := Vector2(40,160)
+	var mix := "--audition-audio" in OS.get_cmdline_user_args()
+	var stop := source(s,true)
+	# A player who keeps all pins for torque relief must still feed
+	# the second rank of chord four. The fast route buys a return.
+	var spare = s.simulation_copy()
+	spare.fleet.organ.stage = 3
+	check_drop(spare,stop,0)
+	assert(spare.chord_forecast(stop,0).missing==1)
+	var start: Vector2 = b.key(game,stop)
+	var o: Dictionary = s.fleet.organ
+	t.click(start,true,false)
+	t.move_to(b.target(game,1))
+	game._process(.22)
+	assert(not b.heard and not b.after_drop.valid)
+	if mix:
+		s.muted = false
+		for frame in 12: await t.process_frame
+	t.move_to(dest)
+	game._process(.06)
+	assert(not b.heard and b.after_drop.valid)
+	game._process(.14)
+	assert(b.heard and b.played[0]==0 and not B.active(s))
+	assert(o.rates[stop]==s.Wind.ratio(s.fleet.wind.built[stop].path))
+	if mix:
+		for frame in 90: await t.process_frame
+		s.muted = true
+	await t.capture("listen")
+	t.move_to(off)
+	t.click(off,false,false)
+	assert(B.connected(s)==0 and not o.load and o.air==[0.,0.,0.])
+	t.click(start,true,false)
+	t.move_to(dest)
+	game._process(.2)
+	game._process(.12)
+	var ring: float = b.ringing[0]
+	assert(ring>0 and ring<.55)
+	t.click(dest,false,false)
+	assert(b.ringing[0]==ring and o.to[stop]==0)
+	var other := source(s,true)
+	t.click(b.key(game,other),true,false)
+	t.move_to(dest)
+	game._process(.2)
+	assert(b.before_drop.valid and b.after_drop.valid and o.to[other]==-1)
+	await t.capture("compare")
+	t.click(off,false,false)
+	assert(B.connected(s)==1)
+	var button: Vector2 = b.SWITCH.get_center()
+	t.pull(button,button)
+	t.click(b.key(game,other),true,false)
+	var reed: Vector2 = b.target(game,1)
+	t.move_to(reed)
+	if mix: s.muted = false
+	game._process(.2)
+	assert(b.heard and b.played[1]==1 and o.next[other]==-1)
+	await t.capture("next-note")
+	t.click(reed,false,false)
+	assert(o.next[other]==1 and B.connected(s)==1)
+	if mix:
+		for frame in 90: await t.process_frame
+		s.muted = true
+		t.pull(button,button)
+		t.pull(start,start)
+		s.muted = false
+		t.pull(start,dest)
+		for frame in 90: await t.process_frame
+		s.muted = true
+		print("PASS: audition audio")
+		game.state = original
+		return
+	t.pull(button,button)
+	game.state = original
+	b.ringing.fill(0.)
+	b.played.fill(-1)
+	game._process(0.)
+	t.gaps.resize(gestures)
+	t.released = saved
+
 func pull(t,i: int,j: int):
 	var b = t.map.organ
 	var s = t.game.state
 	var at: float = s.Honey.travel(s)
+	if j>=0: check_drop(s,i,j)
 	var amounts := []
 	for k in 3: amounts.append(B.remaining(s,k))
 	var p: Vector2 = b.key(t.game,i)
@@ -335,6 +446,8 @@ func play(t):
 	var o: Dictionary = s.fleet.organ
 	assert(not B.route(s,0,1) and not B.pin(s,0,1))
 	await t.capture("windglass")
+	await audition(t)
+	if "--audition-audio" in OS.get_cmdline_user_args(): return
 	t.key(KEY_F1)
 	await t.capture("organ-help")
 	t.check_controls("Windglass Hall")
@@ -526,4 +639,6 @@ func play(t):
 	elif boost: assert(t.elapsed-start<1310.)
 	elif echo: assert(t.elapsed-start<800.)
 	else: assert(absf(t.elapsed-start-(775.12 if fast else 1310.92))<28.)
+	print("Stop forecasts | ",forecasts," complete and ",partial," partial chords")
+	assert(forecasts>0 and partial>0)
 	print("PASS: Windglass Hall | %.2f seconds | %.2f cumulative | %d routes | %d returns"%[t.elapsed-start,t.crown+t.elapsed,moves,o.swaps])

@@ -253,12 +253,16 @@ static func plan(s):
 		h.stop = h.start+limit
 	s.Honey.tune(s)
 
-static func queue(s,i: int,j: int) -> bool:
+static func can_queue(s,i: int,j: int) -> bool:
 	if not open(s) or not s.fleet.has("organ") or count(s)>=SIZE-1 or i not in range(18) or j not in [-1,0,1,2]: return false
 	var o: Dictionary = s.fleet.organ
 	if o.to[i]>=0 or o.used[i]>0 or o.next[i]==j: return false
 	if j>=0 and (not SCORE[o.stage+1][j] or o.next[i]<0 and 18-o.next.count(-1)>=capacity(s)): return false
-	o.next[i] = j
+	return true
+
+static func queue(s,i: int,j: int) -> bool:
+	if not can_queue(s,i,j): return false
+	s.fleet.organ.next[i] = j
 	return true
 
 static func route(s,i: int,j: int) -> bool:

@@ -289,7 +289,7 @@ func sync(map,s):
 			glows[id].visible = (chord<=o.stage and played[j]==chord and ringing[j]>0.) or (chord==o.stage and o.flow[j]>0 and u>.08)
 			pipes[id].scale.y = 1. if chord<o.stage else (.042+.958*u if chord==o.stage else .042)
 
-func sound(game,n: int,j: int):
+func sound(game,n: int,j: int,level := 0.):
 	last_pipe = -1
 	matched = -1
 	played[j] = n
@@ -304,11 +304,53 @@ func sound(game,n: int,j: int):
 		voices.append(v)
 	var v := voices[j+voice[j]*3]
 	voice[j] = (voice[j]+1)%3
+	v.volume_db = level
 	v.pitch_scale = pow(2.,NOTES[n][j]/12.)
 	v.play()
 
+var aim := -1
+var dwell := 0.
+var heard := false
+var after_drop
+var before_drop
+var refresh := 0.
+
+func wheel_at(game,p: Vector2) -> int:
+	for j in 3:
+		if p.distance_to(target(game,j))<=62: return j
+	return -1
+
+func audition(game,delta: float):
+	var s = game.state
+	var j := wheel_at(game,game.north.pointer)
+	if aim!=j:
+		aim = j
+		dwell = 0.
+		heard = false
+		refresh = 0.
+	if aim<0: return
+	refresh -= delta
+	if preparing==stage:
+		if not B.can_queue(s,held,j): return
+	else:
+		if refresh<=0.:
+			refresh = .15
+			after_drop = s.chord_forecast(held,j)
+			before_drop = s.chord_forecast() if after_drop.valid and B.active(s) else null
+		if not after_drop.valid: return
+	dwell += delta
+	if not heard and dwell>=.18:
+		sound(game,stage+int(preparing==stage),j,-6.)
+		heard = true
+
+func confirm_note(game,n: int,j: int):
+	if aim!=j or not heard: sound(game,n,j)
+	else: game.play_sound(game.SEAT,-16.)
+
 func listen(game,delta: float):
 	for j in 3: ringing[j] = maxf(0.,ringing[j]-delta)
+	if inside and not side and held in range(18) and stage<B.SIZE and stage==B.count(game.state):
+		audition(game,delta)
 	var n := B.count(game.state)
 	if inside and previous>=0 and n==previous+1:
 		for j in 3:
@@ -376,6 +418,9 @@ func sweep(game,p: Vector2):
 func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	held = -1
+	aim = -1
+	heard = false
+	after_drop = null
 	stage = B.count(game.state)
 	if side:
 		if stage==B.SIZE:
@@ -449,12 +494,10 @@ func release(game,p: Vector2):
 		if SWITCH.has_point(p): preparing = -1 if preparing==stage else stage
 		return
 	if preparing==stage and k<18:
-		var dest := -1
-		for j in 3:
-			if p.distance_to(target(game,j))<=62: dest = j
+		var dest := wheel_at(game,p)
 		if dest==-1 and p.distance_to(key(game,k))>=35: return
 		if B.queue(s,k,dest):
-			if dest>=0: sound(game,stage+1,dest)
+			if dest>=0: confirm_note(game,stage+1,dest)
 			else: game.play_sound(game.SEAT,-9.)
 			game.save()
 		return
@@ -477,12 +520,10 @@ func release(game,p: Vector2):
 		if not B.route(s,k,-1): return
 		game.play_sound(game.SEAT,-9.)
 	else:
-		for j in 3:
-			if p.distance_to(target(game,j))>62: continue
-			if B.route(s,k,j):
-				sound(game,stage,j)
-				game.save()
-			return
+		var j := wheel_at(game,p)
+		if j>=0 and B.route(s,k,j):
+			confirm_note(game,stage,j)
+			game.save()
 		return
 	game.save()
 
@@ -617,8 +658,48 @@ func overlay(h) -> Array:
 		var word := str(i+1) if complete else ("Rest" if idle else "%.2f"%o.rates[i])
 		if not preview and o.next[i]>=0: word = "Next"
 		h.label(p.x-32,p.y+6,word,16,ink,true,64)
-	if held in range(18) and not complete:
-		game.north.arrow(h,key(game,held),game.north.pointer,h.MINT)
+	if held in range(18) and not complete and stage==n:
+		var dest := wheel_at(game,game.north.pointer)
+		var end: Vector2 = game.north.pointer
+		var tint: Color = h.MINT
+		title = "Gale tower %d   •   %.2f air / turn"%[held+1,o.rates[held]]
+		help = "Hold over a lit wheel to hear its note   •   Release away to cancel"
+		if unavailable(o,held):
+			help = "This tower is resting for one chord" if held in o.rest else ("Already working on this chord" if preview else "Reserved for the next chord")
+			tint = h.CORAL
+		elif dest>=0:
+			title += "   →   "+B.RANK[dest]+" "+note(n+int(preview),dest)
+			var hit := target(game,dest)
+			end = hit.move_toward(key(game,held),53.)
+			if routes[held]==dest:
+				help = "Already connected   •   Tap the stop to release"
+			elif full and routes[held]<0:
+				tint = h.CORAL
+				help = "All stops in use   •   Drag a connected stop to reroute it"
+			elif (B.SCORE[n+1][dest]<=0 if preview else B.remaining(s,dest)<=.0000001):
+				tint = h.CORAL
+				help = "No air needed here   •   Aim at a lit wheel"
+			elif not preview and s.Honey.pending(s):
+				help = "The bee is using the drive"
+				tint = h.CORAL
+			elif preview:
+				help = "Release to queue for chord %d"%(n+2)
+			elif aim==dest and after_drop!=null and after_drop.valid:
+				title += "   •   Pump load → %.2f N·m"%after_drop.start_torque
+				if not is_finite(after_drop.seconds):
+					tint = h.CORAL
+					help = "Would stall   •   Move away to cancel"
+				elif after_drop.missing>=0:
+					help = "Pumps run "+h.duration_text(after_drop.seconds)+"   •   Still needs "+B.RANK[after_drop.missing]
+				elif before_drop!=null and is_finite(before_drop.finish):
+					var slower: bool = after_drop.finish>before_drop.finish+.1
+					tint = h.GOLD if slower else h.MINT
+					help = "Chord   "+h.duration_text(before_drop.finish)+" → "+h.duration_text(after_drop.finish)+("   •   Slower" if slower else "   •   Release to fit")
+				else: help = "Chord in "+h.duration_text(after_drop.finish)+"   •   Release to fit"
+			h.ring(hit,52,tint)
+		var start := key(game,held)
+		if start.distance_to(end)>36:
+			game.north.arrow(h,start.move_toward(end,28.),end,tint,false)
 	h.label(807,341,"Pins   •   %d spare   •   %d%% torque relief"%[B.spare(s),B.spare(s)*11],17,h.MINT)
 	h.label(807,385,"Extra stops   •   %d"%o.links,18,h.WHITE)
 	h.label(807,443,"Auto returns   •   %d / %d"%[maxi(0,o.returns-o.spent),o.returns],18,h.WHITE)
@@ -656,7 +737,7 @@ func overlay(h) -> Array:
 	if not preview and held<0 and not complete and not s.Honey.pending(s):
 		var missing := B.waiting(s)
 		if missing>=0 and not full:
-			help = "Drag a numbered stop → %s   •   Number = air per turn"%B.RANK[missing]
+			help = "Drag a stop → %s   •   Hold to listen   •   Number = air per turn"%B.RANK[missing]
 		elif missing>=0:
 			help = "Move a stop to %s when a wheel finishes"%B.RANK[missing]
 		elif hint:
@@ -668,5 +749,5 @@ func overlay(h) -> Array:
 				if o.flow[j]>0. and not B.tuned(s,j): tuned = false
 			if tuned:
 				help = "Prepare next chord   •   Queue unused stops while the pumps run" if n<B.SIZE-1 else "Final chord tuned   •   Finish pumping to open Saltglass Delta"
-	if busy and v.z<=0 and held not in [35,36]: help = "Stalled   •   Release a stop or select 24 → 40 and press 1"
+	if busy and v.z<=0 and held not in [35,36] and held not in range(18): help = "Stalled   •   Release a stop or select 24 → 40 and press 1"
 	return [title,help]

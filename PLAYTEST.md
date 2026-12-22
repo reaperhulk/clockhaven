@@ -615,6 +615,10 @@ At Tower 3, fit 24 → 48 followed by 48 → 24. Can you keep the speed and brin
 
 After the sixth lift, find the new part. Fit it, trim the next sail and keep working on a different train. What changes at 45%? Can you tell which drum is running and how many seconds you save? Pull back to 1× and check whether the machine respects your decision.
 
+### Windglass Hall
+
+Compare a slow and a fast tower on the first Bass wheel. Can you hear the note without connecting a stop? Try adding a second tower and predict how much sooner the chord will sound. While it plays, prepare the next chord and check that auditioning a Reed leaves the Bass running. On chord four, keep the pin spare and see if you can tell which pipe will need attention next.
+
 ### Sunline guide rollers
 
 1. Dispatch the first two loads. When the gold gear appears at Ash, can you tell which roller it belongs to?

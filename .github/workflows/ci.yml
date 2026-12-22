@@ -293,6 +293,9 @@ jobs:
           export PIPE_NOTES="$RUNNER_TEMP/pipe-mix/notes.csv"
           XDG_DATA_HOME="$RUNNER_TEMP/pipe-saves" NORTH_SAVE_TEST=1 xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: 42 individual Windglass pipes" godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/pipe-mix/notes.png" --script tests/focused_route.gd -- organ --echo-pipes
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_pipes.py "$RUNNER_TEMP/pipe-mix/notes"
+          unset PIPE_NOTES
+          XDG_DATA_HOME="$RUNNER_TEMP/preview-saves" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: audition audio" godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/pipe-mix/preview.png" --script tests/focused_route.gd -- organ --audition-audio
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_pipes.py "$RUNNER_TEMP/pipe-mix/preview" --audition
 
       - name: Check the adaptive score against the carillon
         if: matrix.suite == 'audio'

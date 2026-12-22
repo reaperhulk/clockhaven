@@ -5068,6 +5068,7 @@ func controls_menu():
 		elif game.north.organ.inside:
 			control_section(670,175,"Windglass Hall",[
 				["Drag a stop","Feed a lit wheel"],
+				["Hold over wheel","Hear note • preview time"],
 				["Gold wheel","Tap at half air to tune"],
 				["Tap / drag","Release / redirect"],
 				["Rest","Top pumps cool one chord"],

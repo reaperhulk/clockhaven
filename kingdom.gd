@@ -1721,6 +1721,27 @@ func simulation_copy():
 const WATCH_NORTH := -3
 const WATCH_FREIGHT := -4
 const WATCH_DOCK := -5
+const WATCH_CHORD := -6
+
+class ChordForecast extends StageQuote:
+	var valid := false
+	var missing := -1
+
+# Predict until the chord sounds or the last assigned pump stops.
+# A partial chord can still finish via the player's automatic returns.
+func chord_forecast(stop := -1, rank := -1) -> ChordForecast:
+	var result := ChordForecast.new()
+	if not Organ.open(self) or not fleet.has("organ") or Organ.count(self)>=Organ.SIZE: return result
+	var trial = simulation_copy()
+	if stop>=0 and not Organ.route(trial,stop,rank): return result
+	if not Organ.active(trial): return result
+	result.valid = true
+	result.start_torque = trial.fleet.organ.load
+	result.parts = Organ.count(self)
+	trial._integrate(28800.,WATCH_CHORD,result)
+	if Organ.count(trial)>result.parts: result.finish = result.seconds
+	elif is_finite(result.seconds): result.missing = Organ.waiting(trial)
+	return result
 
 # Consume a simulation copy up to the next docking event. A fixed shaft
 # target would drift when Auto changes between sun and ring drive.
@@ -2648,6 +2669,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		# Another lift can change cam or finish on the same stroke.
 		var reached := watch==WATCH_NORTH and north_site<0
 		if watch==WATCH_DOCK: reached = Air.total(self)>estimate.parts
+		if watch==WATCH_CHORD: reached = Organ.count(self)>estimate.parts or not Organ.active(self)
 		if watch==WATCH_FREIGHT: reached = shafts[4]>=estimate.shaft_target-1e-8
 		for id in jobs.keys():
 			jobs[id].left -= angle*local_ratio(id)

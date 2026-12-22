@@ -9,10 +9,15 @@ import numpy as np
 
 
 stem = Path(sys.argv[1])
-with stem.with_suffix(".csv").open(encoding="utf-8") as f:
-    cues = list(csv.reader(f))
-if len(cues) != 42:
-    sys.exit(f"Expected 42 pipe taps, got {len(cues)}")
+audition = "--audition" in sys.argv[2:]
+if audition:
+    # Cancel a Bass preview, queue a Reed, then connect Bass directly.
+    cues = [("C3", 130.813), ("D4", 293.665), ("C3", 130.813)]
+else:
+    with stem.with_suffix(".csv").open(encoding="utf-8") as f:
+        cues = list(csv.reader(f))
+    if len(cues) != 42:
+        sys.exit(f"Expected 42 pipe taps, got {len(cues)}")
 
 with wave.open(str(stem.with_suffix(".wav")), "rb") as f:
     if f.getsampwidth() != 4 or f.getnchannels() != 2:
@@ -27,16 +32,19 @@ onsets = np.flatnonzero(np.abs(signal) > 0.004)
 if not onsets.size:
     sys.exit("Silent Windglass recording")
 
-# The replay taps one pipe every 21 frames. Skip its initial air noise
+# Auditions are three seconds apart. Skip the initial air noise
 # and window the sustained portion before the next note starts.
 size = round(rate * 0.4)
 window = np.hanning(size)
 worst = 0.0
+levels = []
+interval = 3 if audition else 21 / 30
 for i, (name, frequency) in enumerate(cues):
-    start = onsets[0] + round(rate * (i * 21 / 30 + 0.055))
+    start = onsets[0] + round(rate * (i * interval + 0.055))
     tone = signal[start : start + size]
     if len(tone) != size or np.std(tone) < 0.015:
         sys.exit(f"Missing or quiet pipe {i + 1} ({name})")
+    levels.append(np.std(tone))
     spectrum = np.abs(np.fft.rfft(tone * window, n=4 * rate))
     hz = spectrum.argmax() / 4
     if hz == 0:
@@ -46,4 +54,10 @@ for i, (name, frequency) in enumerate(cues):
         sys.exit(f"Pipe {i + 1} ({name}) played {hz} Hz, expected {frequency} Hz")
     worst = max(worst, cents)
 
-print(f"PASS: 42 Windglass pitches, maximum error {worst:.2f} cents")
+if audition:
+    gain = 20 * np.log10(levels[0] / levels[2])
+    if abs(gain + 6) > 1:
+        sys.exit(f"Expected a −6 dB preview, measured {gain:.2f} dB")
+    print(f"PASS: Windglass previews, {gain:.2f} dB, maximum error {worst:.2f} cents")
+else:
+    print(f"PASS: 42 Windglass pitches, maximum error {worst:.2f} cents")
