@@ -25,6 +25,16 @@ func run():
 		else: assert(excess<610. and elapsed<2750.)
 	report("crown_line")
 	report_captures()
+	# Headless runs can finish the final seal and quit in one frame.
+	# Stop its impacts and let the mixer release the samples before exit.
+	for player in game.sounds: player.stop()
+	for player in game.north.music.voices: player.stop()
+	game.queue_free()
+	await process_frame
+	var until := Time.get_ticks_msec()+400
+	while Time.get_ticks_msec()<until:
+		OS.delay_msec(5)
+		await process_frame
 	print("PASS: Crown Line replay")
 	quit()
 
