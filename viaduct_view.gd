@@ -6,6 +6,7 @@ const X := Vector3.RIGHT
 const SEA := "14465b"
 const GILT := "f6bf65"
 const COPPER := "a84b32"
+const RETROFIT := Rect2(808,370,406,68)
 const LINK := Rect2(810,595,399,50)
 var root: Node3D
 var inlet := []
@@ -376,7 +377,7 @@ func sync(map,s):
 		d.drum.rotation.y = fmod(last,TAU)
 		last = map.city.mesh_phase(bearing(n),last,teeth,32)
 		d.out.visible = line[n].latched
-		d.lamps.visible = d.out.visible
+		d.lamps.visible = d.out.visible and line[n].get("market",false)
 		if d.out.visible: d.out.rotation.y = fmod(last,TAU)
 		var lift := 1. if d.out.visible else S.fraction(s)
 		d.beam.position.y = -S.RISE*(1.-lift)
@@ -442,6 +443,7 @@ func press(game,p: Vector2) -> bool:
 	if wide: held = 9
 	elif LINK.has_point(p): held = 8
 	elif s.Rose.open(s) and game.north.lathe.LINK.has_point(p): held = 10
+	elif S.count(s)==S.LOAD.size() and S.shops(s,false) and RETROFIT.has_point(p): held = 13
 	elif S.count(s)<S.LOAD.size():
 		if S.spans(s).size()==S.count(s):
 			if S.trial(s)>=0 and S.ready(s) and lift_hit(game,S.trial(s),p): held = 11
@@ -464,6 +466,7 @@ func press(game,p: Vector2) -> bool:
 					gathered = 1<<i
 					last_pull = p
 		elif card(0).has_point(p): held = 6
+		elif card(1).has_point(p): held = 12
 	return true
 
 func release(game,p: Vector2):
@@ -480,6 +483,13 @@ func release(game,p: Vector2):
 		return
 	if from==8:
 		if LINK.has_point(p): game.north.view_yard(game,false)
+		return
+	if from==13:
+		if RETROFIT.has_point(p):
+			if S.retrofit(s):
+				game.play_sound(game.SEAT,-6.)
+				game.save()
+			else: toast = "Save more brass to open the shops"
 		return
 	if from<0 or S.count(s)>=S.LOAD.size(): return
 	if from==11:
@@ -501,8 +511,9 @@ func release(game,p: Vector2):
 	elif S.spans(s).size()>S.count(s):
 		var k: int = S.spans(s).back().gear
 		if p.distance_to(point(game,k,true))<65:
-			if from==6:
-				ok = S.latch(s)
+			if from in [6,12]:
+				ok = S.latch(s,from==12)
+				if not ok: toast = "Save more brass or fit the free output"
 				if ok: game.north.view_bridge(game,S.count(s)==S.LOAD.size())
 			elif tow_span==S.count(s):
 				ok = S.attach(s,gathered,true) if gathered else S.tow(s,from-3)
@@ -611,8 +622,13 @@ func overlay(h) -> Array:
 		h.label(808,490,"Rose lathe   →",21,h.GOLD,true,406)
 		h.label(798,285,"The causeway is turning",24,h.GOLD,true,424)
 		h.label(798,326,"All twelve spans share the Harbor drive",17,h.WHITE,false,424)
-		h.label(798,366,earned,18,h.MINT,false,424)
-		return [title,help]
+		h.label(798,354,earned,18,h.MINT,false,424)
+		var closed := S.shops(s,false)
+		if closed:
+			h.panel(808,370,406,68,h.INK,h.GOLD,12)
+			h.label(808,397,"Open remaining shops   •   %s brass"%h.amount(closed*S.SHOP_PRICE),17,h.GOLD,true,406)
+			h.label(808,422,income(h,closed,unit),16,h.MINT,false,406)
+		return [title,toast if toast else help]
 	var span_name: String = S.NAMES[n]+"   •   "
 	if line.size()==n:
 		var trained := S.trained(s)
@@ -628,7 +644,7 @@ func overlay(h) -> Array:
 			h.panel(808,y,406,74,h.INK,h.GOLD if held==k or test==k else h.EDGE,12)
 			h.cog(Vector2(844,y+37),13+k*4,h.GOLD)
 			h.label(874,y+18,"%d teeth   •   %s brass"%[S.TEETH[k],h.amount(price)],17,h.WHITE if s.brass>=price else h.CORAL,true)
-			h.label(874,y+35,income(h,S.frontage(k),unit),14,h.MINT)
+			h.label(874,y+35,"Optional   •   "+income(h,S.frontage(k),unit),14,h.MINT)
 			h.label(874,y+52,"Solo   •   %.1f / %.1f N·m   •   %s"%[f.x,f.y,estimate(n,f.z)],15,h.WHITE if f.z else h.CORAL)
 			h.label(874,y+68,"Fleet   •   %.1f / %.1f N·m"%[fleet.x,fleet.y],15,h.MINT if fleet.z else h.CORAL)
 			var grip := fleet_grip(k)
@@ -750,14 +766,19 @@ func overlay(h) -> Array:
 		h.label(798,503,"%.1f turns left   •   %.1f rpm at steady speed"%[S.TURNS[n]*left,f.z],16,h.FAINT,false,424)
 	else:
 		title = span_name+"Connect the next axle"
-		help = "Drag the brass wheel onto the outer pier"
+		help = "Drag either output onto the outer pier"
 		target(h,point(game,line.back().gear,true),"32")
 		h.panel(808,195,406,74,h.INK,h.GOLD,12)
 		h.cog(Vector2(850,232),21,h.GOLD)
-		h.label(891,239,"32 teeth   •   Output",21,h.WHITE,true)
-		h.label(798,308,"Fit the output to open trade",20,h.WHITE,true,424)
-		h.label(798,343,income(h,S.frontage(line.back().gear),unit),20,h.MINT,true,424)
-		h.label(798,381,"A second mesh restores the line speed",17,h.WHITE,false,424)
+		h.label(891,239,"32 teeth   •   Free output",20,h.WHITE,true)
+		var stalls := S.frontage(line.back().gear)
+		var fee := stalls*S.SHOP_PRICE
+		h.panel(808,278,406,74,h.INK,h.MINT,12)
+		h.cog(Vector2(850,315),21,h.MINT)
+		h.label(891,309,"Market output   •   %s brass"%h.amount(fee),17,h.WHITE if s.brass>=fee else h.CORAL,true)
+		h.label(891,333,income(h,stalls,unit),16,h.MINT)
+		h.label(798,382,"Both restore line speed with 32 teeth",17,h.WHITE,false,424)
+		h.label(798,407,"Open skipped shops later at the terminus",16,h.FAINT,false,424)
 		if S.moored(s):
 			if S.can_link(s):
 				title = "Link the ships or fit the output wheel to continue"
@@ -765,9 +786,9 @@ func overlay(h) -> Array:
 				h.label(798,448,"Link now for 58% less load on future tows",18,h.MINT,true,424)
 			else:
 				h.label(798,448,"Harness learned   •   Linked on the next span",17,h.MINT,true,424)
-	if held in range(7) and game.north.pointer.x<775:
+	if (held in range(7) or held==12) and game.north.pointer.x<775:
 		var drag: Vector2 = game.north.pointer
-		var origin := Vector2(788,card(held%3).get_center().y)
+		var origin := Vector2(788,card(1 if held==12 else held%3).get_center().y)
 		if held<3:
 			var hub := point(game,held)
 			if drag.distance_to(hub)<60 or seated: return [title,help]

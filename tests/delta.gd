@@ -722,17 +722,17 @@ func play(t):
 			for gap in t.gaps: assert(gap[0]<40.)
 			print("PASS: Saltglass castings")
 		elif planning:
-			# The chapter's Skyway shops fund the final six sites.
+			# The chapter starts with plain outputs. The final five sites are funded.
 			# Check that the crew leaves both pumps running in order.
 			for index in range(3,D.SIZE):
 				var link: Dictionary = d.links[d.order[index]]
-				assert(link.has("automatic")==(index<30))
-				assert(link.has("passed")==(index>=30))
-				assert(link.boost==(index>=30) and link.has("recovered")==(index<30))
+				assert(link.has("automatic")==(index<31))
+				assert(link.has("passed")==(index>=31))
+				assert(link.boost==(index>=31) and link.has("recovered")==(index<31))
 			print("PASS: Saltglass queue")
 		else: assert(d.links.values().filter(func(job):return job.has("automatic")).size()==24)
 		assert(not D.toggle_gates(s))
-		expected_seconds = 1259.42 if casting else (1368.08 if planning else 1509.52)
+		expected_seconds = 1262.42 if casting else (1370.08 if planning else 1509.52)
 		print("PASS: 33 automatic gates")
 	elif focused and not fast:
 		expected_seconds = 1552.74 if pumps else (1745.84 if assist else 2260.14)

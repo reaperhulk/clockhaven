@@ -352,7 +352,7 @@ The twelve spans are the first specialization challenge. A chosen gear remains p
 | 32 teeth | 6.4 | Same as input |
 | 48 teeth | 8.0 | Two thirds of input |
 
-Each span carries one, two or three shops in order of wheel size. Seating the output lights the windows and adds 0.01 per shop to the northern trade multiplier inside the trade formula. This scales with the trade factor and current gearing. The card quotes the marginal brass per main shaft turn. The game counts latched wheels on existing saves too. A trial or a raised pier alone earns nothing.
+Each span carries one, two or three shops in order of wheel size. Seating a market output costs 120,000 brass per shop, lights the windows and adds 0.01 per shop to the northern trade multiplier inside the trade formula. This scales with the trade factor and current gearing. The card quotes the marginal brass per main shaft turn. A free output restores the same speed. Completed bridges, including older saves, can open all remaining shops at the terminus for the same unit price. A trial or a raised pier alone earns nothing.
 
 Each Trade ship cuts wheel prices by 20% of list price. Each towing Lift ship removes 30% of the remaining load, compared with 12% for a towing Trade ship. Linking three ships removes another 58% of the remaining load. Players can refit ships for free even during a stall.
 
@@ -576,10 +576,10 @@ Run `godot --headless --script tests/focused_route.gd -- delta --explore` with t
 | `--delta-divert` | 29m 06s | 34.44s |
 | `--delta-pumps` | 25m 53s | 48.44s |
 | `--delta-gates` | 25m 10s | 53.44s |
-| `--delta-gates --delta-queue` | 22m 48s | 40.14s |
-| `--delta-gates --delta-cast` | 20m 59s | 36.44s |
+| `--delta-gates --delta-queue` | 22m 50s | 40.14s |
+| `--delta-gates --delta-cast` | 21m 02s | 36.44s |
 
-With a queued station, the chapter save’s Skyway income lets the crew stop after 27 automatic recoveries. The last six stations have funding to keep both pumps engaged. With casting, the crew makes 22 recoveries and pours ten moulds.
+With a queued station and plain Skyway outputs, the crew stops after 28 automatic recoveries. The last five stations have funding to keep both pumps engaged. With casting, the crew makes 22 recoveries and pours ten moulds.
 
 ### Saltglass chapter comparison
 

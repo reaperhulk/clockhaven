@@ -3,6 +3,7 @@ extends RefCounted
 ## hands rotation on through a 32-tooth wheel, restoring the line ratio.
 const RISE := 4.
 const SHOP_TRADE := .01
+const SHOP_PRICE := 120000
 
 const TRIAL_OPEN := .35
 const LINKED := .42
@@ -12,13 +13,13 @@ const NAMES := ["Landing","Quay","Parapet","Watch","Chimes","Gate","Causeway","M
 const TURNS := [5,7,7,7,9,7,7,9,8,7,10,7]
 const COURSE := [.12,.44,.75,.95,.58,.22,-.15,-.56,-.25,.14,.46,.8]
 
-# One shop per 16 teeth. Derive the trading frontage from the
-# installed wheels so old spans and freshly restored ones agree.
-static func shops(s) -> int:
+# Older bridges have the plain output. Their shutters can be opened
+# from the terminus for the same price as during construction.
+static func shops(s,opened := true) -> int:
 	var total := 0
 	if not s.fleet.has("spans"): return 0
 	for span in s.fleet.spans:
-		if span.latched: total += frontage(span.gear)
+		if span.latched and span.get("market",false)==opened: total += frontage(span.gear)
 	return total
 
 static func frontage(k: int) -> int:
@@ -172,7 +173,21 @@ static func link(s) -> bool:
 	if working(s): s.North.govern(s)
 	return true
 
-static func latch(s) -> bool:
+static func retrofit(s) -> bool:
+	if count(s)!=LOAD.size(): return false
+	var cost := shops(s,false)*SHOP_PRICE
+	if cost==0 or s.brass<cost: return false
+	s.brass -= cost
+	for span in spans(s): span.market = true
+	return true
+
+static func latch(s,market := false) -> bool:
 	if working(s) or spans(s).size()==count(s): return false
-	spans(s).back().latched = true
+	var span: Dictionary = spans(s).back()
+	if market:
+		var cost := frontage(span.gear)*SHOP_PRICE
+		if s.brass<cost: return false
+		s.brass -= cost
+		span.market = true
+	span.latched = true
 	return true

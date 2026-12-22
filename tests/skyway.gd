@@ -94,7 +94,7 @@ func check(t):
 		# Compare screw travel with the actual line shaft, including
 		# a drum that continues to turn after the moving nut seats.
 		var span: Dictionary = S.spans(t.game.state)[j]
-		assert(d.lamps.get_parent()==d.beam and d.lamps.visible==span.latched)
+		assert(d.lamps.get_parent()==d.beam and d.lamps.visible==(span.latched and span.get("market",false)))
 		var turns: float = minf(S.TURNS[j],(travel-span.start)*S.ratio(d.k)/TAU)
 		assert(absf(angle_difference(d.screw.rotation.y,-turns*TAU))<.00001)
 		assert(absf(d.beam.position.y+S.RISE-turns*S.RISE/S.TURNS[j])<.00001)
@@ -298,6 +298,7 @@ func play(t):
 	var empty = s.simulation_copy()
 	empty.brass = 0
 	assert(not S.place(empty,0) and not S.place(empty,0,S.Launch.FLEET))
+	var invest := "skyway" in OS.get_cmdline_user_args()
 	var shops := 0
 	for n in S.LOAD.size():
 		assert(S.shops(s)==shops)
@@ -452,10 +453,18 @@ func play(t):
 		assert(S.shops(s)==shops)
 		var before: float = s.yield_per_turn()
 		var quoted: float = s.North.trade_gain(s,S.SHOP_TRADE)*(k+1)
-		t.pull(b.card(0).get_center(),b.point(t.game,k,true))
-		shops += k+1
+		var market := invest and n!=0
+		var balance: float = s.brass
+		var price := S.SHOP_PRICE*(k+1)
+		var poor = s.simulation_copy()
+		poor.brass = price-1
+		assert(not S.latch(poor,true) and poor.brass==price-1 and S.latch(poor))
+		assert(not S.retrofit(s))
+		t.pull(b.card(int(market)).get_center(),b.point(t.game,k,true))
+		if market: shops += k+1
+		assert(s.brass==balance-(price if market else 0))
 		assert(S.shops(s)==shops and quoted>0.)
-		assert(is_equal_approx(s.yield_per_turn()-before,quoted))
+		assert(is_equal_approx(s.yield_per_turn()-before,quoted if market else 0.))
 		if n==7:
 			b.sync(t.map,s)
 			await t.capture("shops-open")
@@ -484,6 +493,19 @@ func play(t):
 	t.key(KEY_V)
 	t.settle()
 	await t.capture("terminus")
+	if invest:
+		var closed := S.shops(s,false)
+		assert(closed==S.frontage(S.spans(s)[0].gear))
+		var empty_purse = s.simulation_copy()
+		empty_purse.brass = 0.
+		assert(not S.retrofit(empty_purse) and S.shops(empty_purse)==shops)
+		var funds: float = s.brass
+		t.pull(b.RETROFIT.get_center(),b.RETROFIT.get_center())
+		assert(S.shops(s)==shops+closed and s.brass==funds-closed*S.SHOP_PRICE)
+		assert(not S.retrofit(s))
+		t.wait_for_drive(.1)
+		check(t)
+		await t.capture("retrofit")
 	t.key(KEY_ESCAPE)
 	t.settle()
 	await t.capture("east")
