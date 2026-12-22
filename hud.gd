@@ -4997,7 +4997,7 @@ func controls_menu():
 				["Tap wheel","Brake or resume"],
 				["Ring → ring","Link the tensioners"],
 				["Yarn → diamond","Trade or lower tension"],
-				["Copy → wheel","After six tapestries"],
+				["Copy → wheel","After %d tapestries"%game.state.Weave.copy_at(game.state)],
 				["3 inlay colours","Card for both from bay 3"]])
 		elif game.north.opal.inside:
 			advice = [
@@ -5011,7 +5011,7 @@ func controls_menu():
 				["Opal → queue","Drag at 60% growth"],
 				["Opal → mature","Help now from row 3"],
 				["Every 3 crosses","One more queue slot"],
-				["V","See all twelve rows"]])
+				["Full catalogue","Starloom Copy after 2"]])
 		elif game.north.foundry.inside:
 			advice = [
 				"Each machine drives the next. A 20 → 40 pair halves speed and doubles ideal output torque.",

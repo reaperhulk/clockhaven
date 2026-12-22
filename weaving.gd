@@ -64,8 +64,12 @@ static func progress(s,j: int) -> float:
 	if c>=spool(s,j).size(): return c
 	return c+clampf((angle(s,j)-end(s,j,c))/(end(s,j,c+1)-end(s,j,c)),0.,1.)
 
+# A full orchard catalogue supplies a three-slot strip after the tutorial.
+static func copy_at(s) -> int:
+	return 2 if open(s) and s.Orchard.varieties(s)==9 else 6
+
 static func capacity(s) -> int:
-	return 1+int(count(s)>=2)+int(count(s)>=6)
+	return 1+int(count(s)>=2)+int(count(s)>=copy_at(s))
 
 static func fits(s,j: int) -> bool:
 	var n := spool(s,j).size()
@@ -147,7 +151,7 @@ static func thread(s,j: int,k: int) -> bool:
 	return true
 
 static func copy_order(s,j: int) -> bool:
-	if j not in range(2) or count(s)<6 or count(s)>=SIZE or s.Honey.pending(s): return false
+	if j not in range(2) or count(s)<copy_at(s) or count(s)>=SIZE or s.Honey.pending(s): return false
 	if spool(s,j) or s.brass<PRICE[0]+PRICE[1]+PRICE[2]: return false
 	var w: Dictionary = s.fleet.weaving
 	collect(s)

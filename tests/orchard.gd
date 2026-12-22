@@ -239,6 +239,7 @@ func play(t):
 	var saved := 0
 	var queued_grafts := []
 	var groups := 0
+	var previewed := false
 	var retuned := 0
 	var refine := lines and "--refine" in OS.get_cmdline_user_args()
 	var walkway: bool = t.hands_on or "--walkway" in OS.get_cmdline_user_args()
@@ -339,6 +340,19 @@ func play(t):
 				assert(O.relief(n,o.grafts[n])==43 and O.donor(s)<0)
 				assert(O.load_at(s)<load and angle==s.Honey.travel(s))
 				retuned += 1
+		if lines and not previewed and n>=2 and not O.fits(s) and not O.ripe(s) and O.donor(s)<0:
+			var pair := O.missing_pair(s)
+			if pair.x>=0:
+				var book: int = o.book
+				b.notice = ""
+				await t.capture("discover")
+				t.click(b.point(g,pair.x),true,false)
+				t.move_to(b.point(g,pair.y))
+				assert(b.held==pair.x and O.can_graft(s,pair.x,pair.y))
+				await t.capture("cross")
+				t.click(Vector2(790,100),false,false)
+				assert(o.book==book)
+				previewed = true
 		if fast and O.ripe(s): await move_opal(t,b,s)
 		if O.active(s) and O.weight(s,n)>=0:
 			var expected := O.demand(s,n,o.trees[n])*(1.-O.relief(n,o.grafts[n])*.01)
@@ -400,15 +414,19 @@ func play(t):
 	late.couplings[4] = 0
 	late.fleet.orchard.book = 0
 	late.fleet.orchard.grafts.fill(-1)
-	for i in range(66,72):
-		for j in range(66,72):
-			if i!=j: O.graft(late,i,j)
+	for i in 9:
+		var pair := O.missing_pair(late)
+		assert(O.varieties(late)==i and O.can_graft(late,pair.x,pair.y))
+		assert(O.graft(late,pair.x,pair.y))
+		assert(not O.can_graft(late,pair.x,pair.y))
+	assert(O.missing_pair(late)==Vector2i(-1,-1))
 	assert(O.varieties(late)==9 and O.capacity(late)==5)
 	assert(not O.active(late) and O.count(late)==72)
 	assert(crossed+saved==((71 if walkway else 60) if fast or t.fieldwork else 0))
 	assert(not O.graft(s,65,66) and not O.graft(s,71,71))
 	check(t)
 	if fast:
+		if lines: assert(previewed)
 		for i in range(66,72):
 			for j in range(66,72):
 				if i!=j and not o.book & (1<<(o.trees[j]*3+o.trees[i])):

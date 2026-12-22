@@ -319,7 +319,7 @@ func release(g,p: Vector2):
 	elif k>=20:
 		if j!=k-20: return
 		if not W.copy_order(s,j):
-			warn("Copy after six tapestries onto an empty bobbin for 18M")
+			warn("Copy after %d tapestries   •   Empty bobbin   •   18M"%W.copy_at(s))
 			return
 	elif k>=10 and eye(g,stage).distance_to(p)<36 and W.inlay_slot(s)>=0:
 		var picked_slot := W.inlay_slot(s)
@@ -395,7 +395,9 @@ func overlay(h) -> Array:
 		h.label(975,155,"Finish   "+value,16,h.MINT,false,240)
 	else: h.label(975,155,"+%.2f total trade"%W.reward(s),16,h.MINT,false,240)
 	var sub := "%d slot per bobbin" % W.capacity(s) if n<2 else "%d slots per bobbin"%W.capacity(s)
-	if n<2: sub += "   •   2 slots after 2 tapestries"
+	if n<2 and W.copy_at(s)==2: sub += "   •   Orchard Copy after 2"
+	elif n<2: sub += "   •   2 slots after 2 tapestries"
+	elif n<6 and W.copy_at(s)==2: sub += "   •   Orchard Copy 18M"
 	elif n<6: sub += "   •   Copy after 6"
 	else: sub += "   •   Copy for 18M"
 	if n==W.SIZE: sub = "All six bays complete"
@@ -458,7 +460,7 @@ func overlay(h) -> Array:
 			h.label(p.x-14,p.y+6,"↑" if j else "↓",18,h.INK if used else h.WHITE,false,28)
 	for j in 2:
 		var order := W.spool(s,j)
-		var copy := n>=6 and order.is_empty() and n<W.SIZE
+		var copy := n>=W.copy_at(s) and order.is_empty() and n<W.SIZE
 		var y := strip(j).position.y
 		var tint: Color = h.MINT if copy else h.FAINT
 		h.panel(812,y,313,47,h.PANEL,tint,10)
@@ -530,7 +532,7 @@ func overlay(h) -> Array:
 			var trim := W.edge(s,n)
 			var name := ["Link","Light","Brocade"][trim] as String
 			info = ("Match −24%   •   " if W.matching(s) else "")+"%s −%d%%"%[name,W.link_relief(trim)]
-		if n>=6 and (W.spool(s,0).is_empty() or W.spool(s,1).is_empty()): tip = "Drag a Copy strip to its bobbin to repeat the previous pattern"
+		if n>=W.copy_at(s) and (W.spool(s,0).is_empty() or W.spool(s,1).is_empty()): tip = "Drag a Copy strip to its bobbin to repeat the previous pattern"
 		if W.running(s,0) and W.running(s,1):
 			tip = "Tap a bobbin to brake it"
 			if W.fits(s,0) or W.fits(s,1): tip += "   •   Drag yarn to queue the next band"
@@ -572,7 +574,7 @@ func overlay(h) -> Array:
 				elif s.brass<W.PRICE[dye]: tip = "Need more brass"
 				elif W.running(s,j) or w.park==j: tip = "Queue %s   •   %dM brass   •   No load change"%[W.YARN[dye],W.PRICE[dye]/1000000]
 				else: tip = forecast_hint(s,j,dye)
-		elif held in [20,21] and stage==n and n>=6:
+		elif held in [20,21] and stage==n and n>=W.copy_at(s):
 			var j := held-20
 			if not W.spool(s,j).is_empty(): tip = "Copy onto an empty bobbin"
 			elif s.brass<18000000: tip = "Copy requires 18M brass"

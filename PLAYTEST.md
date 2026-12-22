@@ -22,6 +22,10 @@ Open **Display → Start a fresh playtest**. Your regular save stays intact. The
 4. On the last bridge, can you prepare a pump? After crossing, which ring still needs a gear and where do you set the stop?
 5. In Twinfalls, try to use a pair. Did that payoff justify the slower bridge? Mark the first street where you felt you were repeating a solved job.
 
+## From Opal Orchard to Starloom
+
+Fill the planting queue and look for a numbered pair of trees. Before releasing the donor, which catalogue entry will it fill? Try to find all nine. After two tapestries, can you tell what the orchard unlocked and how much it costs to use?
+
 ## Starloom in Northreach
 
 1. Try to earn a pattern card before the end of bay two. Hold a repeated colour over the diamond. Can you predict what it will cost and whether it will make a new card? After finishing the cloth, how many tapestries are left before you can use your card?

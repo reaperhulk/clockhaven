@@ -80,6 +80,11 @@ func run():
 			assert(s.Orchard.plant(s,s.Orchard.climate(i)))
 			s.advance_offline(120.)
 			assert(s.Orchard.count(s)==i+1)
+		if "--catalogue" in args:
+			for i in range(66,72):
+				for j in range(66,72):
+					if i!=j: s.Orchard.graft(s,i,j)
+			assert(s.Orchard.varieties(s)==9)
 	if section=="crossdrive":
 		# Leave the last freight moving under the first three pairs.
 		for n in 36:

@@ -334,7 +334,14 @@ func play(t):
 			assert(source.x>60 and pos.x+68<781 and b.hit(g,pos)==j,str([n,j,source,pos]))
 			var order := W.spool(s,j)
 			var size := order.size()
-			if fast and n>=6 and n%3 and size==0:
+			if fast and n==2 and j==0 and size==0:
+				var locked = s.simulation_copy()
+				locked.fleet.orchard.book = 255
+				assert(W.capacity(locked)==2 and not W.copy_order(locked,0))
+				if W.copy_at(s)==2:
+					assert(W.capacity(s)==3)
+					await t.capture("orchard-copy")
+			if fast and n>=W.copy_at(s) and n%3 and size==0:
 				var copy := W.preview(s,j,w.threads[(n-1)*2+j][0])
 				t.click(b.strip(j).get_center(),true,false)
 				t.move_to(pos)
@@ -384,7 +391,7 @@ func play(t):
 	print("Starloom excess ",excess," | trade ",W.reward(s))
 	assert(W.count(s)==36 and not W.active(s),str([W.count(s),w.cuts,w.park,W.load_at(s)]))
 	assert(not W.thread(s,0,1) and not W.copy_order(s,0))
-	assert(not fast or (braked and refunded and copies==(8 if cards else 40)))
+	assert(not fast or (braked and refunded and copies==(8 if cards else 40)+(6 if W.copy_at(s)==2 else 0)))
 	if decorating:
 		assert(linked==36 and stitched==72 and inlaid==(36 if auto_inlay else 108))
 		assert(w.premiums==(97 if auto_inlay else 25 if cards else 72) and w.relief==0)

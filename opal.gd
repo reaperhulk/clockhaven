@@ -503,7 +503,7 @@ func release(g,p: Vector2):
 			return
 		var discovered := O.varieties(s)>before
 		warn(("New variety   •   " if discovered else "Grafted   •   ")+O.TREE[o.trees[id]]+" × "+O.TREE[o.trees[k]])
-		if discovered and O.varieties(s)==9: warn("Catalogue complete   •   Drag to the last queued tree at 10%")
+		if discovered and O.varieties(s)==9: warn("Catalogue complete   •   Starloom Copy after 2 tapestries")
 		elif discovered and O.varieties(s)%3==0: warn("New variety   •   Queue expanded to %d slots"%O.capacity(s))
 		g.play_sound(GRAFT,-6.,point(g,id).x,[1.08,1.,.93][o.trees[k]])
 	g.save()
@@ -558,7 +558,7 @@ func overlay(h) -> Array:
 			var to := hit(g,g.north.pointer)
 			if O.returning(s,to) or O.waiting(s,to):
 				var saving := O.reduction(to,O.fruit(s,n))
-				var load := O.load_at(s) if to<n else O.demand(s,to,o.trees[to])
+				var load := O.load_at(s) if to<n else O.demand(s,to,o.trees[to])*(1.-.01*O.relief(to,o.grafts[to]))
 				var when := "Now" if to<n else "At socket %d"%[to%6+1]
 				tip = "%s   •   %.1f → %.1f N·m   •   −%d%% load"%[when,load,load*(1.-.01*saving),saving]
 	var pick := O.donor(s)
@@ -645,6 +645,24 @@ func overlay(h) -> Array:
 			g.north.arrow(h,opal,g.north.pointer,color)
 			h.draw_circle(g.north.pointer,10,color)
 	if held in range(80,83): g.north.arrow(h,card(held-80).get_center(),g.north.pointer,h.GOLD)
+	var total := O.varieties(s)
+	var preview := -1
+	if total<9 and held<0 and not ripe and pick<0 and not free:
+		var pair := O.missing_pair(s)
+		if pair.x>=0:
+			var a := point(g,pair.x)
+			var b := point(g,pair.y)
+			h.ring(a,34,h.MINT)
+			h.ring(b,34,h.GOLD)
+			for id in [pair.x,pair.y]:
+				var pos := point(g,id)-Vector2(0,52)
+				var color: Color = h.MINT if id==pair.x else h.GOLD
+				h.draw_circle(pos,14,h.INK)
+				h.ring(pos,14,color)
+				h.label(pos.x-14,pos.y+6,str(id%6+1),16,color,true,28)
+			g.north.arrow(h,a,b.move_toward(a,18.),h.GOLD)
+			preview = o.trees[pair.y]*3+o.trees[pair.x]
+			tip = "New variety   •   Drag %s at %d onto %s at %d"%[O.TREE[o.trees[pair.x]],pair.x%6+1,O.TREE[o.trees[pair.y]],pair.y%6+1]
 	if held in range(72) and graft_at==n:
 		var start := point(g,held)
 		if start.distance_to(g.north.pointer)>8.: g.north.arrow(h,start,g.north.pointer,h.MINT)
@@ -652,6 +670,21 @@ func overlay(h) -> Array:
 			var donor: int = o.trees[held]
 			var discovery: bool = not o.book & (1<<(o.trees[n]*3+donor))
 			tip = "%s graft   •   %d%% less load   •   %s"%[O.TREE[donor],O.relief(n,donor),"New variety" if discovery else "Known variety"]
+		var target := hit(g,g.north.pointer)
+		for id in range(row*6,mini(n+1,next)):
+			if not O.can_graft(s,held,id): continue
+			var cell: int = o.trees[id]*3+o.trees[held]
+			var fresh: bool = not o.book & (1<<cell)
+			if fresh: h.ring(point(g,id),35,h.GOLD)
+			if id!=target: continue
+			preview = cell
+			var result := "Known variety"
+			if fresh:
+				result = "New variety   •   %d / 9"%(total+1)
+				if total==8: result = "Unlock early Starloom Copy"
+				elif total%3==2: result = "Unlock slot %d"%(O.capacity(s)+1)
+			tip = "%s → %s   •   %s"%[O.TREE[o.trees[held]],O.TREE[o.trees[id]],result]
+			if id==n: tip += "   •   −%d%% load"%O.relief(n,o.trees[held])
 	if group:
 		var matches := 0
 		for id in group:
@@ -712,13 +745,16 @@ func overlay(h) -> Array:
 			var v := O.forecast(s,next,k)
 			sub = "%d left    %.2f×    %.1f / %.1f N·m   ~%ds"%[left,32./O.TEETH[k],v.x,v.y,roundi(v.z)]
 		h.label(825,y+48,sub,16,tint)
-	var total := O.varieties(s)
 	h.label(814,443,"Catalogue   %d / 9"%total,18,h.WHITE,true)
-	h.label(814,473,"Graft a line at 10%" if total==9 else "Every 3 add a slot",16,h.MINT)
-	h.label(814,499,"Tree ↓   •   Donor →",15,h.FAINT)
+	var goal := "%d more for slot %d"%[3-total%3,O.capacity(s)+1]
+	if total==9: goal = "All varieties found" if n==72 else "Graft a line at 10%"
+	h.label(814,473,goal,16,h.MINT)
+	h.label(814,499,"Starloom Copy after 2" if total==9 else "9 unlock early Starloom Copy",15,h.GOLD)
+	h.label(1038,434,"Tree ↓   •   Donor →",15,h.FAINT)
 	for i in 3:
 		for j in 3:
-			var p := Vector2(1080+41*j,439+25*i)
+			var p := Vector2(1080+41*j,451+25*i)
+			if preview==i*3+j: h.ring(p,12,h.GOLD)
 			h.draw_circle(p,10,colors[i])
 			h.draw_circle(p,7,h.INK)
 			if o.book & (1<<(i*3+j)): h.draw_circle(p,5,colors[j])

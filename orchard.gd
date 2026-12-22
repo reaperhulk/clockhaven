@@ -206,14 +206,26 @@ static func spread(s,a: int,b: int) -> int:
 
 # Mature trees can be grafted again. The catalogue records discoveries,
 # so the last six trees are sufficient to fill any missing entry.
-static func graft(s,a: int,b: int) -> bool:
+static func can_graft(s,a: int,b: int) -> bool:
 	if not open(s) or a<0 or b<0 or a==b or a>=count(s) or b>count(s): return false
 	if b==count(s):
 		if not ready(s) or a<donor_start(b): return false
 	elif a/6!=b/6: return false
+	return s.fleet.orchard.grafts[b]!=s.fleet.orchard.trees[a]
+
+# Visible mature pairs can fill the book even while the drive is idle.
+static func missing_pair(s) -> Vector2i:
+	var o: Dictionary = s.fleet.orchard
+	for a in range(row(s)*6,count(s)):
+		for b in range(row(s)*6,count(s)):
+			if a!=b and not o.book & (1<<(o.trees[b]*3+o.trees[a])) and can_graft(s,a,b):
+				return Vector2i(a,b)
+	return Vector2i(-1,-1)
+
+static func graft(s,a: int,b: int) -> bool:
+	if not can_graft(s,a,b): return false
 	var o: Dictionary = s.fleet.orchard
 	var k: int = o.trees[a]
-	if o.grafts[b]==k: return false
 	o.grafts[b] = k
 	o.book |= 1<<(o.trees[b]*3+k)
 	if b==o.done: s.Honey.tune(s)

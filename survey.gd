@@ -296,6 +296,8 @@ func goal(s,site: int,route: int) -> Array:
 			if s.Orchard.can_spread(s): return ["Drag "+kind+" to the last queued gear","Graft several trees at once"]
 			return ["Drag "+kind+" to the sprout","Every three new varieties add a queue slot"]
 		if s.Orchard.fits(s): return ["Queue the next tree","Match its climate for 21% fewer turns"]
+		if s.Orchard.varieties(s)<9 and s.Orchard.missing_pair(s).x>=0:
+			return ["Follow the numbered graft arrow","All nine unlock earlier Starloom copies"]
 	if site==23 and s.fleet.has("dials") and s.Dial.count(s)<s.Dial.SIZE:
 		var dial: Dictionary = s.fleet.dials
 		if not s.couplings[4]: return ["Press 1 to engage reduction","Reconnect the drive to the dial"]
@@ -318,6 +320,8 @@ func goal(s,site: int,route: int) -> Array:
 		if s.Weave.inlay_slot(s)>=0: return ["Drag a free offcut to the diamond","3 colours unlock double rows from bay 3"]
 		if s.Weave.ready(s): return ["Drag between the two bobbins","Link the tensioners to unlock inlays"]
 		if s.fleet.weaving.park>=0: return ["Tap the braked bobbin","Resume weaving on both sides"]
+		if s.Weave.count(s)>=s.Weave.copy_at(s) and s.brass>=18000000 and (s.Weave.spool(s,0).is_empty() or s.Weave.spool(s,1).is_empty()):
+			return ["Drag a Copy strip to its empty bobbin","Repeat three colours for 18M brass"]
 		if s.Weave.fits(s,0) or s.Weave.fits(s,1): return ["Drag yarn onto a gold ring","Match colours to cut load by 24%"]
 		work = "Watch both bands advance"
 	if site==24 and s.fleet.has("rain") and s.Rain.count(s)<s.Rain.SIZE:
