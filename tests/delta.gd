@@ -290,6 +290,21 @@ func follow(t):
 	var moves := {}
 	var caught := 0
 	var late := 0
+	var routing := "--delta-route" in OS.get_cmdline_user_args()
+	if routing:
+		var poor = s.simulation_copy()
+		poor.brass = 0
+		assert(not g.survey.delta_link(poor))
+		var start_brass: float = s.brass
+		for guild in 3:
+			var p: Vector2 = b.card(guild).get_center()
+			t.pull(p,p)
+			var link: Dictionary = g.survey.delta_link(s)
+			assert(link.rank==guild and link.pair==guild and link.src==D.GATE)
+			if guild==0: await t.capture("sluice")
+			t.pull(p,p)
+			assert(g.survey.delta_guild==-1)
+		assert(not d.queue and s.brass==start_brass)
 	for tick in 5000:
 		if D.count(s)==D.SIZE: break
 		var cue := D.cue(s)
@@ -299,6 +314,7 @@ func follow(t):
 			var fresh := D.cue(s)
 			if not fresh or fresh.kind!=cue.kind or fresh.get("src",-1)!=cue.get("src",-1):
 				late += 1
+				print("Late ",cue.kind," at ",D.count(s)," after ",snappedf(D.progress(s),.01)," now ",fresh.get("kind","idle"))
 				continue
 			var points: PackedVector2Array = b.cue_points(g,fresh)
 			var kind: String = fresh.kind
@@ -325,19 +341,35 @@ func follow(t):
 				var cancelled = s.simulation_copy()
 				var balance: float = cancelled.brass
 				var amount := D.salvage(cancelled)
+				var funded := D.unfunded(cancelled)==0.
 				assert(D.release_screen(cancelled,fresh.src,-1))
-				assert(cancelled.brass==balance+amount and not D.salvage(cancelled))
+				if funded:
+					assert(cancelled.brass==balance and D.doubled(cancelled))
+					assert(cancelled.fleet.delta.queue[0].passed)
+				else:
+					assert(cancelled.brass==balance+amount and not D.salvage(cancelled))
 				assert(not D.release_screen(cancelled,fresh.src,-1))
 				var lost = s.simulation_copy()
 				lost.advance_offline(300.)
-				assert(lost.fleet.delta.links[fresh.src].recovered==amount)
+				var finished: Dictionary = lost.fleet.delta.links[fresh.src]
+				if funded: assert(finished.passed and not finished.has("recovered"))
+				else: assert(finished.recovered==amount)
 				assert(not lost.fleet.delta.links[fresh.dst].has("cast"))
 			t.click(points[1],false,false)
 			moves[kind] = moves.get(kind,0)+1
 			match kind:
 				"Pump": assert(D.doubled(s))
 				"Drain": assert(owner.outlet==fresh.dst)
-				"Recover": assert(owner.recovered==D.price(fresh.src)/5)
+				"Recover":
+					if owner.has("reserve"):
+						var frozen = s.simulation_copy()
+						assert(D.latch(frozen,fresh.src,fresh.dst) and D.screen_stop(frozen)==INF)
+						assert(D.latch(frozen,fresh.src,fresh.dst))
+						frozen.advance_offline(300.)
+						assert(frozen.fleet.delta.links[fresh.src].recovered==D.price(fresh.src)/5)
+						if not moves.has("Latch"): await t.capture("latched")
+						moves.Latch = moves.get("Latch",0)+1
+					else: assert(owner.recovered==D.price(fresh.src)/5)
 				"Divert": assert(fresh.src in owner.help)
 				"Cast": assert(owner.get("mould",-1)==fresh.dst or owner.get("spent",-1)==fresh.dst)
 				"Gate","Crew":
@@ -345,7 +377,28 @@ func follow(t):
 					if kind=="Gate": assert(D.toggle_gates(manual) and not D.gates(manual))
 					else: assert(D.toggle(manual) and not D.automatic(manual))
 					assert(D.cue(manual).get("kind","")!=kind)
-			assert(D.cue(s)!=fresh,str([fresh,D.progress(s)]))
+			assert(D.cue(s).get("kind","")!=kind or D.cue(s).get("src",-1)!=fresh.get("src",-1),str([fresh,D.progress(s)]))
+			continue
+		if routing:
+			var link: Dictionary = g.survey.delta_link(s)
+			if link:
+				assert(g.survey.goal(s,16,-1)==g.survey.link_advice(s,link))
+				assert(D.possible(s,link.src,link.dst))
+				var q := D.prospect(s,link.dst,link.rank)
+				assert(link.step==q.step and link.level==q.before and q.rpm>0.)
+				var idx: int = D.count(s)+d.queue.size()
+				if idx in [0,2,9,25,35]: await t.capture("route%d"%idx)
+				t.wait_for_drive(t.decision)
+				var dest: Vector2 = b.point(g,link.dst)
+				t.pull(b.point(g,link.src),dest)
+				assert(b.target==link.dst,str([link,b.target]))
+				if idx in [0,2,9,25,35]: await t.capture("pair%d"%idx)
+				t.wait_for_drive(t.decision)
+				t.pull(b.card(link.pair).get_center(),dest)
+				assert(d.queue.back().site==link.dst and d.queue.back().rank==link.rank)
+				moves.Link = moves.get("Link",0)+1
+				t.wait_for_drive(.7)
+			else: t.wait_for_drive(.5)
 			continue
 		var help := D.cast_guide(s)
 		var book: bool = help and help[0].begins_with("Queue")
@@ -372,6 +425,25 @@ func follow(t):
 	print("Followed ",moves," | expired ",late," | seconds ",t.elapsed-start)
 	assert(D.count(s)==D.SIZE)
 	assert(D.gates(s) and D.automatic(s))
+	if routing:
+		print("Guild route ",d.levels," | ",d.order)
+		await t.capture("restored")
+		assert(moves.Link==D.SIZE and moves.Latch>=1 and moves.Cast>=9)
+		assert(d.levels.min()>=9 and late<=1)
+		assert(t.elapsed-start<1300. and t.gaps.all(func(gap):return gap[0]<36.))
+		assert(d.links.values().filter(func(job):return job.has("cast")).size()==moves.Cast)
+		t.key(KEY_V)
+		t.settle()
+		await t.capture("panorama")
+		var exit: Vector2 = t.map.RIDGE_LINK.get_center()
+		t.pull(exit,Vector2(850,215))
+		assert(b.inside and b.wide)
+		t.pull(exit,exit)
+		assert(t.map.fjord.inside)
+		t.key(KEY_ESCAPE)
+		t.settle()
+		print("PASS: Saltglass | routed")
+		return
 	assert(moves.Gate==1 and moves.Crew==1 and moves.Cast>=6 and moves.Queue>=24)
 	assert(d.links.values().filter(func(job):return job.has("cast")).size()==moves.Cast)
 	print("Castings across screen fill ",caught)
@@ -419,7 +491,7 @@ func play(t):
 	t.check_controls("Brass screen")
 	t.key(KEY_ESCAPE)
 	await t.capture("delta")
-	if focused and not fast and "--delta-guide" in OS.get_cmdline_user_args():
+	if focused and not fast and ("--delta-guide" in OS.get_cmdline_user_args() or "--delta-route" in OS.get_cmdline_user_args()):
 		await follow(t)
 		return
 	assert(not D.lend(s,1,0))

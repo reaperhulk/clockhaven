@@ -631,11 +631,10 @@ func press(game,p: Vector2) -> bool:
 		held = 51
 		if inspecting(s) and handle(game).distance_to(p)<54: held = 56
 		return true
-	if target>=0 or D.count(s)>=9:
-		for k in 3:
-			if card(k).has_point(p):
-				held = (40 if target>=0 else 53)+k
-				return true
+	for k in 3:
+		if card(k).has_point(p):
+			held = (40 if target>=0 else 53)+k
+			return true
 	if target<0 and GATES.has_point(p) and D.count(s)<D.SIZE and D.drains(s)==3:
 		held = 59
 		return true
@@ -707,6 +706,11 @@ func release(game,p: Vector2):
 	if a in range(37) and D.release_screen(s,a,i): game.save()
 	if a in range(53,56):
 		trained_rank = -1
+		if card(a-53).has_point(p) and D.count(s)<D.SIZE:
+			game.survey.delta_guild = -1 if game.survey.delta_guild==a-53 else a-53
+			game.play_sound(game.LATCH,-7.)
+			return
+		if D.count(s)<9: return
 		for k in 3:
 			if not card(k).has_point(p) or k==a-53: continue
 			if not D.lend(s,a-53,k):
@@ -749,6 +753,8 @@ func release(game,p: Vector2):
 	elif target<0 and D.recover(s,a,i):
 		focus = a
 		game.play_sound(game.SHIFT,-7.)
+	elif target<0 and D.latch(s,a,i):
+		game.play_sound(game.LATCH,-6.)
 	elif D.drain(s,a,i):
 		game.play_sound(game.LATCH,-6.)
 	elif i>=0 and D.active(s) and i==d.queue.front().site and D.divert(s,a):
@@ -806,6 +812,9 @@ func board(h,s,d):
 				if open and D.screen_ready(job)<1.:
 					var fill := inverse_lerp(job.screen_at,D.screen_ready(job),D.progress(s))
 					h.draw_arc(inlet,26,-PI/2,TAU*clampf(fill,0.,1.)-PI/2,40,h.GOLD,4,true)
+				if open and job.has("reserve"):
+					h.draw_circle(inlet,19,h.INK)
+					h.label(inlet.x-23,inlet.y+5,"+20%",14,h.GOLD,true,46)
 				if D.draining(s) or (open and D.salvage(s)>0):
 					h.draw_circle(inlet,27,h.INK,false,7,true)
 					h.ring(inlet,27,h.GOLD)
@@ -815,7 +824,9 @@ func board(h,s,d):
 				if D.doubled(s): h.draw_circle(to.lerp(from,fposmod(flow_pos+.5,1.)),5,h.WHITE)
 			h.draw_arc(p,34,-PI/2,TAU*D.progress(s)-PI/2,60,h.GOLD,5,true)
 	if target>=0:
-		h.draw_line(point(g,source),point(g,target),h.MINT,4,true)
+		var src := point(g,source)
+		var dst := point(g,target)
+		h.draw_line(src,dst.move_toward(src,23.),h.MINT,4,true)
 		h.ring(point(g,target),34,h.MINT)
 	for i in D.SIZE+1:
 		var p := point(g,i)
@@ -876,6 +887,14 @@ func show_cue(h,cue: Dictionary):
 	var a := points[0]
 	var b := points[1]
 	var phase := fposmod(float(g.island.time)*.85,1.)
+	if cue.kind=="Link":
+		var start := a.move_toward(b,24.)
+		var end := b.move_toward(a,27.)
+		h.ring(a,29,h.MINT)
+		h.ring(b,28,h.GOLD)
+		g.north.arrow(h,start,end,h.MINT,false)
+		h.draw_circle(start.lerp(end,phase),4,h.WHITE)
+		return
 	if not cue.has("src"):
 		if cue.kind=="Pump":
 			h.ring(a,20.+phase*6.,h.MINT,1.-phase)
@@ -920,6 +939,7 @@ func overlay(h) -> Array:
 	var title := "Saltglass Delta   •   %d / 36 stations"%n
 	if wide:
 		if inspecting(s): return inspection(h,s)
+		if n==D.SIZE: g.north.ridge_link(h,"Prism Fjord   [L]","Polish lenses for the beacons")
 		if edges.has(focus):
 			var rank := D.rank_at(s,focus)
 			var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*s.Honey.ratio(s.Honey.gear(s))*60/TAU
@@ -932,7 +952,7 @@ func overlay(h) -> Array:
 		help = "Auto gate unlocked   •   Tap to automate the inlet and drain"
 	elif not d.queue and n<D.SIZE and D.trained(s)==3 and not d.has("crew"):
 		help = "Screen crew ready   •   Tap to recover brass until the Delta is funded"
-	if n==D.SIZE: help = "Delta restored   •   Tap a station and press V to inspect"
+	if n==D.SIZE: help = "Open Prism Fjord   •   Or tap a station and press V to inspect"
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(814,158,"Saltglass Delta",26,h.WHITE,true)
 	var sub := "Three matching stations train a guild crew"
@@ -950,6 +970,14 @@ func overlay(h) -> Array:
 			h.panel(1004,170,204,39,h.PANEL,color,10)
 			h.label(1004,195,"Auto gate   "+("On" if D.gates(s) else "Off"),17,color,true,204)
 	h.label(815,196,sub,17,h.FAINT)
+	var cue := D.cue(s) if target<0 else {}
+	var link: Dictionary = {}
+	if target>=0:
+		link = D.branch(s,g.survey.delta_guild,g.survey.delta_routes)
+		if link and (link.src!=source or link.dst!=target): link = {}
+	elif not cue:
+		link = g.survey.delta_link(s)
+		if link: cue = link
 	var fastest := INF
 	var selected := INF
 	for k in 3:
@@ -958,7 +986,10 @@ func overlay(h) -> Array:
 		var rank := D.rank_at(s,source)+k-1 if target>=0 else k
 		var ok := rank in range(3)
 		var color: Color = PAINT[rank].lightened(.33) if ok else h.FAINT
-		h.panel(813,y,395,68,h.PANEL,color if k+40==held else h.EDGE,13)
+		var guided: bool = link and (link.pair if target>=0 else link.rank)==k
+		var pinned: bool = target<0 and n<D.SIZE and g.survey.delta_guild==k
+		var border: Color = h.MINT if guided or pinned else h.EDGE
+		h.panel(813,y,395,68,h.PANEL if not pinned else h.INK,color if k+40==held else border,13)
 		if target<0:
 			var level := D.level(s,k)
 			h.label(833,y+26,D.WORKS[k]+"   •   %d built"%d.levels[k],19,color,true)
@@ -990,7 +1021,10 @@ func overlay(h) -> Array:
 	if selected<INF:
 		var extra := roundi(selected)-roundi(fastest)
 		title += "   •   Fastest" if extra==0 else "   •   ~%d s slower"%extra
-	var state := "Waiting for a connection"
+	var state := "Tap a guild to plan a route"
+	if g.survey.delta_guild>=0:
+		state = D.WORKS[g.survey.delta_guild]+" route   •   Tap again to clear"
+	if target>=0: state = "Hold a gear pair to compare times"
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	if d.queue:
 		var j: Dictionary = d.queue.front()
@@ -1060,11 +1094,17 @@ func overlay(h) -> Array:
 					elif id!=j.get("outlet",-1) or id<0:
 						help = "Aim at a teal queue slot   •   Cast parts for 20% fewer turns"
 	elif n==D.SIZE: state = "All thirty-six stations running"
+	if target<0 and d.queue and d.queue[0].has("reserve"):
+		help = "Brass reserved   •   Drag to the outlet again to cancel"
 	if target<0 and held<0 and trained_rank>=0 and Time.get_ticks_msec()<trained_until and n<D.SIZE:
 		title = D.WORKS[trained_rank]+" crew trained   •   "+benefit(trained_rank,D.level(s,trained_rank))
 	if target>=0 and d.queue.size()>=D.capacity(s): help = "Queue full   •   Refund the last pair or let a station finish"
 	elif target>=0 and s.brass<D.price(target): help = "Need %s more brass"%h.amount(ceili(D.price(target)-s.brass))
-	if held in range(53,56): help = "Release on another guild   •   Drag back to return the crew"
+	if link and target>=0 and held<0 and Time.get_ticks_msec()>=until:
+		help = "Fit %d → %d for a %s   •   Or choose another pair"%[D.TEETH[link.pair],64-D.TEETH[link.pair],D.WORKS[link.rank]]
+	if held in range(53,56):
+		help = "Tap to plan   •   Drag between guilds to lend a crew" if n>=9 else "Release to plan a route for this guild"
+		if n==D.SIZE: help = "Drag between guilds to lend a crew"
 	elif Time.get_ticks_msec()<until: help = feedback
 	h.label(814,489,state,18,h.GOLD,true)
 	if d.queue:
@@ -1101,14 +1141,16 @@ func overlay(h) -> Array:
 	if held in range(40,43) and g.north.pointer.x<769:
 		g.north.arrow(h,Vector2(805,card(held-40).get_center().y),g.north.pointer,h.GOLD)
 	if target<0 and held<=D.GATE:
-		var cue := D.cue(s)
-		if cue and held<0:
+		if cue and held<0 and (not link or source<0 or source==link.src):
 			show_cue(h,cue)
-			if Time.get_ticks_msec()>=until: help = cue.action+"   •   "+cue.effect
+			if Time.get_ticks_msec()>=until:
+				if link: help = "   •   ".join(g.survey.link_advice(s,link))
+				else: help = cue.action+"   •   "+cue.effect
 		elif held>=0 and cue.get("src",-1)==held:
 			var p := point(g,cue.dst)
 			var aimed: bool = hit(g,g.north.pointer)==cue.dst
 			var tint: Color = h.GOLD if aimed else h.MINT
 			h.ring(p,31,tint)
-			if aimed and cue.kind!="Cast": help = "Release   •   "+cue.effect
+			if aimed and link: help = "Release to choose a gear pair"
+			elif aimed and cue.kind!="Cast": help = "Release   •   "+cue.effect
 	return [title,help]

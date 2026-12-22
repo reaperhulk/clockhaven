@@ -185,6 +185,22 @@ const ROUTE_WORK := [
 	"Join the streets in procession", "Raise the watch and light the beacons"]
 
 var organ_rates := {}
+var delta_guild := -1
+var delta_routes := {}
+
+func delta_link(s) -> Dictionary:
+	if s.Delta.active(s) and not s.Delta.ready_to_queue(s):
+		# Once the gates run on their own, use the approach to the first
+		# inlet for planning. Leave a queued mould ready for twin flow.
+		if not s.Delta.gates(s) or s.Delta.trained(s)<3 or s.Delta.progress(s)>=.15 or s.fleet.delta.queue.size()!=1: return {}
+	return s.Delta.branch(s,delta_guild,delta_routes)
+
+func link_advice(s,link: Dictionary) -> Array:
+	var rank: int = link.rank
+	var perk: String = ["−11% pump load","−10% turns","+1 queue slot"][rank]
+	var reward := "%d/3 for %s"%[link.step,perk] if link.level<3 else "Guild fully staffed"
+	if link.step==3 and link.level<3: reward = "Train crew for "+perk
+	return ["Drag teal to gold for a "+s.Delta.WORKS[rank],reward]
 
 func goal(s,site: int,route: int) -> Array:
 	if route>=0:
@@ -265,6 +281,8 @@ func goal(s,site: int,route: int) -> Array:
 	if site==16:
 		var cue: Dictionary = s.Delta.cue(s)
 		if cue: return [cue.action,cue.effect]
+		var link := delta_link(s)
+		if link: return link_advice(s,link)
 	if site==16 and s.Delta.active(s):
 		var hint: Array = s.Delta.cast_guide(s)
 		if hint: return hint

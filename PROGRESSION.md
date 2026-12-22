@@ -586,6 +586,14 @@ After Windglass Hall, follow **Saltglass Delta** from the keyboard or the workbe
 - Compare the East-first exploratory route with `--explore --delta-divert` and `--explore --delta-pumps` on `tests/industrial_route.gd`. Both variants use equal gears, the same station order, one active station, 56 diversions and 36 drains. Diversions and drains took 28m46s. Trying the auxiliary pump at each station took 24m12s, including 0.75 seconds per drag. The longest gap between inputs was 27.22 seconds with both pumps. The unassisted route remains the baseline.
 - Set `DELTA_FILM` to an empty output directory during a rendered run of `tests/industrial_route.gd` for 240 frames at 30 fps with two drive shifts. The test checks tooth phase and angular travel as the view pulls back.
 
+### Choosing a route
+
+Tap a guild to favour it while planning, or tap it again to return to balanced suggestions. The arrow connects an existing or queued shaft to an affordable neighbour. Its highlighted pair respects the inherited shaft speed. The guide counts queued projects and borrowed crews. It favours finishing a crew in a less staffed guild, with a preference for lower prices and sites with two available inlets. Other legal choices remain playable.
+
+Before the third recovery, drag from the working hub to the open outlet while its ring fills to reserve the refund. Repeat to cancel. The ring still needs 15 percentage points of twin flow and at least 75% overall progress. Switching to bypass clears the reservation. If the screen crew will collect automatically, the casting hint estimates the time left at current load.
+
+Run `godot --headless --script tests/focused_route.gd -- delta --explore --delta-route` to follow both the shaft and gear suggestions. This replay allows four seconds for each connection and another four for the gear selection. It restores 36 stations in 21m19s, trains three crews per guild and casts ten sets of parts. The longest gap is 34 seconds. One casting offer expires while the crew collects brass. The separate `--delta-guide` replay keeps the fixed station order and equal gears for comparison.
+
 ### Automatic gates
 
 Finishing three drained stations unlocks **Auto gate**. A cam trips at 15% of station travel to open the first channel along the incoming shaft. At 55% it opens the gravity drain along that channel. Arming the gate mid-stroke catches up immediately and respects the first inlet the player already chose. Disarming it leaves existing channels open. The second inlet, pump speed and collection policy remain separate choices.

@@ -5243,6 +5243,7 @@ func controls_menu():
 				["Reverse","Ease torque instead"]])
 		elif game.north.coast.inside:
 			control_section(670,175,"Saltglass Delta   [D]",[
+				["Tap a guild","Plan a route • tap to clear"],
 				["Drag hub","Link to a numbered site"],
 				["Fit a pair","Tap or drag onto site"],
 				["Tap 2× or 1×","Engage or bypass pump"],
@@ -5718,7 +5719,7 @@ func controls_menu():
 				["Gold → queued","Cast for 20% fewer turns"],
 				["3 drained sites","Unlock automatic gates"],
 				["2× and open drain","Fill the outlet ring"],
-				["Full ring","Drag gold hub to arrow"],
+				["Filling ring","Drag gold back to reserve"],
 				["Recover 20%","Finish with one pump"],
 				["3 recoveries","Unlock the screen crew"]])
 		elif game.north.organ.inside:

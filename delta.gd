@@ -211,6 +211,7 @@ static func engage(s,site: int,enabled: bool) -> bool:
 		job.screen_at = progress(s)
 	elif not enabled:
 		job.erase("grip")
+		job.erase("reserve")
 		job.erase("screen_at")
 		job.erase("mould")
 	s.Honey.tune(s)
@@ -335,6 +336,53 @@ static func can_book(s) -> bool:
 			if adjacent(a,i) and rank_at(s,a)>=0: return true
 	return false
 
+# A station can change its parent's speed by only one step. Prefer
+# training the chosen crew, then short cuts with two diversion inlets.
+# Build the frontier once per layout. Income only changes affordability.
+static func branch(s,preferred: int,cache: Dictionary) -> Dictionary:
+	if not s.fleet.has("delta") or count(s)==SIZE or s.Honey.pending(s): return {}
+	var d: Dictionary = s.fleet.delta
+	if d.queue.size()>=capacity(s): return {}
+	var ranks := PackedInt32Array()
+	ranks.resize(SIZE+1)
+	ranks.fill(-1)
+	ranks[GATE] = 1
+	for i in d.order: ranks[i] = d.links[i].rank
+	var counts: Array = d.levels.duplicate()
+	for job in d.queue:
+		ranks[job.site] = job.rank
+		counts[job.rank] += 1
+	var key := [ranks,preferred,d.loans.duplicate()]
+	if cache.get("layout",[])!=key:
+		cache.layout = key
+		cache.options = []
+		for i in SIZE:
+			if ranks[i]>=0: continue
+			var parents := []
+			for offset in [Vector2i.UP,Vector2i.LEFT,Vector2i.RIGHT,Vector2i.DOWN]:
+				var a := TILES.find(TILES[i]+offset)
+				if a>=0 and ranks[a]>=0: parents.append(a)
+			for a in parents:
+				for k in 3:
+					var rank := ranks[a]+k-1
+					if rank not in range(3): continue
+					var level_now := staffed(d,rank,counts[rank])
+					var step := int(counts[rank])%3+1
+					# Guild preference outweighs staffing. Aim for a first
+					# crew in each guild before training second crews.
+					var score := 1000 if preferred==rank else 0
+					if level_now<3:
+						score += 100*(3-level_now)+20*step+[2,4,0][rank]
+					score += 4*mini(2,parents.size())-price(i)/1000000
+					if rank==2-SOIL[i]: score += 2
+					if k==1: score += 1
+					cache.options.append({"kind":"Link","src":a,"dst":i,"pair":k,"rank":rank,
+						"score":score,"step":step,"level":level_now})
+		cache.options.sort_custom(func(a,b):return a.score>b.score)
+	for option in cache.options:
+		if price(option.dst)<=s.brass: return option
+	return {}
+
 static func preferred_slot(q: Array) -> int:
 	var slot := -1
 	for k in range(1,q.size()):
@@ -346,6 +394,15 @@ static func preferred_slot(q: Array) -> int:
 static func prefer_brass(s,site: int) -> bool:
 	return automatic(s) and unfunded(s)>0. and (SOIL[site]!=2 or not can_book(s))
 
+# Leave time to read both prompts and route a station before the
+# screen fills. On a slow cut, space this out from opening the valve.
+static func ready_to_queue(s) -> bool:
+	if not casting(s) or s.fleet.delta.queue.size()!=1 or count(s)+1==SIZE: return false
+	if progress(s)>=.4: return true
+	var h: Dictionary = s.fleet.hive
+	var rpm: float = s.Honey.forecast(s,s.Honey.gear(s)).z
+	return rpm>0. and (.75-progress(s))*(h.stop-h.start)*60./TAU<=rpm*13.
+
 static func cast_guide(s) -> Array:
 	if not doubled(s): return []
 	var q: Array = s.fleet.delta.queue
@@ -356,14 +413,7 @@ static func cast_guide(s) -> Array:
 		return []
 	if not casting(s): return []
 	if q.size()==1:
-		if count(s)+1==SIZE: return []
-		# Leave time to read both prompts and route a station before the
-		# screen fills. On a slow cut, space this out from opening the valve.
-		if progress(s)<.4:
-			var h: Dictionary = s.fleet.hive
-			var rpm: float = s.Honey.forecast(s,s.Honey.gear(s)).z
-			if rpm<=0. or (.75-progress(s))*(h.stop-h.start)*60./TAU>rpm*13.: return []
-		if not can_book(s): return []
+		if not ready_to_queue(s) or not can_book(s): return []
 		return ["Queue a station while both pumps run","Cast parts for 20% fewer turns"]
 	var slot := preferred_slot(q)
 	if slot<0: return []
@@ -372,7 +422,16 @@ static func cast_guide(s) -> Array:
 		return ["Casting for slot %d at %d%%"%[slot,ceili(ready*100.)],"Repeat the drag to cancel"]
 	if prefer_brass(s,q[slot].site):
 		return ["Crew collecting brass","Drag gold to a teal slot to cast instead"]
-	return ["Drag gold to teal slot %d"%slot,"Cast parts for 20% fewer turns"]
+	var effect := "Cast parts for 20% fewer turns"
+	# If brass is still needed the crew can empty the screen first.
+	# Estimate at this load, just as for the pump shift preview.
+	if automatic(s) and unfunded(s)>0.:
+		var fill := screen_ready(job) if job.has("outlet") else .75
+		var left := time_left(s)
+		if is_finite(left) and progress(s)<fill:
+			var seconds := ceili(left*(fill-progress(s))/(1.-progress(s)))
+			effect = "−20%% turns   •   Crew in ~%d s"%seconds
+	return ["Drag gold to teal slot %d"%slot,effect]
 
 # Allow a drag that started before the screen filled to finish. Store
 # a bounded shaft position so even a lost release or offline save cannot
@@ -400,7 +459,7 @@ static func release_screen(s,site: int,dest: int) -> bool:
 static func screen_stop(s) -> float:
 	if not active(s): return INF
 	var job: Dictionary = s.fleet.delta.queue.front()
-	if not automatic(s) and not job.has("mould"): return INF
+	if not automatic(s) and not job.has("mould") and not job.has("reserve"): return INF
 	if job.has("passed"): return INF
 	var at := screen_ready(job)
 	if at>=1.: return INF
@@ -410,6 +469,9 @@ static func screen_stop(s) -> float:
 static func collect(s):
 	var job: Dictionary = s.fleet.delta.queue.front()
 	job.erase("grip")
+	if job.erase("reserve"):
+		recover(s,job.site,job.outlet)
+		return
 	if job.has("mould"):
 		var target := mould(s,job.mould)
 		job.erase("mould")
@@ -427,6 +489,15 @@ static func salvage(s) -> int:
 	var job: Dictionary = s.fleet.delta.queue.front()
 	if progress(s)+1e-8<screen_ready(job): return 0
 	return price(job.site)/5
+
+# Before the screen crew is trained, let players set the outlet latch
+# during filling. The same shaft angle pays out online and offline.
+static func latch(s,site: int,outlet: int) -> bool:
+	if not doubled(s) or trained(s)>=3: return false
+	var j: Dictionary = s.fleet.delta.queue.front()
+	if j.site!=site or j.get("outlet",-1)!=outlet or screen_ready(j)>=1. or salvage(s): return false
+	if not j.erase("reserve"): j.reserve = true
+	return true
 
 static func recover(s,site: int,outlet: int) -> bool:
 	var brass := salvage(s)
@@ -451,6 +522,11 @@ static func divert(s,a: int) -> bool:
 	s.Honey.tune(s)
 	return true
 
+static func time_left(s) -> float:
+	var rpm: float = s.Honey.forecast(s,s.Honey.gear(s)).z
+	if rpm<=0.: return INF
+	return (s.fleet.hive.stop-s.Honey.travel(s))*60./(TAU*rpm)
+
 # The board and Goals share one actionable suggestion. Never offer an
 # automatic control again after the player has turned it off.
 static func cue(s) -> Dictionary:
@@ -462,8 +538,13 @@ static func cue(s) -> Dictionary:
 			var benefit := "Drain • 17% less base load"
 			if doubled(s) and progress(s)<.85: benefit = "Drain to fill the brass screen"
 			return {"kind":"Drain","src":j.site,"dst":j.help[0],"action":"Drag gold back to the inlet","effect":benefit}
-		if salvage(s)>0 and not j.has("passed") and (trained(s)<3 or unfunded(s)>0.):
-			return {"kind":"Recover","src":j.site,"dst":j.outlet,"action":"Drag gold to the full ring","effect":"Recover %.1fM brass • Finish at 1×"%(salvage(s)/1000000.)}
+		# Allow a four-second decision and the drag before the handoff.
+		# The outlet itself stays usable until the station finishes.
+		if doubled(s) and screen_ready(j)<1. and not j.has("reserve") and not j.has("passed") and time_left(s)>5.:
+			if not salvage(s) and trained(s)<3:
+				return {"kind":"Recover","src":j.site,"dst":j.outlet,"action":"Drag gold to the outlet","effect":"Reserve 20% brass when the ring fills"}
+			if salvage(s)>0 and (trained(s)<3 or unfunded(s)>0.):
+				return {"kind":"Recover","src":j.site,"dst":j.outlet,"action":"Drag gold to the full ring","effect":"Recover %.1fM brass • Finish at 1×"%(salvage(s)/1000000.)}
 		if progress(s)>=.15 and j.help.size()<2:
 			for a in [j.parent]+d.order+[GATE]:
 				if can_help(s,a):
