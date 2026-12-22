@@ -3580,6 +3580,7 @@ func _notification(what):
 
 func _exit_tree():
 	north.yard.finish_request()
+	north.ice.yard.finish_request()
 	north.fjord.finish_request()
 	north.sunpress.finish_request()
 	north.ridge.finish_request()

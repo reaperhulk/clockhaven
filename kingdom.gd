@@ -1742,6 +1742,20 @@ const WATCH_PRISM := -7
 const WATCH_HELIO := -8
 const WATCH_RIME := -9
 const WATCH_EMBER := -10
+const WATCH_LOCK := -11
+
+# Stop at the handoff even if the next gate is already queued.
+# Future cam trips, shifts and motor acceleration use the live solver.
+func pressure_time(step: int) -> float:
+	var j := Locks.pressure(self)
+	if j<0 or step not in [-1,0,1] or not couplings[4]: return INF
+	var trial = simulation_copy()
+	var path: Array = trial.fleet.ice.raising.path
+	if step and not Locks.divert(trial,path[j],path[j+step]): return INF
+	var quote := StageQuote.new()
+	quote.parts = Locks.count(self)
+	trial._integrate(28800.,WATCH_LOCK,quote)
+	return quote.seconds
 
 class FurnaceQuote extends StageQuote:
 	var drive := Vector3.ZERO
@@ -2776,6 +2790,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			if not reached: (estimate as CraneQuote).sample(self)
 		if watch==WATCH_HELIO: reached = not Helio.active(self)
 		if watch==WATCH_PRISM: reached = not Prism.active(self)
+		if watch==WATCH_LOCK: reached = Locks.count(self)>estimate.parts
 		if watch==WATCH_DOCK: reached = Air.total(self)>estimate.parts
 		if watch==WATCH_CHORD: reached = Organ.count(self)>estimate.parts or not Organ.active(self)
 		if watch==WATCH_FREIGHT: reached = shafts[4]>=estimate.shaft_target-1e-8

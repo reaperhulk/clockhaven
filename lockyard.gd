@@ -28,6 +28,50 @@ var collars := []
 var installed := -1
 var heard := -1
 
+class PressureTimes:
+	var key: Array
+	var values: Vector3
+	func compare(trial):
+		values = Vector3(trial.pressure_time(-1),trial.pressure_time(1),trial.pressure_time(0))
+
+var request := -1
+var pending: PressureTimes
+var pressure_key := []
+var estimates := Vector3.ZERO
+var sampled_at := 0
+var boost_lift := -1
+var boost_result := ""
+
+func finish_request():
+	if request<0: return
+	WorkerThreadPool.wait_for_task_completion(request)
+	if pending.key==pressure_key: estimates = pending.values
+	request = -1
+	pending = null
+
+# Only the private snapshot crosses the thread boundary. Never show
+# another charge's times while waiting for a fresh pair of forecasts.
+func compare(s):
+	var job: Dictionary = s.fleet.ice.raising
+	var key := [L.count(s),job.hits,job.bank,job.get("cam",-1),s.fleet.hive.stop,
+		s.drive,s.couplings[4],s.governor,s.Honey.gear(s),s.Honey.shifting(s),
+		s.reserve>0.,s.queued_winds]
+	if key!=pressure_key:
+		pressure_key = key
+		estimates = Vector3.ZERO
+	if request>=0 and WorkerThreadPool.is_task_completed(request): finish_request()
+	var now := Time.get_ticks_msec()
+	if request>=0 or (estimates!=Vector3.ZERO and now-sampled_at<400): return
+	sampled_at = now
+	pending = PressureTimes.new()
+	pending.key = key
+	request = WorkerThreadPool.add_task(pending.compare.bind(s.simulation_copy()),false,"North Locks pressure")
+
+func duration(seconds: float) -> String:
+	if not is_finite(seconds): return "stall"
+	return "%.1fs"%maxf(.1,seconds) if seconds<100 else "%ds"%roundi(seconds)
+
+
 # A keyed collar seats above the spindle crown. Its offset pin inherits
 # the real arbor transform, including reversals on neighbouring works.
 func make_collars(b):
@@ -255,7 +299,17 @@ func aimed(b,game,bank: int) -> int:
 func drop_pressure(b,game,p: Vector2):
 	var s = game.state
 	if cam_lift!=L.count(s): return
-	if L.divert(s,pressure_site,b.hit(game,p)):
+	var bank := L.pressure(s)
+	if bank<0: return
+	var target: int = b.hit(game,p)
+	var load: bool = target==s.fleet.ice.raising.path[bank-1]
+	var before: float = s.Honey.work(s) if load else s.fleet.hive.stop
+	if L.divert(s,pressure_site,target):
+		boost_lift = L.count(s)
+		if load:
+			boost_result = "Load   •   Pump torque reduced by %.2f N·m"%(before-s.Honey.work(s))
+		else:
+			boost_result = "Turns   •   Stroke shortened by %.2f turns"%((before-s.fleet.hive.stop)/TAU)
 		game.play_sound(game.LATCH,-10.,p.x)
 		game.save()
 
@@ -299,6 +353,7 @@ func overlay(b,h) -> Array:
 	var s = game.state
 	var f: Dictionary = s.fleet.ice
 	var busy := L.active(s)
+	var quicker := 0
 	var aimed_cam: bool = b.held==13 and on_socket(b,game,game.north.pointer)
 	var n: int = L.levels(s)[selected]
 	var ready := available(s,selected) and (not busy or planning)
@@ -396,6 +451,7 @@ func overlay(b,h) -> Array:
 				if aimed_cam: help = "Release to open the valve" if L.valve(s)==next else "Release to set the cam"
 				elif cam_target!=next or cam_lift!=L.count(s): help = "Pulse passed   •   Release to try again"
 		var charge := L.pressure(s)
+		if boost_lift==L.count(s) and f.raising.has("used"): title = boost_result
 		if next>=0:
 			var count := L.outlets(s).size()
 			if count==1:
@@ -413,8 +469,16 @@ func overlay(b,h) -> Array:
 				if run.size()==outlets.size() and run.size()>1: help = "Release to let the cam travel and free the pump for pressure boosts"
 		if charge>0:
 			var choice := aimed(b,game,charge)
+			compare(s)
 			detail = "Drag the gold gear to Load or Turns"
-			if cam>=0: title = "Cam running   •   Use stored pressure while it travels"
+			title = "Pressure ready   •   Comparing lift times"
+			if estimates!=Vector3.ZERO:
+				var load_time := duration(estimates.x)
+				var turn_time := duration(estimates.y)
+				if load_time!=turn_time: quicker = -1 if estimates.x<estimates.y else 1
+				title = "Estimate   •   No boost %s   /   Load %s   /   Turns %s"%[duration(estimates.z),load_time,turn_time]
+				if quicker: detail = "Drag the gold gear to %s for a faster lift"%("Load" if quicker<0 else "Turns")
+				elif not is_finite(estimates.x): detail = "Engage a lower gear or check the clutch"
 			help = "Load   −25% pump torque     •     Turns   −15% travel left"
 			if choice<0:
 				var pump: float = s.Honey.work(s)
@@ -522,7 +586,13 @@ func overlay(b,h) -> Array:
 					h.ring(at_site,30,tone)
 				h.draw_circle(at_site,27,tone if choice==step else h.INK)
 				h.ring(at_site,28,tone)
-				h.label(at_site.x-28,at_site.y+5,mark,15,h.INK if choice==step else tone,true,56)
+				if quicker==step and not choice: h.ring(at_site,33,tone)
+				var ink: Color = h.INK if choice==step else tone
+				if estimates==Vector3.ZERO:
+					h.label(at_site.x-28,at_site.y+5,mark,15,ink,true,56)
+				else:
+					h.label(at_site.x-28,at_site.y-2,mark,14,ink,true,56)
+					h.label(at_site.x-28,at_site.y+14,duration(estimates.x if step<0 else estimates.y),13,ink,true,56)
 			if not choice and b.held==14 and pressure_site==route[bank]:
 				var pointer: Vector2 = game.north.pointer
 				h.draw_line(source,pointer,h.GOLD,3.,true)

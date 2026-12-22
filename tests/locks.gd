@@ -92,6 +92,23 @@ func cam_check(t,route: Array):
 	sequence.advance_offline(240.)
 	assert(sequence.fleet.ice.valves==((1<<site)|(1<<route[2])))
 
+var forecasts := []
+var picks := [0,0]
+var shown := [false,false]
+var guided := "--lock-guide" in OS.get_cmdline_user_args()
+
+func verify_times(s,times: Vector3):
+	var j := L.pressure(s)
+	var path: Array = s.fleet.ice.raising.path
+	for i in 3:
+		var copy = s.simulation_copy()
+		if i!=2: assert(L.divert(copy,path[j],path[j+2*i-1]))
+		assert(is_finite(times[i]) and times[i]>.01)
+		copy.advance_offline(times[i]-.01)
+		assert(L.count(copy)==L.count(s))
+		copy.advance_offline(.02)
+		assert(L.count(copy)==L.count(s)+1)
+
 func pressure(t,k: int):
 	var b = t.map.ice
 	var s = t.game.state
@@ -101,9 +118,41 @@ func pressure(t,k: int):
 	var gate: int = f.raising.gate
 	var route: Array = f.raising.path
 	var step := 1 if k%2 else -1
+	if guided:
+		var started := Time.get_ticks_usec()
+		b.yard.compare(s)
+		forecasts.append(Time.get_ticks_usec()-started)
+		b.yard.finish_request()
+		if b.yard.estimates==Vector3.ZERO:
+			b.yard.compare(s)
+			b.yard.finish_request()
+		var times: Vector3 = b.yard.estimates
+		verify_times(s,times)
+		step = -1 if times.x<times.y else 1
+		var index := int(step>0)
+		if not shown[index] and absf(times.x-times.y)>.1:
+			shown[index] = true
+			await t.capture("prefer-"+("load" if step<0 else "turns"))
+		picks[index] += 1
 	var origin: Vector2 = b.point(t.game,route[j])
 	var target: Vector2 = b.point(t.game,route[j+step])
 	assert(not L.divert(s,route[j],route[j]))
+	if guided and not k:
+		var parked = s.simulation_copy()
+		parked.couplings[4] = 0
+		var yard = b.yard.get_script().new()
+		yard.compare(s)
+		yard.compare(parked)
+		yard.finish_request()
+		assert(yard.estimates==Vector3.ZERO or yard.estimates==Vector3.INF)
+		yard.compare(parked)
+		yard.finish_request()
+		assert(yard.estimates==Vector3.INF)
+		assert(L.submit(parked,0,L.solve(0,0,[],L.LIMIT[0])))
+		parked.couplings[4] = s.couplings[4]
+		yard.compare(parked)
+		yard.finish_request()
+		verify_times(parked,yard.estimates)
 	if k==0:
 		await t.capture("locks-charged")
 		t.pull(origin,origin)
@@ -119,6 +168,7 @@ func pressure(t,k: int):
 	var remaining: float = h.stop-shaft
 	t.click(target,false,false)
 	assert(L.pressure(s)<0 and not L.divert(s,route[j],route[j+step]))
+	assert(b.yard.boost_lift==L.count(s) and b.yard.boost_result.begins_with("Load" if step<0 else "Turns"))
 	assert(is_equal_approx(before,L.progress(s,gate)) and is_equal_approx(shaft,s.Honey.travel(s)))
 	assert(is_equal_approx(pump*(.75 if step<0 else 1.),s.Honey.work(s)))
 	assert(is_equal_approx(remaining*(.85 if step>0 else 1.),h.stop-shaft))
@@ -282,7 +332,8 @@ func play(t):
 	var hits := 0
 	var boosts := 0
 	var travelling := 0
-	var chain := not fast and "--lock-chain" in OS.get_cmdline_user_args()
+	var hold := "--lock-hold" in OS.get_cmdline_user_args()
+	var chain := not fast and (hold or guided or "--lock-chain" in OS.get_cmdline_user_args())
 	var cams := chain or (not fast and "--lock-cams" in OS.get_cmdline_user_args())
 	var start: float = t.elapsed
 	t.key(KEY_J)
@@ -338,7 +389,7 @@ func play(t):
 			await t.capture("lockqueue")
 		for k in 300:
 			if not L.active(s) or (fast and not f.has("waiting") and j<17): break
-			if (fast or cams) and L.pressure(s)>0:
+			if not hold and (fast or cams) and L.pressure(s)>0:
 				if f.raising.has("cam"):
 					assert(chain and f.raising.linked)
 					if not travelling: await t.capture("lock-travel")
@@ -386,8 +437,16 @@ func play(t):
 		assert(predictions>26)
 		print("Lock sweeps ",sweeps," | travelling pressure ",travelling," | linked ",linked," | trained ",String.num_int64(f.valves,2).count("1"))
 		assert(linked==26 and sweeps==10 and String.num_int64(f.valves,2).count("1")==26)
-		assert(travelling==8 and boosts==39 and absf(t.elapsed-start-866.32)<5.)
-		for gap in t.gaps: assert(gap[0]<40.)
+		if hold:
+			assert(not boosts and absf(t.elapsed-start-952.32)<5.)
+		elif guided:
+			assert(travelling==8 and boosts==39 and absf(t.elapsed-start-860.32)<5.)
+			assert(picks==[23,16])
+			forecasts.sort()
+			print("Pressure guide | ",picks," | p95 ",forecasts[int(forecasts.size()*.95)]," us | peak ",forecasts.back()," us")
+		else: assert(travelling==8 and boosts==39 and absf(t.elapsed-start-866.32)<5.)
+		if not hold:
+			for gap in t.gaps: assert(gap[0]<40.)
 	elif cams:
 		print("Lock cam savings | ",quotes," checked | ",sequences," after earlier trips")
 		assert(quotes>=26 and sequences>0)

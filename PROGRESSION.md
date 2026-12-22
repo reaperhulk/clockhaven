@@ -491,6 +491,16 @@ Use `--explore --lock-chain` to repeat the East-first route with 0.32 seconds pe
 
 The linked route trained the same 26 valves in ten drags and spent 39 charges, eight while the cam was travelling. It took 14:26 with a longest pause of 34 seconds. Unattended lifts took 27:56 with 14 pauses above a minute and a maximum of 138 seconds. Single drops and linked routes both cap the longest measured pause at 34 seconds. The main benefit of linking is fewer trips to the inlet.
 
+Run the same route with `--explore --lock-hold` to leave every charge unused or `--explore --lock-guide` to choose the shorter forecast. The estimate follows the motor until the current gate rises, including scheduled cam trips and automatic shifts. The replay checks each forecast by advancing a separate copy to 0.01 seconds before and after the predicted finish. It also tests a queued second lift and a disconnected clutch.
+
+| Linked route | Lift series | Longest input gap |
+| --- | ---: | ---: |
+| Hold all charges | 15:52 | 67 s |
+| Alternate Load and Turns | 14:26 | 34 s |
+| Choose the shorter time | 14:20 | 34 s |
+
+The guide chose Load 23 times and Turns 16 times. Most of the benefit comes from using pressure at all. The replay compares unrounded estimates. The game leaves both handles equally marked when the displayed times tie.
+
 ## Gale Reach
 
 The central lock drives a common shaft through twenty spur meshes. Each of eighteen towers takes one to three interchangeable gear pairs. The gears in each pair have 72 teeth between them, keeping their centers 3.6 units apart. Shafts on neighboring towers use staggered heights for clearance.
