@@ -1511,9 +1511,13 @@ func tick(game, delta: float):
 	cutter.listen(game)
 	if coast.inside:
 		var n: int = game.state.Delta.count(game.state)
-		if coast.prior>=0 and n>coast.prior: game.play_sound(game.BELL,-8.)
+		if coast.prior>=0 and n>coast.prior:
+			game.play_sound(game.BELL,-8.)
+			coast.station_finished(game.state)
 		coast.prior = n
-	else: coast.prior = -1
+	else:
+		coast.prior = -1
+		coast.trained_rank = -1
 	if fjord.inside:
 		var n: int = game.state.Prism.count(game.state)
 		if fjord.prior>=0 and n>fjord.prior: game.play_sound(game.BELL,-8.)

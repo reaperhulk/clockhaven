@@ -34,6 +34,8 @@ var held := -1
 var source := -1
 var target := -1
 var prior := -1
+var trained_rank := -1
+var trained_until := 0
 var feedback := ""
 var until := 0
 var mesh_cache := {}
@@ -700,6 +702,7 @@ func release(game,p: Vector2):
 	var d: Dictionary = s.fleet.delta
 	var i := hit(game,p)
 	if a in range(53,56):
+		trained_rank = -1
 		for k in 3:
 			if not card(k).has_point(p) or k==a-53: continue
 			if not D.lend(s,a-53,k):
@@ -713,6 +716,10 @@ func release(game,p: Vector2):
 	if a in range(40,43):
 		var k := a-40
 		if target<0 or (i!=target and not card(k).has_point(p)): return
+		if D.rank_at(s,source)+k-1 not in range(3):
+			feedback = "Outside safe speeds   •   Connect from another neighbour"
+			until = Time.get_ticks_msec()+2400
+			return
 		if not D.submit(s,source,target,k): return
 		focus = target
 		source = -1
@@ -819,6 +826,21 @@ func board(h,s,d):
 			h.label(p.x-21,p.y+6,str([7,14,22][soil]),17,MATERIAL[soil],true,42)
 	if held in range(37) and D.rank_at(s,held)>=0: g.north.arrow(h,point(g,held),g.north.pointer,h.MINT)
 
+func station_finished(s):
+	var d: Dictionary = s.fleet.delta
+	var rank: int = d.links[d.order.back()].rank
+	var count: int = d.levels[rank]
+	if D.level(s,rank)>D.staffed(d,rank,count-1):
+		trained_rank = rank
+		trained_until = Time.get_ticks_msec()+4000
+
+func reward(rank: int,q: Dictionary) -> String:
+	if q.before>=3: return "Fully staffed"
+	return "%d/3   %s"%[q.step,["−11% load","−10% turns","+1 queue slot"][rank]]
+
+func benefit(rank: int,level: int) -> String:
+	return ["−%d%% pump load"%(level*11),"−%d%% turns"%(level*10),"%d queued jobs"%(1+level)][rank]
+
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -845,8 +867,8 @@ func overlay(h) -> Array:
 	var sub := "Three matching stations train a guild crew"
 	if n>=9: sub = "Drag to lend a crew   •   %d / %d on loan"%[d.loans.size(),mini(3,n/9)]
 	if target>=0:
-		sub = "%s   •   %dM brass   •   %.1f turns"%[D.TERRAIN[D.SOIL[target]],D.price(target)/1000000,D.turns(s,target)]
-		help = "Drag a pair to the site   •   The next shaft inherits its speed"
+		sub = "%s   •   %dM brass   •   Auto, one pump"%[D.TERRAIN[D.SOIL[target]],D.price(target)/1000000]
+		help = "Tap or drag a pair   •   Every 3 matching stations train a crew"
 	if target<0 and n<D.SIZE:
 		var drains := D.drains(s)
 		if drains<3:
@@ -857,6 +879,8 @@ func overlay(h) -> Array:
 			h.panel(1004,170,204,39,h.PANEL,color,10)
 			h.label(1004,195,"Auto gate   "+("On" if D.gates(s) else "Off"),17,color,true,204)
 	h.label(815,196,sub,17,h.FAINT)
+	var fastest := INF
+	var selected := INF
 	for k in 3:
 		var r := card(k)
 		var y := r.position.y
@@ -876,12 +900,25 @@ func overlay(h) -> Array:
 		var pair := "%d → %d"%[D.TEETH[k],64-D.TEETH[k]]
 		h.label(831,y+26,pair,18,h.WHITE,true)
 		if not ok:
+			if k+40==held: help = "Outside safe speeds   •   Connect from another neighbour"
 			h.label(831,y+52,"Outside safe shaft speeds",16,h.FAINT)
 			continue
-		var load := D.effort(s,target,rank)
-		var speed := D.output(s,load).z*D.ratio(rank)
-		h.label(939,y+26,"%s   •   %.2f×"%[D.WORKS[rank],D.ratio(rank)],18,color,true)
-		h.label(831,y+52,"%.1f N·m   •   %.1f rpm   •   ~%.0f s on auto"%[load,speed,60*D.turns(s,target)/maxf(speed,.01)],16,h.WHITE)
+		var q := D.prospect(s,target,rank)
+		fastest = minf(fastest,q.seconds)
+		var trains: bool = q.after>q.before
+		h.label(918,y+26,D.WORKS[rank],18,color,true)
+		h.label(1027,y+26,reward(rank,q),16,h.GOLD if trains else h.FAINT)
+		var duration := "~%.0f s"%q.seconds if q.rpm>0 else "Stall"
+		h.label(831,y+52,"%.2f×   •   %.1f N·m   •   %.1f rpm   •   %s"%[D.ratio(rank),q.load,q.rpm,duration],16,h.WHITE)
+		if k+40==held:
+			selected = q.seconds
+			title = "%s   •   %.1f turns   •   %.2f× inlet"%[D.WORKS[rank],q.turns,D.ratio(rank)]
+			if trains: help = "On completion   •   "+benefit(rank,q.after)+" across the Delta"
+			elif q.before==3: help = "Fully staffed   •   Neighbours inherit this shaft speed"
+			else: help = "%d more after this for %s across the Delta"%[3-q.step,benefit(rank,q.before+1)]
+	if selected<INF:
+		var extra := roundi(selected)-roundi(fastest)
+		title += "   •   Fastest" if extra==0 else "   •   ~%d s slower"%extra
 	var state := "Waiting for a connection"
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	if d.queue:
@@ -939,6 +976,8 @@ func overlay(h) -> Array:
 			elif not D.draining(s) and not second: help = hint+"   •   V to inspect"
 			if D.doubled(s): title = "Twin pumps   •   %d / 36 stations"%n
 	elif n==D.SIZE: state = "All thirty-six stations running"
+	if target<0 and held<0 and trained_rank>=0 and Time.get_ticks_msec()<trained_until and n<D.SIZE:
+		title = D.WORKS[trained_rank]+" crew trained   •   "+benefit(trained_rank,D.level(s,trained_rank))
 	if target>=0 and d.queue.size()>=D.capacity(s): help = "Queue full   •   Refund the last pair or let a station finish"
 	elif target>=0 and s.brass<D.price(target): help = "Need %s more brass"%h.amount(ceili(D.price(target)-s.brass))
 	if held in range(53,56): help = "Release on another guild   •   Drag back to return the crew"
@@ -975,5 +1014,6 @@ func overlay(h) -> Array:
 		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.PANEL,ink if on else h.EDGE,11)
 		h.label(r.position.x,r.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,r.size.x)
 	if held in range(53,56): g.north.arrow(h,card(held-53).get_center(),g.north.pointer,h.MINT)
-	if held in range(40,43): g.north.arrow(h,card(held-40).get_center(),g.north.pointer,h.GOLD)
+	if held in range(40,43) and g.north.pointer.x<769:
+		g.north.arrow(h,Vector2(805,card(held-40).get_center().y),g.north.pointer,h.GOLD)
 	return [title,help]

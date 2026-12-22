@@ -249,6 +249,36 @@ func check_gates(s):
 	branch.advance_offline(600.)
 	assert(branch.fleet.delta.links[child].outlet==job.site)
 
+# Complete the real queue on a copy, including inherited shaft speeds
+# and crew loans. Compare the offer to the actual first pump stroke.
+func offers(s,b,a: int,i: int) -> int:
+	var d: Dictionary = s.fleet.delta
+	var snapshot := d.duplicate(true)
+	var quotes := 0
+	for k in 3:
+		var rank := D.rank_at(s,a)+k-1
+		if rank not in range(3): continue
+		var q := D.prospect(s,i,rank)
+		var copy = s.simulation_copy()
+		assert(D.submit(copy,a,i,k))
+		for pending in d.queue: D.finish(copy)
+		assert(D.level(copy,rank)==q.before and is_equal_approx(D.load_at(copy),q.load))
+		var h: Dictionary = copy.fleet.hive
+		var turns: float = (h.stop-h.start)*D.ratio(rank)/TAU
+		assert(is_equal_approx(q.turns,turns))
+		copy.governor = true
+		var speed: float = copy.Honey.forecast(copy,copy.Honey.best_gear(copy)).z*D.ratio(rank)
+		assert(is_equal_approx(q.rpm,speed),str([i,rank,q,speed]))
+		if speed>0.: assert(is_equal_approx(q.seconds,turns*60/speed))
+		else: assert(q.seconds==INF)
+		D.finish(copy)
+		assert(D.level(copy,rank)==q.after)
+		if q.after>q.before: assert(q.step==3 and b.reward(rank,q).begins_with("3/3"))
+		if q.before==3: assert(b.reward(rank,q)=="Fully staffed")
+		quotes += 1
+	assert(d==snapshot and quotes in [2,3])
+	return quotes
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -289,6 +319,7 @@ func play(t):
 	var aids := 0
 	var drains := 0
 	var placed := 0
+	var quoted := 0
 	var last := 0
 	var sampled := false
 	var protected := false
@@ -298,6 +329,9 @@ func play(t):
 			print("Station ",n," | ",snappedf(t.elapsed-start,.1)," | ",d.levels)
 			last = n
 			motion(t)
+			if chapter and n==4:
+				assert(b.trained_rank==1 and D.level(s,1)==1)
+				await t.capture("delta-trained")
 			if fast and n in [9,17,21]:
 				var home: int = 0 if n==17 else 1
 				var src: Vector2 = b.card(home).get_center()
@@ -443,11 +477,22 @@ func play(t):
 			var dest: Vector2 = b.point(g,i)
 			t.pull(p,dest)
 			assert(b.target==i and b.source==parent,str([i,parent,b.source,b.target,p,dest]))
+			if chapter:
+				for a in range(37):
+					if D.possible(s,a,i): quoted += offers(s,b,a,i)
+			if chapter and i==1:
+				assert(D.rank_at(s,parent)==2)
+				var invalid: Vector2 = b.card(2).get_center()
+				var booked: Array = d.queue.duplicate(true)
+				var balance: float = s.brass
+				t.pull(invalid,dest)
+				assert(booked==d.queue and balance==s.brass and b.target==i)
+				assert(b.feedback.contains("Outside safe speeds"))
 			var card: Vector2 = b.card(pair).get_center()
 			var funds: float = s.brass
 			t.click(card,true,false)
 			t.move_to(dest)
-			if i in [0,12,27]: await t.capture("delta-offer%d"%i)
+			if i in [0,3,12,27]: await t.capture("delta-offer%d"%i)
 			t.click(dest,false,false)
 			assert(d.queue and d.queue.back().site==i and absf(funds-s.brass-D.price(i))<.001)
 			assert(not D.submit(s,parent,i,pair))
@@ -472,6 +517,9 @@ func play(t):
 			continue
 		t.wait_for_drive(1.)
 		if tick%41==0: motion(t)
+	if chapter:
+		assert(quoted>=72)
+		print("PASS: Saltglass gear offers ",quoted)
 	assert(protected==fast)
 	assert(placed==36 and D.count(s)==36 and sampled and (aids>0)==assist)
 	assert(not D.active(s) and not D.refund(s))

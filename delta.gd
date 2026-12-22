@@ -47,7 +47,10 @@ static func ratio(rank: int) -> float:
 
 static func level(s,k: int) -> int:
 	var d: Dictionary = s.fleet.delta
-	var value: int = d.levels[k]/3
+	return staffed(d,k,d.levels[k])
+
+static func staffed(d: Dictionary,k: int,stations: int) -> int:
+	var value := stations/3
 	for pair in d.loans:
 		if pair.x==k: value -= 1
 		if pair.y==k: value += 1
@@ -89,10 +92,36 @@ static func price(i: int) -> int:
 	return (6+SOIL[i]*2+TILES[i].y)*1000000
 
 static func effort(s,i: int,rank: int) -> float:
-	return [7.,14.,22.][SOIL[i]]*ratio(rank)*(1.-.11*level(s,0))
+	return pump_load(i,rank,level(s,0))
+
+static func pump_load(i: int,rank: int,sluices: int) -> float:
+	return [7.,14.,22.][SOIL[i]]*ratio(rank)*(1.-.11*sluices)
 
 static func turns(s,i: int) -> float:
-	return (7.+TILES[i].y+SOIL[i])*(1.-.1*level(s,1))
+	return cut(i,level(s,1))
+
+static func cut(i: int,foundries: int) -> float:
+	return (7.+TILES[i].y+SOIL[i])*(1.-.1*foundries)
+
+static func friction(rank: int) -> float:
+	return .04*ratio(rank)
+
+# Jobs commit in order. A crew trained by an earlier site is available
+# when we cut this screw. This site's own reward only applies afterward.
+static func prospect(s,i: int,rank: int) -> Dictionary:
+	var d: Dictionary = s.fleet.delta
+	var counts: Array = d.levels.duplicate()
+	var drag := 0.
+	for job in d.queue:
+		counts[job.rank] += 1
+		drag += friction(job.rank)
+	var load := pump_load(i,rank,staffed(d,0,counts[0]))
+	var revolutions := cut(i,staffed(d,1,counts[1]))
+	var rpm := output(s,load+drag).z*ratio(rank)
+	var before := staffed(d,rank,counts[rank])
+	var after := staffed(d,rank,counts[rank]+1)
+	return {"load":load,"turns":revolutions,"rpm":rpm,"before":before,"after":after,
+		"step":int(counts[rank])%3+1,"seconds":60.*revolutions/rpm if rpm>0. else INF}
 
 static func output(s,load: float) -> Vector3:
 	var best := Vector3.ZERO
@@ -315,6 +344,6 @@ static func finish(s):
 	d.links[job.site] = job
 	d.order.append(job.site)
 	d.levels[job.rank] += 1
-	d.drag += .04*ratio(job.rank)
+	d.drag += friction(job.rank)
 	if d.queue: plan(s)
 	else: s.Honey.tune(s)
