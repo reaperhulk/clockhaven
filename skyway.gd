@@ -2,7 +2,7 @@ extends RefCounted
 ## The driven wheel winds a hoist on its own axle. Each finished span
 ## hands rotation on through a 32-tooth wheel, restoring the line ratio.
 const RISE := 4.
-const SHOP_TRADE := .02
+const SHOP_TRADE := .01
 
 const TRIAL_OPEN := .35
 const LINKED := .42
