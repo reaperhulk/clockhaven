@@ -64,18 +64,18 @@ func run():
 	game._process(.004)
 	assert(s.north[0]==3 and s.north_site<0)
 	await forge_weight()
+	await quarry_shift()
 	print("PASS: hand latch | ",first," then both ",eta)
 	game.free()
 	quit()
 
-func forge_weight():
+func turn_link(i: int):
 	var s = game.state
-	s.north[2] = 3
 	s.brass = 300000
 	s.couplings[4] = 1
 	map.frame(game,false)
 	settle()
-	map.begin(game,1)
+	map.begin(game,i)
 	settle()
 	game._process(1.)
 	var center: Vector2 = map.assist.center(game)
@@ -84,14 +84,35 @@ func forge_weight():
 	click(p,true,false)
 	assert(map.assist.held)
 	for j in 90:
-		p = center+Vector2.from_angle(-N.direction_at(1)*(j+1)*.08)*Vector2(1.,game.view_sine)*radius
+		p = center+Vector2.from_angle(-N.direction_at(i)*(j+1)*.08)*Vector2(1.,game.view_sine)*radius
 		move_to(p)
 		game._process(1./60)
 		if s.latch_ready(): break
 	assert(s.latch_ready())
+
+func forge_weight():
+	var s = game.state
+	s.north[2] = 3
+	turn_link(1)
 	var plan = s.latch_plan()
 	var slot := Vector2(518,742)
 	move_to(slot)
+	var funds: float = s.brass
+	s.brass = 0.
+	s.brass = ceilf(s.latch_plan().shortfall)+1000.
+	map.latch_tick = 0
+	await capture("forge-short")
+	var tight = s.simulation_copy()
+	var preview = tight.latch_plan()
+	assert(preview.gap.w>0 and tight.latch(4))
+	tight.advance_offline(preview.times.w+.001)
+	assert(N.start(tight,1) and not tight.north_left)
+	tight.advance_offline(preview.lit.w-preview.times.w-.003)
+	assert(tight.north[1]==2)
+	tight.advance(.004)
+	assert(tight.north[1]==3)
+	s.brass = funds
+	map.latch_tick = 0
 	await capture("forge-weight")
 	assert(map.latch_target(game)==4)
 	var cash: float = s.brass
@@ -119,3 +140,52 @@ func forge_weight():
 	settle()
 	await capture("forge-engaged")
 	print("Forge tower | standard and weighted ",plan.times," | cost ",plan.weight)
+
+func quarry_shift():
+	var s = game.state
+	assert(s.north[1]==1)
+	game._process(s.north_seconds(2)+.002)
+	assert(s.north_site<0)
+	s.north[1] = 3
+	s.north[3] = 3
+	s.north[4] = 3
+	turn_link(5)
+	var plan = s.latch_plan()
+	var slot := Vector2(518,742)
+	move_to(slot)
+	await capture("quarry-plan")
+	assert(plan.ratio.w==1 and plan.alternate.w+30<plan.lit.w)
+	click(slot,false,false)
+	assert(s.latched_slot==4)
+	var carry = s.simulation_copy()
+	carry.advance_offline(plan.times.w+.001)
+	assert(N.start(carry,5))
+	carry.couplings[4] = 1
+	carry.advance_offline(plan.alternate.w-plan.times.w-.003)
+	assert(carry.north[5]==2)
+	carry.advance(.004)
+	assert(carry.north[5]==3)
+	game._process(s.north_seconds(1)+.002)
+	settle()
+	game._process(1.)
+	assert(s.north[5]==1 and s.couplings[4]==2)
+	var center: Vector2 = map.assist.center(game)
+	var radius: float = map.assist.radius(game)*.78
+	for j in 91:
+		var p := center+Vector2.from_angle(-2.65+j*.06)*Vector2(1.,game.view_sine)*radius
+		if not j: click(p,true,false)
+		else: move_to(p)
+		game._process(1./60)
+		if s.latch_ready(): break
+	assert(s.latch_ready())
+	var next = s.latch_plan()
+	var reduction := Vector2(101,742)
+	move_to(reduction)
+	await capture("quarry-shift")
+	click(reduction,false,false)
+	assert(s.latched_slot==1)
+	game._process(next.times.x-.002)
+	assert(s.north[5]==2 and s.couplings[4]==1)
+	game._process(.004)
+	assert(s.north[5]==3 and s.north_site<0)
+	print("Quarry beacon | held ",plan.lit.w," s, shift ",plan.alternate.w," s")

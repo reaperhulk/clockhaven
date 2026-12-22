@@ -3285,18 +3285,25 @@ func draw_latch_ratio(h, slot: int):
 	var name: String = h.PAIRS[(slot-1)%2]
 	if slot>2: name += " + weight"
 	h.panel(x,711,134,63,h.PANEL if selected_slot else h.INK,h.WHITE if selected_slot else color,12)
+	var s = h.game.state
+	if s.north[s.north_site]==0 and is_finite(eta) and not armed:
+		var lit: float = latch_offer.lit[slot-1]
+		h.label(x,728,name,13 if slot>2 else 15,color,false,134)
+		h.label(x,747,"Tower "+h.duration_text(eta),14,h.WHITE,false,134)
+		h.label(x,766,"Lit "+h.duration_text(lit) if is_finite(lit) else "Beacon stalls",14,h.MINT if is_finite(lit) else h.CORAL,false,134)
+		return
 	h.label(x,736,name,13 if slot>2 else 15,color,false,134)
-	var note: String = "Both "+h.duration_text(eta) if is_finite(eta) else "Stall"
+	var note: String = "Lit "+h.duration_text(eta) if is_finite(eta) else "Stall"
 	if slot>2 and latch_offer.shortfall: note = "Need brass"
 	h.label(x,760,"Cancel" if armed else note,14,h.WHITE,false,134)
 
 func refresh_latch(s, i: int):
 	var stage: int = s.north[i]
 	var cost := N.stage_price(i,stage+1)
-	var key := [i,stage,s.couplings[4],s.drive,s.governor,s.queued_winds,s.reserve>0,s.brass>=cost,s.brass>=cost+N.weight_cost(i)]
+	var key := [i,stage,assist.held,s.couplings[4],s.drive,s.governor,s.queued_winds,s.reserve>0,s.brass>=cost,s.brass>=cost+N.weight_cost(i)]
 	if key!=latch_key or Time.get_ticks_msec()>=latch_tick:
 		latch_key = key
-		latch_offer = s.latch_plan()
+		latch_offer = s.latch_plan(assist.held)
 		latch_tick = Time.get_ticks_msec()+(150 if assist.held else 500)
 
 func draw_latch(h, i: int):
@@ -4142,7 +4149,9 @@ func overlay(h):
 		var x := 598 if weighted else 321
 		var width := 1031-x
 		goal = "Drop on a ratio to queue the "+next_name.to_lower()
-		help = "Both times include this lift   •   Pay at handoff"
+		help = "Times include this lift   •   Pay at handoff"
+		var outlook := "Lit assumes you start the beacon next" if level==0 else ""
+		var tint: Color = h.FAINT
 		if weighted:
 			draw_latch_ratio(h,3)
 			draw_latch_ratio(h,4)
@@ -4152,14 +4161,34 @@ func overlay(h):
 				var best := minf(latch_offer.times.x,latch_offer.times.y)
 				var eta: float = latch_offer.times[target_slot-1]
 				if is_finite(eta) and is_finite(best) and best>eta:
-					help = h.duration_text(best-eta)+" faster than best standard   •   "+("Free" if not latch_offer.weight else "+"+h.amount(latch_offer.weight)+" brass")
+					help = next_name+" "+h.duration_text(best-eta)+" faster   •   "+("Free" if not latch_offer.weight else "+"+h.amount(latch_offer.weight)+" brass")
 			goal = "Release for "+next_name+" with "+h.PAIRS[(target_slot-1)%2]
 			if target_slot>2: goal += " + weight"
 			if s.latched_slot==target_slot: goal = "Release to cancel queued "+next_name
 			elif target_slot>2 and latch_offer.shortfall: goal = "Short on brass   •   Plan unchanged"
 			elif not is_finite(latch_offer.times[target_slot-1]): goal = "Would stall   •   Plan unchanged"
-		h.label(x,731,goal,17 if weighted else 20,h.GOLD,true,width)
-		h.label(x,756,help,16,h.FAINT,false,width)
+			var index := target_slot-1
+			if s.latched_slot==target_slot or not is_finite(latch_offer.times[index]):
+				outlook = ""
+			elif not is_finite(latch_offer.lit[index]):
+				var action: String = N.ACTIONS[latch_offer.shift[index]]
+				outlook = "Beacon stalls   •   "+(action if action else "Change gears")+" after tower"
+				tint = h.CORAL
+			else:
+				var balance: String = h.amount(latch_offer.balance[index])+" brass left"
+				outlook = ("If beacon next" if level==0 else "When lit")+"   •   "+balance
+				if latch_offer.gap[index]>=1.:
+					outlook = "Beacon short "+h.amount(latch_offer.gap[index])+"   •   Wait included"
+					tint = h.GOLD
+			var alternate: float = latch_offer.alternate[index]
+			var lit: float = latch_offer.lit[index]
+			if s.latched_slot!=target_slot and is_finite(alternate) and alternate+1.<lit and latch_offer.gap[index]<1.:
+				var pair: String = h.PAIRS[latch_offer.ratio[index]-1]
+				outlook = "Then "+pair+" for beacon   •   Lit in "+h.duration_text(alternate)
+				tint = h.MINT
+		h.label(x,725 if outlook else 731,goal,17 if weighted else 19,h.GOLD,true,width)
+		h.label(x,744 if outlook else 756,help,15,h.WHITE,false,width)
+		if outlook: h.label(x,763,outlook,15,tint,false,width)
 	elif governor_hover and live>=0 and recovery==N.Shift.NONE and held<0 and not assist.held:
 		draw_governor(h,s,live)
 	elif offering and focus_link>=0:

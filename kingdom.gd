@@ -1934,10 +1934,16 @@ func start_latched(site: int, slot: int) -> bool:
 
 class LatchPlan:
 	var times := Vector4(INF,INF,INF,INF)
+	var lit := Vector4(INF,INF,INF,INF)
+	var balance := Vector4.ZERO
+	var gap := Vector4.ZERO
+	var shift := Vector4i.ZERO
+	var alternate := Vector4(INF,INF,INF,INF)
+	var ratio := Vector4i.ZERO
 	var weight := -1
 	var shortfall := 0.
 
-func latch_plan() -> LatchPlan:
+func latch_plan(project_beacon := true) -> LatchPlan:
 	var result := LatchPlan.new()
 	if not latch_ready(): return result
 	var trial = simulation_copy()
@@ -1951,8 +1957,30 @@ func latch_plan() -> LatchPlan:
 		result.shortfall = maxf(0.,North.price(trial,north_site)+result.weight-trial.brass)
 	for slot in range(1,5 if result.weight>=0 and not result.shortfall else 3):
 		var route = trial.simulation_copy()
-		if route.start_latched(north_site,slot):
-			result.times[slot-1] = first.seconds+route.north_seconds(route.couplings[4])
+		if not route.start_latched(north_site,slot): continue
+		var step := StageQuote.new()
+		route._integrate(28800.,WATCH_NORTH,step)
+		if not is_finite(step.seconds): continue
+		result.times[slot-1] = first.seconds+step.seconds
+		# Keep the simulated cam position, governor and spring. The final
+		# beacon is a comparison only. A latch commits exactly one step.
+		if not project_beacon: continue
+		if route.north[north_site]==2:
+			result.gap[slot-1] = maxf(0.,North.price(route,north_site)-route.brass)
+			if not North.start(route,north_site): continue
+			# The governor can shift when the tower unloads. Compare
+			# against the ratio actually engaged when the beacon starts.
+			var other: int = 3-route.couplings[4]
+			result.ratio[slot-1] = other
+			result.alternate[slot-1] = first.seconds+step.seconds+route.north_seconds(other)
+			var beacon := StageQuote.new()
+			route._integrate(28800.,WATCH_NORTH,beacon)
+			if not is_finite(beacon.seconds):
+				result.shift[slot-1] = North.recovery(route)
+				continue
+			step.seconds += beacon.seconds
+		result.lit[slot-1] = first.seconds+step.seconds
+		result.balance[slot-1] = route.brass
 	return result
 
 func latch(slot: int) -> bool:
@@ -1960,7 +1988,7 @@ func latch(slot: int) -> bool:
 	if latched_slot==slot:
 		latched_slot = 0
 		return true
-	if not is_finite(latch_plan().times[slot-1]): return false
+	if not is_finite(latch_plan(false).times[slot-1]): return false
 	latched_slot = slot
 	return true
 

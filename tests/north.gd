@@ -173,6 +173,8 @@ func check_latches():
 	var checked := 0
 	var stalls := 0
 	var weights := 0
+	var lit := 0
+	var shifts := 0
 	for site in 10:
 		for stage in 2:
 			for fast in [false,true]:
@@ -212,6 +214,20 @@ func check_latches():
 					trial.advance(.004)
 					assert(trial.north_site<0 and trial.north[site]==stage+2)
 					checked += 1
+					var light := plan.lit[slot-1]
+					if not stage:
+						assert(N.start(trial,site))
+						if not is_finite(light):
+							trial.advance_offline(600.)
+							assert(trial.north_site==site and N.recovery(trial)==plan.shift[slot-1] and plan.shift[slot-1])
+							shifts += 1
+							continue
+						trial.advance_offline(light-eta-.004)
+						assert(trial.north_site==site and trial.north[site]==2)
+						trial.advance(.004)
+					assert(trial.north[site]==3)
+					assert(absf(trial.brass-plan.balance[slot-1])<100.,str([site,slot,trial.brass,plan.balance[slot-1]]))
+					lit += 1
 				if site==5 and not stage and not fast:
 					var ship = s.simulation_copy()
 					ship.freight[3] = {"cart":0,"departure":s.shafts[4],"arrival":s.shafts[4]+.05}
@@ -243,6 +259,8 @@ func check_latches():
 					s.advance(.004)
 					assert(s.north[0]==2)
 	assert(stalls and checked and weights)
+	assert(lit+shifts==checked and shifts>0)
+	print("Beacon projections ",lit," lit and ",shifts," need a shift")
 	print("Weighted handoffs ",weights)
 	print("Latch routes ",checked," complete, ",stalls," blocked")
 
