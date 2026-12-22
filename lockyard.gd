@@ -125,6 +125,7 @@ func sync(b,map,s):
 		draft.clear()
 		selected = 0
 		return
+	if b.held==13: trim_cam(s)
 	if not root: build(b,map)
 	root.show()
 	for g in 3:
@@ -258,8 +259,25 @@ func drop_pressure(b,game,p: Vector2):
 		game.play_sound(game.LATCH,-10.,p.x)
 		game.save()
 
+# Only discard the expired head of the gesture. Never carry a drag
+# across lifts, or replace it with a different sequence of valves.
+func trim_cam(s):
+	if cam_lift!=L.count(s) or cam_target<0: return
+	var next := L.socket(s)
+	if next==cam_target: return
+	var passed := outlets.find(next)
+	if passed<0:
+		cam_target = -1
+		run.clear()
+		outlets.clear()
+		return
+	outlets = outlets.slice(passed)
+	run = run.slice(mini(passed,run.size()))
+	cam_target = next
+
 func trace_cam(s,site: int):
-	if site<0 or cam_lift!=L.count(s) or cam_target!=L.socket(s): return
+	trim_cam(s)
+	if site<0 or cam_lift!=L.count(s) or cam_target<0: return
 	if run.size()>1 and run[-2]==site: run.pop_back()
 	elif run.size()<outlets.size() and outlets[run.size()]==site: run.append(site)
 
@@ -379,9 +397,15 @@ func overlay(b,h) -> Array:
 				elif cam_target!=next or cam_lift!=L.count(s): help = "Pulse passed   •   Release to try again"
 		var charge := L.pressure(s)
 		if next>=0:
-			title = "Train valve   •   Save %.2f turns   •   Reopens on later lifts"%L.cam_saving(s,next)
+			var count := L.outlets(s).size()
+			if count==1:
+				title = "Train valve   •   Save %.2f turns   •   Reopens on later lifts"%L.sweep_saving(s,1)
+			else:
+				title = "Link %d valves   •   Save %.2f pump turns"%[count,L.sweep_saving(s,count)]
+				if b.held!=13:
+					help = "Drag the gold cam through the numbers   •   Valves reopen on future lifts"
 		if next>=0 and b.held==13 and cam_lift==L.count(s) and cam_target==next and run:
-			title = "Cam route   •   %d / %d valves   •   Reopens on later lifts"%[run.size(),outlets.size()]
+			title = "Cam route   •   %d / %d valves   •   Save %.2f more turns"%[run.size(),outlets.size(),L.sweep_saving(s,run.size())]
 			detail = "Follow the next teal ring" if run.size()<outlets.size() else "All remaining valves linked"
 			help = "Release on the last gold ring   •   Retrace to undo"
 			if aimed_cam:
@@ -459,14 +483,23 @@ func overlay(b,h) -> Array:
 						h.draw_circle(knot,6,h.GOLD)
 					origin = b.point(game,run.back())
 					target = outlets[run.size()] if run.size()<outlets.size() else run.back()
+				var line := outlets if drawing else L.outlets(s)
+				var first := run.size() if drawing else 0
+				for k in range(first,line.size()):
+					var marker: Vector2 = b.point(game,line[k])
+					h.draw_circle(marker,20,h.INK)
+					h.ring(marker,18,h.MINT)
+					h.label(marker.x-18,marker.y+6,str(k+1),17,h.WHITE,true,36)
 				var p: Vector2 = b.point(game,target)
 				var live := L.valve(s)==target
-				h.draw_circle(p,30,h.INK,false,8,true)
-				h.draw_circle(p,30,h.MINT,false,3,true)
+				if first<line.size():
+					h.draw_circle(p,30,h.INK,false,8,true)
+					h.draw_circle(p,30,h.MINT,false,3,true)
 				if drawing: h.ring(origin,25,h.GOLD)
-				if live and not aimed_cam:
+				if live and not aimed_cam and first<line.size():
 					h.draw_circle(p,20,h.INK)
-					h.draw_circle(p,14,h.MINT)
+					h.draw_circle(p,16,h.MINT)
+					h.label(p.x-18,p.y+6,str(first+1),17,h.INK,true,36)
 				if live: h.draw_arc(p,35,-PI/2,-PI/2+TAU*(.92-fmod(at,1.))/.76,48,h.MINT,4,true)
 				if drawing or (b.held==13 and cam_target==target and cam_lift==L.count(s)):
 					var pointer: Vector2 = origin if aimed_cam and drawing else game.north.pointer

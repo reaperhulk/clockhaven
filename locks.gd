@@ -102,23 +102,34 @@ static func valve(s) -> int:
 static func relief(remaining_segments: int) -> float:
 	return .78/remaining_segments
 
-# Turns removed at the target valve. Trained valves between the pulse and
-# the cam each shorten the stroke, so their trips change the scale too.
-static func cam_saving(s,site: int) -> float:
-	if site<0 or not active(s): return 0.
+# Compare the same remaining stroke with and without a prefix of the
+# untrained outlets. Every opening shortens all later segments, including
+# the ones a trained valve would already have saved without this sweep.
+static func sweep_saving(s,links: int) -> float:
+	var site := socket(s)
+	if links<=0 or site<0: return 0.
 	var f: Dictionary = s.fleet.ice
 	var job: Dictionary = f.raising
 	var steps: int = job.path.size()-1
-	var target: int = job.path.find(site)-1
 	var at := progress(s,job.gate)*steps
-	if target<=job.last or at>=target+.92 and valve(s)!=site: return 0.
-	var left: float = (s.fleet.hive.stop-s.Honey.travel(s))/TAU
-	if valve(s)==site: return left*relief(steps-target)
-	var per_segment := left/(steps-at)
-	for j in range(job.last+1,target):
-		if f.get("valves",0)&(1<<job.path[j+1]) and j+.2>at:
-			per_segment *= 1.-relief(steps-j)
-	return per_segment*(steps-target-.2)*relief(steps-target)
+	var first: int = job.path.find(site)-1
+	var scaled := 1.
+	var baseline := 1.
+	var extra := 0.
+	for j in range(job.last+1,steps):
+		var trigger := j+.2
+		var trained: bool = bool(f.get("valves",0)&(1<<job.path[j+1]))
+		if trained:
+			if trigger<=at: continue
+		elif j>=first and links>0:
+			links -= 1
+			if j==first and valve(s)==job.path[j+1]: trigger = at
+		else: continue
+		var cut := relief(steps-j)
+		extra += (steps-trigger)*cut*(scaled-(baseline if trained else 0.))
+		scaled *= 1.-cut
+		if trained: baseline *= 1.-cut
+	return extra*(s.fleet.hive.stop-s.Honey.travel(s))/(TAU*(steps-at))
 
 static func relieve(s,i: int) -> bool:
 	if i<0 or valve(s)!=i: return false

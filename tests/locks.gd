@@ -131,22 +131,12 @@ var quotes := 0
 var sequences := 0
 
 func check_saving(s,site: int):
-	var quote := L.cam_saving(s,site)
-	var trial = s.simulation_copy()
-	var h: Dictionary = trial.fleet.hive
-	var before: float = h.stop
-	assert(L.set_cam(trial,site))
-	var trips := 0
-	while L.active(trial) and trial.fleet.ice.raising.has("cam"):
-		before = h.stop
-		trial.shafts[4] = trial.Honey.limit(trial)
-		trial.Honey.finish(trial)
-		trips += 1
-		assert(trips<14)
-	assert(trial.fleet.ice.valves&(1<<site))
-	assert(quote>0. and absf(quote-(before-h.stop)/TAU)<.00001,str([site,quote,(before-h.stop)/TAU]))
+	var quote := L.sweep_saving(s,1)
+	var actual := (stroke_end(s,[])-stroke_end(s,[site]))/TAU
+	assert(quote>0. and absf(quote-actual)<.00001,str([site,quote,actual]))
+	var earlier: bool = s.fleet.ice.raising.trip<s.fleet.hive.stop
 	quotes += 1
-	if trips>1: sequences += 1
+	if earlier: sequences += 1
 
 # Park a West draft while the first East lift moves. Operate the real cam,
 # then check both ways back into the same route, including its next hint.
@@ -184,6 +174,49 @@ func switch_check(t,route: Array):
 var sweeps := 0
 var linked := 0
 
+func stroke_end(s,line: Array) -> float:
+	var trial = s.simulation_copy()
+	if line: assert(L.program(trial,line))
+	for i in 14:
+		if trial.fleet.ice.raising.trip==trial.fleet.hive.stop: return trial.fleet.hive.stop
+		trial.shafts[4] = trial.Honey.limit(trial)
+		trial.Honey.finish(trial)
+	assert(false)
+	return INF
+
+var predictions := 0
+
+func check_sweep(s,path: Array):
+	var dry := stroke_end(s,[])
+	for n in range(1,path.size()+1):
+		var actual := (dry-stroke_end(s,path.slice(0,n)))/TAU
+		var quote := L.sweep_saving(s,n)
+		assert(quote>0. and absf(quote-actual)<.00001,str([path,n,actual,quote]))
+		predictions += 1
+
+func slow_drag(t,path: Array):
+	var g = t.game
+	var original = g.state
+	var s = original.simulation_copy()
+	g.state = s
+	var b = t.map.ice
+	var h: Dictionary = s.fleet.hive
+	var job: Dictionary = s.fleet.ice.raising
+	t.click(b.point(g,job.path[0]),true,false)
+	for i in path.slice(0,3): t.move_to(b.point(g,i))
+	assert(b.yard.run==path.slice(0,3))
+	# Hold through the first window and release while the second is live.
+	s.shafts[4] += (h.stop-h.start)*1.35/(job.path.size()-1)/s.Honey.ratio(h.gear)
+	b.yard.sync(b,t.map,s)
+	assert(L.valve(s)==path[1] and b.yard.run==path.slice(1,3))
+	check_sweep(s,path.slice(1))
+	await t.capture("lock-late")
+	t.click(b.point(g,path[2]),false,false)
+	assert(job.hits==1 and job.cam==path[2] and s.fleet.ice.valves==1<<path[1])
+	g.state = original
+	b.yard.sync(b,t.map,original)
+	g.save()
+
 func sweep(t):
 	var b = t.map.ice
 	var game = t.game
@@ -192,7 +225,10 @@ func sweep(t):
 	var h: Dictionary = s.fleet.hive
 	var path := L.outlets(s)
 	var source: Vector2 = b.point(game,f.raising.path[0])
+	check_sweep(s,path)
 	if not sweeps:
+		await t.capture("lock-offer")
+		await slow_drag(t,path)
 		assert(path.size()>=3 and not L.program(s,[path[0],path[2]]))
 		t.click(source,true,false)
 		for i in [0,1,0]: t.move_to(b.point(game,path[i]))
@@ -346,6 +382,8 @@ func play(t):
 			t.settle()
 	print("Valves ",linked if chain else hits," | pressure ",boosts," | time ",t.elapsed-start)
 	if chain:
+		print("Lock forecasts | ",predictions," checked")
+		assert(predictions>26)
 		print("Lock sweeps ",sweeps," | travelling pressure ",travelling," | linked ",linked," | trained ",String.num_int64(f.valves,2).count("1"))
 		assert(linked==26 and sweeps==10 and String.num_int64(f.valves,2).count("1")==26)
 		assert(travelling==8 and boosts==39 and absf(t.elapsed-start-866.32)<5.)

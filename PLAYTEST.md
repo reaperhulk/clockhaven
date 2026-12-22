@@ -626,8 +626,8 @@ Jump directly to the first ring with **Display → Choose chapter → Songlines 
 
 ### North Locks
 
-1. After thawing Frostmere, raise the three gates in rotation. Train valves with the cam and queue the next pipe while the previous lift runs.
-2. Watch for a gold gear between T and S. Hold it over each letter. Can you predict which choice helps a struggling pump? Try pulling away and returning.
+1. After thawing Frostmere, raise the three gates in rotation. Before moving the gold cam, predict what a full sweep will save. Hold the drag while the pulse passes the first ring. Can you finish the remaining route? Queue another pipe during the lift.
+2. Watch for a gold gear between Load and Turns. Hold it over each label. Can you predict which choice helps a struggling pump? Try pulling away and returning.
 3. Use pressure on one lift and leave the next unattended. Does the decision feel worthwhile once all the valves on a pipe are automatic?
 
 ### Gale Reach

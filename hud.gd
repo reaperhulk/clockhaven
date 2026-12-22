@@ -5806,7 +5806,7 @@ func controls_menu():
 			label(147,698,"Tap a gold pipe to match a note early, or tune at half air. Slide across finished pipes to play them.",16,MINT,false,986)
 			return
 		if ice and game.state.Locks.open(game.state):
-			label(147,673,"Drag the gold cam through teal rings. Tap the travelling cam to cancel its remaining stops.",17,WHITE,false,986)
+			label(147,673,"Drag the gold cam through numbered rings. Tap the travelling cam to cancel its remaining stops.",17,WHITE,false,986)
 			label(147,698,"Drag the gold gear toward Load or Turns. Tap Raising to work the lift, then Resume to continue your pipe.",16,MINT,false,986)
 			return
 		if ice:
