@@ -654,6 +654,7 @@ func press(game,p: Vector2) -> bool:
 		valve_on = D.doubled(s)
 		return true
 	held = hit(game,p)
+	if target<0 and held>=0: D.grip_screen(s,held)
 	if held<0:
 		source = -1
 		target = -1
@@ -701,6 +702,7 @@ func release(game,p: Vector2):
 	if a<0 or not inside: return
 	var d: Dictionary = s.fleet.delta
 	var i := hit(game,p)
+	if a in range(37) and D.release_screen(s,a,i): game.save()
 	if a in range(53,56):
 		trained_rank = -1
 		for k in 3:
@@ -790,9 +792,6 @@ func board(h,s,d):
 						h.ring(p,26,h.GOLD,.48)
 						h.draw_arc(p,27,-PI/2,TAU*clampf(fill,0.,1.)-PI/2,40,h.GOLD,4,true)
 		else:
-			if target<0 and held<0 and relief and job.help.is_empty():
-				var start := point(g,job.parent)
-				g.north.arrow(h,start.move_toward(p,28.),p.move_toward(start,36.),h.MINT,false)
 			for a in job.help:
 				var inlet := point(g,a)
 				var axis := inlet.direction_to(p)
@@ -860,6 +859,57 @@ func reward(rank: int,q: Dictionary) -> String:
 func benefit(rank: int,level: int) -> String:
 	return ["−%d%% pump load"%(level*11),"−%d%% turns"%(level*10),"%d queued jobs"%(1+level)][rank]
 
+func cue_points(g,cue: Dictionary) -> PackedVector2Array:
+	if cue.has("src"): return PackedVector2Array([point(g,cue.src),point(g,cue.dst)])
+	var pos: Vector2
+	match cue.kind:
+		"Gate": pos = GATES.get_center()
+		"Crew": pos = CREW.get_center()
+		"Pump": pos = lever(g,g.state.fleet.delta.queue[0])
+	return PackedVector2Array([pos,pos])
+
+func show_cue(h,cue: Dictionary):
+	var g = h.game
+	var points := cue_points(g,cue)
+	var a := points[0]
+	var b := points[1]
+	var phase := fposmod(float(g.island.time)*.85,1.)
+	if not cue.has("src"):
+		if cue.kind=="Pump":
+			h.ring(a,20.+phase*6.,h.MINT,1.-phase)
+		else:
+			var box := GATES if cue.kind=="Gate" else CREW
+			h.draw_rect(box.grow(4),Color(h.MINT,.55+.4*sin(phase*TAU)),false,2.,true)
+		return
+	var tint: Color = h.MINT if cue.kind=="Divert" else h.GOLD
+	# Bow around the 1×/2× valve, which sits halfway along the shaft.
+	var axis := a.direction_to(b)
+	var across := axis.orthogonal()
+	if (a+b).x<770: across *= -1.
+	var mid := (a+b)*.5+across*68.
+	var curve := PackedVector2Array()
+	for k in 25:
+		var u := k/24.
+		curve.append(a.lerp(mid,u).lerp(mid.lerp(b,u),u))
+	h.draw_polyline(curve,h.INK,7,true)
+	h.draw_polyline(curve,tint,2,true)
+	var bead := a.lerp(mid,phase).lerp(mid.lerp(b,phase),phase)
+	h.draw_circle(bead,7,h.INK)
+	h.draw_circle(bead,5,h.WHITE)
+	for k in 2:
+		var p := points[k]
+		var label: String = cue.kind if k else "Drag"
+		if k and cue.kind=="Cast": label += " "+str(D.preferred_slot(g.state.fleet.delta.queue))
+		if label=="Recover": label = "+20%"
+		var width := 56.
+		if D.auxiliary(g.state):
+			var valve := lever(g,g.state.fleet.delta.queue[0])
+			if absf(p.x-valve.x)<47. and absf(p.y-valve.y)<32.:
+				p += p.direction_to(valve)*-6.
+		var ink: Color = h.GOLD if (k==1)==(cue.kind=="Divert") else h.MINT
+		h.panel(p.x-width*.5,p.y-14,width,28,h.INK,ink,13)
+		h.label(p.x-width*.5,p.y+5,label,15,ink,true,width)
+
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -876,9 +926,9 @@ func overlay(h) -> Array:
 	board(h,s,d)
 	var help := "Drag the teal hub to a numbered site   •   Numbers show N·m"
 	if n: help = "Drag from a live shaft to a numbered neighbour   •   V to inspect"
-	if not d.queue and n<D.SIZE and D.drains(s)==3 and not D.gates(s):
+	if not d.queue and n<D.SIZE and D.drains(s)==3 and not d.has("gates"):
 		help = "Auto gate unlocked   •   Tap to automate the inlet and drain"
-	elif not d.queue and n<D.SIZE and D.trained(s)==3 and not D.automatic(s):
+	elif not d.queue and n<D.SIZE and D.trained(s)==3 and not d.has("crew"):
 		help = "Screen crew ready   •   Tap to recover brass until the Delta is funded"
 	if n==D.SIZE: help = "Delta restored   •   Tap a station and press V to inspect"
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
@@ -954,7 +1004,6 @@ func overlay(h) -> Array:
 				if D.gates(s):
 					help = "Auto gate opens at 15%"
 					if d.queue.size()<D.capacity(s) and n+d.queue.size()<D.SIZE: help += "   •   Prepare another shaft"
-				if not D.gates(s) and D.drains(s)==3: help = "Tap Auto gate to divert at 15% and drain at 55%"
 			if j.help.size():
 				help = "Water diverted   •   %d%% less pumping torque"%D.relief(j)
 				if j.help.size()==1:
@@ -1049,4 +1098,15 @@ func overlay(h) -> Array:
 	if held in range(53,56): g.north.arrow(h,card(held-53).get_center(),g.north.pointer,h.MINT)
 	if held in range(40,43) and g.north.pointer.x<769:
 		g.north.arrow(h,Vector2(805,card(held-40).get_center().y),g.north.pointer,h.GOLD)
+	if target<0 and held<=D.GATE:
+		var cue := D.cue(s)
+		if cue and held<0:
+			show_cue(h,cue)
+			if Time.get_ticks_msec()>=until: help = cue.action+"   •   "+cue.effect
+		elif held>=0 and cue.get("src",-1)==held:
+			var p := point(g,cue.dst)
+			var aimed: bool = hit(g,g.north.pointer)==cue.dst
+			var tint: Color = h.GOLD if aimed else h.MINT
+			h.ring(p,31,tint)
+			if aimed and cue.kind!="Cast": help = "Release   •   "+cue.effect
 	return [title,help]

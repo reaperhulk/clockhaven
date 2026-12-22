@@ -279,6 +279,109 @@ func offers(s,b,a: int,i: int) -> int:
 	assert(d==snapshot and quotes in [2,3])
 	return quotes
 
+# Keep the passive replay's site order and neutral gear. The only
+# extra moves come from the board and Goals, after time to read them.
+func follow(t):
+	var g = t.game
+	var s = g.state
+	var b = t.map.coast
+	var d: Dictionary = s.fleet.delta
+	var start: float = t.elapsed
+	var moves := {}
+	var caught := 0
+	var late := 0
+	for tick in 5000:
+		if D.count(s)==D.SIZE: break
+		var cue := D.cue(s)
+		if cue:
+			assert(g.survey.goal(s,16,-1)==[cue.action,cue.effect])
+			t.wait_for_drive(t.decision)
+			var fresh := D.cue(s)
+			if not fresh or fresh.kind!=cue.kind or fresh.get("src",-1)!=cue.get("src",-1):
+				late += 1
+				continue
+			var points: PackedVector2Array = b.cue_points(g,fresh)
+			var kind: String = fresh.kind
+			if not moves.has(kind): await t.capture("guide-"+kind)
+			if not moves and kind=="Divert":
+				var queue: Array = d.queue.duplicate(true)
+				t.pull(points[0],Vector2(730,112))
+				assert(d.queue==queue and D.cue(s)==fresh)
+			var owner: Dictionary = d.queue[0] if d.queue else {}
+			if kind=="Pump" and moves.get(kind,0)==0:
+				var stalled = s.simulation_copy()
+				stalled.governor = false
+				stalled.fleet.hive.shift = false
+				stalled.couplings[4] = 0
+				assert(D.cue(stalled).get("kind","")!="Pump")
+			t.click(points[0],true,false)
+			if points[0]!=points[1]:
+				for step in 6:
+					t.move_to(points[0].lerp(points[1],(step+1)/6.))
+					t.wait_for_drive(.1)
+			if not moves.has(kind) and kind=="Divert": await t.capture("guide-drag")
+			if kind=="Cast" and owner.has("grip") and D.salvage(s)>0:
+				caught += 1
+				var cancelled = s.simulation_copy()
+				var balance: float = cancelled.brass
+				var amount := D.salvage(cancelled)
+				assert(D.release_screen(cancelled,fresh.src,-1))
+				assert(cancelled.brass==balance+amount and not D.salvage(cancelled))
+				assert(not D.release_screen(cancelled,fresh.src,-1))
+				var lost = s.simulation_copy()
+				lost.advance_offline(300.)
+				assert(lost.fleet.delta.links[fresh.src].recovered==amount)
+				assert(not lost.fleet.delta.links[fresh.dst].has("cast"))
+			t.click(points[1],false,false)
+			moves[kind] = moves.get(kind,0)+1
+			match kind:
+				"Pump": assert(D.doubled(s))
+				"Drain": assert(owner.outlet==fresh.dst)
+				"Recover": assert(owner.recovered==D.price(fresh.src)/5)
+				"Divert": assert(fresh.src in owner.help)
+				"Cast": assert(owner.get("mould",-1)==fresh.dst or owner.get("spent",-1)==fresh.dst)
+				"Gate","Crew":
+					var manual = s.simulation_copy()
+					if kind=="Gate": assert(D.toggle_gates(manual) and not D.gates(manual))
+					else: assert(D.toggle(manual) and not D.automatic(manual))
+					assert(D.cue(manual).get("kind","")!=kind)
+			assert(D.cue(s)!=fresh,str([fresh,D.progress(s)]))
+			continue
+		var help := D.cast_guide(s)
+		var book: bool = help and help[0].begins_with("Queue")
+		if not D.active(s) or book:
+			var i: int = D.count(s)+d.queue.size()
+			if i==5 or i==6: i = 11-i
+			if i<D.SIZE and s.brass>=D.price(i):
+				var parent := -1
+				for a in D.SIZE+1:
+					if D.possible(s,a,i):
+						parent = a
+						break
+				assert(parent>=0)
+				t.wait_for_drive(t.decision)
+				var dest: Vector2 = b.point(g,i)
+				t.pull(b.point(g,parent),dest)
+				assert(b.target==i)
+				t.pull(b.card(1).get_center(),dest)
+				assert(d.queue.back().site==i)
+				if book: moves.Queue = moves.get("Queue",0)+1
+				t.wait_for_drive(.7)
+				continue
+		t.wait_for_drive(.5)
+	print("Followed ",moves," | expired ",late," | seconds ",t.elapsed-start)
+	assert(D.count(s)==D.SIZE)
+	assert(D.gates(s) and D.automatic(s))
+	assert(moves.Gate==1 and moves.Crew==1 and moves.Cast>=6 and moves.Queue>=24)
+	assert(d.links.values().filter(func(job):return job.has("cast")).size()==moves.Cast)
+	print("Castings across screen fill ",caught)
+	assert(caught>0 and late<=5 and absf(t.elapsed-start-1334.5)<12.)
+	for gap in t.gaps: assert(gap[0]<50.)
+	assert(t.elapsed-t.released<50.)
+	t.key(KEY_ESCAPE)
+	t.settle()
+	print("PASS: Saltglass | guided")
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -316,6 +419,9 @@ func play(t):
 	t.check_controls("Brass screen")
 	t.key(KEY_ESCAPE)
 	await t.capture("delta")
+	if focused and not fast and "--delta-guide" in OS.get_cmdline_user_args():
+		await follow(t)
+		return
 	assert(not D.lend(s,1,0))
 	var poor = s.simulation_copy()
 	poor.brass = 0

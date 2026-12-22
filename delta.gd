@@ -210,6 +210,7 @@ static func engage(s,site: int,enabled: bool) -> bool:
 		job.erase("passed")
 		job.screen_at = progress(s)
 	elif not enabled:
+		job.erase("grip")
 		job.erase("screen_at")
 		job.erase("mould")
 	s.Honey.tune(s)
@@ -334,6 +335,17 @@ static func can_book(s) -> bool:
 			if adjacent(a,i) and rank_at(s,a)>=0: return true
 	return false
 
+static func preferred_slot(q: Array) -> int:
+	var slot := -1
+	for k in range(1,q.size()):
+		if q[k].has("cast"): continue
+		if q[0].get("mould",-1)==q[k].site: return k
+		if slot<0 or SOIL[q[k].site]>SOIL[q[slot].site]: slot = k
+	return slot
+
+static func prefer_brass(s,site: int) -> bool:
+	return automatic(s) and unfunded(s)>0. and (SOIL[site]!=2 or not can_book(s))
+
 static func cast_guide(s) -> Array:
 	if not doubled(s): return []
 	var q: Array = s.fleet.delta.queue
@@ -344,20 +356,44 @@ static func cast_guide(s) -> Array:
 		return []
 	if not casting(s): return []
 	if q.size()==1:
-		if count(s)+1==SIZE or progress(s)<.35: return []
+		if count(s)+1==SIZE: return []
+		# Leave time to read both prompts and route a station before the
+		# screen fills. On a slow cut, space this out from opening the valve.
+		if progress(s)<.4:
+			var h: Dictionary = s.fleet.hive
+			var rpm: float = s.Honey.forecast(s,s.Honey.gear(s)).z
+			if rpm<=0. or (.75-progress(s))*(h.stop-h.start)*60./TAU>rpm*13.: return []
 		if not can_book(s): return []
 		return ["Queue a station while both pumps run","Cast parts for 20% fewer turns"]
-	var slot := -1
-	for k in range(1,q.size()):
-		if q[k].has("cast"): continue
-		if job.get("mould",-1)==q[k].site:
-			var ready := screen_ready(job) if job.has("outlet") else .75
-			return ["Casting for slot %d at %d%%"%[k,ceili(ready*100.)],"Repeat the drag to cancel"]
-		if slot<0 or SOIL[q[k].site]>SOIL[q[slot].site]: slot = k
+	var slot := preferred_slot(q)
 	if slot<0: return []
-	if automatic(s) and unfunded(s)>0. and (SOIL[q[slot].site]!=2 or not can_book(s)):
+	if job.has("mould"):
+		var ready := screen_ready(job) if job.has("outlet") else .75
+		return ["Casting for slot %d at %d%%"%[slot,ceili(ready*100.)],"Repeat the drag to cancel"]
+	if prefer_brass(s,q[slot].site):
 		return ["Crew collecting brass","Drag gold to a teal slot to cast instead"]
 	return ["Drag gold to teal slot %d"%slot,"Cast parts for 20% fewer turns"]
+
+# Allow a drag that started before the screen filled to finish. Store
+# a bounded shaft position so even a lost release or offline save cannot
+# block the crew. No part of the drive pauses while the player aims.
+static func grip_screen(s,site: int):
+	if not active(s) or not automatic(s) or s.fleet.delta.queue.size()<2: return
+	var j: Dictionary = s.fleet.delta.queue[0]
+	if site!=j.site or j.has("mould") or j.has("passed") or not casting(s): return
+	var at := screen_ready(j)
+	if at>=.95 or progress(s)>=at: return
+	var h: Dictionary = s.fleet.hive
+	var rpm: float = s.Honey.forecast(s,s.Honey.gear(s)).z
+	j.grip = minf(.95,at+rpm*TAU/(60.*(h.stop-h.start)))
+
+static func release_screen(s,site: int,dest: int) -> bool:
+	if not active(s): return false
+	var j: Dictionary = s.fleet.delta.queue[0]
+	if j.site!=site or not j.erase("grip"): return false
+	if not automatic(s) or salvage(s)==0 or mould(s,dest): return false
+	collect(s)
+	return true
 
 # Split a continuous motor step at the same physical angle online or
 # offline. Decide affordability after minting up to that exact point.
@@ -369,10 +405,11 @@ static func screen_stop(s) -> float:
 	var at := screen_ready(job)
 	if at>=1.: return INF
 	var h: Dictionary = s.fleet.hive
-	return lerpf(h.start,h.stop,at)
+	return lerpf(h.start,h.stop,maxf(at,job.get("grip",0.)))
 
 static func collect(s):
 	var job: Dictionary = s.fleet.delta.queue.front()
+	job.erase("grip")
 	if job.has("mould"):
 		var target := mould(s,job.mould)
 		job.erase("mould")
@@ -413,6 +450,43 @@ static func divert(s,a: int) -> bool:
 	s.fleet.delta.queue[0].help.append(a)
 	s.Honey.tune(s)
 	return true
+
+# The board and Goals share one actionable suggestion. Never offer an
+# automatic control again after the player has turned it off.
+static func cue(s) -> Dictionary:
+	if not s.fleet.has("delta") or count(s)==SIZE: return {}
+	var d: Dictionary = s.fleet.delta
+	if active(s):
+		var j: Dictionary = d.queue[0]
+		if draining(s):
+			var benefit := "Drain • 17% less base load"
+			if doubled(s) and progress(s)<.85: benefit = "Drain to fill the brass screen"
+			return {"kind":"Drain","src":j.site,"dst":j.help[0],"action":"Drag gold back to the inlet","effect":benefit}
+		if salvage(s)>0 and not j.has("passed") and (trained(s)<3 or unfunded(s)>0.):
+			return {"kind":"Recover","src":j.site,"dst":j.outlet,"action":"Drag gold to the full ring","effect":"Recover %.1fM brass • Finish at 1×"%(salvage(s)/1000000.)}
+		if progress(s)>=.15 and j.help.size()<2:
+			for a in [j.parent]+d.order+[GATE]:
+				if can_help(s,a):
+					return {"kind":"Divert","src":a,"dst":j.site,"action":"Drag teal to gold","effect":"Divert water • %d%% less base load"%(relief(j)+23)}
+		# Do not fight a deliberate bypass or suggest a slower ratio.
+		if auxiliary(s) and not j.has("boost"):
+			var now: float = s.Honey.forecast(s,s.Honey.gear(s)).z
+			var twin := preview(s).z*2.
+			if twin>now and now>0.:
+				var distance: float = (s.fleet.hive.stop-s.Honey.travel(s))*60./TAU
+				var saved := ceili(distance/now)-ceili(distance/twin)
+				if saved>0:
+					return {"kind":"Pump","action":"Tap 2× on the connecting shaft","effect":"Save about %d s at this load"%saved}
+		if d.queue.size()>1 and not j.has("mould") and casting(s):
+			var slot := preferred_slot(d.queue)
+			if slot>0 and not prefer_brass(s,d.queue[slot].site):
+				var hint := cast_guide(s)
+				return {"kind":"Cast","src":j.site,"dst":d.queue[slot].site,"action":hint[0],"effect":hint[1]}
+	if not d.has("gates") and drains(s)==3:
+		return {"kind":"Gate","action":"Tap Auto gate","effect":"Divert at 15% and drain at 55%"}
+	if not d.has("crew") and trained(s)==3:
+		return {"kind":"Crew","action":"Tap Screen crew","effect":"Collect brass until the Delta is funded"}
+	return {}
 
 static func finish(s):
 	var d: Dictionary = s.fleet.delta

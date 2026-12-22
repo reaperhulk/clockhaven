@@ -255,18 +255,16 @@ func goal(s,site: int,route: int) -> Array:
 		var hint: Dictionary = s.Organ.guide(s)
 		if hint: return [hint.action,hint.effect]
 		work = "Tap a gold wheel or pipe to ease the load"
+	if site==16:
+		var cue: Dictionary = s.Delta.cue(s)
+		if cue: return [cue.action,cue.effect]
 	if site==16 and s.Delta.active(s):
 		var hint: Array = s.Delta.cast_guide(s)
 		if hint: return hint
 		if s.Delta.progress(s)<.15:
 			if s.Delta.gates(s): return ["Watch the gate on the inlet shaft","It diverts at 15% and drains at 55%"]
-			if s.Delta.drains(s)==3: return ["Tap Auto gate","Automate the first inlet and drain"]
 			return ["At 15% drag a teal hub to gold","Finish three drained sites to earn auto gates"]
 		if s.Delta.salvage(s)>0: return ["Drag the gold hub to the full ring","Recover 20% and finish at half flow"]
-		if s.Delta.draining(s): return ["Drag the pump back along a channel","Open the gravity drain to help finish the station"]
-		if s.Delta.progress(s)>=.15:
-			for node in range(s.Delta.SIZE+1):
-				if s.Delta.can_help(s,node): return ["Drag a live neighbour to the gold hub","Divert water to reduce pumping load"]
 	if site==13:
 		if s.Locks.pressure(s)>0:
 			return ["Drag the gold gear to Load or Turns","Spend pressure to ease or shorten the lift"]
