@@ -740,6 +740,8 @@ func release(game,p: Vector2):
 		if not D.engage(s,a,not D.doubled(s)): return
 		focus = a
 		game.play_sound(game.SHIFT,-7.)
+	elif target<0 and D.route_screen(s,a,i):
+		game.play_sound(game.SEAT,-6.)
 	elif target<0 and D.recover(s,a,i):
 		focus = a
 		game.play_sound(game.SHIFT,-7.)
@@ -768,13 +770,25 @@ func board(h,s,d):
 	var chosen := held if held in range(37) else source
 	var active: int = d.queue[0].site if d.queue else -1
 	var relief := active>=0 and D.progress(s)>=.15
+	var pour := target<0 and D.casting(s)
 	for j in d.queue.size():
 		var job: Dictionary = d.queue[j]
 		var p := point(g,job.site)
 		if j:
 			h.draw_dashed_line(point(g,job.parent),p,h.GOLD,3.,7.,true,true)
 			h.draw_circle(p,20,h.INK)
-			h.label(p.x-20,p.y+6,str(j),19,h.GOLD,true,40)
+			if job.has("cast"):
+				h.ring(p,21,h.MINT)
+				h.label(p.x-22,p.y+5,"−20%",13,h.MINT,true,44)
+			else:
+				h.label(p.x-20,p.y+6,str(j),19,h.GOLD,true,40)
+				if pour:
+					h.ring(p,22,h.MINT)
+					if d.queue[0].get("mould",-1)==job.site:
+						var front: Dictionary = d.queue[0]
+						var fill := inverse_lerp(front.screen_at,D.screen_ready(front),D.progress(s)) if front.has("screen_at") else 0.
+						h.ring(p,26,h.GOLD,.48)
+						h.draw_arc(p,27,-PI/2,TAU*clampf(fill,0.,1.)-PI/2,40,h.GOLD,4,true)
 		else:
 			if target<0 and held<0 and relief and job.help.is_empty():
 				var start := point(g,job.parent)
@@ -824,7 +838,12 @@ func board(h,s,d):
 			var soil: int = D.SOIL[i]
 			h.ring(p,23,MATERIAL[soil])
 			h.label(p.x-21,p.y+6,str([7,14,22][soil]),17,MATERIAL[soil],true,42)
-	if held in range(37) and D.rank_at(s,held)>=0: g.north.arrow(h,point(g,held),g.north.pointer,h.MINT)
+	if held in range(37) and D.rank_at(s,held)>=0:
+		var end: Vector2 = g.north.pointer
+		if held==active and pour:
+			var id := hit(g,end)
+			if D.mould(s,id): end = point(g,id).move_toward(point(g,held),28.)
+		g.north.arrow(h,point(g,held),end,h.MINT)
 
 func station_finished(s):
 	var d: Dictionary = s.fleet.delta
@@ -974,7 +993,21 @@ func overlay(h) -> Array:
 			elif v.z<=0.:
 				if D.doubled(s): help = "Stalled   •   Tap 1× or shift to 24 → 40"
 			elif not D.draining(s) and not second: help = hint+"   •   V to inspect"
-			if D.doubled(s): title = "Twin pumps   •   %d / 36 stations"%n
+			if D.doubled(s):
+				title = "Twin pumps   •   %d / 36 stations"%n
+				if v.z>0. and held<0 and not second:
+					var advice := D.cast_guide(s)
+					if advice: help = advice[0]+"   •   "+advice[1]
+				if held==j.site and D.casting(s) and lever(g,j).distance_to(g.north.pointer)>=20.:
+					var id := hit(g,g.north.pointer)
+					if D.mould(s,id):
+						title = D.TERRAIN[D.SOIL[id]]+"   •   20% fewer turns"
+						help = "Release to cast instead of collecting %s brass"%h.amount(D.price(j.site)/5)
+						if D.unfunded(s)>0. and not D.can_book(s):
+							help = "Low funds   •   Casting costs the %s brass refund"%h.amount(D.price(j.site)/5)
+						if j.get("mould",-1)==id: help = "Release to cancel casting"
+					elif id!=j.get("outlet",-1) or id<0:
+						help = "Aim at a teal queue slot   •   Cast parts for 20% fewer turns"
 	elif n==D.SIZE: state = "All thirty-six stations running"
 	if target<0 and held<0 and trained_rank>=0 and Time.get_ticks_msec()<trained_until and n<D.SIZE:
 		title = D.WORKS[trained_rank]+" crew trained   •   "+benefit(trained_rank,D.level(s,trained_rank))

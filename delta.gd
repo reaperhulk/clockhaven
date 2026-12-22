@@ -141,7 +141,9 @@ static func plan(s):
 	h.start = h.travel
 	# Capture the feed pitch at engagement. A later loan can reduce
 	# torque immediately but cannot change an already cut lead screw.
-	h.stop = h.start+TAU*turns(s,job.site)/ratio(job.rank)
+	var length := turns(s,job.site)
+	if job.has("cast"): length *= .8
+	h.stop = h.start+TAU*length/ratio(job.rank)
 	job.help = []
 	s.Honey.tune(s)
 
@@ -159,7 +161,10 @@ static func submit(s,a: int,i: int,k: int) -> bool:
 
 static func refund(s) -> bool:
 	if not active(s) or s.fleet.delta.queue.size()<2: return false
-	s.brass += price(s.fleet.delta.queue.pop_back().site)
+	var queue: Array = s.fleet.delta.queue
+	var site: int = queue.pop_back().site
+	if queue[0].get("mould",-1)==site: queue[0].erase("mould")
+	s.brass += price(site)
 	return true
 
 static func progress(s) -> float:
@@ -204,7 +209,9 @@ static func engage(s,site: int,enabled: bool) -> bool:
 	if enabled and job.has("outlet"):
 		job.erase("passed")
 		job.screen_at = progress(s)
-	elif not enabled: job.erase("screen_at")
+	elif not enabled:
+		job.erase("screen_at")
+		job.erase("mould")
 	s.Honey.tune(s)
 	return true
 
@@ -230,6 +237,7 @@ static func drain(s,i: int,a: int) -> bool:
 	return true
 
 static func screen_ready(job: Dictionary) -> float:
+	if job.has("spent"): return INF
 	return maxf(.75,job.screen_at+.15) if job.has("screen_at") else INF
 
 # Completed outlets teach the two positions of the automatic gate.
@@ -260,6 +268,8 @@ static func trip(s):
 static func toggle_gates(s) -> bool:
 	if not s.fleet.has("delta") or count(s)==SIZE or drains(s)<3: return false
 	s.fleet.delta.gates = not gates(s)
+	if not gates(s) and active(s) and not s.fleet.delta.queue[0].has("outlet"):
+		s.fleet.delta.queue[0].erase("mould")
 	# A late engagement can cross both cam positions at once.
 	for step in 2:
 		if gate_stop(s)>s.Honey.travel(s): break
@@ -291,11 +301,70 @@ static func toggle(s) -> bool:
 	if automatic(s) and salvage(s)>0: collect(s)
 	return true
 
+# A trained screen crew can sort the cuttings into one waiting mould.
+# The choice stays reversible until the screen actually fills.
+static func casting(s) -> bool:
+	if not doubled(s): return false
+	var d: Dictionary = s.fleet.delta
+	var j: Dictionary = d.queue[0]
+	return (screen_ready(j)<1. or (gates(s) and not j.has("outlet"))) and trained(s)==3
+
+static func mould(s,i: int) -> Dictionary:
+	var q: Array = s.fleet.delta.queue
+	for k in range(1,q.size()):
+		if q[k].site==i and not q[k].has("cast"): return q[k]
+	return {}
+
+static func route_screen(s,source: int,site: int) -> bool:
+	if not casting(s): return false
+	var job: Dictionary = s.fleet.delta.queue[0]
+	if source!=job.site or not mould(s,site): return false
+	if job.get("mould",-1)==site: job.erase("mould")
+	else:
+		job.mould = site
+		if salvage(s)>0: collect(s)
+	return true
+
+# Include shafts already paid for. Stop as soon as any affordable
+# station can be reached from this network.
+static func can_book(s) -> bool:
+	for i in SIZE:
+		if price(i)>s.brass or rank_at(s,i)>=0: continue
+		for a in SIZE+1:
+			if adjacent(a,i) and rank_at(s,a)>=0: return true
+	return false
+
+static func cast_guide(s) -> Array:
+	if not doubled(s): return []
+	var q: Array = s.fleet.delta.queue
+	var job: Dictionary = q[0]
+	if job.has("spent"):
+		for i in range(1,q.size()):
+			if q[i].site==job.spent: return ["Parts cast for slot %d"%i,"20% fewer turns when it starts"]
+		return []
+	if not casting(s): return []
+	if q.size()==1:
+		if count(s)+1==SIZE or progress(s)<.35: return []
+		if not can_book(s): return []
+		return ["Queue a station while both pumps run","Cast parts for 20% fewer turns"]
+	var slot := -1
+	for k in range(1,q.size()):
+		if q[k].has("cast"): continue
+		if job.get("mould",-1)==q[k].site:
+			var ready := screen_ready(job) if job.has("outlet") else .75
+			return ["Casting for slot %d at %d%%"%[k,ceili(ready*100.)],"Repeat the drag to cancel"]
+		if slot<0 or SOIL[q[k].site]>SOIL[q[slot].site]: slot = k
+	if slot<0: return []
+	if automatic(s) and unfunded(s)>0. and (SOIL[q[slot].site]!=2 or not can_book(s)):
+		return ["Crew collecting brass","Drag gold to a teal slot to cast instead"]
+	return ["Drag gold to teal slot %d"%slot,"Cast parts for 20% fewer turns"]
+
 # Split a continuous motor step at the same physical angle online or
 # offline. Decide affordability after minting up to that exact point.
 static func screen_stop(s) -> float:
-	if not automatic(s): return INF
+	if not active(s): return INF
 	var job: Dictionary = s.fleet.delta.queue.front()
+	if not automatic(s) and not job.has("mould"): return INF
 	if job.has("passed"): return INF
 	var at := screen_ready(job)
 	if at>=1.: return INF
@@ -304,6 +373,13 @@ static func screen_stop(s) -> float:
 
 static func collect(s):
 	var job: Dictionary = s.fleet.delta.queue.front()
+	if job.has("mould"):
+		var target := mould(s,job.mould)
+		job.erase("mould")
+		if target:
+			target.cast = job.site
+			job.spent = target.site
+			return
 	if unfunded(s)>0. and recover(s,job.site,job.outlet):
 		job.automatic = true
 	else:

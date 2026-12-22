@@ -287,6 +287,11 @@ func play(t):
 	var fast: bool = t.decision==1.
 	var focused := "delta" in OS.get_cmdline_user_args()
 	var chapter := fast and focused
+	var casting := "--delta-cast" in OS.get_cmdline_user_args()
+	var planning := casting or "--delta-queue" in OS.get_cmdline_user_args()
+	var pours := 0
+	var shown := false
+	var early := false
 	var gates := focused and not fast and "--delta-gates" in OS.get_cmdline_user_args()
 	var crew: bool = gates or t.hands_on or (chapter and "--crew" in OS.get_cmdline_user_args())
 	var salvage := crew or (chapter and "--recover" in OS.get_cmdline_user_args())
@@ -455,9 +460,62 @@ func play(t):
 					assert(D.screen_stop(cut)==INF)
 					cut.advance_offline(200.)
 					assert(not cut.fleet.delta.links[job.site].has("recovered"))
+		if casting and D.casting(s) and d.queue.size()==2 and not d.queue[0].has("mould") and (D.unfunded(s)==0. or D.SOIL[d.queue[1].site]==2):
+			var job: Dictionary = d.queue.front()
+			var next: Dictionary = d.queue.back()
+			var from: Vector2 = b.point(g,job.site)
+			var to: Vector2 = b.point(g,next.site)
+			assert(not D.route_screen(s,next.site,job.site))
+			assert(g.survey.goal(s,16,-1)==D.cast_guide(s))
+			if not pours: await t.capture("mould")
+			t.click(from,true,false)
+			for step in 6:
+				t.move_to(from.lerp(to,(step+1)/6.))
+				t.wait_for_drive(.1)
+			var brass: float = s.brass
+			var travel: float = s.Honey.travel(s)
+			var stop: float = s.fleet.hive.stop
+			if not pours or n==31: await t.capture("pour%d"%n)
+			t.click(to,false,false)
+			assert(job.get("mould",-1)==next.site or next.has("cast"))
+			if not job.has("outlet") and not early:
+				var gate = s.simulation_copy()
+				assert(D.toggle_gates(gate) and not gate.fleet.delta.queue[0].has("mould"))
+				early = true
+				await t.capture("early")
+			if not pours:
+				assert(job.has("mould"))
+				t.pull(from,to)
+				assert(not job.has("mould"))
+				t.pull(from,to)
+				var bypass = s.simulation_copy()
+				assert(D.engage(bypass,job.site,false) and not bypass.fleet.delta.queue[0].has("mould"))
+				var manual = s.simulation_copy()
+				assert(D.toggle(manual))
+				manual.advance_offline(260.)
+				assert(manual.fleet.delta.links[job.site].spent==next.site)
+				assert(manual.fleet.delta.links[next.site].cast==job.site)
+				var undo = s.simulation_copy()
+				assert(D.refund(undo) and not undo.fleet.delta.queue[0].has("mould"))
+				continuity(s)
+				await t.capture("reserved")
+			assert(brass==s.brass and stop==s.fleet.hive.stop and travel==s.Honey.travel(s))
+			pours += 1
+		if casting and D.active(s) and d.queue[0].has("spent") and not shown:
+			await t.capture("cast")
+			shown = true
+			assert(d.queue.back().cast==d.queue.front().site and not D.salvage(s))
+			var copy = s.simulation_copy()
+			assert(D.refund(copy) and not D.salvage(copy))
+			var active = s.simulation_copy()
+			D.finish(active)
+			var h: Dictionary = active.fleet.hive
+			var j: Dictionary = active.fleet.delta.queue[0]
+			assert(is_equal_approx((h.stop-h.start)*D.ratio(j.rank)/TAU,.8*D.turns(active,j.site)))
 		var i: int = n+d.queue.size()
 		if i==5 or i==6: i = 11-i
-		if i<D.SIZE and d.queue.size()<(D.capacity(s) if fast else 1) and s.brass>=D.price(i):
+		var book := planning and n>=3 and D.doubled(s) and D.progress(s)>=.4
+		if i<D.SIZE and d.queue.size()<(D.capacity(s) if fast or book else 1) and s.brass>=D.price(i):
 			var parent := -1
 			var pair := 1
 			var best := INF
@@ -545,9 +603,22 @@ func play(t):
 	if gates:
 		assert(screens==3)
 		print("Auto recoveries ",d.links.values().filter(func(job):return job.has("automatic")).size())
-		assert(d.links.values().filter(func(job):return job.has("automatic")).size()==24)
+		if casting:
+			var made: int = d.links.values().filter(func(job):return job.has("cast")).size()
+			print("Pours ",pours," cast ",made," time ",t.elapsed-start)
+			assert(pours==made and made==10 and shown and early)
+			assert(d.links.values().filter(func(job):return job.has("automatic")).size()==22)
+			for link in d.links.values():
+				if link.has("spent"):
+					assert(not link.has("recovered") and d.links[link.spent].cast==link.site)
+			for gap in t.gaps: assert(gap[0]<40.)
+			print("PASS: Saltglass castings")
+		elif planning:
+			assert(d.links.values().filter(func(job):return job.has("automatic")).size()==28)
+			print("PASS: Saltglass queue")
+		else: assert(d.links.values().filter(func(job):return job.has("automatic")).size()==24)
 		assert(not D.toggle_gates(s))
-		expected_seconds = 1509.52
+		expected_seconds = 1262.42 if casting else (1370.08 if planning else 1509.52)
 		print("PASS: 33 automatic gates")
 	elif focused and not fast:
 		expected_seconds = 1552.74 if pumps else (1745.84 if assist else 2260.14)

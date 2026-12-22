@@ -256,6 +256,8 @@ func goal(s,site: int,route: int) -> Array:
 		if hint: return [hint.action,hint.effect]
 		work = "Tap a gold wheel or pipe to ease the load"
 	if site==16 and s.Delta.active(s):
+		var hint: Array = s.Delta.cast_guide(s)
+		if hint: return hint
 		if s.Delta.progress(s)<.15:
 			if s.Delta.gates(s): return ["Watch the gate on the inlet shaft","It diverts at 15% and drains at 55%"]
 			if s.Delta.drains(s)==3: return ["Tap Auto gate","Automate the first inlet and drain"]
