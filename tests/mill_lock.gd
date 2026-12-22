@@ -36,6 +36,7 @@ func exercise(level: int):
 	game._process(.1)
 	drag(game.bench_source(),game.mount_point(0))
 	assert(s.workshop_order==0)
+	assert(is_same(game.hud.target(grip(0)),"seat"))
 	button(grip(0),true)
 	for j in 24:
 		game._process(1./60)

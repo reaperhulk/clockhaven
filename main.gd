@@ -4194,6 +4194,9 @@ func _input(event):
 							return
 					if not region and not (state.starting() and state.brass<state.cost(0)) and start.distance_to(screen_point(bench_source()))<=pickup_radius():
 						placing = true
+						# Placement hides all clickable site pins. A drop and
+						# the next roof grab can arrive before the HUD redraws.
+						hud.pins = {}
 						if first_roof_fit(): hud.timer = 0
 						if state.starting():
 							hud.timer = 0

@@ -428,6 +428,7 @@ func compare_routes(count: int):
 	for rect in hud.pins.values(): assert(not hud.workshop_area.intersects(rect))
 	var times: Array = hud.route_times.duplicate()
 	button(source,true)
+	assert(hud.pins.is_empty()) # Input may continue before the next draw.
 	await capture("carry-%d"%count)
 	assert(game.placing and not hud.workshop_area.has_area() and hud.route_times==times)
 	assert(hud.choice_cues.size()==2 and not hud.pins.has(0) and not hud.pins.has(1))
