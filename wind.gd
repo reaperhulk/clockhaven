@@ -53,14 +53,27 @@ static func solutions(i: int,path: Array) -> Array:
 	for k in 5: out.append_array(solutions(i,path+[k]))
 	return out
 
-static func fit(s,j: int,k: int) -> bool:
-	if not open(s) or k not in range(5): return false
-	init(s)
+# A trial train stays off the live shaft and out of saves. Only the
+# unfinished tower can be edited, even if a queued lift finishes mid-drag.
+static func trial(s,j: int,k: int,source := -1) -> Array:
+	if not open(s) or k not in range(5) or not s.fleet.has("wind"): return []
 	var i := next(s)
-	var w: Dictionary = s.fleet.wind
-	if i>=SIZE or j<0 or j>w.draft.size() or j>=PLAN[i][0]: return false
-	if j==w.draft.size(): w.draft.append(k)
-	else: w.draft[j] = k
+	var path: Array = s.fleet.wind.draft
+	if i>=SIZE or j<0 or j>path.size() or j>=PLAN[i][0]: return []
+	var out := path.duplicate()
+	if source>=0:
+		if source>=path.size() or j>=path.size() or path[source]!=k or source==j: return []
+		out[source] = path[j]
+	if j==path.size(): out.append(k)
+	else: out[j] = k
+	return out
+
+static func fit(s,j: int,k: int,source := -1) -> bool:
+	if not open(s): return false
+	init(s)
+	var path := trial(s,j,k,source)
+	if not path: return false
+	s.fleet.wind.draft = path
 	return true
 
 static func submit(s) -> bool:

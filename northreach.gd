@@ -2845,6 +2845,7 @@ func input(game, event):
 		if sunline.held==37: sunline.falls.sweep(game,pointer)
 		if sunline.held==20: sunline.east.sweep(sunline,game,pointer)
 		if sunline.held==10: sunline.mosaic.sweep(sunline,game,pointer)
+		if gale.inside and gale.held in range(5): gale.hover_pair(game,pointer)
 		if pawl_index>=0: track_pawl(game)
 		if (held>=0 or die_source>=0 or cutter.held==12) and start.distance_to(pointer)>=9: link_dragged = true
 		if selector_down and start.distance_to(pointer)>=9: selector_down = false

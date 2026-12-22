@@ -16,6 +16,9 @@ var inside := false
 var wide := false
 var watching := -1
 var held := -1
+var source := -1
+var socket := -1
+var preview := []
 var hint := -1
 var trimming := -1
 var outer := false
@@ -145,16 +148,20 @@ func build(map):
 
 func fit(map,i: int,path: Array):
 	var row: Dictionary = rows[i]
-	for pair in row.pairs:
-		for part in pair:
+	# A tray drag can cross several sockets in one stroke. Keep all
+	# unchanged wheels in place while testing each candidate.
+	for j in row.pairs.size():
+		if j<path.size() and row.path[j]==path[j]: continue
+		for part in row.pairs[j]:
 			part.hide()
 			part.queue_free()
-	row.pairs.clear()
+	row.pairs.resize(path.size())
 	for j in path.size():
+		if j<row.path.size() and row.path[j]==path[j]: continue
 		var t: int = W.TEETH[path[j]]
 		var y := UP*height(i,j)
-		row.pairs.append([map.wheel(root,shaft(i,j)+y,t,map.city.COPPER),
-			map.wheel(root,shaft(i,j+1)+y,72-t,map.city.BRASS)])
+		row.pairs[j] = [map.wheel(root,shaft(i,j)+y,t,map.city.COPPER),
+			map.wheel(root,shaft(i,j+1)+y,72-t,map.city.BRASS)]
 	row.path = path.duplicate()
 
 func sync(map,s):
@@ -186,7 +193,7 @@ func sync(map,s):
 			if i==done:
 				turns = travel-W.origin(s)
 				u = W.progress(s)
-		elif i==W.next(s): path = w.draft
+		elif i==W.next(s): path = preview if held in range(5) and preview else w.draft
 		if path!=row.path: fit(map,i,path)
 		# Every input sleeve engages at its own zero. Preserve unwrapped
 		# revolutions until the last reduction, including clutch shifts.
@@ -242,7 +249,7 @@ func direction(s) -> Vector2:
 	if W.can_shift(s): return Vector2.DOWN if W.high(s) else Vector2.UP
 	return Vector2.ZERO
 
-func winch(h,s):
+func winch(h,s,rpm: float):
 	var id := W.count(s)
 	var dir := direction(s)
 	var tip := "Sail opens at 10%"
@@ -261,9 +268,18 @@ func winch(h,s):
 		else: tip = "%s   •   %ds → %ds"%[move,t.x,t.y]
 	elif s.fleet.wind.trim: tip = "Wind assist   •   2× hoist at 45%"
 	var u := W.progress(s)
-	h.label(920,142,"Lift %d   •   %d%%   [V]"%[id+1,u*100.],18,h.WHITE,true)
+	var label := "Lift %d   •   %d%%   [V]"%[id+1,u*100.]
+	if rpm>0. and dir==Vector2.ZERO:
+		var goal := W.SHIFT_AT if s.fleet.wind.trim else .1
+		var remaining: float = (goal-u)*(s.fleet.hive.stop-s.fleet.hive.start)
+		label += "   •   ~%ds"%maxi(1,ceili(remaining*60./(TAU*rpm)))
+		tip = "Fast hoist at 45%" if s.fleet.wind.trim else "Sail opens at 10%"
+		if held in [15,16]: tip = "Hold for the teal arrow"
+	h.label(920,142,label,18,h.WHITE,true)
 	h.draw_rect(Rect2(920,153,298,5),h.EDGE)
 	h.draw_rect(Rect2(920,153,298*u,5),tint)
+	for mark in [.1,W.SHIFT_AT]:
+		h.draw_rect(Rect2(919+298*mark,150,2,11),h.GOLD if mark>u else h.WHITE)
 	h.label(920,184,tip,16,tint,true)
 	h.draw_circle(WINCH,43,h.INK)
 	h.draw_circle(WINCH,43,h.EDGE,false,2,true)
@@ -277,9 +293,29 @@ func winch(h,s):
 		h.draw_line(WINCH,p,h.GOLD,4,true)
 		h.draw_circle(p,6,h.GOLD)
 
+func slot_at(game,p: Vector2,radius: float) -> int:
+	var i := W.next(game.state)
+	if i>=W.SIZE: return -1
+	var nearest := -1
+	for j in W.PLAN[i][0]:
+		var d := point(game,i,j).distance_to(p)
+		if d<radius:
+			radius = d
+			nearest = j
+	return nearest
+
+func hover_pair(game,p: Vector2):
+	var j := slot_at(game,p,57.)
+	if j==socket: return
+	socket = j
+	preview = W.trial(game.state,j,held,source)
+
 func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	held = -1
+	source = -1
+	socket = -1
+	preview = []
 	if wide:
 		trimming = W.count(game.state)
 		held = 11
@@ -296,11 +332,11 @@ func press(game,p: Vector2) -> bool:
 			held = k+5
 			return true
 	var s = game.state
-	if W.active(s) and WINCH.distance_to(p)<29. and direction(s)!=Vector2.ZERO:
+	if W.active(s) and WINCH.distance_to(p)<29.:
 		trimming = W.count(s)
 		grip = p
 		outer = not W.high(s)
-		held = 15 if ready(s) else 16
+		held = 16 if s.fleet.wind.trim else 15
 		return true
 	if W.active(s) and Rect2(794,116,438,79).has_point(p):
 		held = 13
@@ -315,6 +351,11 @@ func press(game,p: Vector2) -> bool:
 			return true
 	if Rect2(808,510,411,43).has_point(p): held = 9 if W.fault(index(s),s.fleet.wind.draft)!=0 else -1
 	elif cap(game,index(s)).distance_to(p)<50: held = 10
+	elif s.fleet.wind.draft.size()>1:
+		var j := slot_at(game,p,36.)
+		if j>=0 and j<s.fleet.wind.draft.size():
+			source = j
+			held = s.fleet.wind.draft[j]
 	return true
 
 func release(game,p: Vector2):
@@ -345,12 +386,12 @@ func release(game,p: Vector2):
 		game.north.view_gale(game,false)
 		return
 	if k in range(5):
-		for j in W.PLAN[i][0]:
-			if point(game,i,j).distance_to(p)<57 and W.fit(s,j,k):
-				game.play_sound(game.SEAT,-7.)
-				hint = -1
-				game.save()
-				return
+		preview = []
+		if W.fit(s,slot_at(game,p,57.),k,source):
+			game.play_sound(game.SEAT,-7.)
+			hint = -1
+			game.save()
+		return
 	elif k in range(5,9):
 		if not button(k-5).has_point(p): return
 		if k==8: s.Honey.allocate(s,0)
@@ -439,19 +480,26 @@ func overlay(h) -> Array:
 		return [title,help]
 	h.panel(781,111,467,552,h.PANEL,h.EDGE,20)
 	var speed: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
-	if W.active(s): winch(h,s)
+	if W.active(s): winch(h,s,speed.z)
 	else:
 		h.label(805,150,"Gale Reach",26,h.WHITE,true)
 		var status := "Fit tower %d"%(i+1) if done<W.SIZE else "Sails deployed"
 		h.label(991,149,status,18,h.MINT,false,244)
 	if W.next(s)<W.SIZE:
-		var draft: Array = w.draft
+		var dragging := held in range(5)
+		var trying := dragging and not preview.is_empty()
+		var draft: Array = preview if trying else w.draft
 		var spec: Array = W.PLAN[i]
 		var error := W.fault(i,draft)
 		var full: bool = draft.size()==spec[0]
 		var tip := "Suggest a pair" if hint<0 else "Try the gold pair in slot %d"%(hint/5+1)
 		if not error:
 			tip = "Rotor ×%.3f   •   %.1f N·m at drive"%[W.ratio(draft),W.ratio(draft)*spec[3]]
+		if trying:
+			if not full: tip = "Release to fit slot %d"%(socket+1)
+			elif error<0: tip = "Outside target speed"
+			elif error>0: tip = "Shaft %d exceeds %d N·m"%[error,spec[3+error]]
+			else: tip = "Safe   •   Windglass +%.2f air / turn"%W.ratio(draft)
 		for k in 5:
 			var rect := tray(k)
 			var a: int = W.TEETH[k]
@@ -462,18 +510,26 @@ func overlay(h) -> Array:
 			h.label(920,rect.position.y+32,"%d → %d"%[a,72-a],20,ink,true)
 			h.label(1067,rect.position.y+32,"× %.3f"%W.step(k),18,ink,false,143)
 		h.panel(808,510,411,43,h.INK,h.EDGE,12)
-		h.label(808,537,tip,17,h.GOLD if hint>=0 else h.MINT,false,411)
+		var tone: Color = h.CORAL if trying and full and error else (h.GOLD if hint>=0 and not dragging else h.MINT)
+		h.label(808,537,tip,17,tone,false,411)
 		h.panel(41,111,706,104,h.PANEL,h.EDGE,19)
 		h.label(62,150,"Tower %d   •   target ×%.2f–%.2f"%[i+1,spec[1],spec[2]],21,h.WHITE,true)
-		h.label(489,150,"Train ×%.3f"%W.ratio(draft),19,h.MINT if not error else h.GOLD,false,238)
+		h.label(489,150,("Preview" if trying else "Train")+" ×%.3f"%W.ratio(draft),19,h.MINT if not error else h.GOLD,false,238)
 		var data := "Rotor %.1f N·m"%spec[3]
 		for j in range(1,spec[0]):
 			var load := "%.1f"%(spec[3]*W.ratio(draft,j)) if full else "–"
+			if trying and full and w.draft.size()==spec[0]:
+				var old := "%.1f"%(spec[3]*W.ratio(w.draft,j))
+				if old!=load: load = old+" → "+load
 			data += "    •    Shaft %d   %s / %d"%[j,load,spec[3+j]]
 		h.label(62,187,data,17,h.CORAL if error>0 else h.FAINT)
 		for j in spec[0]:
 			var p := point(game,i,j)
 			var color: Color = h.GOLD if hint>=0 and j==hint/5 else (h.MINT if j<=draft.size() else h.FAINT)
+			if dragging and j==source: color = h.GOLD
+			if trying and j==socket:
+				color = tone
+				h.draw_circle(p,33,color,false,3,true)
 			h.draw_circle(p,25,h.INK)
 			h.draw_circle(p,25,color,false,3,true)
 			h.label(p.x-25,p.y+6,str(j+1),19,color,true,50)
@@ -491,7 +547,14 @@ func overlay(h) -> Array:
 				h.draw_circle(p,46,h.INK,false,9,true)
 				h.draw_circle(p,46,h.MINT,false,4,true)
 				help = "Tap teal to %s   •   Windglass Hall +%.2f air / turn"%["queue" if w.orders else "lift",W.ratio(draft)]
-		if held in range(5):
+		if full and error>0 and w.draft.size()>1 and w.draft.min()!=w.draft.max():
+			help = "Drag one number onto another to swap pairs   •   Speed stays the same"
+		if trying:
+			title = "Swap %d ↔ %d"%[source+1,socket+1] if source>=0 else "Fit slot %d"%(socket+1)
+			help = "Release to fit   •   Move away to cancel"
+			if full and error: help = "Release to keep testing   •   Move away to cancel"
+		elif dragging:
+			if source>=0: help = "Drag onto a fitted number to swap   •   Release elsewhere to cancel"
 			var p: Vector2 = game.north.pointer
 			h.cog(p-Vector2.RIGHT*W.TEETH[held]*.7,W.TEETH[held]*.7,h.CORAL)
 			h.cog(p+Vector2.RIGHT*(72-W.TEETH[held])*.7,(72-W.TEETH[held])*.7,h.GOLD)
@@ -501,10 +564,14 @@ func overlay(h) -> Array:
 		if done==W.SIZE:
 			h.panel(804,411,417,95,h.INK,h.GOLD,15)
 			h.label(804,468,"Windglass Hall   [U]",23,h.GOLD,true,417)
-	if W.can_shift(s) and (W.next(s)==W.SIZE or w.orders.size()>=3):
-		help = "Fast hoist   •   V to inspect" if W.high(s) else "Press V and pull up to try the fast hoist"
-	elif W.active(s) and W.next(s)==W.SIZE:
-		help = "Press V to watch the lift" if w.trim else "Press V to trim the rising sail"
+	if W.active(s) and (W.next(s)==W.SIZE or w.orders.size()>=3) and held not in range(5):
+		if ready(s): help = "Drag the gold grip toward teal to trim the sail   •   V to inspect"
+		elif W.can_shift(s):
+			var t := W.times(s)
+			if t.y>0 and (t.x<=0 or t.y<t.x):
+				help = "Pull the gold grip "+("down to 1×" if W.high(s) else "up to 2×")+"   •   V to inspect"
+			else: help = "Keep the %d× hoist   •   V to inspect"%(2 if W.high(s) else 1)
+		else: help = "Hold the grip until 45% for the hoist" if w.trim else "Hold the grip until 10% for wind assist"
 	if w.orders.size()>1: title += "   •   %d queued"%(w.orders.size()-1)
 	h.label(800,585,"%.1f / %.1f N·m   •   %.1f rpm"%[speed.x,speed.y,speed.z],18,h.MINT if speed.z>0 else h.CORAL,false,428)
 	for k in 4:

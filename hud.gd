@@ -5078,7 +5078,8 @@ func controls_menu():
 				"Check each intermediate shaft. Two equal pairs can overload it even at the correct final speed.",
 				"Try 48 → 24 followed by 24 → 48. The faster middle shaft carries half the torque."]
 			control_section(670,175,"Gale Reach",[
-				["Drag a pair","Fit a numbered slot"],
+				["Drag a pair","Preview fit • release to set"],
+				["Number to number","Swap fitted pairs"],
 				["Speed","Multiply all ratios"],
 				["Trimmed at 45%","Pull up for 2×, down for 1×"],
 				["Shaft load","Rotor × ratios after it"],

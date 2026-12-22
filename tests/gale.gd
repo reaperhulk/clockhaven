@@ -187,6 +187,44 @@ func shift_hoist(t):
 	sample(t)
 	assert(absf(W.progress(s)-u-2.*(s.Honey.travel(s)-angle)*W.ratio(w.orders[0])/(TAU*(5.+id/4)))<1e-8)
 
+func swap_pairs(t):
+	var game = t.game
+	var b = t.map.gale
+	var s = game.state
+	var w: Dictionary = s.fleet.wind
+	var a: Vector2 = b.point(game,2,0)
+	var z: Vector2 = b.point(game,2,1)
+	var away := Vector2(260,234)
+	t.pull(b.tray(0).get_center(),a)
+	t.click(b.tray(4).get_center(),true,false)
+	t.move_to(z)
+	t.wait_for_drive(.05)
+	assert(w.draft==[0,2] and b.rows[2].path==[0,4])
+	assert(W.fault(2,b.preview)==1)
+	mesh(t)
+	await t.capture("test-fit")
+	t.click(z,false,false)
+	assert(w.draft==[0,4] and not W.submit(s))
+	t.click(a,true,false)
+	t.move_to(z)
+	t.wait_for_drive(.05)
+	assert(b.preview==[4,0] and b.rows[2].path==b.preview)
+	assert(W.ratio(w.draft)==W.ratio(b.preview) and W.fault(2,b.preview)==0)
+	assert(s.simulation_copy().fleet.wind.draft==[0,4])
+	mesh(t)
+	await t.capture("swap")
+	t.move_to(away)
+	t.wait_for_drive(.05)
+	assert(b.rows[2].path==[0,4] and not b.preview)
+	t.click(away,false,false)
+	assert(w.draft==[0,4])
+	t.pull(z,a)
+	assert(w.draft==[4,0] and W.fault(2,w.draft)==0)
+	t.wait_for_drive(.05)
+	mesh(t)
+	await t.capture("balanced")
+	print("Gale pair swap | 1x rotor | 24 to 6 Nm | preview, cancel and commit")
+
 func play(t):
 	var b = t.map.gale
 	var game = t.game
@@ -226,6 +264,7 @@ func play(t):
 			await t.capture("overload")
 			t.pull(Vector2(1010,535),Vector2(1010,535))
 			assert(b.hint==3)
+			if bench or assisted: await swap_pairs(t)
 		for j in path.size():
 			t.wait_for_drive(t.decision+.4)
 			var p: Vector2 = b.point(game,i,j)
@@ -234,13 +273,44 @@ func play(t):
 			assert(w.draft[j]==path[j])
 			t.wait_for_drive(.05)
 			mesh(t)
-		if i==13: await t.capture("train")
+		if i==13:
+			await t.capture("train")
+			if bench or assisted:
+				var first: Vector2 = b.point(game,i,0)
+				var last: Vector2 = b.point(game,i,2)
+				var middle = b.rows[i].pairs[1][0]
+				t.click(first,true,false)
+				t.move_to(last)
+				t.wait_for_drive(.05)
+				assert(b.preview==[path[2],path[1],path[0]])
+				assert(b.rows[i].pairs[1][0]==middle and w.draft==path)
+				mesh(t)
+				await t.capture("three-pair")
+				t.click(first,false,false)
+				t.wait_for_drive(.05)
+				assert(w.draft==path and b.rows[i].path==path)
 		t.wait_for_drive(t.decision)
 		var pos: Vector2 = b.cap(game,i)
 		assert(Rect2(45,239,692,395).has_point(pos),str([i,pos]))
 		t.pull(pos,pos)
 		assert(W.active(s) and W.next(s)==i+1,str([i,pos,w]))
 		t.settle()
+		if bench and i==0:
+			assert(W.progress(s)<.1)
+			t.pull(b.WINCH,b.WINCH+Vector2.from_angle(W.bearing(0))*38.)
+			assert(not b.wide and not w.trim)
+			t.click(b.WINCH,true,false)
+			assert(b.held==15)
+			await t.capture("winch-hold")
+			for tick in 40:
+				if b.ready(s): break
+				t.wait_for_drive(.25)
+			assert(b.ready(s) and b.held==15)
+			var dest: Vector2 = b.WINCH+b.direction(s)*38.
+			t.move_to(dest)
+			t.click(dest,false,false)
+			assert(not b.wide and w.trim)
+			trims += 1
 		t.wait_for_drive(1.)
 		sample(t)
 		if i==4:

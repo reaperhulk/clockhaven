@@ -609,6 +609,10 @@ Jump directly to the first ring with **Display → Choose chapter → Songlines 
 2. Watch for a gold gear between T and S. Hold it over each letter. Can you predict which choice helps a struggling pump? Try pulling away and returning.
 3. Use pressure on one lift and leave the next unattended. Does the decision feel worthwhile once all the valves on a pipe are automatic?
 
+### Gale Reach
+
+At Tower 3, fit 24 → 48 followed by 48 → 24. Can you keep the speed and bring the shaft under its limit without returning to the tray? Try moving away before releasing. Did the preview and the final placement match what you expected? While the tower rises, grab the winch before the first mark. Is it clear when and where to pull?
+
 ### Sunline guide rollers
 
 1. Dispatch the first two loads. When the gold gear appears at Ash, can you tell which roller it belongs to?
