@@ -3272,6 +3272,40 @@ func visible_brass(s) -> float:
 func starter_payout(s) -> float:
 	return minf(s.starter_value(),maxf(0,s.cost(0)-s.brass))
 
+# The marker tracks the rendered output arbor, including clutch shifts.
+# Brass accrues continuously along the arc, even for a partial revolution.
+const BRASS_READOUT := Rect2(420,27,248,67)
+
+func brass_phase() -> float:
+	return fposmod(game.island.motion,TAU)
+
+func brass_dial(s):
+	var center := Vector2(453,60)
+	if not s.levels[0]:
+		cog(center,18,GOLD)
+		return
+	var angle := brass_phase()
+	cog(center,16,GOLD,angle)
+	draw_circle(center,23,EDGE,false,3,true)
+	draw_arc(center,23,-PI/2,angle-PI/2,45,MINT,3,true)
+	draw_circle(center+Vector2.UP.rotated(angle)*23,4,WHITE)
+	if brass_hover(s): ring(center,29,GOLD)
+
+func brass_hover(s) -> bool:
+	return BRASS_READOUT.has_point(mouse) and s.levels[0]>0 and s.jobs.is_empty() and not s.order and s.planned_job()<0 and not game.region and not game.dragging and not game.ledger and not game.panning and not game.placing and not game.roof_focused and not game.inspecting
+
+func brass_tip(s) -> Array[String]:
+	var rpm: float = s.speed*s.ratio(s.drive)*60/TAU
+	return ["Main shaft   •   %.1f rpm   •   %s brass / turn"%[rpm,amount(s.yield_per_turn())],
+		"Steady brass/s   •   Torque %s   •   Speed %s   •   Shift [X]"%[amount(s.forecast(false)),amount(s.forecast(true))]]
+
+func workshop_notice(s,id: int) -> String:
+	if id==0 and s.levels[0]==1:
+		return "Gearmill running   •   %s brass per turn"%amount(s.yield_per_turn())
+	if id==0 and s.levels[0]==2:
+		return "Gearmill 2   •   Brassworks unlocked"
+	return s.NAMES[id]+"  •  Level "+str(s.levels[id])
+
 func stroke_tip(s) -> String:
 	if s.crank_slack>0.0001 or s.stroke>0.0001:
 		var degrees := click_degrees(s)
@@ -3312,7 +3346,7 @@ func world():
 	elif s.guide>=0 and not game.playtest and not game.region: label(91,83,era+"   •   "+game.north.chart.TITLES[s.guide],15,game.north.chart.TINT[s.guide])
 	else: label(91,83,"Gearmill earns brass" if s.starting() and not game.playtest else era+"   •   "+s.REGIONS[game.region],15,FAINT)
 	panel(415,24,450,73,INK,EDGE,19)
-	cog(Vector2(453,60),18,GOLD)
+	brass_dial(s)
 	var starter: bool = s.starting() or game.island.taps_pending()
 	var priming: bool = s.priming_spring() and not game.island.taps_pending()
 	if starter:
@@ -3330,6 +3364,9 @@ func world():
 		label(489,55,"%s brass" % balance(s.brass),22,WHITE,true)
 		var rolling: bool = s.roller_region()!=0
 		var rate_text := "+%s / sec" % amount(s.rate())
+		if s.levels[0] and not s.levels[1] and not rolling:
+			var detailed := "+%s/s   •   %s/turn"%[amount(s.rate()),amount(s.yield_per_turn())]
+			if ThemeDB.fallback_font.get_string_size(detailed,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x<192: rate_text = detailed
 		label(489,80,rate_text,15,GOLD if rolling else MINT)
 	var winding_text: String = "+%s per 60°" % amount(s.starter_value()) if starter else "Wind spring"
 	if s.starting() and not s.accepts_wind(): winding_text = "Mill funded"
@@ -3507,6 +3544,7 @@ func world():
 			goal = "Either opens Sunwheel   •   Skyport needs two presses" if s.levels[1] else "Fit a mill and a press, or two presses"
 			help = "Steady output in %s   •   Times assume no extra winding"%("Speed" if s.drive else "Torque")
 	if s.levels[0]==1 and not game.region:
+		goal = "Gearmill 2   •   2× brass per turn   •   Opens Brassworks"
 		help = "Drag the center gear onto the mill roof"
 		if s.brass<s.cost(0): help += "   •   Builds at %d brass"%s.cost(0)
 	if game.region and s.complete(game.region):
@@ -3517,7 +3555,7 @@ func world():
 	if not game.region and s.levels[3]:
 		help = "Open the map [K] to drive Northreach" if s.complete(5) else "Tideforge adds torque   •   Cloudspire boosts trade"
 	elif s.starting() and not s.accepts_wind() and game.island.crank_angle==s.crank:
-		goal = "Fit the Gearmill"
+		goal = "Fit the Gearmill for automatic brass"
 		help = "Drag the spare copper gear into the toothed socket"
 		if priming and not game.placing and not game.inspecting:
 			var sky = game.north.chart
@@ -3712,6 +3750,10 @@ func world():
 				break
 		if s.levels[0] and s.jobs.is_empty() and not s.order and not game.dragging and not game.ledger:
 			var site = target(mouse)
+			if brass_hover(s):
+				var output := brass_tip(s)
+				goal = output[0]
+				help = output[1]
 			if is_same(site,"shift") and s.planned_job()<0 and not game.panning and not game.placing and not game.roof_focused:
 				var tip := selector_tip(s)
 				goal = tip[0]
@@ -6087,9 +6129,9 @@ func amount(n):
 	if absf(n) >= 10000: return "%.1fk" % (n/1000.0)
 	return str(roundi(n)) if absf(n-roundf(n)) < 0.005 else "%.2f" % n
 
-func cog(p,r,color):
+func cog(p,r,color,angle := 0.):
 	for i in 10:
-		var v := Vector2.RIGHT.rotated(i*TAU/10)
+		var v := Vector2.RIGHT.rotated(angle+i*TAU/10)
 		draw_line(p+v*r*0.7,p+v*r,color,r*0.34,true)
 	draw_circle(p,r*0.8,color,true,-1,true)
 	draw_circle(p,r*0.34,INK,true,-1,true)

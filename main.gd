@@ -3227,7 +3227,7 @@ func finish_builds(before: Array):
 	for id in before:
 		if state.jobs.has(id): continue
 		if id < 4:
-			hud.notify(state.NAMES[id]+"  •  Level "+str(state.levels[id]))
+			hud.notify(hud.workshop_notice(state,id))
 		else:
 			if connected_drag==id-3 or winding_hub==id-3:
 				# The release belongs to this lift, even if the next one

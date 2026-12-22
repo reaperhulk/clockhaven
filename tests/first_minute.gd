@@ -13,6 +13,8 @@ const DT := 1.0/24
 func record(p: Vector2, held: bool):
 	var prior: float = game.island.deck_pinion.rotation.y
 	game._process(DT)
+	if game.state.levels[0]:
+		assert(absf(angle_difference(game.hud.brass_phase(),-game.island.output_arbor.rotation.y))<.00001)
 	if not recording: return
 	pointer.show_at(p,held)
 	if mix:
@@ -247,6 +249,29 @@ func wait_for_level(id: int, level: int):
 		if game.state.levels[id]>=level: return
 	assert(false,"Opening stalled")
 
+func check_output():
+	var h = game.hud
+	var s = game.state
+	assert(absf(angle_difference(h.brass_phase(),-game.island.output_arbor.rotation.y))<.00001)
+	assert(is_equal_approx(s.rate(),s.yield_per_turn()*s.speed*s.ratio(s.drive)/TAU))
+	var tips: Array = h.brass_tip(s)
+	for k in 2:
+		assert(ThemeDB.fallback_font.get_string_size(tips[k],HORIZONTAL_ALIGNMENT_LEFT,-1,17 if not k else 14).x<475)
+	var copy = s.simulation_copy()
+	for fast in [false,true]:
+		copy.shift(fast)
+		var at: float = copy.output_angle
+		var brass: float = copy.brass
+		copy.advance(.3)
+		var earned: float = (copy.output_angle-at)*copy.yield_per_turn()/TAU
+		assert(earned>0 and absf(earned-(copy.brass-brass))<.000001)
+	assert("brass per turn" in h.workshop_notice(s,0))
+	var pointer_at: Vector2 = h.mouse
+	h.mouse = h.BRASS_READOUT.get_center()
+	assert(h.brass_hover(s))
+	await capture("04-output")
+	h.mouse = pointer_at
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -308,7 +333,10 @@ func run():
 	assert(s.rate()>0 and s.brass<s.cost(0))
 	check_projection()
 	await capture("04-roof")
-	if not recording: check_cues(1)
+	var first_batch: float = s.yield_per_turn()
+	if not recording:
+		check_cues(1)
+		await check_output()
 	if "--lift-actions" in OS.get_cmdline_user_args():
 		print("PASS: first minute | winding and shift forecasts")
 		quit()
@@ -343,6 +371,8 @@ func run():
 		return
 	await wait_for_level(0,2)
 	game._process(0.1)
+	assert(is_equal_approx(2.*first_batch,s.yield_per_turn()))
+	assert(s.available(1) and "Brassworks" in game.hud.workshop_notice(s,0))
 	await capture("06-choice")
 	check_cues(0)
 	if OS.get_environment("CAPTURE_DIR"):
