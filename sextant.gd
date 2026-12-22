@@ -333,6 +333,10 @@ func overlay(h) -> Array:
 	if wide: return [title,"V or tap to return to the dial"]
 	var tip := "Drag either drive to the gold socket to aim the pointer"
 	var preview := -1
+	var coach := -1
+	if n<12 and not A.active(s) and not d.trim and not A.can_link(s):
+		var times := [A.estimate(s,0),A.estimate(s,1)]
+		if times[0]!=times[1]: coach = int(times[1]<times[0])
 	var planning: bool = A.active(s) and (d.trim or d.armed) and n%12!=11
 	var setting: bool = d.trim or (n>=24 and A.active(s) and not d.armed)
 	if A.active(s):
@@ -382,12 +386,28 @@ func overlay(h) -> Array:
 				if held==21:
 					if anchor.distance_to(g.north.pointer)>5: g.north.arrow(h,anchor,g.north.pointer,h.MINT)
 				else: g.north.arrow(h,anchor,anchor.lerp(end,.24),h.MINT)
+		# The opposite label stays clear even when its gear is beside gold.
+		if preview>=0 and n<=12 and A.can_link(s) and not crossed and s.brass>=A.PRICE and not s.Honey.pending(s):
+			if is_finite(A.estimate(s,preview)) and is_finite(A.estimate(s,2)):
+				var label_end := port(g,1-preview)-Vector2(68,0)
+				var start := port(g,preview)
+				var approach := start.direction_to(end)
+				if start.distance_to(end)>68. and start.distance_to(g.north.pointer)<32.:
+					g.north.arrow(h,start+approach*24.,end-approach*24.,h.GOLD,false)
+				# Approach the label vertically so the port cannot hide the arrow.
+				var corner := label_end+Vector2(0,62 if preview==0 else -62)
+				var edge := end+end.direction_to(corner)*21.
+				h.draw_line(edge,corner,h.INK,7,true)
+				h.draw_dashed_line(edge,corner,h.MINT,3,8,true,true)
+				g.north.arrow(h,corner,label_end+Vector2(0,21 if preview==0 else -21),h.MINT,false)
+				tip = "Drag through gold to the %s label to set the star"%("Ring" if preview==0 else "Sun")
 		h.draw_circle(end,23,Color(1.,.72,.16,.23))
 		h.ring(end,17,h.GOLD)
 		h.draw_circle(end,6,h.GOLD)
 		for j in 2:
 			var point := port(g,j)
 			var color: Color = h.MINT if setting or d.mode==j or preview==j else h.WHITE
+			if coach==j and preview<0: color = h.GOLD
 			h.ring(point,23,color)
 			h.panel(point.x-100,point.y-16,64,32,h.INK,color,11)
 			h.label(point.x-102,point.y+6,"Sun" if not j else "Ring",17,color,true,68)
@@ -464,15 +484,24 @@ func overlay(h) -> Array:
 			var load := A.lift_load(s)
 			var status := "Balanced" if A.balanced(s) else "With counterweight"
 			text = "Lift   %.0f → %.1f N·m   •   %s"%[load,load*.4,status]
-		if not s.couplings[4] or v.z<=0.: tip = "Stalled   •   Shift to 24 → 40 and press 1"
+		if v.z<=0.: tip = "Stalled   •   Shift to 24 → 40 and press 1"
 	elif n==A.SIZE: text = "All stars seated"
 	elif d.trim: text = "Connect both drives to finish"
+	if n<A.SIZE:
+		if not s.couplings[4]: tip = "Drive disconnected   •   Press 1 to engage Reduction"
+		elif not live and not s.Honey.pending(s) and (d.trim or s.brass>=A.PRICE):
+			if not is_finite(A.estimate(s,2)): tip = "Fine motion would stall   •   Try Auto or press 1 for reduction"
+			elif preview>=0 and not is_finite(A.estimate(s,preview)): tip = "This drive would stall   •   Try Auto or press 1 for reduction"
 	if n==A.SIZE:
 		h.panel(812,523,395,52,h.PANEL,h.GOLD,11)
 		h.label(812,556,"Irrigate the terraces   •   Rainworks [Z]",17,h.GOLD,true,395)
 	else: h.label(812,539,text,17,h.MINT if planning else h.FAINT)
 	if n<24:
-		var unlock := "Dial 2   •   Link both drives in one stroke" if n<12 else "Dial 3   •   Faster routes teach auto fine motion"
+		var unlock := "Dial 3   •   Faster routes teach auto fine motion"
+		if n<12:
+			unlock = "Fast stars   %d / 3   •   Unlock a single stroke"%A.practice(s)
+			if A.can_link(s): unlock = "Unlocked   •   Link both drives in one stroke"
+			elif (live or d.trim) and d.efficient: unlock = "Fast route   •   Set this star for %d / 3"%(A.practice(s)+1)
 		h.label(812,572,unlock,16,h.GOLD)
 	if n>=24 and n<A.SIZE:
 		var lesson := "Faster routes   %d / 12   •   Auto from dial 5"%d.lessons

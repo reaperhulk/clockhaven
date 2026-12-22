@@ -69,6 +69,18 @@ func select_pair(t,index: int):
 	t.pull(p,p)
 
 func drive_checks(s):
+	# Slow choices still open linking on the second dial. A fast approach
+	# alone cannot earn a lesson until the star seats.
+	var slow = s.simulation_copy()
+	for n in 12:
+		assert(not A.can_link(slow))
+		var longer := int(A.estimate(slow,1)>A.estimate(slow,0))
+		assert(A.engage(slow,longer))
+		slow.advance_offline(90.)
+		assert(A.engage(slow,2))
+		slow.advance_offline(90.)
+		assert(A.practice(slow)==0 and A.count(slow)==n+1)
+	assert(A.can_link(slow))
 	var trim = s.simulation_copy()
 	assert(A.engage(trim,0))
 	trim.advance_offline(90.)
@@ -129,6 +141,7 @@ func offline(s):
 	for k in 180: b.advance(1.)
 	assert(not A.active(a) and not A.active(b) and A.count(a)==A.count(b))
 	for j in 3: assert(absf(A.angles(a,i)[j]-A.angles(b,i)[j])<.00001)
+	assert(A.practice(a)==A.practice(b) and A.can_link(a)==A.can_link(b))
 	assert(is_equal_approx(a.brass,b.brass))
 	if A.balanced(s): assert(A.count(b)==A.count(s)+1)
 	if A.planned(s)>=0: assert(A.count(b)==A.count(s)+1+int(A.automatic(s)))
@@ -227,14 +240,17 @@ func play(t):
 		var guess := predicted if queued>=0 else A.estimate(s,k)
 		var began: float = t.elapsed
 		var linked := link and queued<0 and A.can_link(s)
+		if fast and n<12:
+			assert(A.practice(s)==mini(3,n) and A.can_link(s)==(n>=3) and d.lessons==0)
+			if n==3: await t.capture("early")
 		if n in [0,48] and not linked and not A.can_link(s): assert(not A.engage(s,k,true))
 		if queued>=0:
 			assert(d.mode==queued)
 			handoffs += 1
 			if n==37: await t.capture("handoff")
 		elif linked:
-			if n==12:
-				await t.capture("unlock")
+			if n in [3,12]:
+				if n==12: await t.capture("unlock")
 				t.pull(b.port(g,k)-Vector2(68,0),b.port(g,1-k)-Vector2(68,0))
 				assert(not A.active(s) and s.brass==before)
 				t.click(b.port(g,k),true,false)
@@ -251,10 +267,11 @@ func play(t):
 			var end: Vector2 = b.port(g,1-k)-Vector2(68 if n%2 else 0,0)
 			t.click(b.port(g,k),true,false)
 			assert(not b.crossed)
+			if n==3: await t.capture("guide")
 			t.move_to(b.target(g))
 			t.move_to(b.target(g).lerp(end,.55))
 			assert(b.crossed and not d.armed and s.brass==before)
-			if n in [12,13,28]: await t.capture("link%d"%n)
+			if n in [3,12,13,28]: await t.capture("link%d"%n)
 			t.click(end,false)
 			assert(d.armed and not A.arm(s))
 			strokes += 1
@@ -278,7 +295,7 @@ func play(t):
 			t.pull(b.port(g,0),b.port(g,1))
 			assert(d.armed and not A.arm(s))
 			armed += 1
-		if n in [0,29,57] or (linked and n==12): offline(s)
+		if n in [0,2,29,57] or (linked and n==12): offline(s)
 		if n==32:
 			await t.capture("armed")
 			if fast and OS.get_environment("DIAL_FILM"):
@@ -289,7 +306,8 @@ func play(t):
 		error.append(absf(t.elapsed-began-guess))
 		assert(d.trim and not d.armed,str([n,d.mode,s.Honey.forecast(s,s.Honey.gear(s))]))
 		if not A.active(s):
-			if n==4: await t.capture("trim")
+			if n==1: await t.capture("trim")
+			if fast and n<3: assert(A.practice(s)==n and not A.can_link(s))
 			motion(t,t.decision)
 			t.pull(b.port(g,1),b.port(g,0))
 		assert(d.mode==2)
@@ -334,7 +352,7 @@ func play(t):
 		print("Astrolabe handoffs | ",handoffs)
 	assert(not fast or (armed==((11 if ahead else 0) if link else 24) and auto==24))
 	if link:
-		assert(strokes>=(25 if ahead else 36))
+		assert(strokes>=((34 if ahead else 45) if fast else (25 if ahead else 36)))
 		print("Linked approaches | ",strokes)
 	assert(closest>40.)
 	error.sort()

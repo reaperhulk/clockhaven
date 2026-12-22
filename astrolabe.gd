@@ -6,6 +6,7 @@ const SUN := -32./24.
 const RING := 32./68.
 const TRIM := TAU/16.
 const ORDER := [4,10,2,8,5,11,3,9,1,7,6,0]
+const PRACTICE := 3
 const LEARN := 12
 const PRICE := 24000000
 
@@ -129,7 +130,10 @@ static func automatic(s) -> bool:
 	return count(s)>=48 and s.fleet.dials.lessons>=LEARN
 
 static func can_link(s) -> bool:
-	return count(s)>=12 and count(s)<SIZE and not automatic(s)
+	return count(s)<SIZE and not automatic(s) and (count(s)>=12 or practice(s)>=PRACTICE)
+
+static func practice(s) -> int:
+	return s.fleet.get("dials",{}).get("practice",0)
 
 static func engage(s,mode: int,linked := false) -> bool:
 	if not open(s) or active(s) or count(s)>=SIZE or mode not in range(3) or s.Honey.pending(s): return false
@@ -140,7 +144,7 @@ static func engage(s,mode: int,linked := false) -> bool:
 	if not d.trim:
 		if s.brass<PRICE: return false
 		d.armed = linked or automatic(s)
-		var eta := estimate(s,mode) if count(s)>=24 else INF
+		var eta := estimate(s,mode) if count(s)>=24 or count(s)<12 else INF
 		d.efficient = is_finite(eta) and eta<=estimate(s,1-mode)
 		s.brass -= PRICE
 	var h: Dictionary = s.fleet.hive
@@ -183,7 +187,9 @@ static func finish(s):
 	d.mode = -1
 	d.trim = not d.trim
 	if not d.trim:
-		if d.efficient: d.lessons = mini(LEARN,d.lessons+1)
+		if d.efficient:
+			if d.done<12: d.practice = mini(PRACTICE,practice(s)+1)
+			elif d.done>=24: d.lessons = mini(LEARN,d.lessons+1)
 		d.done += 1
 		d.erase("next_drive")
 		d.erase("balanced")

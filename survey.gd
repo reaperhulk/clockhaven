@@ -321,7 +321,9 @@ func goal(s,site: int,route: int) -> Array:
 			return ["Wait for the pointer to stop","Then drag between drives to set the star"]
 		if dial.trim: return ["Drag from Sun to Ring","Engage both drives to set the star"]
 		if s.Dial.can_link(s): return ["Drag through gold to the other drive","Aim and queue fine motion in one stroke"]
-		return ["Drag the faster drive to gold","Each star earns more brass per turn"]
+		if dial.done<12:
+			return ["Drag the faster drive to gold","%d / 3 fast stars to link both drives"%s.Dial.practice(s)]
+		return ["Drag the faster drive to gold","Fine motion runs automatically"]
 	if site==22 and s.fleet.has("weaving") and s.Weave.count(s)<s.Weave.SIZE:
 		if s.Weave.card_available(s) and s.Weave.count(s)<s.Weave.AUTO_AT:
 			return ["Drag the card onto either bobbin","Double rows now   •   Auto inlays in bay 3"]
