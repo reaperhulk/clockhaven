@@ -1726,14 +1726,18 @@ const WATCH_PRISM := -7
 
 # All beds share one drive. Recompute speed at every handoff, including
 # changes in torque and gear as the other beds finish their work.
-func prism_forecast(piece: int,bed: int) -> float:
-	if not Prism.open(self) or not fleet.has("prism") or piece not in range(Prism.size(self)) or bed not in range(3): return INF
+class PrismQuote extends StageQuote:
+	var drive := Vector3.ZERO
+
+func prism_forecast(piece: int,bed: int) -> PrismQuote:
+	var quote := PrismQuote.new()
+	if not Prism.open(self) or not fleet.has("prism") or piece not in range(Prism.size(self)) or bed not in range(3): return quote
 	var trial = simulation_copy()
-	if Prism.location(trial,piece)!=bed and not Prism.place(trial,piece,bed,true): return INF
-	if not trial.couplings[4]: return INF
-	var quote := StageQuote.new()
+	if Prism.location(trial,piece)!=bed and not Prism.place(trial,piece,bed,true): return quote
+	if not trial.couplings[4]: return quote
+	quote.drive = Honey.forecast(trial,Honey.gear(trial))
 	trial._integrate(28800.,WATCH_PRISM,quote)
-	return quote.seconds
+	return quote
 
 class ChordForecast extends StageQuote:
 	var valid := false

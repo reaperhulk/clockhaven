@@ -268,6 +268,9 @@ func goal(s,site: int,route: int) -> Array:
 	if site==17 and s.Prism.open(s) and s.Prism.count(s)<s.Prism.TOTAL:
 		var advice: Array = s.Prism.advice(s)
 		if advice: return advice
+		var bed: int = s.Prism.powered_bed(s)
+		if bed>=0 and not s.Prism.active(s):
+			return ["Try another colour on "+s.Prism.GLASS[bed],"25% fewer turns, 35% more load"]
 		if not s.Prism.active(s): return ["Drag glass to a matching bed","Hold to compare all three finish times"]
 		return ["At 20% drag a beacon to glass","Sweep the rim at 45% to choose a finish"]
 	if site==13:

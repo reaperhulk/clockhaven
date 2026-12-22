@@ -5048,7 +5048,7 @@ func controls_menu():
 				["Last two plates","Drag gold light to teal at 40%"]])
 		elif game.north.fjord.inside:
 			advice = [
-				"Match glass to its bed for a shorter cut. Move coolant to a busy bed to lower its load.",
+				"After beacon four, another colour on the powered bed takes 25% fewer turns at 35% more load.",
 				"At 20%, drag a lit beacon to the glass. Match colours to save turns or use another to ease torque."]
 			control_section(670,175,"Prism Fjord   [L]",[
 				["Drag glass","Compare times or move"],

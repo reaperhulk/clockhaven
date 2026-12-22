@@ -111,11 +111,17 @@ static func polish(s,k: int,i: int,mode: int) -> bool:
 	plan(s)
 	return true
 
+# A lit beacon feeds its own colour of bed until the next lens is finished.
+static func powered_bed(s) -> int:
+	if count(s)<4 or count(s)>=TOTAL or not s.fleet.prism.get("cross_grind",false): return -1
+	return (count(s)-1)%3
+
 static func turns(s,k: int,i: int) -> float:
 	var j := treatment(s,i)
 	var rate := .38 if j>=0 and j%3==kind(s,i) else 1.
 	if finish_mode(s,i)>0: rate *= .62
-	return rate*(5.+count(s)*.45+kind(s,i))*(1. if kind(s,i)==k else 1.55)*(1.-.09*s.fleet.prism.pins[0])
+	var factor := 1. if kind(s,i)==k else (.75 if powered_bed(s)==k else 1.55)
+	return rate*(5.+count(s)*.45+kind(s,i))*factor*(1.-.09*s.fleet.prism.pins[0])
 
 static func load_of(s,k: int,i: int) -> float:
 	return dry_load(s,k,i)*(.53 if s.fleet.prism.water==k else 1.)
@@ -126,6 +132,7 @@ static func dry_load(s,k: int,i: int) -> float:
 	var scale := .3 if j>=0 and j%3!=kind(s,i) else 1.
 	var mode := finish_mode(s,i)
 	if mode: scale *= 1.22 if mode>0 else .62
+	if kind(s,i)!=k and powered_bed(s)==k: scale *= 1.35
 	return scale*(7.+kind(s,i)*4.)*ratio(s,k)*(1.-.11*f.pins[1])
 
 static func load_at(s) -> float:
@@ -266,6 +273,8 @@ static func finish(s):
 	if f.cut.size()==size(s) and f.cut.values().all(func(v): return v==1.):
 		if f.erase("chilled"): f.cooled = mini(3,cooled(s)+1)
 		f.lit += 1
+		# Old saves keep the original travel and torque until the lens clears.
+		if f.lit>=4: f.cross_grind = true
 		f.cut.clear()
 		f.erase("light")
 		f.erase("finish")

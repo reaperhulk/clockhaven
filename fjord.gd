@@ -25,6 +25,7 @@ var spray := []
 var glaze := []
 var beams := []
 var ray_material := []
+var halo: MeshInstance3D
 var held := -1
 const SWEEP := TAU/3.
 var piece := -1
@@ -118,6 +119,19 @@ func build(map):
 	var rock := M.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 323
+	halo = MeshInstance3D.new()
+	# The same falloff as the beacon rays, starting on the coloured inlay.
+	var ring := CylinderMesh.new()
+	ring.cap_bottom = false
+	ring.cap_top = false
+	ring.top_radius = 1.58
+	ring.bottom_radius = 1.82
+	ring.height = 10.
+	halo.mesh = ring
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	halo.rotation.x = PI
+	halo.scale.y = .35
+	root.add_child(halo)
 	for i in P.TOTAL:
 		beacon(c,base,i)
 		for j in 12:
@@ -212,6 +226,11 @@ func sync(map,s):
 	root.position = map.coast.root.position+offset(map)
 	root.show()
 	var f: Dictionary = s.fleet.prism
+	var powered := P.powered_bed(s)
+	halo.visible = powered>=0 and f.lit<P.TOTAL
+	if halo.visible:
+		halo.position = bed(map,powered)+U*(.628+1.75)
+		halo.material_override = ray_material[powered]
 	for k in 3:
 		var phi: float = map.coast.edges[P.PORT[k]].phase
 		for j in LENGTH[k]:
@@ -310,10 +329,15 @@ func trace(game,p: Vector2):
 class BedTimes:
 	var key: Array
 	var values := PackedFloat64Array()
+	var drives := PackedVector3Array()
 	func calculate(trial,i: int):
-		for k in 3: values.append(trial.prism_forecast(i,k))
+		for k in 3:
+			var quote = trial.prism_forecast(i,k)
+			values.append(quote.seconds)
+			drives.append(quote.drive)
 
 var times := PackedFloat64Array()
+var drives := PackedVector3Array()
 var refresh := 0.
 var quote_key := []
 var serial := 0
@@ -324,7 +348,9 @@ func finish_request():
 	if request<0: return
 	WorkerThreadPool.wait_for_task_completion(request)
 	request = -1
-	if pending.key==quote_key and held>=0: times = pending.values
+	if pending.key==quote_key and held>=0:
+		times = pending.values
+		drives = pending.drives
 	pending = null
 
 func compare(s,dt: float):
@@ -555,6 +581,9 @@ func overlay(h) -> Array:
 	var f: Dictionary = s.fleet.prism
 	var title := "Prism Fjord   •   %d / 12 beacons"%f.lit
 	var tip := "Drag a blank to its colour   •   Other beds need 55% more turns"
+	var powered := P.powered_bed(s)
+	if powered>=0:
+		tip = "Drag another colour to "+P.GLASS[powered]+"   •   25% fewer turns, 35% more load"
 	var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*s.Honey.ratio(s.Honey.gear(s))*60/TAU
 	if close: return ["%s   •   %.1f rpm"%[P.GLASS[focus],rpm*P.ratio(s,focus)],"V or tap to return"]
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
@@ -568,6 +597,8 @@ func overlay(h) -> Array:
 	var subtitle := "Lens %d   •   %d slot%s per bed"%[mini(f.lit+1,12),P.capacity(s),"s" if P.capacity(s)>1 else ""]
 	var comparing: bool = stage==f.lit and held in range(P.size(s))
 	var aim := hit(game,game.north.pointer) if comparing else -1
+	if f.lit==3: subtitle = "Next beacon powers a bed for faster cuts"
+	if powered>=0 and f.lit<P.TOTAL: subtitle = P.GLASS[powered]+" powered   •   Try a different colour here"
 	if comparing: subtitle = "Time to finish all assigned glass" if times else "Turns remaining on this facet"
 	var unlocked: bool = not comparing and f.lit<P.TOTAL and P.cooled(s)==3 and not f.has("auto_cool")
 	if unlocked: subtitle = "Auto cool unlocked   •   Follows the heaviest bed"
@@ -591,7 +622,11 @@ func overlay(h) -> Array:
 		elif bed:
 			line = "%.1f N·m"%P.load_of(s,k,bed[0])
 		var tag := p+Vector2([-111.,-101.,86.][k],78.)
-		h.panel(tag.x-66,tag.y-26,132,53,h.INK,h.MINT if wet else h.EDGE,13)
+		var boost: bool = k==powered and f.lit<P.TOTAL
+		h.panel(tag.x-66,tag.y-26,132,53,h.INK,h.GOLD if boost else (h.MINT if wet else h.EDGE),13)
+		if boost:
+			h.panel(tag.x-49,tag.y-49,98,23,h.GOLD,h.GOLD,8)
+			h.label(tag.x-49,tag.y-32,"Powered",15,h.INK,true,98)
 		h.label(tag.x-66,tag.y-4,P.GLASS[k]+("   •   Cool" if wet else ""),16,tint,true,132)
 		h.label(tag.x-66,tag.y+18,line,16,h.WHITE,false,132)
 	for i in P.size(s):
@@ -637,6 +672,10 @@ func overlay(h) -> Array:
 	var info := "First pin at two beacons"
 	if f.lit>=2:
 		info = "Tap a bonus to transfer a pin" if not P.spare(s) else "Fit a pin   •   Choose Turns or Load"
+	if comparing:
+		info = "On drop   •   Torque needed / available"
+		if powered>=0 and aim==powered and P.kind(s,held)!=aim:
+			info = "Powered cut   •   −25% turns, +35% load"
 	if held in range(80,83) and not off_rim:
 		info = "Current drive   •   Torque needed / available"
 	h.label(815,460,info,17,h.FAINT)
@@ -651,7 +690,10 @@ func overlay(h) -> Array:
 		if advice and (not P.active(s) or v.z>0.):
 			tip = advice[0]+"   •   "+advice[1]
 		if Time.get_ticks_msec()<until: tip = feedback
-	h.label(814,568,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
+	var preview := aim>=0 and times.size()==3 and drives[aim]!=Vector3.ZERO
+	if preview: v = drives[aim]
+	var drive_name := "On drop" if preview else "Drive"
+	h.label(814,568,"%s   %.1f / %.1f N·m   •   %.1f rpm"%[drive_name,v.x,v.y,v.z],17,h.CORAL if preview and v.z<=0. else h.MINT)
 	for k in 4:
 		var r: Rect2 = game.north.organ.button(k+4)
 		var on: bool = s.Honey.shifting(s) if k==3 else k==s.Honey.gear(s)

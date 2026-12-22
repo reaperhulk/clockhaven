@@ -188,6 +188,7 @@ func check_choices(t,i: int):
 		if not P.place(trial,i,k):
 			assert(f.beds[k].size()==P.capacity(s) and is_inf(time))
 			continue
+		assert(b.drives[k].is_equal_approx(trial.Honey.forecast(trial,trial.Honey.gear(trial))))
 		if not is_finite(time):
 			trial.advance_offline(600.)
 			assert(P.active(trial))
@@ -204,14 +205,33 @@ func check_choices(t,i: int):
 				print("Alternate bed ",P.GLASS[k]," vs ",P.GLASS[same]," | ",time," vs ",b.times[same])
 			faster += 1
 
+func old_lens(s):
+	# A pre-upgrade save may have outstanding travel calculated at 1.55x.
+	var a = s.simulation_copy()
+	a.fleet.prism.erase("cross_grind")
+	a.brass = 1.e9
+	for i in P.size(a):
+		assert(P.place(a,i,i%3))
+	a.advance(1.)
+	var start := P.progress(a,0)
+	assert(start>0. and P.powered_bed(a)==-1)
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(a.save_game()==OK)
+		a = s.get_script().new()
+		a.restore(0.)
+		assert(P.powered_bed(a)==-1 and is_equal_approx(start,P.progress(a,0)))
+		assert(s.save_game()==OK)
+	a.advance_offline(1800.)
+	assert(P.count(a)==5 and P.powered_bed(a)==1)
+
 func crowded(s):
 	# Banked brass lets a returning player fill the third slot immediately.
 	var a = s.simulation_copy()
 	a.brass = 1.e9
 	assert(P.place(a,1,2) and P.place(a,3,2))
 	assert(P.cool(a,2) and not P.automatic(a))
-	var match_time: float = a.prism_forecast(5,2)
-	var parallel: float = a.prism_forecast(5,0)
+	var match_time: float = a.prism_forecast(5,2).seconds
+	var parallel: float = a.prism_forecast(5,0).seconds
 	print("Crowded Iris | matched ",match_time," | parallel ",parallel)
 	assert(parallel+5.<match_time)
 	var paid: float = a.brass
@@ -247,7 +267,7 @@ func transfer(t,i: int,k: int):
 	assert(s.brass==brass and s.Honey.travel(s)==shaft)
 	var disconnected = s.simulation_copy()
 	disconnected.couplings[4] = 0
-	assert(is_inf(disconnected.prism_forecast(i,k)))
+	assert(is_inf(disconnected.prism_forecast(i,k).seconds))
 	var snapshot := f.duplicate(true)
 	t.pull(p,Vector2(65,180))
 	assert(f==snapshot)
@@ -259,6 +279,9 @@ func play(t):
 	var start: float = t.elapsed
 	var fast: bool = t.decision==1.
 	var check := fast and "prism" in OS.get_cmdline_user_args()
+	var route := check and "--route" in OS.get_cmdline_user_args()
+	var routed := [0,0,0]
+	var matched := 0
 	var auto_cool := check and "--auto-cool" in OS.get_cmdline_user_args()
 	var hands_off := "--skip-finishing" in OS.get_cmdline_user_args()
 	assert(P.open(s))
@@ -304,7 +327,22 @@ func play(t):
 			t.pull(b.pin(k).get_center(),b.pin(k).get_center())
 			assert(not P.spare(s))
 			record(t)
+		if check and n==4: old_lens(s)
 		if check and n==8: crowded(s)
+		if check:
+			var powered := P.powered_bed(s)
+			assert(powered==((n-1)%3 if n>=4 else -1))
+			if powered>=0:
+				var legacy = s.simulation_copy()
+				legacy.fleet.prism.erase("cross_grind")
+				assert(P.powered_bed(legacy)==-1)
+				for j in P.size(s):
+					var same := P.kind(s,j)
+					var factor := 1. if same==powered else .75
+					assert(is_equal_approx(P.turns(s,powered,j),factor*P.turns(s,same,j)))
+					assert(is_equal_approx(P.dry_load(s,powered,j),P.dry_load(legacy,powered,j)*(1. if same==powered else 1.35)))
+					if same!=powered:
+						assert(is_equal_approx(P.turns(legacy,powered,j),1.55*P.turns(legacy,same,j)))
 		for tick in 2000:
 			if f.lit>n: break
 			var assigned := false
@@ -320,6 +358,15 @@ func play(t):
 				var funds: float = s.brass
 				if check: await check_choices(t,i)
 				else: t.click(p,true,false)
+				if route:
+					for j in 3:
+						if b.times[j]+1.<b.times[k]: k = j
+					if k!=P.kind(s,i):
+						assert(k==P.powered_bed(s))
+						routed[k] += 1
+						dest = b.point(g,k)
+					elif n>=4:
+						matched += 1
 				t.move_to(dest)
 				if i==0 and n in [0,4]: await t.capture("prism-drag%d"%n)
 				t.click(dest,false,false)
@@ -431,7 +478,11 @@ func play(t):
 	print("Finishing passes ",passes)
 	print("Prism timing | pulses ",pulses," | p95 gap ",gaps[int(gaps.size()*.95)]," | max gap ",gaps.back()," | over60 ",gaps.filter(func(x):return x>60).size())
 	assert(not P.place(s,0,0))
-	if check and not hands_off and not t.hands_on:
+	if route and auto_cool and not hands_off:
+		assert(routed.min()>0 and matched>=12 and routed[0]+routed[1]+routed[2]+matched==47)
+		assert(absf(t.elapsed-start-1482.75)<5.)
+		print("PASS: Prism powered beds ",routed," | matching ",matched)
+	if check and not route and not hands_off and not t.hands_on:
 		assert(absf(t.elapsed-start-(1535.90 if auto_cool else 1539.90))<12.)
 	if t.crown>0:
 		# An unattended Conservatory reaches the fjord with extra brass
