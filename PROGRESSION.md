@@ -1130,7 +1130,7 @@ The live gauge includes shaft drag. The gearbox inspection compares steady speed
 
 ## Workshop returns
 
-At Gearmill level two, the sockets show the price and main benefit of each upgrade. Both can be planned before payment. Hovering over the center gear shows the full timing comparison. Picking it up keeps the workshop labels visible and clears the comparison so the player can see both fittings. The labels fade when the view lines up with both shafts. The footer and socket rings still guide placement.
+At Gearmill level two, the sockets show the price and main benefit of each upgrade. Both can be planned before payment. Hovering over the center gear shows the full timing comparison. Picking it up keeps the workshop labels visible and clears the comparison so the player can see both fittings. The labels fade when the view lines up with both shafts. They clear as the follower unfolds or the dragged gear reaches a socket. The footer and socket rings still guide placement.
 
 At Gearmill level two in Torque, the next mill costs 27 and recovers its price in 27.3 seconds of steady production. The first Brassworks costs 38 and pays back in 8.7 seconds. A shorter payback can still mean reaching Sunwheel later. In Speed, buying the cheaper mill first opens the bridge in 25.40 seconds versus 26.95 seconds for Brassworks first in the scripted opening. Those two timings use Gearmill 3 and Brassworks 1. The hover estimate divides the price by the added brass per second with the spring empty and the current ratio held. The placement test measures the extra production over that interval on two independent drives after they settle.
 

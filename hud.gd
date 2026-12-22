@@ -3291,7 +3291,10 @@ func world():
 					ring(pickup,game.pickup_core(),MINT)
 		elif not game.region and game.placing:
 			preview_workshop(s)
-			if s.sunwheel_choice():
+			# Once the socket catches, the footer and forecast take over.
+			# Keep the unfolding follower and its enamel mark unobstructed.
+			var mate = game.island.roof_mate
+			if s.sunwheel_choice() and game.mount_at(game.pointer)<0 and not (is_instance_valid(mate) and mate.visible):
 				reserve_controls()
 				for i in 2: choice_cue(s,i)
 		elif game.region and not connecting and not s.complete(game.region):

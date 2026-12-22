@@ -132,6 +132,7 @@ func place(id: int):
 	assert(game.mount_at(end)==id)
 	if id==1 and not game.state.levels[1] and OS.get_environment("CAPTURE_DIR"):
 		await capture("06-drop")
+		assert(game.hud.choice_cues.is_empty())
 		assert(game.hud.bridge_times.size()==2 and game.hud.workshop_area.size.y>141)
 		var prior: Dictionary = game.hud.bridge_times.duplicate()
 		var shift := InputEventKey.new()

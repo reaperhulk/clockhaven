@@ -54,6 +54,7 @@ func run():
 			game.hud.queue_redraw()
 			cursor.queue_redraw()
 			await RenderingServer.frame_post_draw
+			if game.island.roof_mate.visible: assert(game.hud.choice_cues.is_empty())
 			assert(root.get_texture().get_image().save_jpg(file,0.98)==OK)
 		if i>=13:
 			var pair: Array = game.island.works_pairs[0].duplicate()
