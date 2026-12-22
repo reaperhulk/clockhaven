@@ -1652,7 +1652,7 @@ func pair_reward(i: int, brass: float, seconds: float) -> String:
 		var lead: float = other.finish-path.finish
 		var funding_lead: float = other.ready-path.ready
 		if lead>.5 and funding_lead<-.5: return "Faster lift"
-		if lead<-.5 and funding_lead>.5: return "Funds next first"
+		if lead<-.5 and funding_lead>.5: return "Spires sooner" if first_pair(game.state) else "Funds next first"
 	return lift_income(brass,seconds)
 
 func lift_income(brass: float, seconds: float) -> String:
@@ -2044,6 +2044,7 @@ func torque_panel() -> Rect2:
 	var region: int = game.region
 	if not region or s.complete(region): return Rect2()
 	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
+	if region==1 and s.test_slot: return Rect2(23,107,301,213)
 	var height := 290 if stages else 173
 	if next_build(s,region): height += 40
 	if payment_offer(s,region): height += 52
@@ -2097,11 +2098,42 @@ func running_route(s) -> Vector2i:
 static func thin_margin(capacity: float, required: float) -> bool:
 	return capacity>required and capacity<required*1.01
 
+# The first fork can run on the input shaft alone. Show actual free
+# wheel speeds separately from the torque available after engagement.
+func test_dials(s,slot: int):
+	var teeth: Vector2i = s.LOCAL[slot-1]
+	var line = game.island.districts.lines[1]
+	var rpm: float = s.speed*s.ratio(s.drive)*60./TAU if s.test_input() else 0.
+	var status := "Test spin" if s.test_input() else "Engaging"
+	label(39,135,PAIRS[slot-1],19,GOLD,true)
+	label(172,135,status,15,MINT,false,146)
+	for i in 2:
+		var center := Vector2(104+139*i,188)
+		var color := MINT if not i else GOLD
+		var phase: float = -line.wheels[slot-1][i].rotation.y
+		ring(center,35,EDGE)
+		for j in teeth[i]:
+			var axis := Vector2.from_angle(phase+TAU*j/teeth[i])
+			draw_line(center+axis*29,center+axis*34,color,2,true)
+		draw_circle(center+Vector2.from_angle(phase)*32,4,WHITE,true,-1.,true)
+		label(center.x-47,188,str(teeth[i]),18,WHITE,true,94)
+		label(center.x-47,202,"teeth",12,FAINT,false,94)
+		label(center.x-69,244,"%.1f rpm"%(rpm*s.gearing(slot) if i else rpm),16,color,false,138)
+		label(center.x-69,265,"Output" if i else "Input",14,FAINT,false,138)
+	label(23,296,"Lift torque up to %.1f N·m"%s.drum_capacity(1,slot),16,WHITE,false,301)
+
 func stages(s, region: int):
 	var id := region+3
 	var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
 	var area := torque_panel()
+	if first_pair(s) and not game.connected_drag and not game.port_at(mouse):
+		# Keep the timing table available on hover. Start with the two
+		# concrete payoffs on the gears and the physical gesture.
+		return
 	panel(area.position.x,area.position.y,area.size.x,area.size.y,INK,EDGE,16)
+	if first_pair(s) and s.test_slot:
+		test_dials(s,s.test_slot)
+		return
 	var slot := torque_slot(s,region)
 	var current: int = s.phase_index(id)
 	var required: float = s.holding(spec[1+2*current])
@@ -3636,7 +3668,7 @@ func world():
 				var verb := "Fit" if s.brass>=price else ("Replace plan" if s.planned_job()>=0 else "Plan")
 				help = verb+" by dragging a gear pair to the hub"
 				if first_pair(s):
-					help = "Drag either pair to the teal hub to "+("build" if s.brass>=price else "plan while saving")
+					help = "Drag a pair to the teal hub   •   Hold to test, release to "+("build" if s.brass>=price else "plan")
 				if extra: help = extra+"   •   "+help
 		else:
 			if not s.couplings[k]:
@@ -4039,6 +4071,9 @@ func world():
 				action += "  ·  %d brass" % price
 			goal = PAIRS[option-1]+"   •   "+action
 			help = tradeoff(option)
+			if first_pair(s) and s.test_slot:
+				var benefit := "More lifting torque" if option==1 else "Faster output"
+				help = benefit+"   •   Move away to stop without fitting"
 			var preview = lift_paths[0][option-1]
 			if not is_finite(preview.finish) or (preview.overlap and not is_finite(preview.overlap.together)):
 				help_tint = CORAL
@@ -5649,6 +5684,8 @@ func controls_menu():
 		tip = "The dots show torque at your current rpm. The white ring marks the speed where drive meets load."
 	elif game.first_roof_fit():
 		tip = "Pass through the teal hub or press X to plan a shift. Drop on the Gearmill roof to fit, elsewhere to cancel."
+	elif first_pair(game.state):
+		tip = "Hover over a pair to compare times. Hold it at the hub to test the gears. Release there to fit or pull away to cancel."
 	elif game.region==3:
 		match game.state.projects[2]:
 			1: tip = "Press F for the towers. Turn a blue crank, then pull the gold tips when marked on the first and last towers."

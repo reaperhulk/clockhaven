@@ -149,6 +149,8 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 ### Sunwheel and Starwatch
 
+**Test a pair.** When you first reach Sunwheel, can you get the gears moving without buying the Terraces? Try both pairs at the same main drive setting. Which would you choose for a heavier load? Is it clear when releasing will spend brass?
+
 **Compare the Terraces.** Before picking up a gear, predict which pair finishes first and which lets you start the Roof spires first. Shift with **X**. Did your choice change? Drag your pair to the teal hub. Does the time to start the spires make sense after the lift?
 
 **Watch Sunwheel open.** Follow the copper pinion on the rim. Can you trace the motion from the ring through the spindle to the shafts? Watch where the two gear pairs rise beside the bridge. Does anything pass through the walkway?

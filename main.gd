@@ -1998,6 +1998,7 @@ func dawn_drop(p: Vector2) -> bool:
 	return dawn_visible() and p.distance_to(dawn_target())<=dawn_radius()
 
 func abort_drag():
+	if state.test_slot: state.test_clutch(0)
 	linking_dawn = false
 	north.held = -1
 	north.die_source = -1
@@ -3396,7 +3397,13 @@ func _process(delta):
 	var held := turning_dial or (gate_start>=0 and not pulling_tower) or pulling_paddle
 	if turning_rim and state.order==turning_rim and rim_takeover: held = true
 	var rim_start: float = state.hand_start(turning_rim) if is_finite(rim_pickup) else -1.
+	if region==1 and connected_drag==1 and not releasing:
+		var fork := spare_pair if spare_pair and hub_drop(pointer) else pair_drop(pointer) if not spare_pair else 0
+		state.test_clutch(fork)
+	elif state.test_slot: state.test_clutch(0)
+	var spinning := state.test_input()
 	state.advance(motor_time,turning_rim if held else 0,winding,north.assist.consume(self,motor_time),north.assist.at_hub)
+	if not spinning and state.test_input(): play_sound(SEAT,-15.,pointer.x)
 	# A stationary press leaves the motor running. Never let that old
 	# press catch a second pawl, even across a long frame.
 	if state.round_stop>0: north.music.listen(self,prior_meridian)
@@ -4263,7 +4270,7 @@ func _input(event):
 					elif spare:
 						if docked: build_project(state.projects[region-1],spare)
 					elif slot: build_project(state.projects[region-1],slot)
-					else: hud.notify("Drag the glowing hub to a gear pair")
+					elif not hud.first_pair(state): hud.notify("Drag the glowing hub to a gear pair")
 					return
 				if placing:
 					if state.starting() or first_roof_fit(): update_drag(event.position)

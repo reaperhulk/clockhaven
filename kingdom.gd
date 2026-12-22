@@ -886,6 +886,7 @@ func stage(region: int, slot: int) -> bool:
 	if jobs.has(region+3) or slot not in [1,2]: return false
 	if order!=region and payment_shift: shift(false)
 	workshop_order = -1
+	if test_slot: test_clutch(0)
 	order = region
 	ordered_slot = slot
 	return true
@@ -939,6 +940,21 @@ const LOCAL = Train.LOCAL
 static var trains := [[Train.build(false,0),Train.build(false,1),Train.build(false,2)],
 	[Train.build(true,0),Train.build(true,1),Train.build(true,2)]]
 var couplings := [0,0,0,0,0]
+# The first Sunwheel clutch can close its input alone. One tooth of
+# shaft travel seats the dog. Only wheel angles survive a save.
+var test_slot := 0
+var test_remaining := 0.0
+
+func test_clutch(slot: int):
+	if slot not in [1,2] or projects[0] or couplings[0] or planned_job()>=0 or jobs.has(4) or not region_open(1):
+		slot = 0
+	if slot==test_slot: return
+	test_slot = slot
+	test_remaining = TAU/LOCAL[slot-1].x if slot else 0.
+
+func test_input() -> int:
+	return test_slot if test_remaining<=0 else 0
+
 # Input radians delivered to each physical gear set. Switching dogs
 # leaves the disconnected gears exactly where they stopped.
 var turns := [[0.0,0.0],[0.0,0.0],[0.0,0.0],[0.0,0.0],[0.0,0.0]]
@@ -976,6 +992,7 @@ func fit(region: int, slot: int) -> bool:
 	if jobs.has(region+3):
 		jobs[region+3].erase("return_slot")
 		if cam_slot(region)==slot: jobs[region+3].erase("cam_slot")
+	if test_slot and region==1: test_clutch(0)
 	couplings[region-1] = slot
 	return true
 
@@ -2412,6 +2429,12 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		speed = maxf(0,steady + (speed-steady)*exp(-dt/tau))
 		input_angle += angle/r
 		output_angle += angle
+		if test_slot:
+			# Same branch as an engaged pair, with no reflected drum
+			# load. Split a long frame at contact, even across a shift.
+			var input: float = -angle/r*trains[int(drive)][test_slot].speeds[Train.BRANCH]
+			turns[0][test_slot-1] += maxf(0.,input-test_remaining)
+			test_remaining = maxf(0.,test_remaining-input)
 		for i in couplings.size():
 			if couplings[i] and order!=i+1:
 				var path: Train = trains[int(drive)][couplings[i]]
@@ -2637,6 +2660,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	return restore_config(cfg,now)
 
 func restore_config(cfg: ConfigFile,now: float) -> float:
+	test_clutch(0)
 	learned_charts = 0
 	guide = -1
 	primed = 0

@@ -684,6 +684,77 @@ func roller_choice():
 	staged_purchases()
 	game.free()
 
+# Compare a held fork to an untouched motor. Cover both drag directions,
+# a drive change during the test, and cancellation even with enough brass.
+func check_free_gears(s,line,hub: Vector2):
+	var trial = s.simulation_copy()
+	game.state = trial
+	for j in 2:
+		if j: trial.brass = 1000.
+		var idle = trial.simulation_copy()
+		game._process(0)
+		var tip: Vector2 = game.screen_point(line.ports[j])
+		var start := hub if j else tip
+		button(start,true)
+		move(start.lerp(tip if j else hub,.18))
+		game._process(.1)
+		idle.advance(.1)
+		assert(not trial.test_slot)
+		move(tip if j else hub)
+		game._process(0)
+		assert(trial.test_slot==j+1 and not trial.test_input())
+		var base: float = trial.output_angle
+		var teeth: Vector2i = trial.LOCAL[j]
+		var gap: float = -line.shafts[j].position.z
+		for frame in 72:
+			if frame in [16,32]:
+				var key := InputEventKey.new()
+				key.keycode = KEY_X
+				key.pressed = true
+				game._input(key)
+				idle.shift(not idle.drive)
+				assert(trial.drive==idle.drive)
+			var dt := 1./60. if frame%2 else 1./48.
+			game._process(dt)
+			idle.advance(dt)
+			var travel := maxf(0.,trial.output_angle-base-TAU/teeth.x)
+			assert(absf(trial.turns[0][j]-travel)<.00001)
+			assert(absf(angle_difference(travel,line.wheels[j][0].rotation.y))<.00001)
+			var follower: float = line.wheels[j][2]-travel*teeth.x/teeth.y
+			assert(absf(angle_difference(follower,line.wheels[j][1].rotation.y))<.00001)
+			assert(trial.turns[0][1-j]==idle.turns[0][1-j])
+			assert(-line.shafts[j].position.z<=gap)
+			gap = -line.shafts[j].position.z
+			assert((gap==0)==(travel>0))
+			assert(line.drums[j].global_position.distance_to(line.plates[j].global_position)>.0179)
+			assert(trial.shafts==idle.shafts and not trial.order and trial.jobs.is_empty())
+		assert(trial.test_input()==j+1 and trial.simulation_copy().test_slot==0)
+		await photo("test-overdrive" if j else "test-reduction")
+		var stopped: float = trial.turns[0][j]
+		move(start)
+		game._process(.15)
+		idle.advance(.15)
+		button(start,false)
+		assert(trial.turns[0][j]==stopped and not trial.test_slot)
+		assert(trial.brass==idle.brass and not trial.order and trial.jobs.is_empty())
+	# Re-engage from the stopped angle and drop under power.
+	button(game.screen_point(line.ports[1]),true)
+	move(hub)
+	game._process(.8)
+	assert(trial.test_input()==2)
+	var before: float = line.wheels[1][1].rotation.y
+	var price: float = trial.brass
+	button(hub,false)
+	game._process(0)
+	assert(trial.test_slot==0 and trial.jobs.has(4) and trial.couplings[0]==2)
+	assert(trial.brass==price-trial.PROJECT_COSTS[0][0])
+	assert(line.wheels[1][1].rotation.y==before)
+	game._process(.2)
+	assert(trial.shafts[0]>0.)
+	game.state = s
+	game.island.populate(s)
+	game._process(0)
+
 # Start at the actual two-press fork, inspect both drives, then fit
 # Reduction and let the motor run up to the predicted purchase.
 func check_terraces():
@@ -702,7 +773,7 @@ func check_terraces():
 	game._process(0)
 	var hud = game.hud
 	hud.lift_times(s,1)
-	assert(hud.pair_reward(0,1,1)=="Funds next first" and hud.pair_reward(1,1,1)=="Faster lift")
+	assert(hud.pair_reward(0,1,1)=="Spires sooner" and hud.pair_reward(1,1,1)=="Faster lift")
 	var shifted: float = hud.lift_paths[1][0].ready
 	assert(hud.next_build(s,1)=="Roof spires")
 	await photo("terraces")
@@ -720,6 +791,7 @@ func check_terraces():
 			await photo("terraces-speed")
 	var line = game.island.districts.lines[1]
 	var hub: Vector2 = game.screen_point(line.origin)
+	await check_free_gears(s,line,hub)
 	button(game.screen_point(line.ports[0]),true)
 	move(hub)
 	game._process(0)
@@ -728,6 +800,8 @@ func check_terraces():
 	button(hub,false)
 	game._process(0)
 	assert(s.order==1 and s.ordered_slot==1)
+	s.test_clutch(2)
+	assert(not s.test_slot)
 	hud.lift_times(s,1)
 	var deadline: float = hud.lift_paths[0][0].ready
 	await photo("terraces-plan")

@@ -1128,6 +1128,12 @@ The first-fit comparison divides the required shaft turns by the simulated lift 
 
 The live gauge includes shaft drag. The gearbox inspection compares steady speeds at the current load and spring boost. `tests/first_minute.gd` checks average rpm and lift time against a 240 Hz replay. `tests/first_shift.gd` checks the visible driver and driven wheel against travel on both shafts, including acceleration after a shift.
 
+## Trying the first Sunwheel gears
+
+The first bridge introduces the difference between speed and lifting force before a heavy load can stall the player. A held pair takes one input tooth of shaft travel to engage. The 16-to-24 pair gives two thirds of the input speed and 1.5 times the available torque. The 24-to-16 pair reverses that trade. The drum remains open, so this ideal unloaded test adds no motor load or earnings. The main drive keeps producing brass as usual.
+
+The player can withdraw, release to plan while saving, or release to start a funded lift. Only the wheel angles persist across saves. The rendered choices test follows both wheels through two main drive shifts and compares earnings and shaft angles to an untouched motor. It also checks that a funded drop preserves gear phase.
+
 ## Workshop returns
 
 At Gearmill level two, the sockets show the price and main benefit of each upgrade. Both can be planned before payment. Hovering over the center gear shows the full timing comparison. Picking it up keeps the workshop labels visible and clears the comparison so the player can see both fittings. The labels fade when the view lines up with both shafts. They clear as the follower unfolds or the dragged gear reaches a socket. The footer and socket rings still guide placement.
