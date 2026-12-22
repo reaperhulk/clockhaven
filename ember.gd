@@ -11,6 +11,8 @@ const TOTAL := 60
 const COST := 1500000
 const DIRECT := .58
 const STORED := .78
+const TRAINING := 5
+const QUENCH := .3
 
 static func open(s) -> bool:
 	return s.Rime.count(s)==60
@@ -77,6 +79,14 @@ static func speed(s,r: float) -> float:
 static func turns(n: int) -> float:
 	return (3.2+n/15*.32)*[.72,1.,1.37,1.1][kind(n)]
 
+# Surplus steam from the last kiln preheats the next two moulds.
+# Store the street number so a save or refund cannot duplicate the heat.
+static func preheated(s,n: int) -> bool:
+	return n<TOTAL and n%5<2 and s.fleet.ember.get("preheat",-1)==n/5
+
+static func work(s,n: int) -> float:
+	return turns(n)*(.82 if preheated(s,n) else 1.)
+
 static func demand(s,n: int,r: float,cooled := false) -> float:
 	return [22.,17.,12.,19.][kind(n)]*(1.+.04*(n/10))*speed(s,r)*(.62 if cooled else 1.)
 
@@ -87,7 +97,7 @@ static func load_at(s) -> float:
 
 static func forecast(s,n: int,r: float) -> Vector3:
 	var v: Vector3 = s.Delta.output(s,demand(s,n,r))
-	return Vector3(v.x,v.y,60.*turns(n)/maxf(.001,v.z*speed(s,r)))
+	return Vector3(v.x,v.y,60.*work(s,n)/maxf(.001,v.z*speed(s,r)))
 
 static func plan(s):
 	var h: Dictionary = s.fleet.hive
@@ -97,8 +107,9 @@ static func plan(s):
 	h.travel = s.Honey.travel(s)
 	h.anchor = s.shafts[4]
 	h.start = h.travel
-	h.stop = h.start+TAU*turns(n)/speed(s,r)
+	h.stop = h.start+TAU*work(s,n)/speed(s,r)
 	s.Honey.tune(s)
+	if automatic(s) and ready(s): quench(s,n)
 
 static func fit(s,k: int) -> bool:
 	if not open(s) or k not in range(5) or s.Honey.pending(s) or s.brass<COST: return false
@@ -124,12 +135,43 @@ static func progress(s) -> float:
 	var h: Dictionary = s.fleet.hive
 	return clampf((s.Honey.travel(s)-h.start)/(h.stop-h.start),0.,1.)
 
+static func trained(s) -> int:
+	return s.fleet.ember.get("training",0)
+
+static func automatic(s) -> bool:
+	return s.fleet.ember.get("valve",false)
+
+static func toggle(s) -> bool:
+	if not s.fleet.has("ember") or trained(s)<TRAINING or count(s)>=TOTAL: return false
+	s.fleet.ember.valve = not automatic(s)
+	if automatic(s) and ready(s): quench(s,count(s))
+	return true
+
+static func trip(s) -> float:
+	if not automatic(s) or s.fleet.ember.cold: return INF
+	var h: Dictionary = s.fleet.hive
+	return lerpf(h.start,h.stop,QUENCH)
+
+static func advice(s) -> Array:
+	if not s.fleet.has("ember"): return ["Drag a teal pair to the gold socket","Keep the output inside the speed range"]
+	var f: Dictionary = s.fleet.ember
+	if ready(s): return ["Drag the teal crank to its furnace","Quenching cuts load by 38%"]
+	if trained(s)==TRAINING and not f.has("valve"):
+		return ["Tap Auto quench","Cool each furnace at 30% travel"]
+	if pressure(s):
+		for i in range(f.done,f.parts.size()):
+			if accepts(s,i): return ["Drag Steam to a gold crank","Use it now or store it for a queued pair"]
+	if fits(s): return ["Hold a pair to test the gears","Drag it to the gold socket to fit"]
+	if count(s)<5: return ["Watch the active crank","At 30% drag it to its furnace"]
+	return ["Watch for steam at 60%","Five pairs restore inlet speed"]
+
 static func ready(s) -> bool:
-	return active(s) and not s.fleet.ember.cold and (progress(s)>=.3 or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.)
+	return active(s) and not s.fleet.ember.cold and (progress(s)>=QUENCH-1.e-8 or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.)
 
 static func quench(s,n: int) -> bool:
 	if count(s)!=n or not ready(s): return false
 	s.fleet.ember.cold = true
+	if not automatic(s): s.fleet.ember.training = mini(TRAINING,trained(s)+1)
 	s.Honey.tune(s)
 	return true
 
@@ -140,14 +182,20 @@ static func pressure(s) -> bool:
 	var f: Dictionary = s.fleet.ember
 	return f.cold and not f.has("vented") and progress(s)>=.60
 
+# The automatic valve can switch a running accumulator from stored
+# pressure to live pressure. Replace the factor, never stack discounts.
+static func top_up(s,id: int) -> bool:
+	return automatic(s) and id==count(s) and s.fleet.ember.get("steam",{}).get(id)==STORED
+
 static func accepts(s,id: int) -> bool:
 	if not pressure(s): return false
 	var f: Dictionary = s.fleet.ember
-	return id>=f.done and id<f.parts.size() and not f.get("steam",{}).has(id)
+	return id>=f.done and id<f.parts.size() and (not f.get("steam",{}).has(id) or top_up(s,id))
 
 static func divert(s,source: int,id: int) -> bool:
 	if source!=count(s) or not accepts(s,id): return false
 	var f: Dictionary = s.fleet.ember
+	if top_up(s,id) and id%5==4 and id<TOTAL-1: f.preheat = id/5+1
 	if not f.has("steam"): f.steam = {}
 	f.steam[id] = DIRECT if id==source else STORED
 	f.vented = true
@@ -160,8 +208,8 @@ static func estimate(s,id: int,assist: bool) -> float:
 	var f: Dictionary = s.fleet.ember
 	var r := relative(f.parts,id)*gain(f.parts[id])
 	var now := id==count(s)
-	var factor := (DIRECT if now else STORED) if assist else 1.
-	var scale := 60.*turns(id)/speed(s,r)
+	var factor := (DIRECT if now else STORED) if assist else (STORED if top_up(s,id) else 1.)
+	var scale := 60.*work(s,id)/speed(s,r)
 	var cold: float = s.Delta.output(s,demand(s,id,r,true)*factor).z
 	if cold<=0.: return INF
 	if now: return scale*(1.-progress(s))/cold
@@ -178,6 +226,7 @@ static func finish(s):
 	f.erase("vented")
 	clear_charge(f,f.done)
 	f.done += 1
+	if f.done%5==2: f.erase("preheat")
 	f.cold = false
 	if active(s): plan(s)
 	else: s.Honey.tune(s)

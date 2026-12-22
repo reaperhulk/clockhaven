@@ -5015,13 +5015,14 @@ func controls_menu():
 		elif game.north.foundry.inside:
 			advice = [
 				"Each machine drives the next. A 20 → 40 pair halves speed and doubles ideal output torque.",
-				"From street 2, quench and reach 60%. Drag Steam to a crank. Refunding a charged pair vents its steam."]
+				"Five quenches unlock the valve. Store steam on crank 5, then top it up to preheat the next street."]
 			control_section(670,175,"Emberfall   [E]",[
 				["Pair → socket","Fit in street order"],
 				["Output","Speed relative to inlet"],
-				["Teal","Leaves a viable route"],
+				["Hold a pair","Preview a viable route"],
 				["Crank → furnace","Quench at 30%"],
-				["Refund","Remove last queued pair"],
+				["Steam at 60%","Send to a gold crank"],
+				["Refund","Vents any stored steam"],
 				["V","See the whole district"]])
 		elif game.north.ridge.inside:
 			advice = [

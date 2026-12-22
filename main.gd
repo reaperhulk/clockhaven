@@ -3581,6 +3581,7 @@ func _exit_tree():
 	north.fjord.finish_request()
 	north.sunpress.finish_request()
 	north.ridge.finish_request()
+	north.foundry.finish_request()
 	for i in panners.size():
 		var index := AudioServer.get_bus_index(sounds[i].bus)
 		if index>0: AudioServer.remove_bus(index)

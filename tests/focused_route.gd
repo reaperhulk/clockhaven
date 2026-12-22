@@ -18,6 +18,7 @@ const FOCUSED_SUITES := {
 	"indexing": preload("res://tests/indexing.gd"),
 	"dials": preload("res://tests/dials.gd"),
 	"loom": preload("res://tests/loom.gd"),
+	"ember": preload("res://tests/ember.gd"),
 	"orchard": preload("res://tests/orchard.gd"),
 	"rain": preload("res://tests/rain.gd"),
 	"crossdrive": preload("res://tests/crossdrive.gd"),
@@ -43,7 +44,7 @@ func run():
 			return
 		DirAccess.make_dir_recursive_absolute(output)
 	game = load("res://main.tscn").instantiate()
-	var fixture: String = {"silk":"atlas","organ":"delta","prism":"delta","skyway":"atlas","locks":"delta","fleet":"atlas","garden":"atlas","gale":"delta","loom":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
+	var fixture: String = {"silk":"atlas","organ":"delta","prism":"delta","skyway":"atlas","locks":"delta","fleet":"atlas","garden":"atlas","gale":"delta","loom":"orchard","ember":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
 	var carry := section=="highlift" and "--carry-water" in args
 	if carry: fixture = "rain"
 	var index: int = game.chapters.STARTS.find_custom(func(entry): return entry[1]==fixture)
@@ -68,6 +69,11 @@ func run():
 		assert(s.Water.open(s))
 		s.fleet.mounts = [0,0,1,1,1,1]
 		s.North.govern(s)
+	if section=="ember":
+		# Fast UI iteration with the completed ridge, before the Orchard.
+		for subsystem in ["orchard","ember"]: s.fleet.erase(subsystem)
+		s.Honey.tune(s)
+		assert(s.Ember.open(s) and not s.Ember.count(s))
 	if section=="loom":
 		# Grow the actual feeder trains from the orchard checkpoint.
 		for i in 72:
@@ -96,6 +102,7 @@ func run():
 	if section=="crossdrive": game.survey.visit(game,25)
 	if section=="dials": game.survey.visit(game,22)
 	if section=="loom": game.survey.visit(game,21)
+	if section=="ember": game.survey.visit(game,19)
 	if section=="garden": game.survey.visit(game,8)
 	if section=="silk": game.survey.visit(game,5)
 	if section in ["fleet","skyway"]: game.survey.visit(game,6)
@@ -124,6 +131,9 @@ func run():
 		if "--rime" in args:
 			section = "rime"
 			await chapter(preload("res://tests/rime.gd"))
+			if "--ember" in args:
+				section = "ember"
+				await chapter(preload("res://tests/ember.gd"))
 	report_captures()
 	game.free()
 	await process_frame
@@ -151,6 +161,7 @@ func click(point: Vector2,down: bool,shift := true):
 			"prism": completed = s.Prism.count(s)
 			"heliograph": completed = s.Helio.count(s)
 			"rime": completed = s.Rime.count(s)
+			"ember": completed = s.Ember.count(s)
 			"delta": completed = s.fleet.delta.order.size()
 			"indexing": completed = N.Index.done(s)
 			"dials": completed = s.Dial.count(s)

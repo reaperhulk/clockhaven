@@ -99,13 +99,55 @@ func check_save(s):
 	a.rewind()
 	assert(not E.open(a) and not E.count(a))
 
+var predictions := 0
+
+func preview(t,b,id: int,k: int):
+	var g = t.game
+	var s = g.state
+	var f: Dictionary = s.fleet.ember.duplicate(true)
+	var cash: float = s.brass
+	var p: Vector2 = b.card(k).get_center()
+	t.click(p,true,false)
+	assert(b.pair==k and b.ghosts[0].visible and b.ghosts[1].visible)
+	var teeth: int = E.TEETH[k]
+	mesh(b.ghosts[0],b.ghosts[1],teeth,60-teeth)
+	axle(b.spine[2*(id/5)] if id%5==0 else b.shops[id-1].b,b.ghosts[0])
+	b.finish_request()
+	b.compare(s,0.)
+	b.finish_request()
+	assert(b.quotes.size()==5)
+	for j in 5:
+		var trial = s.simulation_copy()
+		var q = b.quotes[j]
+		if not E.fit(trial,j):
+			assert(q==null)
+			continue
+		if not E.active(s):
+			assert(q.drive.is_equal_approx(trial.Honey.forecast(trial,trial.Honey.gear(trial))))
+		if not is_finite(q.seconds):
+			trial.advance_offline(600.)
+			assert(E.active(trial))
+			continue
+		trial.advance_offline(q.seconds-.05)
+		assert(E.active(trial) and E.count(trial)==id)
+		trial.advance(.10)
+		assert(E.count(trial)==id+1 and not E.active(trial))
+		predictions += 1
+	if id in [0,6,23]:
+		t.move_to(b.target(g,id))
+		await t.capture("test-fit%d"%id)
+	t.move_to(Vector2(75,190))
+	t.click(Vector2(75,190),false,false)
+	assert(b.pair<0 and not b.ghosts[0].visible and not b.ghosts[1].visible)
+	assert(cash==s.brass and f==s.fleet.ember)
+
 func play(t):
 	var start: float = t.elapsed
 	var g = t.game
 	var s = g.state
 	var b = t.map.foundry
 	var fast: bool = t.decision==1.
-	if fast: t.key(KEY_E)
+	if fast and "--ember" not in OS.get_cmdline_user_args(): t.key(KEY_E)
 	else:
 		t.key(KEY_N)
 		t.settle()
@@ -119,6 +161,15 @@ func play(t):
 	var f: Dictionary = s.fleet.ember
 	var plan := []
 	var quenches := 0
+	var valve := "--valve" in OS.get_cmdline_user_args()
+	var automatic := {}
+	if valve:
+		assert(not E.toggle(s))
+		t.key(KEY_F1)
+		await t.capture("ember-help")
+		t.key(KEY_ESCAPE)
+	var preheats := 0
+	var boosts := 0
 	var direct := 0
 	var stored := 0
 	var steam: bool = t.hands_on or "--steam" in OS.get_cmdline_user_args()
@@ -127,6 +178,17 @@ func play(t):
 	var film_path := OS.get_environment("EMBER_FILM")
 	for tick in 12000:
 		if f.done==60: break
+		if valve and quenches==5 and not E.automatic(s):
+			assert(E.trained(s)==5)
+			await t.capture("valve-earned")
+			var button: Vector2 = b.VALVE.get_center()
+			t.pull(button,b.card(1).get_center())
+			assert(not E.automatic(s))
+			t.pull(button,button)
+			assert(E.automatic(s))
+		if valve and f.done>=5 and E.active(s) and E.progress(s)>=.3:
+			assert(f.cold)
+			automatic[f.done] = true
 		if fast and E.ready(s):
 			var before := E.load_at(s)
 			if f.done==8: await t.capture("quench")
@@ -147,6 +209,7 @@ func play(t):
 				var n: int = f.done
 				var source: Vector2 = b.hearth(g,n)
 				var dest: Vector2 = b.target(g,best)
+				var boost := E.top_up(s,best)
 				var prior := E.load_at(s)
 				var phase: float = s.Honey.travel(s)
 				if not direct and not stored:
@@ -158,9 +221,16 @@ func play(t):
 				t.move_to(dest)
 				if not stored and best!=n: await t.capture("steam-preview")
 				if not direct and best==n: await t.capture("steam-direct")
+				if boost and not preheats and n%5==4: await t.capture("feed-next")
 				t.click(dest,false,false)
 				assert(f.steam.has(best) and not E.divert(s,n,best))
-				assert(is_equal_approx(E.load_at(s),prior*(E.DIRECT if best==n else 1.)))
+				if boost:
+					boosts += 1
+					if n%5==4 and n<E.TOTAL-1:
+						preheats += 1
+						assert(E.preheated(s,n+1) and E.preheated(s,n+2) and not E.preheated(s,n+3))
+					assert(is_equal_approx(E.load_at(s),prior*E.DIRECT/E.STORED))
+				else: assert(is_equal_approx(E.load_at(s),prior*(E.DIRECT if best==n else 1.)))
 				assert(s.Honey.travel(s)==phase)
 				if best>n and not stored:
 					var copy = s.simulation_copy()
@@ -193,6 +263,15 @@ func play(t):
 			if id==0:
 				t.pull(b.card(4).get_center(),p)
 				assert(f.parts.is_empty() and s.brass==cash)
+			if valve:
+				if id==10:
+					assert(E.preheated(s,id) and b.heat[0].visible and b.heat[1].visible)
+					assert(is_equal_approx(E.work(s,id),E.turns(id)*.82))
+					b.finish_request()
+					b.compare(s,0.)
+					b.finish_request()
+					await t.capture("warm-street")
+				await preview(t,b,id,k)
 			t.pull(b.card(k).get_center(),p)
 			assert(f.parts.size()==id+1,str([id,k,b.notice,s.brass]))
 			assert(absf(s.brass+E.COST-cash)<.01)
@@ -211,12 +290,19 @@ func play(t):
 		else:
 			motion(t,1.)
 	assert(not f.has("steam") and not f.has("vented"))
+	if valve:
+		print("Valve | preheat ",preheats," | top ups ",boosts," | auto ",automatic.size()," | manual ",quenches," | forecasts ",predictions)
+		assert(automatic.size()==55 and quenches==5 and predictions>=85 and not E.toggle(s))
 	if steam:
 		assert(direct>0 and (immediate or stored>0))
+		if valve:
+			assert(boosts>0 and preheats==10 and predictions>=100)
+			assert(absf(t.elapsed-start-1314.)<6.)
+			print("PASS: Recovered steam ",preheats)
 		assert(t.gaps.all(func(gap): return gap[0]<29.) and t.elapsed-t.released<29.)
 	print("Steam direct ",direct," stored ",stored)
 	assert(f.done==60 and not E.fit(s,1))
-	assert(not fast or (refunded and quenches==60))
+	assert(not fast or (refunded and quenches+automatic.size()==60))
 	check(t)
 	await t.capture("forges")
 	t.key(KEY_V)
