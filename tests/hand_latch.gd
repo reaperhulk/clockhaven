@@ -22,7 +22,7 @@ func run():
 	assert(s.latch_ready())
 	await capture("earned")
 	var cash: float = s.brass
-	var eta: Vector2 = s.latch_times()
+	var eta: Vector4 = s.latch_plan().times
 	var first: float = s.north_seconds(1)
 	move_to(reduction)
 	assert(map.latch_target(game)==1)
@@ -63,6 +63,59 @@ func run():
 	assert(s.north[0]==2)
 	game._process(.004)
 	assert(s.north[0]==3 and s.north_site<0)
+	await forge_weight()
 	print("PASS: hand latch | ",first," then both ",eta)
 	game.free()
 	quit()
+
+func forge_weight():
+	var s = game.state
+	s.north[2] = 3
+	s.brass = 300000
+	s.couplings[4] = 1
+	map.frame(game,false)
+	settle()
+	map.begin(game,1)
+	settle()
+	game._process(1.)
+	var center: Vector2 = map.assist.center(game)
+	var radius: float = map.assist.radius(game)*.78
+	var p := center+Vector2.RIGHT*radius
+	click(p,true,false)
+	assert(map.assist.held)
+	for j in 90:
+		p = center+Vector2.from_angle(-N.direction_at(1)*(j+1)*.08)*Vector2(1.,game.view_sine)*radius
+		move_to(p)
+		game._process(1./60)
+		if s.latch_ready(): break
+	assert(s.latch_ready())
+	var plan = s.latch_plan()
+	var slot := Vector2(518,742)
+	move_to(slot)
+	await capture("forge-weight")
+	assert(map.latch_target(game)==4)
+	var cash: float = s.brass
+	click(slot,false,false)
+	assert(s.latched_slot==4 and s.brass==cash and not N.balanced(s,1))
+	await capture("forge-queued")
+	var first: float = s.north_seconds(1)
+	var cfg := ConfigFile.new()
+	for id in s.SAVE_KEYS: cfg.set_value("town",id,s.get(id))
+	var restored = s.get_script().new()
+	var disk := ConfigFile.new()
+	assert(disk.parse(cfg.encode_to_text())==OK)
+	restored.restore_config(disk,0.)
+	assert(restored.latched_slot==4)
+	restored.advance_offline(first+.001)
+	assert(N.balanced(restored,1) and restored.couplings[4]==2)
+	var plain = s.simulation_copy()
+	assert(not plain.latch(2) and plain.latched_slot==4)
+	assert(plain.latch(1))
+	plain.advance_offline(first+.001)
+	game._process(first+.001)
+	assert(s.north[1]==1 and s.north_left>0 and N.balanced(s,1) and s.couplings[4]==2)
+	assert(absf(plain.brass-s.brass-N.weight_cost(1))<10.)
+	assert(absf(restored.brass-s.brass)<1.)
+	settle()
+	await capture("forge-engaged")
+	print("Forge tower | standard and weighted ",plan.times," | cost ",plan.weight)

@@ -3116,7 +3116,7 @@ func input(game, event):
 					game.play_sound(game.LATCH)
 					game.save()
 				else:
-					hint = "Lift would stall   •   Try another ratio"
+					hint = "Not enough brass for a weight" if slot>2 and s.latch_plan().shortfall else "Lift would stall   •   Try another ratio"
 					hint_age = 2.
 			hand_down = false
 			assist.release()
@@ -3258,7 +3258,7 @@ func arrow(h, a: Vector2, b: Vector2, tint := Color.TRANSPARENT, dot := true):
 		h.draw_circle(a,9,h.INK)
 		h.draw_circle(a,6,tint)
 
-var latch_eta := Vector2.INF
+var latch_offer = null
 var latch_key := []
 var latch_tick := 0
 
@@ -3268,9 +3268,36 @@ func dragging_latch(game) -> bool:
 func latch_target(game) -> int:
 	if not assist.held or not game.state.latch_ready() or not assist.available(game): return 0
 	if pointer.distance_to(start)<50: return 0
-	for slot in [1,2]:
+	var weighted := false
+	if dragging_latch(game) and pointer.x>=312 and pointer.y>=711:
+		refresh_latch(game.state,game.state.north_site)
+		weighted = latch_offer.weight>=0
+	for slot in range(1,5 if weighted else 3):
 		if Rect2(34+139*(slot-1),711,134,63).has_point(pointer): return slot
 	return 0
+
+func draw_latch_ratio(h, slot: int):
+	var x := 34+139*(slot-1)
+	var eta: float = latch_offer.times[slot-1]
+	var selected_slot := latch_target(h.game)==slot
+	var armed: bool = h.game.state.latched_slot==slot
+	var color: Color = h.GOLD if armed else (h.MINT if is_finite(eta) else h.CORAL)
+	var name: String = h.PAIRS[(slot-1)%2]
+	if slot>2: name += " + weight"
+	h.panel(x,711,134,63,h.PANEL if selected_slot else h.INK,h.WHITE if selected_slot else color,12)
+	h.label(x,736,name,13 if slot>2 else 15,color,false,134)
+	var note: String = "Both "+h.duration_text(eta) if is_finite(eta) else "Stall"
+	if slot>2 and latch_offer.shortfall: note = "Need brass"
+	h.label(x,760,"Cancel" if armed else note,14,h.WHITE,false,134)
+
+func refresh_latch(s, i: int):
+	var stage: int = s.north[i]
+	var cost := N.stage_price(i,stage+1)
+	var key := [i,stage,s.couplings[4],s.drive,s.governor,s.queued_winds,s.reserve>0,s.brass>=cost,s.brass>=cost+N.weight_cost(i)]
+	if key!=latch_key or Time.get_ticks_msec()>=latch_tick:
+		latch_key = key
+		latch_offer = s.latch_plan()
+		latch_tick = Time.get_ticks_msec()+(150 if assist.held else 500)
 
 func draw_latch(h, i: int):
 	var game = h.game
@@ -3279,34 +3306,34 @@ func draw_latch(h, i: int):
 	var cost := N.stage_price(i,step)
 	var task: String = N.STAGES[step]
 	if not s.latch_ready():
-		h.panel(34,682,270,28,h.INK,h.EDGE,9)
-		h.label(34,700,"Turn gear to queue "+task,15,h.GOLD,false,270)
-		h.draw_rect(Rect2(48,704,242,3),h.EDGE)
-		h.draw_rect(Rect2(48,704,242*s.latch_work/s.LATCH_WORK,3),h.GOLD)
+		h.panel(34,681,270,22,h.INK,h.EDGE,9)
+		h.label(34,696,"Turn gear to queue "+task,15,h.GOLD,false,270)
+		h.draw_rect(Rect2(48,699,242,3),h.EDGE)
+		h.draw_rect(Rect2(48,699,242*s.latch_work/s.LATCH_WORK,3),h.GOLD)
 		return
-	var held_gear: bool = assist.held
-	if held_gear:
-		var key := [i,step,s.couplings[4],s.drive,s.governor,s.queued_winds,s.reserve>0,s.brass>=cost]
-		if key!=latch_key or Time.get_ticks_msec()>=latch_tick:
-			latch_key = key
-			latch_eta = s.latch_times()
-			latch_tick = Time.get_ticks_msec()+150
+	refresh_latch(s,i)
+	if dragging_latch(game):
 		var center := assist.center(game)
-		if dragging_latch(game):
-			h.draw_arc(center,assist.radius(game),0,TAU,48,h.GOLD,3,true)
-			var end := pointer if pointer.y<=680 else center.lerp(pointer,clampf((680.-center.y)/maxf(1,pointer.y-center.y),0.,1.))
-			h.draw_line(center,end,h.INK,5,true)
-			h.draw_dashed_line(center,end,h.MINT,2,7,true,true)
-	var status := "Drag gear to a ratio below"
-	if s.latched_slot: status = h.PAIRS[s.latched_slot-1]+" queued   •   [0] Cancel"
+		h.draw_arc(center,assist.radius(game),0,TAU,48,h.GOLD,3,true)
+		var end := pointer if pointer.y<=680 else center.lerp(pointer,clampf((680.-center.y)/maxf(1,pointer.y-center.y),0.,1.))
+		h.draw_line(center,end,h.INK,5,true)
+		h.draw_dashed_line(center,end,h.MINT,2,7,true,true)
+	var status: String = "Drag down to compare weights" if latch_offer.weight>=0 else "Drag gear to a ratio below"
 	var slot := latch_target(game)
-	if slot:
-		status = h.PAIRS[slot-1]+"   •   Release to queue"
-		if s.latched_slot==slot: status = "Release to cancel"
-		elif not is_finite(latch_eta[slot-1]): status = "Stall   •   Choose another ratio"
-	h.panel(34,682,508,28,h.INK,h.MINT,9)
-	h.label(34,701,status,15,h.MINT,false,270)
-	h.label(304,701,"Next  ·  %s  ·  %s brass"%[task,h.amount(cost)],15,h.WHITE,false,238)
+	var option: int = slot if slot else s.latched_slot
+	if option:
+		var pair: String = h.PAIRS[(option-1)%2]
+		var weighted := option>2
+		if weighted: cost += maxi(0,latch_offer.weight)
+		status = pair+" queued   •   [0] Cancel"
+		if weighted: status = pair+" + weight   •   [0] Cancel"
+		if slot: status = pair+"   •   Release to queue"
+		if slot and s.latched_slot==slot: status = "Release to cancel"
+		elif weighted and latch_offer.shortfall>0: status = h.amount(ceilf(latch_offer.shortfall))+" brass short at handoff"
+		elif not is_finite(latch_offer.times[option-1]): status = "Stall   •   Choose another ratio"
+	h.panel(34,681,508,22,h.INK,h.MINT,9)
+	h.label(34,697,status,15,h.MINT,false,270)
+	h.label(304,697,"Next  ·  %s  ·  %s brass"%[task,h.amount(cost)],15,h.WHITE,false,238)
 
 func overlay(h):
 	var game = h.game
@@ -3584,6 +3611,8 @@ func overlay(h):
 					help = "Turn the base gear "+assist.direction(game)+"   •   "+next
 				if s.north_left>N.work(s,i):
 					help = "Aligning gear teeth   •   %.1f° to engagement"%rad_to_deg(s.north_left-N.work(s,i))
+					if N.balanced(s,i) and level==(1 if i%2 else 2):
+						help = "Counterweight fitted   •   "+help
 			elif tower_pin(game,i) and not N.can_balance(s,i):
 				preview_tower(s,i)
 				var eta: float = tower_times[slot-1]
@@ -4054,8 +4083,8 @@ func overlay(h):
 		var hand = assist.timing
 		if detail and not busy and recovery==N.Shift.NONE and hand.sample_age>0 and hand.saved>=.05 and hand.same_stage(s):
 			var x := 550 if latch_view and s.latch_ready() else (312 if latch_view else 34)
-			h.panel(x,682,242,28,h.INK,h.MINT,9)
-			h.label(x,701,"Hand drive   •   "+h.duration_text(hand.saved)+" saved",15,h.MINT,false,242)
+			h.panel(x,681,242,22,h.INK,h.MINT,9)
+			h.label(x,697,"Hand drive   •   "+h.duration_text(hand.saved)+" saved",15,h.MINT,false,242)
 		var saving: bool = s.north_left==0
 		var progress: float = s.brass/N.price(s,i) if saving else N.fraction(s,i)
 		if s.north_delivery>=0:
@@ -4090,13 +4119,7 @@ func overlay(h):
 			var recommend: bool = slot==recommend_slot or (slot==1 and suggested==N.Shift.REDUCTION)
 			var edge: Color = h.GOLD if recommend else (h.MINT if chosen else h.EDGE)
 			if choosing_latch:
-				var eta: float = latch_eta[slot-1]
-				var selected_slot: bool = latch_target(game)==slot
-				var color: Color = h.GOLD if s.latched_slot==slot else (h.MINT if is_finite(eta) else h.CORAL)
-				h.panel(x,711,134,63,h.PANEL if selected_slot else h.INK,h.WHITE if selected_slot else color,12)
-				h.label(x,736,h.PAIRS[slot-1],16,color,false,134)
-				var note: String = "Both "+h.duration_text(eta) if is_finite(eta) else "Stall"
-				h.label(x,760,"Cancel" if s.latched_slot==slot else note,14,h.WHITE,false,134)
+				draw_latch_ratio(h,slot)
 				continue
 			h.panel(x,711,134,63,h.PANEL,edge,12,"reduction" if slot==1 else "overdrive")
 			h.label(x,736,label,16,edge if chosen or recommend else h.WHITE,false,134)
@@ -4115,15 +4138,28 @@ func overlay(h):
 	if choosing_latch and dragging_latch(game):
 		var target_slot := latch_target(game)
 		var next_name: String = N.STAGES[level+1]
-		goal = "Drag this gear to a ratio to queue the "+next_name.to_lower()
-		help = "Both times include this lift   •   Brass spent at the next start"
+		var weighted: bool = latch_offer.weight>=0
+		var x := 598 if weighted else 321
+		var width := 1031-x
+		goal = "Drop on a ratio to queue the "+next_name.to_lower()
+		help = "Both times include this lift   •   Pay at handoff"
+		if weighted:
+			draw_latch_ratio(h,3)
+			draw_latch_ratio(h,4)
+			help = "Delivered weight   •   No extra brass" if not latch_offer.weight else "Weight costs "+h.amount(latch_offer.weight)+" extra at handoff"
 		if target_slot:
-			goal = "Release to queue "+next_name+" with "+h.PAIRS[target_slot-1]
+			if target_slot>2:
+				var best := minf(latch_offer.times.x,latch_offer.times.y)
+				var eta: float = latch_offer.times[target_slot-1]
+				if is_finite(eta) and is_finite(best) and best>eta:
+					help = h.duration_text(best-eta)+" faster than best standard   •   "+("Free" if not latch_offer.weight else "+"+h.amount(latch_offer.weight)+" brass")
+			goal = "Release for "+next_name+" with "+h.PAIRS[(target_slot-1)%2]
+			if target_slot>2: goal += " + weight"
 			if s.latched_slot==target_slot: goal = "Release to cancel queued "+next_name
-			elif not is_finite(latch_eta[target_slot-1]): goal = "Would stall   •   Release to leave unchanged"
-		if i>0: help = "Standard lift without a weight   •   Pay when it starts"
-		h.label(321,731,goal,20,h.GOLD,true,710)
-		h.label(321,756,help,16,h.FAINT,false,710)
+			elif target_slot>2 and latch_offer.shortfall: goal = "Short on brass   •   Plan unchanged"
+			elif not is_finite(latch_offer.times[target_slot-1]): goal = "Would stall   •   Plan unchanged"
+		h.label(x,731,goal,17 if weighted else 20,h.GOLD,true,width)
+		h.label(x,756,help,16,h.FAINT,false,width)
 	elif governor_hover and live>=0 and recovery==N.Shift.NONE and held<0 and not assist.held:
 		draw_governor(h,s,live)
 	elif offering and focus_link>=0:

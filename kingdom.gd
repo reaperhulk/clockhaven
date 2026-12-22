@@ -110,6 +110,7 @@ var north_weights := 0
 # One radian of hub travel at full hand torque seats the next-stage latch.
 const LATCH_WORK := 6.0
 var latch_work := 0.0
+# 1/2 are the standard ratios, 3/4 fit the same ratios with a weight.
 var latched_slot := 0
 
 # One pre-fitted clutch can wait for funds. No brass is reserved. The player
@@ -1926,30 +1927,40 @@ func latch_ready() -> bool:
 	return north_site>=0 and north_left>0 and north[north_site]<2 and latch_work>=LATCH_WORK
 
 func start_latched(site: int, slot: int) -> bool:
-	if not North.start(self,site): return false
+	if not North.start(self,site,slot>2): return false
 	# Like a manual shift, override the governor until the next load change.
-	couplings[4] = slot
+	couplings[4] = 1+(slot-1)%2
 	return true
 
-func latch_times() -> Vector2:
-	var result := Vector2.INF
+class LatchPlan:
+	var times := Vector4(INF,INF,INF,INF)
+	var weight := -1
+	var shortfall := 0.
+
+func latch_plan() -> LatchPlan:
+	var result := LatchPlan.new()
 	if not latch_ready(): return result
 	var trial = simulation_copy()
 	var first := StageQuote.new()
 	trial._integrate(28800.,WATCH_NORTH,first)
 	if not is_finite(first.seconds): return result
-	for slot in [1,2]:
+	# Check the unlocked upgrade, cargo arrival and balance at the
+	# actual tooth where this lift finishes, including offline income.
+	if North.can_balance(trial,north_site):
+		result.weight = North.weight_price(trial,north_site)
+		result.shortfall = maxf(0.,North.price(trial,north_site)+result.weight-trial.brass)
+	for slot in range(1,5 if result.weight>=0 and not result.shortfall else 3):
 		var route = trial.simulation_copy()
 		if route.start_latched(north_site,slot):
-			result[slot-1] = first.seconds+route.north_seconds(slot)
+			result.times[slot-1] = first.seconds+route.north_seconds(route.couplings[4])
 	return result
 
 func latch(slot: int) -> bool:
-	if slot not in [1,2] or not latch_ready(): return false
+	if slot not in [1,2,3,4] or not latch_ready(): return false
 	if latched_slot==slot:
 		latched_slot = 0
 		return true
-	if not is_finite(latch_times()[slot-1]): return false
+	if not is_finite(latch_plan().times[slot-1]): return false
 	latched_slot = slot
 	return true
 
@@ -2828,7 +2839,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		if north_left==0: north_site = -1
 	if north_site<0 or north_left<=0 or north[north_site]>=2 or not is_finite(latch_work): latch_work = 0.
 	latch_work = clampf(latch_work,0,LATCH_WORK)
-	if latch_work<LATCH_WORK or latched_slot not in [1,2]: latched_slot = 0
+	if latch_work<LATCH_WORK or latched_slot not in [1,2,3,4]: latched_slot = 0
 	if not cfg.has_section_key("town","couplings"):
 		for i in projects.size():
 			if projects[i] or jobs.has(i+4): couplings[i] = 1

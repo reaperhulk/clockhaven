@@ -269,6 +269,8 @@ At your usual resolution, press **P** in the finished kingdom. Try **Display →
 
 **Plan a lift by hand.** Start the Dawn Gate bridge. Can you tell what turning the gear earns besides a faster finish? Try to set up the tower before the bridge finishes. When you drag down to the ratios, which lift will change speed? When will you pay? Change your mind once, then watch the handoff without clicking. Would you do this again at the next district or save the choice for a counterweight?
 
+**Spend the Mint reward.** Light the Mint first, then start the Forge bridge. Can you put your new unlock to use before the tower rises? Compare the price and time of the four options. Would you buy the weight? Try an option marked Stall, then choose one that runs. Did the amount deducted match your expectation?
+
 **Restore Dawn Gate.** Turn the marked copper gear clockwise, pause, then reverse. When does your hand add torque? Can you feel the motor take over? Try Speed and Overdrive on the tower. Does the collar stop with the gear train? Can you predict the stall and choose a ratio to restart it? Does the whole section regain color together? Compare it while stalled and after shifting.
 
 **Catch the beacon rim.** Hold its front edge while it rises. Can you tell when to turn without looking at the footer? Try turning early, then moving in the indicated direction without letting go. When does the shaft speed change?

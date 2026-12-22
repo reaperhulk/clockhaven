@@ -172,6 +172,7 @@ func check_lenses():
 func check_latches():
 	var checked := 0
 	var stalls := 0
+	var weights := 0
 	for site in 10:
 		for stage in 2:
 			for fast in [false,true]:
@@ -191,8 +192,12 @@ func check_latches():
 					s.advance(1./60,0,false,4.8/60)
 				assert(s.latch_ready())
 				s.shift(fast)
-				var times := s.latch_times()
-				for slot in [1,2]:
+				var plan := s.latch_plan()
+				var times := plan.times
+				var weighted := site>0 and stage==(0 if site%2 else 1) and site!=2
+				assert((plan.weight>=0)==weighted)
+				if not weighted: assert(not s.latch(3) and not s.latch(4))
+				for slot in range(1,5 if weighted else 3):
 					var trial = s.simulation_copy()
 					var eta := times[slot-1]
 					assert(trial.latch(slot)==is_finite(eta))
@@ -202,13 +207,34 @@ func check_latches():
 						continue
 					trial.advance_offline(eta-.002)
 					assert(trial.north_site==site and trial.north[site]==stage+1)
+					assert(N.balanced(trial,site)==(slot>2))
+					if slot>2: weights += 1
 					trial.advance(.004)
 					assert(trial.north_site<0 and trial.north[site]==stage+2)
 					checked += 1
+				if site==5 and not stage and not fast:
+					var ship = s.simulation_copy()
+					ship.freight[3] = {"cart":0,"departure":s.shafts[4],"arrival":s.shafts[4]+.05}
+					assert(not ship.delivered(3) and ship.latch_plan().weight==0)
+					assert(ship.latch(3) and s.latch(3))
+					var dt := s.north_seconds(1)+.01
+					ship.advance_offline(dt)
+					s.advance_offline(dt)
+					assert(ship.delivered(3) and N.balanced(ship,5) and N.balanced(s,5))
+					assert(absf(ship.brass-s.brass-N.weight_cost(5))<.01)
+				if site==1 and not stage and not fast:
+					s.north_left = .1
+					s.brass = N.stage_price(1,1)
+					assert(s.latch_plan().shortfall>0 and s.latch(1) and not s.latch(4) and s.latched_slot==1)
+					s.brass += 50000
+					assert(s.latch(4))
+					s.brass -= 50000
+					s.advance(.5)
+					assert(s.north[1]==1 and s.north_site<0 and not N.balanced(s,1) and s.brass>=N.stage_price(1,1))
 				if site==0 and not stage and not fast:
 					s.north_left = .1
 					s.brass = 0.
-					var eta := s.latch_times().x
+					var eta := s.latch_plan().times.x
 					assert(s.latch(1))
 					s.advance(.5)
 					assert(s.north_site==0 and s.north[0]==1 and s.north_left==0 and not s.latched_slot)
@@ -216,7 +242,8 @@ func check_latches():
 					assert(s.north_left>0)
 					s.advance(.004)
 					assert(s.north[0]==2)
-	assert(stalls and checked)
+	assert(stalls and checked and weights)
+	print("Weighted handoffs ",weights)
 	print("Latch routes ",checked," complete, ",stalls," blocked")
 
 func _initialize():

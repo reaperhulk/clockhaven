@@ -3537,6 +3537,12 @@ func _process(delta):
 		play_sound(FINISH)
 		hud.notify("Northreach   •   Lift complete   [K]")
 		save()
+	if queued>2 and prior_lift>=0 and state.north_site<0 and not state.North.balanced(state,prior_lift):
+		var missed: String = state.North.NAMES[prior_lift]+"   •   Weight skipped   •   Check brass and refit"
+		if north.browsing:
+			north.hint = missed
+			north.hint_age = 4.
+		else: hud.notify(missed)
 	if approaching_seat and delta<=0.25 and not state.levels[0] and island.deck_engaged(state):
 		play_sound(COUPLING,-7.,screen_point(island.deck_pinion.global_position).x)
 	race_sound.tick(self,island.motion-prior_motion,delta)
