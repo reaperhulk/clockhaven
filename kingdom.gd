@@ -883,9 +883,24 @@ func order_price() -> int:
 	if workshop_order>=0: return cost(workshop_order)
 	return PROJECT_COSTS[order-1][projects[order-1]] if order else 0
 
+# A sequencing cam rides on the working drum. Its removal at the
+# completion angle releases the normal brass order, including offline.
+func queued_after() -> int:
+	if order not in [3,4]: return 0
+	var active := 7-order
+	return active if jobs.has(active+3) and jobs[active+3].get("release_order",false) else 0
+
+func stage_after(region: int,slot: int) -> bool:
+	if region not in [3,4] or planned_job()>=0 or jobs.size()!=1: return false
+	var active := 7-region
+	if not jobs.has(active+3) or not couplings[active-1] or not stage(region,slot): return false
+	jobs[active+3].release_order = true
+	return true
+
 func stage(region: int, slot: int) -> bool:
 	if region < 1 or region > 5 or not region_open(region) or complete(region): return false
 	if jobs.has(region+3) or slot not in [1,2]: return false
+	if queued_after(): jobs[10-order].erase("release_order")
 	if order!=region and payment_shift: shift(false)
 	workshop_order = -1
 	if test_slot: test_clutch(0)
@@ -907,6 +922,7 @@ func toggle_payment(region: int) -> bool:
 	return true
 
 func cancel_order():
+	if queued_after(): jobs[10-order].erase("release_order")
 	if payment_shift: shift(false)
 	payment_shift = false
 	workshop_order = -1
@@ -1660,6 +1676,7 @@ class Overlap:
 class StageQuote:
 	var north_shift := North.Shift.NONE
 	var overlap: Overlap
+	var queue_blocked := false
 	var funding_target := INF
 	var shaft_target := INF
 	var parts := 0
@@ -2210,7 +2227,9 @@ func compare_overlap(region: int, result: Comparison):
 	if not jobs.has(id) or not couplings[active-1]: return
 	var solo = simulation_copy()
 	var alone := lift_path(solo,id).finish
-	if not is_finite(alone): return
+	if not is_finite(alone):
+		for path in result.paths[0]: path.queue_blocked = true
+		return
 	var saving := waiting_for_brass(region)
 	if saving and result.funding.x>=alone: return
 	var stalled := false
@@ -2329,7 +2348,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 	var r := ratio(drive)
 	while seconds > 0:
 		if north_site>=0 and north_left==0: North.fund(self)
-		var price := float(order_price()) if planned_job()>=0 else INF
+		var price := float(order_price()) if planned_job()>=0 and not queued_after() else INF
 		if watch==WATCH_FUNDING: price = minf(price,estimate.funding_target)
 		if brass >= price-1e-7:
 			if watch==WATCH_FUNDING:

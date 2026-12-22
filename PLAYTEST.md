@@ -207,6 +207,8 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Roof drives.** At 25% of the Windmill or Orrery lift, face the copper shaft at the front of the district. Try pulling its small gear counterclockwise, reverse a little, then let go. Can you tell which part the motor picks up again? Compare the effort with turning the large teal ring clockwise. Which would you reach for first?
 
+**Share or wait.** Start the Floodgates and stay in Overview. Can you arrange for Sky docks to start only after the Floodgates finish? Before releasing the pair, predict which route finishes both sooner. Try canceling and changing your mind. Later, when a shared load would stall, can you find a way to finish both without returning to the map? Did the timing and brass charges match your expectations?
+
 **Choose a bridge.** After the Bell, try to start a lift from Overview without zooming in. Which side gives you more torque? Which gives more income? Hover over the hub and compare the two finish times. Does the advice for two lifts make sense if a faster first lift leaves you short of brass for the second?
 
 **Launch the Trade fleet.** Keep Reduction engaged. Flick the teal mast, then release and pull it steadily until the first balloon fills. Can you tell when the clutch slips? Where do you reach next? Does the change from mast to rail feel natural?

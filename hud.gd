@@ -666,19 +666,33 @@ func map_option(id: int, slot: int) -> int:
 	if game.map_reduction(id) and bridge_part(game.pointer,id)==2: return 2
 	return slot
 
+func serial_finish(slot: int) -> float:
+	var path = lift_paths[0][slot-1]
+	if path.queue_blocked: return INF
+	# If payment is later than the first finish, both routes coincide.
+	return path.overlap.serial if path.overlap else path.finish
+
 func map_connection(id: int, slot: int):
 	var line = game.island.districts.lines[id]
 	var hub: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
 	var end: Vector2 = hub if slot and game.spare_pair else game.pointer
 	var candidate: int = map_option(id,slot)
 	var tint := CORAL if candidate and not is_finite(map_finish(candidate-1)) else MINT
+	var active: int = game.queue_bridge()
+	if active and game.queue_drop(game.pointer):
+		var working = game.island.districts.lines[active]
+		end = game.screen_point(working.origin+Vector3.UP*working.GRIP_Y)
+		tint = GOLD if is_finite(serial_finish(candidate)) else CORAL
 	for i in 2:
 		var path := pair_outline(line,i)
 		draw_polyline(path,INK,4,true)
 		var color := GOLD
 		if game.map_reduction(id): color = MINT if is_finite(lift_paths[0][i].finish) else CORAL
 		draw_polyline(path,tint if i+1==candidate else color,2,true)
-	if lift_paths[0][0].overlap:
+	if active and not slot:
+		shared_hub(game.island.districts.lines[active],GOLD if is_finite(serial_finish(candidate)) else CORAL)
+		shared_hub(line,MINT if is_finite(map_finish(candidate-1)) else CORAL)
+	elif lift_paths[0][0].overlap:
 		var other = game.island.districts.lines[7-id]
 		shared_hub(other,tint)
 		shared_hub(line,tint if slot else GOLD)
@@ -688,6 +702,25 @@ func map_connection(id: int, slot: int):
 		draw_line(game.start,end,INK,5,true)
 		draw_dashed_line(game.start,end,tint,2,6,true,true)
 		ring(end,7,tint)
+	if active:
+		var other = game.island.districts.lines[active]
+		var remote: Vector2 = game.screen_point(other.origin+Vector3.UP*other.GRIP_Y)
+		# Keep both times visible while crossing a hub. At grazing angles
+		# the two labels can coincide, so leave the footer in charge.
+		if absf(remote.x-hub.x)>172 or absf(remote.y-hub.y)>90:
+			route_label(hub,"Together",map_finish(candidate-1),MINT)
+			route_label(remote,"Queue",serial_finish(candidate),GOLD)
+
+func route_label(hub: Vector2, action: String, finish: float, tint: Color):
+	var offset: float = 0.72*800/game.zoom+17
+	var pos := (hub-Vector2(80,offset+30)).round()
+	if pos.y<105: pos.y = hub.y+offset
+	if pos.x<4 or pos.x>1116 or pos.y>650: return
+	if not is_finite(finish): tint = CORAL
+	var eta := duration_text(finish) if is_finite(finish) else "Stall"
+	draw_line(hub+Vector2.UP*(offset-10)*signf(hub.y-pos.y),pos+Vector2(80,15),tint,2,true)
+	panel(pos.x,pos.y,160,30,INK,tint)
+	label(pos.x,pos.y+20,action+"  ·  "+eta,15,tint,false,160)
 
 # Track the enamel index on each input spindle. The surrounding
 # winding key has its own sleeve and may be completely stationary.
@@ -1551,7 +1584,9 @@ func overlap_tip(paths: Array, i: int, overview := false) -> String:
 			if overview: return "%s   •   X for Torque → %s" % [risk,PAIRS[best]]
 			return "%s   •   X Torque → %d %s   •   Both %s" % [risk,best+1,PAIRS[best],duration_text(torque)]
 		if is_finite(alternative) and alternative<=effect.serial: return risk+"   •   Fit "+PAIRS[1-i]+" instead"
-		if is_finite(effect.serial): return risk+"   •   Wait for the first lift"
+		if is_finite(effect.serial):
+			if overview and game.queue_bridge(): return risk+"   •   Queue at the other hub"
+			return risk+"   •   Wait for the first lift"
 		return risk+"   •   Check torque"
 	var delay: float = effect.together-effect.alone
 	var first := "%s %s %s" % [effect.project,duration_text(absf(delay)),"later" if delay>0 else "sooner"]
@@ -3367,7 +3402,10 @@ func world():
 						continue
 					var anchor: Vector3 = game.region_point(i)
 					anchor.y = game.Districts.location(i).y+0.74 + s.projects[i-1]*0.77
-					pin(anchor,job_status(i+3) if s.jobs.has(i+3) else (s.REGIONS[i]+"  ·  Planned" if s.order==i else s.REGIONS[i]),"visit"+str(i),true,
+					var title: String = s.REGIONS[i]
+					if s.jobs.has(i+3): title = job_status(i+3)
+					elif s.order==i: title += "  ·  Queued" if s.queued_after() else "  ·  Planned"
+					pin(anchor,title,"visit"+str(i),true,
 						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) else 0.0,false,i if s.jobs.has(i+3) else 0,
 						branch_gain(s,i) if choosing and i in [3,4] else "")
 			preview_workshop(s)
@@ -4132,6 +4170,22 @@ func world():
 				goal += "   •   "+str(s.PROJECT_COSTS[id-1][game.map_project])+" brass"
 			elif drop: goal += "   •   Release to plan" if s.waiting_for_brass(id) else "   •   Release to fit"
 			elif option: goal += "   •   Drag to hub"
+			if game.queue_bridge() and not drop:
+				var serial := serial_finish(option)
+				var first: String = s.job_name(10-id)
+				if game.queue_drop(game.pointer):
+					goal = "Release to queue %s after %s"%[s.job_name(id+3),first]
+					var result := "Both in "+duration_text(serial) if is_finite(serial) else "Stall   •   Check torque"
+					var shared = lift_paths[0][option-1].overlap
+					if shared and shared.torque_finish+30<minf(serial,map_finish(option-1)):
+						result = "X then Together in "+duration_text(shared.torque_finish)
+					elif is_finite(serial) and not is_finite(map_finish(option-1)):
+						result += "   •   Avoids stall"
+					help = "%s   •   %d brass at start   •   %s"%[PAIRS[option-1],s.PROJECT_COSTS[id-1][game.map_project],result]
+					help_tint = GOLD if is_finite(serial) else CORAL
+				else:
+					goal = "%s   •   %s"%[s.job_name(id+3),PAIRS[option-1]]
+					help = "Near hub to fit   •   Other hub to queue after "+first
 		elif option and option==s.couplings[id-1]: goal += "   •   Already fitted"
 		elif drop: goal += "   •   Release to fit"
 		elif option: goal += "   •   Drag to hub"
@@ -4203,6 +4257,16 @@ func world():
 		else:
 			goal += "   %d%%"%(s.North.fraction(s,site)*100)
 			if s.steady_speed(s.drive)==0: help = "Stalled   •   K to shift the northern gears"
+	if game.region and game.region==s.order and s.queued_after() and not game.dragging and not game.inspecting:
+		goal = "%s queued after %s   •   %d brass at start"%[s.job_name(s.order+3),s.job_name(10-s.order),s.order_price()]
+		if not game.rim_ready() and not game.dial_ready(): help = "Return to Overview to watch both bridges   •   [0] Cancel"
+	if not game.region and not game.dragging and not game.inspecting and not game.ledger and live in [6,7] and not s.overloaded():
+		var next := 10-live
+		if s.queued_after():
+			goal = "%s   →   %s   •   %s"%[job_status(live),s.job_name(s.order+3),PAIRS[s.ordered_slot-1]]
+			help = "Queued   •   %d brass at start   •   [0] Cancel"%s.order_price()
+		elif game.map_buildable(next):
+			help = "Drag a pair to its hub to fit or the working hub to queue"
 	if game.panning or game.orbiting() or aiming_pivot():
 		goal = "Shift + click to set the orbit pivot"
 		help = "Shift + drag or right-drag to pan   •   R to reset"
@@ -4327,6 +4391,7 @@ func branch_status(i: int) -> String:
 		if game.turning_rim==i and not s.couplings[i-1]: verb = "By hand"
 		return "%s  %d%%" % [verb,floori(100*s.progress(i+3)+0.000001)]
 	var price: int = s.PROJECT_COSTS[i-1][s.projects[i-1]]
+	if s.order==i and s.queued_after(): return "After "+s.job_name(10-i)
 	if s.order==i: return "Planned  ·  %d left" % maxi(0,ceili(price-s.brass))
 	var ready: bool = s.brass>=price
 	var other := 7-i # Tideforge (3) and Cloudspire (4) share the main drive.

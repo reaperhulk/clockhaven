@@ -1969,13 +1969,31 @@ func map_drop(p: Vector2) -> int:
 	if spare_pair: slot = spare_pair if part==0 else 0
 	return 0 if map_project<0 and slot==state.couplings[connected_drag-1] else slot
 
+func queue_bridge() -> int:
+	if region or map_project<0 or not spare_pair or connected_drag not in [3,4]: return 0
+	var active := 7-connected_drag
+	if not state.jobs.has(active+3) or not map_ready(connected_drag): return 0
+	return active
+
+func queue_drop(p: Vector2) -> bool:
+	var active := queue_bridge()
+	if not active or p.distance_to(start)<9 or not Rect2(0,105,1280,599).has_point(p): return false
+	# Keep the local fitting in charge when a shallow view overlaps hubs.
+	return hud.bridge_part(p,connected_drag)<0 and hud.bridge_part(p,active)==0
+
 func release_map_pair(p: Vector2):
 	var id := connected_drag
 	var tap := not moved and start.distance_to(p)<9
 	var slot := map_drop(p)
 	var project := map_project
+	var queued := not tap and queue_drop(p) and state.stage_after(id,spare_pair)
 	abort_drag()
-	if tap: fly_to(id)
+	if queued:
+		island.sample_builds(state)
+		hud.notify(state.job_name(id+3)+" queued   •   No brass spent yet")
+		play_sound(LATCH)
+		save()
+	elif tap: fly_to(id)
 	elif slot and project>=0: fit_project(id,project,slot)
 	elif slot: fit_pair(id,slot)
 
@@ -3101,7 +3119,7 @@ func quote_shortfall(price: int):
 	hud.notify("Need %d more brass   •   %s" % [need,hint])
 
 func uncouple():
-	if (region and state.order == region) or (not region and state.workshop_order>=0):
+	if (region and state.order == region) or (not region and state.planned_job()>=0):
 		if seating>=0: abort_drag()
 		state.cancel_order()
 		island.sample_builds(state)
