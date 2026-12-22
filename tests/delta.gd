@@ -355,7 +355,26 @@ func follow(t):
 				if funded: assert(finished.passed and not finished.has("recovered"))
 				else: assert(finished.recovered==amount)
 				assert(not lost.fleet.delta.links[fresh.dst].has("cast"))
+			var recast := D.recast_site(s)
+			var prior: float = s.brass
+			if kind=="Cast" and recast>=0:
+				var trial = s.simulation_copy()
+				assert(not D.route_screen(trial,fresh.dst,fresh.src))
+				var unattended = s.simulation_copy()
+				unattended.advance_offline(300.)
+				assert(unattended.fleet.delta.links[fresh.src].recovered==owner.recovered)
+				assert(not unattended.fleet.delta.links[fresh.dst].has("cast"))
+				assert(not unattended.fleet.delta.links[fresh.src].has("recast"))
+				trial.brass = owner.recovered-1
+				assert(not D.route_screen(trial,fresh.src,fresh.dst))
+				trial = s.simulation_copy()
+				assert(D.refund(trial) and D.recast_site(trial)<0)
+				await t.capture("reinvest")
 			t.click(points[1],false,false)
+			if kind=="Cast" and recast>=0:
+				assert(owner.reinvested==D.price(owner.site)/5 and s.brass==prior-owner.reinvested)
+				assert(not D.route_screen(s,owner.site,recast) and not D.auxiliary(s))
+				moves.Reinvest = moves.get("Reinvest",0)+1
 			moves[kind] = moves.get(kind,0)+1
 			match kind:
 				"Pump": assert(D.doubled(s))
@@ -428,8 +447,8 @@ func follow(t):
 	if routing:
 		print("Guild route ",d.levels," | ",d.order)
 		await t.capture("restored")
-		assert(moves.Link==D.SIZE and moves.Latch>=1 and moves.Cast>=9)
-		assert(d.levels.min()>=9 and late<=1)
+		assert(moves.Link==D.SIZE and moves.Latch>=1 and moves.Cast>=11 and moves.Reinvest==1)
+		assert(d.levels.min()>=9 and late==0)
 		assert(t.elapsed-start<1300. and t.gaps.all(func(gap):return gap[0]<36.))
 		assert(d.links.values().filter(func(job):return job.has("cast")).size()==moves.Cast)
 		t.key(KEY_V)
@@ -447,7 +466,7 @@ func follow(t):
 	assert(moves.Gate==1 and moves.Crew==1 and moves.Cast>=6 and moves.Queue>=24)
 	assert(d.links.values().filter(func(job):return job.has("cast")).size()==moves.Cast)
 	print("Castings across screen fill ",caught)
-	assert(caught>0 and late<=5 and absf(t.elapsed-start-1334.5)<12.)
+	assert(caught>0 and late==0 and moves.Reinvest==2 and absf(t.elapsed-start-1309.7)<12.)
 	for gap in t.gaps: assert(gap[0]<50.)
 	assert(t.elapsed-t.released<50.)
 	t.key(KEY_ESCAPE)

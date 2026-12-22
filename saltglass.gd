@@ -780,6 +780,7 @@ func board(h,s,d):
 	var chosen := held if held in range(37) else source
 	var active: int = d.queue[0].site if d.queue else -1
 	var relief := active>=0 and D.progress(s)>=.15
+	var recast := D.recast_site(s) if target<0 else -1
 	var pour := target<0 and D.casting(s)
 	for j in d.queue.size():
 		var job: Dictionary = d.queue[j]
@@ -792,7 +793,7 @@ func board(h,s,d):
 				h.label(p.x-22,p.y+5,"−20%",13,h.MINT,true,44)
 			else:
 				h.label(p.x-20,p.y+6,str(j),19,h.GOLD,true,40)
-				if pour:
+				if pour or recast==job.site:
 					h.ring(p,22,h.MINT)
 					if d.queue[0].get("mould",-1)==job.site:
 						var front: Dictionary = d.queue[0]
@@ -1054,6 +1055,10 @@ func overlay(h) -> Array:
 		if j.has("recovered") and target<0:
 			var action := "Crew recovered" if j.has("automatic") else "Recovered"
 			help = "%s %s brass   •   Finish at 1×"%[action,h.amount(j.recovered)]
+		if target<0 and j.has("reinvested"):
+			help = "Refund cast into parts   •   20% fewer turns on the queued station"
+		if target<0 and held==j.site and D.recast_site(s)>=0:
+			help = "Release on teal to spend the %s refund   •   Elsewhere to keep it"%h.amount(j.recovered)
 		if v.z<=0: help = "Stalled   •   Select 24 → 40 and press 1"
 		if target<0 and D.auxiliary(s):
 			var quote := D.preview(s)

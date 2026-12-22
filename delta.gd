@@ -163,7 +163,8 @@ static func refund(s) -> bool:
 	if not active(s) or s.fleet.delta.queue.size()<2: return false
 	var queue: Array = s.fleet.delta.queue
 	var site: int = queue.pop_back().site
-	if queue[0].get("mould",-1)==site: queue[0].erase("mould")
+	for key in ["mould","recast"]:
+		if queue[0].get(key,-1)==site: queue[0].erase(key)
 	s.brass += price(site)
 	return true
 
@@ -179,7 +180,9 @@ static func load_at(s) -> float:
 # Opening the bypass leaves the yoke coupled but recirculates its water.
 # With the bypass closed both pumps work against the same head.
 static func auxiliary(s) -> bool:
-	return active(s) and not s.fleet.delta.queue.front().help.is_empty() and not s.fleet.delta.queue.front().has("recovered")
+	if not active(s): return false
+	var job: Dictionary = s.fleet.delta.queue.front()
+	return not job.help.is_empty() and not job.has("recovered") and not job.has("reinvested")
 
 static func doubled(s) -> bool:
 	return auxiliary(s) and s.fleet.delta.queue.front().get("boost",false)
@@ -317,7 +320,25 @@ static func mould(s,i: int) -> Dictionary:
 		if q[k].site==i and not q[k].has("cast"): return q[k]
 	return {}
 
+# A queued mould can outlast the crew's collection by a few turns.
+# Reinvest only its own refund, without reopening the bypass.
+static func recast_site(s) -> int:
+	if not active(s): return -1
+	var j: Dictionary = s.fleet.delta.queue.front()
+	if not j.has("recast") or not j.has("recovered") or j.recovered>s.brass: return -1
+	return j.recast if mould(s,j.recast) else -1
+
 static func route_screen(s,source: int,site: int) -> bool:
+	if site>=0 and site==recast_site(s):
+		var owner: Dictionary = s.fleet.delta.queue.front()
+		if owner.site!=source: return false
+		s.brass -= owner.recovered
+		owner.reinvested = owner.recovered
+		owner.erase("recovered")
+		owner.erase("recast")
+		owner.spent = site
+		mould(s,site).cast = source
+		return true
 	if not casting(s): return false
 	var job: Dictionary = s.fleet.delta.queue[0]
 	if source!=job.site or not mould(s,site): return false
@@ -479,8 +500,12 @@ static func collect(s):
 			target.cast = job.site
 			job.spent = target.site
 			return
+	var queue: Array = s.fleet.delta.queue
+	var slot := preferred_slot(queue)
+	var offer := slot>0 and not prefer_brass(s,queue[slot].site)
 	if unfunded(s)>0. and recover(s,job.site,job.outlet):
 		job.automatic = true
+		if offer: job.recast = queue[slot].site
 	else:
 		job.passed = true
 
@@ -558,6 +583,10 @@ static func cue(s) -> Dictionary:
 				var saved := ceili(distance/now)-ceili(distance/twin)
 				if saved>0:
 					return {"kind":"Pump","action":"Tap 2× on the connecting shaft","effect":"Save about %d s at this load"%saved}
+		var late := recast_site(s)
+		if late>=0:
+			return {"kind":"Cast","src":j.site,"dst":late,"action":"Drag gold to teal to cast",
+				"effect":"Use %.1fM refund for −20%% turns"%(j.recovered/1000000.)}
 		if d.queue.size()>1 and not j.has("mould") and casting(s):
 			var slot := preferred_slot(d.queue)
 			if slot>0 and not prefer_brass(s,d.queue[slot].site):
@@ -572,6 +601,7 @@ static func cue(s) -> Dictionary:
 static func finish(s):
 	var d: Dictionary = s.fleet.delta
 	var job: Dictionary = d.queue.pop_front()
+	job.erase("recast")
 	d.links[job.site] = job
 	d.order.append(job.site)
 	d.levels[job.rank] += 1

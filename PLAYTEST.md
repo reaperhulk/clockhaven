@@ -76,6 +76,8 @@ Open **Display → Choose chapter**, select a card and choose **Start here**. Ea
 - At **Skyway**, choose a wheel for the shortest crossing, then one for long-term income. Try each output. When did you start earning, and where could you open the shops you skipped?
 - Launch solo at **Skyway**. Try to call two ships in one gesture. Before release, what do you expect the load and time remaining to be? Cancel and check the load. Try all three ships again after training the harness.
 - At **Skyway**, try to launch the wheel with all three ships. Which part of the card did you reach for first? Let the first lift finish before touching the balloons. Can you teach the crew at the pier? What tells you which launches will use the harness?
+- When the screen crew collects brass before your casting drag, what does the highlighted slot cost? Can you keep the refund instead?
+- Light the first amber beacon. Which bed can you use it on, and how much does it help? After the next beacon, try previewing a pin transfer and cancelling.
 - In **Prism Fjord**, compare a busy matching bed with an idle one. What do you expect the timer to measure? Move a partly polished facet and check what you keep. Can you unlock automatic cooling, tell where the water goes and take control again?
 - After the fourth beacon, find the powered bed. Try a different colour on it and compare the forecast with the matching bed. Which would you choose? When you light the next beacon, can you tell where the power went?
 - In **Heliograph**, preview a reflection and cancel it. Compare copper with foil for a solved path. With both slots full, reserve foil and cancel it. Did you keep the solution and recover the brass? After eight prints, reserve again and watch the press. What changed?

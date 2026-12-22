@@ -227,7 +227,44 @@ static func toggle(s) -> bool:
 	if active(s): s.Honey.tune(s)
 	return true
 
-static func advice(s) -> Array:
+# Prefer a matching pulse on the longest remaining cut. If no ready
+# glass matches, compare inlet loads including any automatic coolant move.
+static func pulse(s) -> Dictionary:
+	if not active(s) or not count(s): return {}
+	var lamps := [-1,-1,-1]
+	var first := -1
+	for j in count(s):
+		if not available(s,j): continue
+		if first<0: first = j
+		if lamps[j%3]<0: lamps[j%3] = j
+	if first<0: return {}
+	var f: Dictionary = s.fleet.prism
+	var best := {}
+	for k in 3:
+		if not ready(s,k): continue
+		var i: int = f.beds[k][0]
+		var lamp: int = lamps[kind(s,i)]
+		var match_light := lamp>=0
+		if best.get("quick",false) and not match_light: continue
+		var saving := 0.
+		var effect := ""
+		if match_light:
+			saving = turns(s,k,i)*(1.-progress(s,i))*.62
+			effect = "Save %.1f bed turns"%saving
+		else:
+			lamp = first
+			var wet := heaviest(s,k,.3) if automatic(s) else int(f.water)
+			saving = load_at(s)
+			for b in 3:
+				if f.beds[b]:
+					saving -= dry_load(s,b,f.beds[b][0])*(.3 if b==k else 1.)*(.53 if b==wet else 1.)
+			effect = "Save %.1f N·m at the inlet"%saving
+		if best and best.quick==match_light and best.saving>=saving: continue
+		best = {"bed":k,"lamp":lamp,"quick":match_light,"saving":saving,
+			"action":"Drag %s light to %s bed"%[GLASS[lamp%3],GLASS[k]],"effect":effect}
+	return best
+
+static func advice(s,beam = null) -> Array:
 	if not s.fleet.has("prism") or count(s)>=TOTAL: return []
 	var f: Dictionary = s.fleet.prism
 	if cooled(s)==3 and not f.has("auto_cool"):
@@ -242,6 +279,23 @@ static func advice(s) -> Array:
 				return ["Tap "+GLASS[k]+" for coolant","Save %.1f N·m at the inlet"%(saving*.47)]
 	if spare(s)>0:
 		return ["Fit a pin to Turns or Load","−9% turns or −11% polishing torque"]
+	if beam==null: beam = pulse(s)
+	if beam: return [beam.action,beam.effect]
+	if count(s)==0 and not active(s):
+		if f.cut.has(0): return ["Return amber to its bed","Keep the polish already earned"]
+		if s.brass<price(s,0): return ["Save 3M brass for amber","The first lens powers a beacon"]
+		return ["Drag the amber blank to the amber bed","Light your first beacon"]
+	if count(s)==1 and not active(s):
+		# The second lens introduces parallel beds. The first beacon
+		# often lights before both blanks are affordable.
+		for i in size(s):
+			if f.cut.has(i) and f.cut[i]<1.: return ["Return lifted glass to a bed","Your polish is preserved"]
+		for i in size(s):
+			if f.cut.has(i): continue
+			var name: String = GLASS[kind(s,i)]
+			if s.brass<price(s,i): return ["Save %dM brass for %s"%[price(s,i)/1000000,name],"Light the second beacon to earn a pin"]
+			var tip := "Use separate beds to polish both at once" if f.cut.is_empty() else "Finish the second lens to earn a pin"
+			return ["Fit %s on its matching bed"%name,tip]
 	return []
 
 static func cool(s,k: int) -> bool:
@@ -251,14 +305,20 @@ static func cool(s,k: int) -> bool:
 	s.Honey.tune(s)
 	return true
 
-static func spec(s,k: int) -> bool:
-	if not s.fleet.has("prism") or k not in range(2): return false
-	var pins: Array = s.fleet.prism.pins
+static func pin_plan(s,k: int) -> Array:
+	if not s.fleet.has("prism") or k not in range(2) or count(s)>=TOTAL: return []
+	var pins: Array = s.fleet.prism.pins.duplicate()
 	var from := 1-k
-	if pins[k]>=3 or (not spare(s) and pins[from]==0): return false
-	if active(s): settle(s)
+	if pins[k]>=3 or (not spare(s) and pins[from]==0): return []
 	if not spare(s): pins[from] -= 1
 	pins[k] += 1
+	return pins
+
+static func spec(s,k: int) -> bool:
+	var pins := pin_plan(s,k)
+	if not pins: return false
+	if active(s): settle(s)
+	s.fleet.prism.pins = pins
 	if active(s): plan(s)
 	return true
 

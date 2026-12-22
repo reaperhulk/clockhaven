@@ -278,7 +278,7 @@ func light_at(game,p: Vector2) -> int:
 			which = j
 	return which
 
-func guide(h,s) -> String:
+func guide(h,s,beam: Dictionary) -> String:
 	if not P.active(s) or not P.count(s): return ""
 	var g = h.game
 	var choices := []
@@ -305,6 +305,16 @@ func guide(h,s) -> String:
 	for j in choices:
 		var center := lamp_point(g,j)
 		h.ring(center,23,GLASS[j%3])
+	if held<0 and beam:
+		var a := lamp_point(g,beam.lamp)
+		var b := point(g,beam.bed)
+		var from := a.move_toward(b,24.)
+		var to := b.move_toward(a,53.)
+		var tint: Color = GLASS[beam.lamp%3]
+		h.ring(a,28,tint)
+		if a.distance_to(b)>92.:
+			g.north.arrow(h,from,to,tint,false)
+			h.draw_circle(from.lerp(to,fposmod(float(g.island.time)*.8,1.)),4,h.WHITE)
 	if held in range(60,72):
 		return "Match the glass for fewer turns   •   Another colour eases torque"
 	return "Drag a lit beacon to a ringed bed   •   One pulse per beacon per lens"
@@ -421,8 +431,9 @@ func press(game,p: Vector2) -> bool:
 		return true
 	for i in P.size(game.state):
 		if card(i).has_point(p): held = i
-	for k in 2:
-		if pin(k).has_point(p): held = 20+k
+	if stage>=2 and stage<P.TOTAL:
+		for k in 2:
+			if pin(k).has_point(p): held = 20+k
 	for k in 4:
 		if game.north.organ.button(4+k).has_point(p): held = 30+k
 	if P.active(game.state):
@@ -577,6 +588,50 @@ func finishing_guide(h,s) -> String:
 		h.draw_circle(p+Vector2.DOWN*38.,6,h.WHITE)
 	return "Sweep rim from white dot   •   Gold saves turns   •   Teal eases load" if offered else ""
 
+func lesson(h,s):
+	var f: Dictionary = s.fleet.prism
+	var first: bool = f.lit==0
+	var headline := "Light the amber beacon"
+	var lines := ["Match glass to its bed for fewer turns.","This beacon will help cut the next lens."]
+	if first and not P.active(s) and held<0:
+		h.ring(point(h.game,0),53,h.GOLD)
+	if first and P.active(s):
+		headline = "Shape the first lens"
+		var k := P.location(s,0)
+		lines = ["Tap the bed to cool it and ease the load.","At 45%, sweep from the white dot."]
+		if f.water==k: lines[0] = "Coolant cuts this load by 47%."
+		if P.finish_mode(s,0): lines[1] = "The finished lens will power a beacon."
+	if not first:
+		headline = "Amber beacon lit"
+		lines = ["At 20%, drag its light to Beryl or Iris.","A different colour cuts facet load by 70%."]
+		if P.available(s,0):
+			h.ring(lamp_point(h.game,0),27,GLASS[0])
+		else:
+			lines = ["Pulse used   •   Recharges on the next lens.","Matching light saves 62% of remaining turns."]
+	h.label(815,339,headline,20,h.GOLD,true)
+	for k in 2: h.label(815,375+29*k,lines[k],17,h.WHITE)
+	for k in 2: h.panel(815+k*201,480,191,6,h.GOLD if k<f.lit else h.EDGE,h.EDGE,3)
+	h.label(815,516,"First pin   •   %d / 2 beacons"%f.lit,17,h.MINT)
+
+func pin_rack(h,s,info: String):
+	var f: Dictionary = s.fleet.prism
+	var plan := P.pin_plan(s,held-20) if stage==f.lit else []
+	if held in [20,21]:
+		if not plan: info = "No pin available for this slot"
+		else: info = "Release to fit   •   Slide away to cancel"
+	h.label(815,460,info,17,h.FAINT)
+	for k in 2:
+		var r := pin(k)
+		var step := 9 if k==0 else 11
+		var label := "Turns" if k==0 else "Load"
+		var value: int = f.pins[k]*step
+		label += "   −%d%%"%value if value else "   0%"
+		if plan and plan[k]!=f.pins[k]:
+			label += " → −%d%%"%(plan[k]*step) if plan[k] else " → 0%"
+		var tint: Color = h.MINT if held==20+k else (h.GOLD if P.spare(s)>0 else h.EDGE)
+		h.panel(r.position.x,r.position.y,194,46,h.PANEL,tint,11)
+		h.label(r.position.x,508,label,16 if plan else 18,h.WHITE,false,194)
+
 func overlay(h) -> Array:
 	var game = h.game
 	var s = game.state
@@ -647,15 +702,14 @@ func overlay(h) -> Array:
 			if slot==0 and rpm>.1:
 				var seconds := ceili(60.*P.turns(s,k,i)*(1.-done)/(rpm*P.ratio(s,k)))
 				label += "   ~%ds"%seconds
-		h.panel(x,y,194,65,h.PANEL,h.GOLD if held==i else h.EDGE,12)
+		var highlight: bool = held==i or (not f.lit and k<0 and held<0)
+		h.panel(x,y,194,65,h.PANEL,h.GOLD if highlight else h.EDGE,12)
 		h.label(x+14,y+25,"%d   %s"%[i+1,P.GLASS[kind]],18,GLASS[kind],true)
 		var mode := P.finish_mode(s,i)
 		if mode and done<1.: h.label(x+119,y+25,"Deep" if mode>0 else "Light",15,h.GOLD if mode>0 else h.MINT)
 		h.label(x+14,y+50,label,16,h.MINT if done==1. else h.WHITE)
 	if f.lit<2:
-		h.label(815,366,"Match the bed to save turns.",18,h.WHITE)
-		h.label(815,396,"Cool a facet on 3 lenses for Auto cool.",17,h.MINT)
-		h.label(815,426,"At 45%, sweep the rim to finish faster.",17,h.GOLD)
+		lesson(h,s)
 	if f.lit==2:
 		h.label(815,392,"Next beacon adds a slot to each bed.",17,h.MINT)
 	if f.lit>=P.TOTAL:
@@ -666,12 +720,13 @@ func overlay(h) -> Array:
 		tip = "Select a bed and press V to inspect the drive"
 	elif P.active(s):
 		tip = ("Tap a bed to take over cooling" if P.automatic(s) else "Tap a bed to cool it") + "   •   Drag a card to move it   •   V to inspect"
+	var beam := P.pulse(s) if held<0 else {}
 	if held<0 or held in range(60,72):
-		var prompt := guide(h,s)
+		var prompt := guide(h,s,beam)
 		if prompt: tip = prompt
 	var rim_tip := finishing_guide(h,s)
 	if rim_tip: tip = rim_tip
-	var info := "First pin at two beacons"
+	var info := ""
 	if f.lit>=2:
 		info = "Tap a bonus to transfer a pin" if not P.spare(s) else "Fit a pin   •   Choose Turns or Load"
 	if comparing:
@@ -680,18 +735,18 @@ func overlay(h) -> Array:
 			info = "Powered cut   •   −25% turns, +35% load"
 	if held in range(80,83) and not off_rim:
 		info = "Current drive   •   Torque needed / available"
-	h.label(815,460,info,17,h.FAINT)
-	for k in 2:
-		var r := pin(k)
-		h.panel(r.position.x,r.position.y,194,46,h.PANEL,h.EDGE,11)
-		h.label(r.position.x,508,["Turns   %d × 9%%"%f.pins[0],"Load   %d × 11%%"%f.pins[1]][k],18,h.WHITE,false,194)
+	if f.lit>=2 and f.lit<P.TOTAL: pin_rack(h,s,info)
+	elif info and f.lit<2: h.label(815,460,info,17,h.FAINT)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	if P.active(s) and v.z<=0.: tip = "Stalled   •   Choose 24 → 40 and press 1 or lift a facet"
+	if held in [20,21] and stage==f.lit:
+		title = "Polishing pins   •   Preview"
+		tip = "Turns shorten the cut   •   Load eases torque across all three beds"
 	if held<0 and f.lit<P.TOTAL:
-		var advice := P.advice(s)
+		var advice := P.advice(s,beam)
 		if advice and (not P.active(s) or v.z>0.):
 			tip = advice[0]+"   •   "+advice[1]
-		if Time.get_ticks_msec()<until: tip = feedback
+		if stage==f.lit and Time.get_ticks_msec()<until: tip = feedback
 	var preview := aim>=0 and times.size()==3 and drives[aim]!=Vector3.ZERO
 	if preview: v = drives[aim]
 	var drive_name := "On drop" if preview else "Drive"

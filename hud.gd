@@ -5240,7 +5240,8 @@ func controls_menu():
 				["Tap card","Lift without losing work"],
 				["Beam at 20%","Drag beacon to glass"],
 				["Rim at 45%","Clockwise for fewer turns"],
-				["Reverse","Ease torque instead"]])
+				["Reverse","Ease torque instead"],
+				["Hold a pin bonus","Preview • slide off to cancel"]])
 		elif game.north.coast.inside:
 			control_section(670,175,"Saltglass Delta   [D]",[
 				["Tap a guild","Plan a route • tap to clear"],

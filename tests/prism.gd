@@ -297,6 +297,7 @@ func play(t):
 	for k in 3: assert(Rect2(65,166,670,400).has_point(b.point(g,k)))
 	t.key(KEY_F1)
 	await t.capture("prism-help")
+	t.check_controls("Prism Fjord   [L]")
 	t.key(KEY_ESCAPE)
 	await t.capture("fjord")
 	variations(s)
@@ -320,12 +321,26 @@ func play(t):
 			t.pull(button,button)
 			assert(P.automatic(s))
 			record(t)
+		if check and n==1:
+			var waiting = s.simulation_copy()
+			waiting.brass = 0
+			assert(P.advice(waiting)[0].contains("4M"))
+			waiting.brass = P.price(s,0)
+			assert(P.advice(waiting)[0].begins_with("Fit Beryl"))
+			await t.capture("first-light")
 		if P.spare(s):
 			# Prioritize speed until pressure requires a lighter cut.
 			var k: int = [1,0,1,0,0][n/2-1] if fast else int(f.pins[0]>=3)
 			if t.hands_on: k = [0,1,0,1,0][n/2-1]
-			t.pull(b.pin(k).get_center(),b.pin(k).get_center())
-			assert(not P.spare(s))
+			var plan := P.pin_plan(s,k)
+			var pin: Vector2 = b.pin(k).get_center()
+			if check and n==2:
+				t.click(pin,true,false)
+				await t.capture("pin-plan")
+				t.click(Vector2(780,446),false,false)
+				assert(P.spare(s)==1 and f.pins==[0,0])
+			t.pull(pin,pin)
+			assert(f.pins==plan and not P.spare(s))
 			record(t)
 		if check and n==4: old_lens(s)
 		if check and n==8: crowded(s)
@@ -408,6 +423,31 @@ func play(t):
 				for k in 3:
 					if not P.ready(s,k): continue
 					var piece: int = f.beds[k][0]
+					if check and f.get("light",{}).size()==n:
+						assert(not P.pulse(s))
+						break
+					if check:
+						var beam := P.pulse(s)
+						assert(beam and P.available(s,beam.lamp) and P.ready(s,beam.bed))
+						var trial = s.simulation_copy()
+						var id: int = f.beds[beam.bed][0]
+						var before := P.turns(s,beam.bed,id)
+						assert(P.focus(trial,beam.lamp,beam.bed))
+						var gain := P.load_at(s)-P.load_at(trial)
+						if beam.quick: gain = (before-P.turns(trial,beam.bed,id))*(1.-P.progress(s,id))
+						assert(gain>0. and is_equal_approx(gain,beam.saving))
+						if n==2 and not f.has("light"):
+							var plan := P.pin_plan(s,0)
+							var before_pins: Array = f.pins.duplicate()
+							var pin: Vector2 = b.pin(0).get_center()
+							t.click(pin,true,false)
+							await t.capture("transfer-preview")
+							assert(f.pins==before_pins and plan!=before_pins)
+							t.click(b.pin(1).get_center(),false,false)
+							assert(f.pins==before_pins)
+						if n in [1,2] and not f.has("light"):
+							assert(g.survey.goal(s,17,-1)==[beam.action,beam.effect])
+							await t.capture("pulse%d"%n)
 					var lamp := -1
 					for j in n:
 						if not P.available(s,j): continue
