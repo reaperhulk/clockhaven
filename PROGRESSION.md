@@ -653,9 +653,13 @@ Press **H** after the twelfth beacon. The beam enters from the left. Drag the go
 - The active route uses 18 foil sheets and focuses both beams in 8m56s. Pass `--skip-focus` after Godot’s `--` separator to leave the last two prints unattended for a total of 9m02s. The exploratory route uses hints and copper throughout and takes 11m52s. Each makes 96 mirror turns. These times assume the solution is known or a hint is followed. They exclude human puzzle-solving time.
 - The campaign independently checks ray directions and success conditions for all 13,660 mirror layouts. Set `HELIO_FILM` to an empty directory during the rendered active campaign to capture 240 frames of the last print at 3× speed and 30 fps.
 
-## Rimeworks
-
 From the same Orchard checkpoint with the press reset, 96 individual turns took 9:00 and 24 drawn paths took 9:01 in the scripted replay. The press runs during alignment. Adding reservations and heat brought drawing down to 7:56 with the same 18 foil purchases. The longest gap between actions fell from 29.65 to 24.70 seconds. These are simulated timings using known solutions. Reproduce the heated run with `godot --headless --script tests/focused_route.gd -- heliograph --press --draw --reserve --practice`.
+
+The eighth lamp can route spare heat once per reserved print after the eighth plate. **Now** saves 45% of the turns still to go. **Next** saves 20% of the following sheet’s full turns. Only the sheets already on the press qualify. Cancelling and replacing a reservation preserves the work and cannot grant another choice. A finishing pass changes the remaining work while keeping the current progress fraction, drive angle and gear ratios continuous.
+
+Append `--split` to the heated replay to choose the greater turn saving after one second. It chose Now 11 times and Next 3 times, finishing in 6:53. The 95th percentile gap between inputs fell from 20.2 to 13.2 seconds. The longest remaining gap was 20.2 seconds during the final two prints. Add `--consider` for four seconds to decide. The current sheet has less work left by then, so the replay chose Next 10 times and finished in 7:02. Both runs used 18 foil sheets.
+
+## Rimeworks
 
 During the final exposure the Heliograph extends the bed toward the Rimeworks. The bearings rise in sequence and the five 32-tooth gears seat at full pitch diameter. Each joint takes its phase from its predecessor, starting with the 112-tooth press wheel. Stopping the shaft holds both the deployment and the gear train. Once all the posts have risen, the renderer combines the bed and five posts into one mesh. The planetary clutch remains open until the final plate finishes.
 

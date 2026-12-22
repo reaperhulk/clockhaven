@@ -181,6 +181,47 @@ func prices(t,b,s):
 		a.advance(.10)
 		assert(not H.active(a) and H.count(a)==b.n+1)
 
+var routes := [0,0]
+
+func route_heat(t,b,s):
+	var f: Dictionary = s.fleet.helio
+	var plate: int = f.printed
+	var src: Vector2 = b.splitter(t.game)
+	for j in 2:
+		var r: Rect2 = b.split_label(t.game,j)
+		for i in 25: assert(not r.grow(27).has_point(b.point(t.game,i)))
+	t.wait_for_drive(4. if "--consider" in OS.get_cmdline_user_args() else t.decision)
+	var choice := H.NOW if H.savings(s,H.NOW)>=H.savings(s,H.NEXT) else H.NEXT
+	var dst: Vector2 = b.lens_point(t.game,choice-1)
+	assert(not H.split(s,plate+1,choice) and not H.split(s,plate,3))
+	assert(src.distance_to(dst)>60 and dst.distance_to(b.lens_point(t.game,2-choice))>60)
+	# Exercise cancellation without logging an extra player action.
+	assert(b.press(t.game,src))
+	b.release(t.game,src)
+	assert(H.can_split(s))
+	var h: Dictionary = s.fleet.hive
+	var stop: float = h.stop
+	var u := H.progress(s)
+	var turns := H.savings(s,choice)
+	var before: float = b.gears.back().rotation.y
+	t.click(src,true,false)
+	assert(b.held==b.DRAG_LIGHT)
+	t.move_to(dst)
+	if routes[choice-1]==0: await t.capture("split%d"%choice)
+	t.click(dst if plate%2 else b.split_label(t.game,choice-1).get_center(),false,false)
+	assert(f.split==choice and b.forks[choice-1].visible)
+	assert(is_equal_approx(H.progress(s),u) and b.gears.back().rotation.y==before)
+	assert(not H.split(s,plate,choice))
+	if choice==H.NOW: assert(is_equal_approx((stop-h.stop)*H.ratio(s)/TAU,turns))
+	else: assert(h.stop==stop)
+	if routes[choice-1]==0:
+		await t.capture("beam%d"%choice)
+		check_save(s)
+		var trial = s.simulation_copy()
+		assert(H.cancel(trial) and H.reserve(trial,f.reserve) and not H.can_split(trial))
+	routes[choice-1] += 1
+	return choice
+
 func play(t):
 	var start: float = t.elapsed
 	var g = t.game
@@ -218,6 +259,7 @@ func play(t):
 	var early := 0
 	var practice := "--practice" in OS.get_cmdline_user_args()
 	var hot := 0
+	var split := "--split" in OS.get_cmdline_user_args()
 	for n in H.TOTAL:
 		assert(b.n==n and not b.trace.solved and not H.submit(s,false))
 		assert(H.trace(n,SOLUTION[n]).solved)
@@ -282,8 +324,10 @@ func play(t):
 				t.pull(b.eye(g),dest)
 				assert(H.reserved(s))
 			booked += 1
+			var routed := 0
 			for tick in 200:
 				if not H.reserved(s): break
+				if split and H.can_split(s): routed = await route_heat(t,b,s)
 				if practice and H.can_focus(s):
 					assert(f.printed>=4 and f.printed<8)
 					if not early: await t.capture("practice")
@@ -297,6 +341,11 @@ func play(t):
 					early += 1
 				t.wait_for_drive(.5)
 			assert(f.jobs.size()==2 and f.jobs.back()==bool(k) and not H.heated(s))
+			if split and f.printed>=9:
+				assert(not f.has("split") and not b.forks[0].visible and not b.forks[1].visible)
+				var turns: float = (s.fleet.hive.stop-s.fleet.hive.start)*H.ratio(s)/TAU
+				var expected := H.cycles(f.printed,f.jobs[0])
+				assert(is_equal_approx(turns,expected*(.8 if routed==H.NEXT else 1.)))
 		assert(H.draft(s)==n+1,str([n,b.held,f,b.trace]))
 		foils += k
 		motion(t)
@@ -349,6 +398,10 @@ func play(t):
 	assert(f.printed==24 and foils==f.quick)
 	assert(b.face.visible and not b.sockets.visible and b.face.get_parent()==b.gears.back())
 	if t.crown>0: assert(absf(t.elapsed-start-(536.32 if assist else 541.92 if fast else 711.52))<4.)
+	if split:
+		assert(routes[0]>0 and routes[1]>0 and routes[0]+routes[1]==14)
+		assert(t.elapsed-start<430.)
+		print("PASS: Eighth lamp ",routes)
 	if reserve:
 		assert(booked>=12 and hot>=8)
 		if practice:

@@ -167,6 +167,7 @@ static func feed(s,foil: bool) -> bool:
 static func advice(s) -> Array:
 	if not s.fleet.has("helio"): return ["Drag gold light through the mirrors","Light every star and reach the teal eye"]
 	if can_focus(s): return ["Drag gold light to teal","Soften the plate to reduce load"]
+	if can_split(s): return ["Drag the eighth lamp to Now or Next","Save turns on one of the two plates"]
 	if reserved(s): return ["Next plate reserved","Tap Cancel to release the draft"]
 	var n := draft(s)
 	if n==TOTAL:
@@ -191,6 +192,32 @@ static func focus(s,plate: int) -> bool:
 	s.Honey.tune(s)
 	return true
 
+# The eighth lamp redirects spare heat once per exposure. Both sheets
+# are already on the press, independent of the refundable reservation.
+const NOW := 1
+const NEXT := 2
+const FINISH_CUT := .45
+const PREHEAT_CUT := .20
+
+static func can_split(s) -> bool:
+	return reserved(s) and count(s)>=8 and not s.fleet.helio.has("split") and progress(s)>=.4
+
+static func savings(s,choice: int) -> float:
+	if choice==NEXT: return cycles(count(s)+1,s.fleet.helio.jobs[1])*PREHEAT_CUT
+	return (s.fleet.hive.stop-s.Honey.travel(s))*ratio(s)/TAU*FINISH_CUT
+
+static func split(s,plate: int,choice: int) -> bool:
+	if plate!=count(s) or choice not in [NOW,NEXT] or not can_split(s): return false
+	s.fleet.helio.split = choice
+	if choice==NOW:
+		# Compress the pitch around the current shaft position. Neither
+		# the gears nor the visible fraction of the print jump.
+		var at: float = s.Honey.travel(s)
+		var h: Dictionary = s.fleet.hive
+		h.start = at+(h.start-at)*(1.-FINISH_CUT)
+		h.stop = at+(h.stop-at)*(1.-FINISH_CUT)
+	return true
+
 static func pressure(s) -> float:
 	return (45. if s.fleet.helio.jobs.front() else 26.)*(HEAT_LOAD if heated(s) else 1.)
 
@@ -200,12 +227,13 @@ static func load_at(s) -> float:
 static func cycles(n: int,foil: bool) -> float:
 	return (1.35+.16*(n/8))*(.55 if foil else 1.)
 
-static func plan(s):
+static func plan(s,preheated := false):
 	var h: Dictionary = s.fleet.hive
 	h.travel = s.Honey.travel(s)
 	h.anchor = s.shafts[4]
 	h.start = h.travel
-	h.stop = h.start+TAU*cycles(count(s),s.fleet.helio.jobs.front())/ratio(s)
+	var turns := cycles(count(s),s.fleet.helio.jobs.front())
+	h.stop = h.start+TAU*turns*(1.-PREHEAT_CUT if preheated else 1.)/ratio(s)
 	s.Honey.tune(s)
 
 static func submit(s,foil: bool) -> bool:
@@ -233,5 +261,7 @@ static func finish(s):
 		f.jobs.append(f.reserve)
 		f.erase("reserve")
 		f.mask = PLATES[draft(s)][4] if draft(s)<TOTAL else 0
-	if f.jobs: plan(s)
+	var preheated: bool = f.get("split")==NEXT
+	f.erase("split")
+	if f.jobs: plan(s,preheated)
 	else: s.Honey.tune(s)

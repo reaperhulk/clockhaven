@@ -5221,7 +5221,7 @@ func controls_menu():
 		elif game.north.sunpress.inside:
 			advice = [
 				"Hold a mirror to preview the beam. Light every star and drag the teal eye to a plate.",
-				"Reserve when full. After eight prints a reservation cuts pressure by 40%. Cancel before it feeds for a refund."]
+				"Reserve when full. After eight prints, drag the circled lamp at 40% to save turns on this plate or the next."]
 			control_section(670,175,"Heliograph   [H]",[
 				["Drag from gold","Trace mirrors through stars"],
 				["Hold mirror","Preview • slide away to cancel"],

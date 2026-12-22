@@ -18,6 +18,10 @@ var sockets: Node3D
 var trim: Node3D
 var beams := []
 var ports := []
+var forks := []
+var lenses := []
+const SPLITTER := 7
+const DRAG_LIGHT := 34
 var exposure := -1
 const FINS := [3,20]
 var side := false
@@ -187,6 +191,16 @@ func build(map):
 		c.drum(stone,U*.88,.287,.52,c.LIT,.01,6)
 		map.Batch.bake_upright(stone,c.metal)
 		lamps.append(stone)
+		if i==SPLITTER:
+			for angle in [-.21,.21]:
+				var lens := p.normalized().rotated(U,angle)*4.78+U*.72
+				lenses.append(lens)
+				c.drum(base,lens-U*.08,.069,.10,GOLD,.069,16)
+				c.drum(base,lens-U*.014,.060,.032,LIGHT,.060,16)
+				var from := p+U*1.35
+				var beam = c.box(root,(from+lens)*.5,Vector3(.054,.054,from.distance_to(lens)),c.LIT)
+				beam.basis = Basis.looking_at(from-lens)
+				forks.append(beam)
 		if i in FINS:
 			# Fixed receivers sit between the outer calendar (4.68)
 			# and the lip of the stationary table (4.85).
@@ -309,6 +323,8 @@ func sync(map,s):
 	for i in 2:
 		# Lamp four is installed before the eighth plate unlocks preheating.
 		beams[i].visible = H.heated(s) and (i==0 if H.reserved(s) else H.count(s)==H.TOTAL-2+i)
+	for j in forks.size():
+		forks[j].visible = s.fleet.helio.get("split")==j+1
 	face.visible = reveal>.3
 	if face.visible:
 		for j in courses.size():
@@ -340,6 +356,12 @@ func slot(j: int) -> Rect2:
 
 func source_point(game,i: int) -> Vector2:
 	return game.screen_point(lamps[FINS[i]].global_position+U*1.065)
+
+func splitter(game) -> Vector2:
+	return game.screen_point(lamps[SPLITTER].global_position+U*1.065)
+
+func lens_point(game,j: int) -> Vector2:
+	return game.screen_point(root.global_position+lenses[j])
 
 func receiver(game,i: int) -> Vector2:
 	return game.screen_point(root.global_position+ports[i])
@@ -383,7 +405,7 @@ func compare(s,dt: float):
 		times.clear()
 		return
 	var current := [n,mask,f.printed,f.jobs.duplicate(),f.get("reserve"),s.brass>=H.FOIL,H.heated(s),
-		s.drive,s.governor,s.couplings[4],s.Honey.gear(s),s.Honey.shifting(s),s.reserve>0.,s.queued_winds]
+		s.drive,s.governor,s.couplings[4],s.Honey.gear(s),s.Honey.shifting(s),s.reserve>0.,s.queued_winds,f.get("split")]
 	if key!=current:
 		key = current
 		times.clear()
@@ -404,6 +426,10 @@ func press(game,p: Vector2) -> bool:
 			return true
 		return false
 	pressed = n
+	if not side and H.can_split(game.state) and splitter(game).distance_to(p)<30:
+		exposure = H.count(game.state)
+		held = DRAG_LIGHT
+		return true
 	if not side and H.can_focus(game.state):
 		exposure = H.count(game.state)
 		if source_point(game,maxi(0,exposure-H.TOTAL+2)).distance_to(p)<31:
@@ -459,6 +485,14 @@ func release(game,p: Vector2):
 		return
 	if not inside or a<0 or pressed!=n: return
 	var s = game.state
+	if a==DRAG_LIGHT:
+		for j in lenses.size():
+			if (lens_point(game,j).distance_to(p)<30 or split_label(game,j).has_point(p)) and H.split(s,exposure,j+1):
+				sync(game.north,s)
+				game.play_sound(game.SEAT,-6.)
+				game.save()
+				break
+		return
 	if a==28:
 		if HINT.has_point(p) and H.cancel(s):
 			sync(game.north,s)
@@ -499,6 +533,24 @@ func release(game,p: Vector2):
 		game.play_sound(game.SHIFT,-6.)
 	until = 0
 	game.save()
+
+func split_label(game,j: int) -> Rect2:
+	return Rect2(lens_point(game,j)+Vector2(24 if j==0 else -140,-16),Vector2(116,32))
+
+func guide_split(h,g):
+	var lamp := splitter(g)
+	h.ring(lamp,25,h.GOLD)
+	for j in 2:
+		var p := lens_point(g,j)
+		var ink = h.MINT if j==0 else h.GOLD
+		h.draw_dashed_line(lamp,p,ink,2,6)
+		h.ring(p,20,ink)
+		var r := split_label(g,j)
+		var text := ("Now" if j==0 else "Next")+"  −%.2f"%H.savings(g.state,j+1)
+		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,ink,9)
+		h.label(r.position.x,r.position.y+22,text,16,ink,true,r.size.x)
+	if held==DRAG_LIGHT and lamp.distance_to(g.north.pointer)>4:
+		g.north.arrow(h,lamp,g.north.pointer,h.GOLD)
 
 func guide_heat(h,g,i: int):
 	var a := source_point(g,i)
@@ -569,7 +621,14 @@ func overlay(h) -> Array:
 			note = metal+" reserved   •   Feeds at the next opening"
 			label = "Cancel and refund 4M brass" if f.reserve else "Cancel copper reservation"
 			tip = "Four prints unlock the heat beam   •   Eight unlock automatic heat"
-			if H.heated(s): tip = "Beam focused   •   40% less pressure until this print finishes"
+			if H.can_split(s):
+				guide_split(h,g)
+				note = "Drag the circled lamp to Now or Next"
+				tip = "Numbers show turns saved   •   Choose one plate"
+			elif f.has("split"):
+				tip = "Finishing pass   •   45% fewer remaining turns" if f.split==H.NOW else "Next plate preheated   •   20% fewer turns"
+			elif f.printed>=8:
+				tip = "At 40% route the eighth lamp to save turns on either plate"
 			elif H.can_focus(s):
 				guide_heat(h,g,0)
 				tip = "Drag gold light to the teal rim   •   Cut press torque by 40%"
@@ -601,7 +660,11 @@ func overlay(h) -> Array:
 		h.label(814,308,label,17,h.MINT if ready else h.WHITE,false,391)
 		if booked:
 			h.panel(814,355,392,84,h.PANEL,h.GOLD,14)
-			h.label(814,383,"Press pressure   −40%" if H.heated(s) else "Next plate secured",18,h.GOLD,true,392)
+			var status := "Press pressure   −40%" if H.heated(s) else "Next plate secured"
+			if H.can_split(s):
+				status = "%s now   •   %s next"%["Foil" if f.jobs[0] else "Copper","Foil" if f.jobs[1] else "Copper"]
+			elif f.has("split"): status = "Finishing pass engaged" if f.split==H.NOW else "Next plate preheated"
+			h.label(814,383,status,18,h.GOLD,true,392)
 			var eta := "Calculating finish time"
 			if quoted: eta = "Batch finishes in ~"+h.duration_text(times[0]) if is_finite(times[0]) else "Drive stalled"
 			h.label(814,416,eta,17,h.WHITE,false,392)
