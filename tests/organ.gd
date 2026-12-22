@@ -525,6 +525,30 @@ func instrument(t):
 	t.released = saved
 	print("PASS: 42 individual Windglass pipes")
 
+var considered := 0
+var lighter := 0
+
+func check_suggestion(s,pick: Dictionary):
+	var o: Dictionary = s.fleet.organ
+	var max_flow := 0.
+	for i in 18:
+		# A reroute would remove air from another rank.
+		if o.to[i]>=0:
+			assert(pick.stop!=i)
+			continue
+		var trial = s.simulation_copy()
+		if not B.route(trial,i,pick.rank):
+			assert(i!=pick.stop)
+			continue
+		considered += 1
+		var rpm: float = trial.Honey.forecast(trial,trial.Honey.gear(trial)).z
+		var seconds := B.estimate(trial,rpm)
+		assert(seconds+.00001>=pick.seconds,str([i,pick,seconds]))
+		if o.rates[i]==pick.highest: assert(is_equal_approx(seconds,pick.high_time) or seconds==pick.high_time)
+		if i==pick.stop: assert(absf(seconds-pick.seconds)<.00001,str([i,pick,seconds]))
+		max_flow = maxf(max_flow,o.rates[i])
+	if o.rates[pick.stop]+.00001<max_flow: lighter += 1
+
 func play(t):
 	var s = t.game.state
 	var b = t.map.organ
@@ -548,7 +572,8 @@ func play(t):
 	await t.capture("organ-help")
 	t.check_controls("Windglass Hall")
 	t.key(KEY_ESCAPE)
-	var guided := not fast and "--organ-guide" in OS.get_cmdline_user_args()
+	var suggested := "--organ-stops" in OS.get_cmdline_user_args()
+	var guided := not fast and ("--organ-guide" in OS.get_cmdline_user_args() or suggested)
 	var assists := 0
 	var boost := not fast and "--bellows" in OS.get_cmdline_user_args()
 	var voice := guided or boost and "--voice-bellows" in OS.get_cmdline_user_args()
@@ -586,6 +611,15 @@ func play(t):
 					score = weight
 			if j>=0 and B.connected(s)<B.capacity(s):
 				var i := source(s,fast)
+				if suggested:
+					var pick := B.suggest(s,j,b.stop_cache)
+					assert(pick and pick==B.suggest(s,j))
+					assert(game.survey.goal(s,15,-1)==[pick.action,pick.effect])
+					var previous := lighter
+					check_suggestion(s,pick)
+					if previous==0 and lighter>0: await t.capture("less-load")
+					i = pick.stop
+					if n in [3,11] and not B.connected(s): await t.capture("suggest%d"%n)
 				pull(t,i,j)
 				moves += 1
 				if n==0 and moves==1:
@@ -745,7 +779,11 @@ func play(t):
 	print("Tuned ",tuned," | Windglass seconds ",t.elapsed-start)
 	if voice: assert(tuned>0)
 	else: assert(tuned==(42 if fast else 0))
-	if guided:
+	if suggested:
+		print("Stop suggestions | ",considered," candidates | ",lighter," below max flow | ",assists," cranks")
+		assert(considered>500 and lighter>0 and moves==42 and tuned==42 and assists>0)
+		assert(t.elapsed-start<800. and t.gaps.all(func(gap):return gap[0]<30.))
+	elif guided:
 		print("Crank hints followed ",assists)
 		assert(assists>=18 and t.elapsed-start<950. and t.gaps.all(func(gap):return gap[0]<60.))
 	elif boost: assert(t.elapsed-start<1310.)

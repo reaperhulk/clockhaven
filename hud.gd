@@ -5802,7 +5802,7 @@ func controls_menu():
 			label(147,698,"The drum can finish on its own. If it stalls, use Reduction or turn on the governor.",16,MINT,false,986)
 			return
 		if game.north.organ.inside:
-			label(147,673,"Each pair of bellows adds one air unit per turn. More load can slow all three ranks.",17,WHITE,false,986)
+			label(147,673,"A teal stop suggests a quick route. Each bellows pair adds one air per turn but can slow all three ranks.",17,WHITE,false,986)
 			label(147,698,"Tap a gold pipe to match a note early, or tune at half air. Slide across finished pipes to play them.",16,MINT,false,986)
 			return
 		if ice and game.state.Locks.open(game.state):

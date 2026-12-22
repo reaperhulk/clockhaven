@@ -16,6 +16,7 @@ const NOTES := B.NOTES
 var root: Node3D
 var line := []
 var banks := []
+var stop_cache := {}
 var pipes := []
 # Each physical pipe owns one chord in its rank. The two pipes in
 # each column are neighbours in pitch, with the shorter one in front.
@@ -598,6 +599,7 @@ func overlay(h) -> Array:
 	var can_tune := false
 	var valve_rank := -1
 	var hint := B.guide(s) if busy and not preview and held<0 else {}
+	var suggestion := B.suggest(s,B.waiting(s),stop_cache) if not preview and not complete and held<0 and not hint else {}
 	var reference := -1
 	var matches := {}
 	var full := assigned==B.capacity(s)
@@ -729,6 +731,9 @@ func overlay(h) -> Array:
 		var idle := unavailable(o,i)
 		var ink: Color = COLORS[j].lightened(.4) if j>=0 else (h.FAINT if idle else h.WHITE)
 		h.draw_circle(p,24,h.INK)
+		if suggestion.get("stop",-1)==i:
+			h.ring(p,27,h.MINT)
+			ink = h.MINT
 		if j>=0 or i==held: h.draw_circle(p,26,ink,false,3,true)
 		var word := str(i+1) if complete else ("Rest" if idle else "%.2f"%o.rates[i])
 		if not preview and o.next[i]>=0: word = "Next"
@@ -812,7 +817,9 @@ func overlay(h) -> Array:
 			elif complete: title += "   •   Chord %d"%(chords[last_pipe]+1)
 	if not preview and held<0 and not complete and not s.Honey.pending(s):
 		var missing := B.waiting(s)
-		if missing>=0 and not full:
+		if suggestion:
+			help = suggestion.action+"   •   "+suggestion.effect
+		elif missing>=0 and not full:
 			help = "Drag a stop → %s   •   Hold to listen   •   Number = air per turn"%B.RANK[missing]
 		elif missing>=0:
 			help = "Move a stop to %s when a wheel finishes"%B.RANK[missing]

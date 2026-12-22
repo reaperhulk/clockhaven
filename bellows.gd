@@ -121,7 +121,9 @@ static func pressure(s,j: int) -> float:
 	return LOAD[j]*(.70 if seated(s,j) else (.82 if tuned(s,j) else 1.))*(1.-.11*spare(s))
 
 static func preview(s,i: int,j: int) -> Vector3:
-	var change := pressure(s,j)-pressure(s,outlet(s.fleet.organ,i))
+	return pump_forecast(s,pressure(s,j)-pressure(s,outlet(s.fleet.organ,i)))
+
+static func pump_forecast(s,change: float) -> Vector3:
 	var best: Vector3 = s.Honey.forecast(s,s.Honey.gear(s),change)
 	if s.Honey.shifting(s) and s.couplings[4]:
 		for k in 3:
@@ -157,6 +159,47 @@ static func waiting(s) -> int:
 			most = left
 			rank = j
 	return rank
+
+# Rank unused stops by time to fill the slowest working rank, including
+# the proposed one. At steady speed the shaft needs the same turns for
+# existing ranks under every candidate. Only their shared rpm changes.
+static func suggest(s,j: int,cache := {}) -> Dictionary:
+	if j<0 or connected(s)>=capacity(s) or s.Honey.pending(s) or not s.couplings[4]: return {}
+	var o: Dictionary = s.fleet.organ
+	var torque := pressure(s,j)
+	var key := [s.get_instance_id(),s.drive,s.governor,s.couplings[4],s.Honey.gear(s),s.Honey.shifting(s),
+		s.Honey.torque(s),s.stall_torque(),s.drag(),s.gravity(),torque]
+	if cache.get("key",[])!=key:
+		cache.clear()
+		cache.key = key
+	var turns_left := 0.
+	for k in 3:
+		if o.flow[k]>0.: turns_left = maxf(turns_left,remaining(s,k)/(o.flow[k]+extra(o,k)))
+	var left := remaining(s,j)
+	var best := INF
+	var pick := -1
+	var highest := 0.
+	var high_time := INF
+	for i in 18:
+		if o.to[i]>=0 or o.next[i]>=0 or i in o.rest: continue
+		var rate: float = o.rates[i]
+		if not cache.has(rate): cache[rate] = pump_forecast(s,torque*rate).z
+		var rpm: float = cache[rate]
+		var seconds := 60.*maxf(turns_left,left/rate)/rpm if rpm>0. else INF
+		if rate>highest:
+			highest = rate
+			high_time = seconds
+		if seconds<best:
+			pick = i
+			best = seconds
+	if pick<0: return {}
+	var effect := "Active pipes ~%.0fs at steady speed"%best
+	if highest>o.rates[pick]+.00001:
+		if is_inf(high_time): effect = "%.2f would stall   •   Pick ~%.0fs"%[highest,best]
+		elif roundf(high_time)>roundf(best): effect = "Less load than %.2f   •   ~%.0fs → ~%.0fs"%[highest,high_time,best]
+		else: effect = "Less load than %.2f   •   ~%.0fs"%[highest,best]
+	return {"stop":pick,"rank":j,"seconds":best,"highest":highest,"high_time":high_time,
+		"action":"Drag %.2f air/turn → %s"%[o.rates[pick],RANK[j]],"effect":effect}
 
 # Leave existing assignments alone. Avoid asking for a drag just as
 # a wheel finishes, or when its extra load slows another wheel too much.

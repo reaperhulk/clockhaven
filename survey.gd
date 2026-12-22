@@ -184,6 +184,8 @@ const ROUTE_WORK := [
 	"Match the pattern and pull the spindle", "Trace the diamonds to the Play spindle",
 	"Join the streets in procession", "Raise the watch and light the beacons"]
 
+var organ_rates := {}
+
 func goal(s,site: int,route: int) -> Array:
 	if route>=0:
 		if route>=13: return [Routes.HINT[route-10],"Optional   •   Earn a gold medal"]
@@ -248,6 +250,9 @@ func goal(s,site: int,route: int) -> Array:
 		if s.Wind.next(s)==s.Wind.SIZE: return ["Watch the last lift with V","Open Windglass Hall"]
 		if s.fleet.wind.orders.size()>=3: return ["Three lifts engaged","Prepare pairs for the next tower"]
 		work = "Fit the next train while the sail rises"
+	if site==15 and s.fleet.has("organ") and s.Organ.count(s)<s.Organ.SIZE:
+		var pick: Dictionary = s.Organ.suggest(s,s.Organ.waiting(s),organ_rates)
+		if pick: return [pick.action,pick.effect]
 	if site==15 and s.Organ.active(s):
 		if not s.Honey.forecast(s,s.Honey.gear(s)).z: return ["Release a stop or choose reduction","Restore drive torque to the pumps"]
 		var missing: int = s.Organ.waiting(s)

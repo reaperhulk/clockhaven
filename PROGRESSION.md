@@ -533,8 +533,11 @@ For a four-second decision replay pass `--explore --bellows` to `tests/industria
 | With bellows | 15:06 | 74 s |
 | With bellows and tuning | 14:31 | 35 s |
 | Following crank suggestions and tuning | 14:29 | 26.4 s |
+| Following stop and crank suggestions and tuning | 12:35 | 22.4 s |
 
-Run `godot --headless --script tests/focused_route.gd -- organ --explore --organ-guide` to replay the last row. The player takes the first available stop for each rank, follows 25 crank suggestions and tunes all 42 wheels at halfway. The test checks that Goals agrees with the suggested drag and that moving a crank preserves delivered air.
+Run `godot --headless --script tests/focused_route.gd -- organ --explore --organ-guide` to replay the crank-only suggestions with tuning. Use `--organ-stops` in place of `--organ-guide` for the final row. At each missing rank this replay compares every available stop on a separate simulation copy. It checks the steady estimate before valve changes. Hold a stop over a wheel to get the detailed forecast with valve changes.
+
+On the crank-only route, the player takes the first available stop for each rank, follows 25 crank suggestions and tunes all 42 wheels at halfway. The test checks that Goals agrees with the suggested drag and that moving a crank preserves delivered air.
 
 Set `BELLOWS_FRAMES` to an empty directory during a rendered campaign check to capture six seconds at 24 fps. The inspection runs on a copy and writes `motion.csv` with shaft, transfer gear and crank angles in radians, yoke displacement and additional air delivered.
 
