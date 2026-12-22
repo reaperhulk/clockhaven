@@ -455,7 +455,9 @@ func compare_routes(count: int):
 	for rect in hud.pins.values(): assert(not hud.workshop_area.intersects(rect))
 	hud.mouse = source
 	await capture("routes-%d"%count)
-	assert(hud.route_times.size()==count and hud.workshop_area.size.y>168 and hud.route_rewards==s.sunwheel_outcomes())
+	assert(hud.onward_times.size()==count)
+	for quote in hud.onward_times: assert(quote.is_finite() and quote.y>quote.x and quote.x>0)
+	assert(hud.route_times.size()==count and hud.workshop_area.has_area() and hud.route_rewards==s.sunwheel_outcomes())
 	for rect in hud.pins.values(): assert(not hud.workshop_area.intersects(rect))
 	var times: Array = hud.route_times.duplicate()
 	button(source,true)

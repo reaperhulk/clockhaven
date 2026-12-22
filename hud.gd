@@ -41,6 +41,7 @@ var choice_cues := {}
 var choice_origin := Vector2.INF
 var choice_stage := -1
 var route_times: Array[Vector2] = []
+var onward_times: Array[Vector2] = []
 var route_rewards: Array[Vector3] = []
 var workshop_saved := 0.0
 var powered_savings := Vector3(-1,-1,-1)
@@ -3044,12 +3045,12 @@ func shaft_readings(s):
 
 # Reuse the same simulated handoffs as the site cards. Rows stay in
 # geographic order (mill first, then works) as funding changes.
-func sunwheel_times(s) -> Array[Vector2]:
+func sunwheel_times(s,onward = null) -> Array[Vector2]:
 	var rows: Array[Vector2] = []
 	if not s.sunwheel_choice(): return rows
 	var legs := {}
 	for first in 2:
-		var lift: Array[Vector2] = s.workshop_preview(first,legs)
+		var lift: Array[Vector2] = s.workshop_preview(first,legs,onward)
 		if s.levels[1]:
 			rows.append(Vector2(lift[0].y,lift[1].y) if lift.size()==2 else Vector2(INF,INF))
 		else:
@@ -3112,29 +3113,56 @@ func preview_sunwheel(s):
 			if not preview_space(area): area.position.x = 23
 			if not preview_space(area): return
 	var expanded := area.size.y>168
-	var key := ["routes",s.levels[1],s.drive,s.seated[0],s.seated[1],s.queued_winds,s.motor_torque(),s.brass>=s.cost(0),s.brass>=s.cost(1)]
+	# A built press brings its socket up toward the panel. Spread its
+	# two options across the top so the entire roof stays reachable.
+	var wide := Rect2(581,107,676,126) if s.levels[1] else Rect2(734,107,523,214)
+	if not preview_space(wide): wide.position.x = 23
+	var extend := preview_space(wide)
+	var flat: bool = extend and s.levels[1]==1
+	if extend:
+		area = wide
+		width = int(area.size.x)
+	var key := ["routes",extend,s.levels[1],s.drive,s.seated[0],s.seated[1],s.queued_winds,s.motor_torque(),s.brass>=s.cost(0),s.brass>=s.cost(1)]
 	if preview_age>=.1 or key!=preview_key:
-		route_times = sunwheel_times(s)
+		onward_times.clear()
+		route_times = sunwheel_times(s,onward_times if extend else null)
 		route_rewards = s.sunwheel_outcomes()
 		preview_key = key
 		preview_age = 0
 	workshop_area = area
 	var x := area.position.x
-	panel(x,107,width,area.size.y,INK,EDGE,16)
-	label(x+15,134,"Sunwheel" if s.levels[1] else "Time to Sunwheel",18,GOLD,true)
-	label(x+width-170,134,("Speed" if s.drive else "Torque")+"   ·   Shift  [X]",15,MINT,false,156)
+	var top_y := area.position.y
+	panel(x,top_y,width,area.size.y,INK,EDGE,16)
+	label(x+15,top_y+27,"Routes" if extend else ("Sunwheel" if s.levels[1] else "Time to Sunwheel"),18,GOLD,true)
+	var column := x+width-168-(148 if extend else 0)
+	label(column,top_y+27,"Sunwheel  ·  Shift [X]" if extend else ("Speed" if s.drive else "Torque")+"   ·   Shift  [X]",15,MINT,false,152)
+	if extend:
+		label(column+152,top_y+27,("Speed" if s.drive else "Torque")+" + Reduction",14,MINT,false,148)
+		label(column+152,top_y+52,"Windmill",14,FAINT,false,74)
+		label(column+226,top_y+52,"Skyport",14,FAINT,false,74)
 	if not game.placing: mark_selector()
-	label(x+15,159,"Fit in order" if not s.levels[1] else "Fit either",14,FAINT)
+	if flat:
+		label(x+15,top_y+52,"Fit either",14,FAINT)
+		label(x+130,top_y+52,"Brass",14,FAINT,false,60)
+		label(x+194,top_y+52,"Max N·m",14,FAINT,false,76)
+		label(x+270,top_y+52,"Brass/s",14,FAINT,false,84)
+	else:
+		label(x+15,top_y+52,"Fit in order" if not s.levels[1] else "Fit either",14,FAINT)
 	for j in 2:
-		label(x+width-168+76*j,159,"Speed" if j else "Torque",14,GOLD if j==int(s.drive) else FAINT,false,76)
-	draw_line(Vector2(x+13,168),Vector2(x+width-13,168),EDGE,1)
+		label(column+76*j,top_y+52,"Speed" if j else "Torque",14,GOLD if j==int(s.drive) else FAINT,false,76)
+	draw_line(Vector2(x+13,top_y+61),Vector2(x+width-13,top_y+61),EDGE,1)
 	var names := ["Gearmill 3","Brassworks 2"] if s.levels[1] else ["Gearmill → Brassworks","Brassworks → Gearmill","Brassworks twice"]
 	var best := INF
 	for pair in route_times: best = minf(best,minf(pair.x,pair.y))
 	for i in route_times.size():
 		var last := i==route_times.size()-1
-		var y := 193+26*i
-		if expanded:
+		var y := top_y+86+26*i
+		if flat:
+			var reward := route_rewards[i]
+			label(x+130,y,"%d"%reward.x,15,GOLD,true,60)
+			label(x+194,y,"%.0f"%reward.y,15,MINT,false,76)
+			label(x+270,y,"%.2f"%reward.z,15,MINT,false,84)
+		elif expanded:
 			y += 60 if last else 26
 			if i==0 or last:
 				var reward := route_rewards[int(last)]
@@ -3145,7 +3173,14 @@ func preview_sunwheel(s):
 		for j in 2:
 			var t := route_times[i][j]
 			var tint := MINT if t<=best+.05 else WHITE
-			label(x+width-168+76*j,y,duration_text(t) if is_finite(t) else "Stall",15,tint if is_finite(t) else CORAL,false,76)
+			label(column+76*j,y,duration_text(t) if is_finite(t) else "Stall",15,tint if is_finite(t) else CORAL,false,76)
+		if extend and onward_times.size()==route_times.size():
+			for j in 2:
+				var value := onward_times[i][j]
+				var top := INF
+				for outcome in onward_times: top = minf(top,outcome[j])
+				var tint := MINT if value<=top+.05 else WHITE
+				label(column+152+74*j,y,duration_text(value) if is_finite(value) else "Stall",15,tint if is_finite(value) else CORAL,false,74)
 
 func preview_workshop(s):
 	if s.starting() and s.brass>=s.cost(0):
@@ -3543,6 +3578,7 @@ func world():
 		if workshop_area.has_area() and not preview_key.is_empty() and is_same(preview_key[0],"routes"):
 			goal = "Either opens Sunwheel   •   Skyport needs two presses" if s.levels[1] else "Fit a mill and a press, or two presses"
 			help = "Steady output in %s   •   Times assume no extra winding"%("Speed" if s.drive else "Torque")
+			if onward_times: help = "Windmill lift only   •   Skyport from now   •   No extra winding"
 	if s.levels[0]==1 and not game.region:
 		goal = "Gearmill 2   •   2× brass per turn   •   Opens Brassworks"
 		help = "Drag the center gear onto the mill roof"

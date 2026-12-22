@@ -94,6 +94,55 @@ func check_outcome(reward: Vector3, actual, price: int):
 	actual.reserve = 0
 	assert(reward.is_equal_approx(Vector3(price,actual.shaft_capacity(actual.drive),actual.forecast(actual.drive))))
 
+func skyport_quotes():
+	var worst := 0.
+	var runs := 0
+	for press in 2:
+		for fast in [false,true]:
+			var s := State.new()
+			s.levels = [2,press,0,0]
+			s.shift(fast)
+			s.brass = 3.5
+			s.reserve = .5 if fast else 0.
+			var onward: Array[Vector2] = []
+			var at := Time.get_ticks_usec()
+			var routes: Array = game.hud.sunwheel_times(s,onward)
+			print("Skyport forecast | ",onward," | ",Time.get_ticks_usec()-at," us")
+			assert(onward.size()==routes.size() and onward.size()==3-press)
+			assert(s.brass==3.5 and s.jobs.is_empty() and s.levels==[2,press,0,0])
+			for row in onward.size():
+				var trial = s.simulation_copy()
+				var plan: Array = [[0,1],[1,0],[1,1]][row] if not press else [row]
+				var elapsed := 0.
+				for id in plan:
+					assert(trial.buy(id,true) or trial.plan_workshop(id))
+					while trial.planned_job()>=0 or trial.jobs:
+						trial.advance(.05)
+						elapsed += .05
+						assert(elapsed<200.)
+				var mill := 0.
+				assert(trial.region_open(1))
+				for step in 3:
+					assert(trial.stage(1,1))
+					while trial.projects[0]<=step:
+						trial.advance(.05)
+						elapsed += .05
+						if step==2 and trial.jobs.has(4): mill += .05
+						assert(elapsed<500.)
+				for id in [1,2]:
+					if id==1 and trial.levels[1]==2: continue
+					assert(trial.buy(id,true) or trial.plan_workshop(id))
+					while trial.planned_job()>=0 or trial.jobs:
+						trial.advance(.05)
+						elapsed += .05
+						assert(elapsed<600.)
+				assert(trial.region_open(2))
+				var error := maxf(absf(onward[row].x-mill),absf(onward[row].y-elapsed))
+				assert(error<.4,str([row,onward[row],mill,elapsed]))
+				worst = maxf(worst,error)
+				runs += 1
+	print("Skyport quotes | ",runs," runs | worst error ",worst)
+
 func sunwheel_routes():
 	var times := {}
 	for first in [0,1]:
@@ -285,6 +334,7 @@ func run():
 	rewards()
 	check_shaft_rewards()
 	check_previews()
+	skyport_quotes()
 	sunwheel_routes()
 	workshop_payback()
 	windmill_choice()

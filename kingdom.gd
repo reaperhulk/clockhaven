@@ -2127,9 +2127,28 @@ func workshop_elapsed(id: int) -> Vector2:
 	if is_finite(payment): _integrate(28800.0,id,lift)
 	return Vector2(payment,payment+lift.seconds)
 
+# Continue a private forecast from the last workshop. Vector2 holds
+# Windmill construction alone and total time from the choice to Skyport.
+# Fit Reduction to the three Sunwheel lifts, without any hand strokes.
+func finish_skyport_route(elapsed: float) -> Vector2:
+	var mill := INF
+	for step in 3:
+		elapsed += _wait_for_price(PROJECT_COSTS[0][step])
+		if not is_finite(elapsed) or not invest(1,step,1): return Vector2(INF,INF)
+		var duration := lift_path(self,4).finish
+		if not is_finite(duration): return Vector2(INF,INF)
+		elapsed += duration
+		if step==2: mill = duration
+	for id in [1,2]:
+		if id==1 and levels[1]>=2: continue
+		if not buy(id,true) and not plan_workshop(id): return Vector2(mill,INF)
+		elapsed += workshop_elapsed(id).y
+		if not is_finite(elapsed): break
+	return Vector2(mill,elapsed)
+
 # Optional bridge times are keyed by the second workshop. Each vector
 # holds total elapsed seconds in Torque and Speed, without further input.
-func workshop_preview(id: int, bridge: Dictionary = {}) -> Array[Vector2]:
+func workshop_preview(id: int, bridge: Dictionary = {}, onward = null) -> Array[Vector2]:
 	bridge.clear()
 	var rows: Array[Vector2] = []
 	if id<0 or id>=4 or not levels[0] or planned_job()>=0 or not jobs.is_empty() or not available(id): return rows
@@ -2139,6 +2158,8 @@ func workshop_preview(id: int, bridge: Dictionary = {}) -> Array[Vector2]:
 		if not trial.buy(id,true) and not trial.plan_workshop(id): return []
 		var elapsed: Vector2 = trial.workshop_elapsed(id)
 		rows.append(elapsed)
+		if onward!=null and drive==fast and levels[1]==1 and levels[0]==2:
+			onward.append(trial.finish_skyport_route(elapsed.y))
 		if levels[0]!=2 or levels[1]!=0 or not is_finite(elapsed.y): continue
 		# Continue from the actual handoff. Carry surplus brass, shaft
 		# speed and unspent spring charge into either legal second lift.
@@ -2149,6 +2170,8 @@ func workshop_preview(id: int, bridge: Dictionary = {}) -> Array[Vector2]:
 			var total: Vector2 = bridge.get(second,Vector2(INF,INF))
 			total[int(fast)] = elapsed.y+route.workshop_elapsed(second).y
 			bridge[second] = total
+			if onward!=null and drive==fast:
+				onward.append(route.finish_skyport_route(total[int(fast)]))
 	return rows
 
 # Compare two motor-only routes from the same Windmill footing.
