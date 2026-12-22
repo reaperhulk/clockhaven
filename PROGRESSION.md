@@ -743,6 +743,10 @@ The campaign checks screw travel against the displayed rpm, tooth phase across e
 
 ## Crossdrive
 
+From tower seven onward, the local valve draws from the Highlift cistern. Drag Water to gold to spend one free charge on this carrier. Each sixteenth of a screw turn opens another port. The same screw drives the indicator in both views. Reserved charges stay with their carriers. Releasing after the carrier changes cancels the pull.
+
+Compare `tests/focused_route.gd -- highlift --explore` with the same route plus `--valve`. With four seconds to decide and 0.36s per pull, the simulated chapter took 69m47s with the valve and 75m29s dry. Fifty of the 60 pours started during gear seating. The 95th percentile gap between pointer actions fell from 46 to 37 seconds. Both routes sent all 30 advance dispatches.
+
 After six towers, press **F** to open the first transmission. An equal 32-tooth pair takes power from the lower gear on the ore side of each tower. Three compound stages provide the output for each of thirty workshops. Three external meshes reverse the input direction. Speed magnitudes multiply across the stages. Every fitted pair stays in motion after its commissioning load releases.
 
 A 24 → 40 pair scales speed by 0.6, equal gears preserve it, and 40 → 24 scales it by 5/3. The first stage can run faster to seat a light pair quickly, but a slower stage reduces torque demand during a heavy lift. A tower requests a final speed of 0.6×, 1× or 5/3×. A pair is unavailable if the remaining stages cannot reach the requested speed. Fitting costs 16M, 20M or 26M brass. Each pair contributes 1.2 to the trade bonus term.

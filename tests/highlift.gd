@@ -330,12 +330,80 @@ func check_terraces(s):
 	r.erase("gilded")
 	assert(not clone.Rain.extra_fills(clone) and B.capacity(clone,35)==2)
 
+var local_fills := 0
+var shared_fills := 0
+var crossed_delivery := false
+
+func operate(t):
+	var g = t.game
+	var s = g.state
+	var box = t.map.junction
+	var original := B.count(s)
+	t.wait_for_drive(t.decision)
+	if B.count(s)!=original or not box.local_valve(s) or not B.can_fill(s): return
+	if B.turns(B.bay(s),original%5)-B.arc(s)/TAU<.5: return
+	var source: Vector2 = box.grip(g)
+	var stop: Vector2 = box.grip(g,1.)
+	var trip := B.count(s)
+	var stock := B.free_water(s)
+	var live: bool = s.Cross.active(s)
+	for pt in [source,stop]:
+		assert(Rect2(66,165,660,484).has_point(pt),str([trip,pt]))
+	assert(source.distance_to(stop)>78.)
+	if not local_fills:
+		t.pull(source,source)
+		assert(B.free_water(s)==stock and not s.fleet.ballast.has("water"))
+		await t.capture("valve")
+	if not crossed_delivery and trip%5<4 and s.fleet.ballast.queue.size()>1:
+		var future = s.simulation_copy()
+		for second in 120:
+			future.advance_offline(1.)
+			if B.count(future)!=trip: break
+		if B.count(future)==trip+1 and B.can_fill(future):
+			t.click(source,true,false)
+			assert(box.held==box.VALVE)
+			var before := B.free_water(future)
+			g.state = future
+			t.click(stop,false,false)
+			g.state = s
+			assert(box.held<0 and B.free_water(future)==before and B.can_fill(future))
+			crossed_delivery = true
+	t.click(source,true,false)
+	assert(box.held==box.VALVE)
+	t.wait_for_drive(.36)
+	t.move_to(stop)
+	if not local_fills: await t.capture("valve-pull")
+	var arc := B.arc(s)
+	var cross: float = s.Cross.fraction(s)
+	var load: float = s.fleet.ballast.load
+	t.click(stop,false,false)
+	assert(B.free_water(s)==stock-1 and not B.can_fill(s))
+	assert(s.fleet.ballast.load==load and B.arc(s)==arc and s.Cross.fraction(s)==cross)
+	local_fills += 1
+	if live: shared_fills += 1
+	if local_fills==1:
+		for tick in 200:
+			t.wait_for_drive(.025)
+			assert(B.count(s)==trip)
+			assert(is_equal_approx(box.slide.position.z,box.STROKE*B.fraction(s)))
+			var ports: int = s.fleet.ballast.ports
+			var drop := B.current_relief(s)*ports/B.PORTS
+			assert(is_equal_approx(load-drop*s.Rime.ratio(s),s.fleet.ballast.load))
+			if ports==2 and not t.get_meta("meter",false):
+				t.set_meta("meter",true)
+				await t.capture("meter")
+				continuity(s)
+			if ports==4: break
+		assert(s.fleet.ballast.ports==4)
+		await t.capture("open-valve")
+
 func play(t):
 	var g = t.game
 	var s = g.state
 	var view = t.map.highlift
 	var concurrent: bool = not OS.get_cmdline_user_args().has("--separate") and t.decision!=1.
 	var parallel = preload("res://tests/crossdrive.gd").new()
+	var use_valve := "--valve" in OS.get_cmdline_user_args()
 	var fast: bool = t.decision==1.
 	var start: float = t.elapsed
 	if fast: t.key(KEY_B)
@@ -505,6 +573,11 @@ func play(t):
 					t.settle()
 				await parallel.seat(t)
 				continue
+			if use_valve and t.map.junction.local_valve(s) and B.can_fill(s):
+				var remaining := B.turns(n,B.count(s)%5)-B.arc(s)/TAU
+				if remaining>=1.25 and B.arc(s)/TAU>=.32:
+					await operate(t)
+					continue
 			var planned: bool = bool(wet & (1<<b.queue[0])) if optimize else (n==5 and not fills or n>5 and B.count(s)%5==0 and B.turns(n,0)>2.5)
 			if (water or (fast and planned)) and B.can_fill(s) and (fast or B.count(s)%5>=3) and (not t.map.junction.inside or not s.Cross.ready(s)):
 				var remaining := B.turns(n,B.count(s)%5)-B.arc(s)/TAU
@@ -616,6 +689,9 @@ func play(t):
 	if concurrent and not water:
 		assert(sent_ahead>=24,str(sent_ahead))
 		assert(glass and s.Optics.active(s) and not s.fleet.optics.has("layout"))
+	if use_valve:
+		print("Local ballast | ",local_fills," fills | ",shared_fills," during seating")
+		assert(local_fills>20 and shared_fills>0 and crossed_delivery)
 	print("Sent ahead ",sent_ahead)
 	print("Cisterns ",fills,"   Reserved ",bookings)
 	assert(not B.assign(s,0) and not B.undo(s))

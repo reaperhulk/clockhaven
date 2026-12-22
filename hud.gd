@@ -4946,8 +4946,8 @@ func controls_menu():
 				["Total","Remaining pairs in sequence"],
 				["CW / CCW","Rotation seen from above"],
 				["Lift +","Delay to current delivery"],
-				["B","Return to Highlift"],
-				["Esc","Return to the map"]])
+				["Water → gold","Ease this lift for one charge"],
+				["B / Esc","Highlift / map"]])
 		elif game.north.highlift.inside:
 			advice = [
 				"Meet the plan target on any of the first five towers for an extra shelf. Take your time choosing.",

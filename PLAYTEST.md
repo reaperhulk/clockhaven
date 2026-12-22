@@ -646,3 +646,9 @@ On chord five, try tuning Reed and Flute together. Can you tell what to do when 
 1. Dispatch the first two loads. When the gold gear appears at Ash, can you tell which roller it belongs to?
 2. Drag it to a different roller and release. Check that the part is still available. Fit it at Ash while the car runs.
 3. Try a Heavy car with a few more bearings installed. Does the drag preview explain what changes? Can you still plan and arm the next trip comfortably?
+
+### Water at Crossdrive
+
+1. Send freight through tower seven, switch to Crossdrive and start fitting a pair. What could you do here to speed up the lift?
+2. Hover over Water. Which shaft do you expect to speed up, and what do you expect to spend? Pull the handle to the gold ring and watch the torque reading as the ports open.
+3. Reserve water for a later carrier in Highlift. Return to the gears. Can you tell how much water you can still spend and when you should save it?

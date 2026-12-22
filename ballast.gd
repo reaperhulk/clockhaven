@@ -60,14 +60,14 @@ static func stalled(s) -> bool:
 	return active(s) and (not s.couplings[4] or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.)
 
 # The linked workshops and the Goals panel share the same prompts.
-static func next_action(s) -> String:
+static func next_action(s,local_valve := false) -> String:
 	if count(s)>=SIZE*5: return "Delivered"
 	if not active(s): return "Start tower" if count(s)%5==0 else "Resume lift"
 	if stalled(s): return "Restart drive"
 	var b: Dictionary = s.fleet.ballast
 	if b.picks.size()+b.queue.size()<5 and b.queue.size()<depth(s): return "Stage ore"
 	if not b.has("ahead") and b.picks and can_send(s,b.picks[0]): return "Send ahead"
-	if can_fill(s): return "Pour water"
+	if not local_valve and can_fill(s): return "Pour water"
 	if free_water(s)>0:
 		for k in b.queue:
 			if eligible(s,k) and not booked(s,k): return "Reserve water"

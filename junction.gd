@@ -1,5 +1,7 @@
 extends RefCounted
 const Metal = preload("res://metalwork.gd")
+const B = preload("res://ballast.gd")
+const SPILL = preload("res://audio/spill.wav")
 const C = preload("res://crossdrive.gd")
 const U := Vector3.UP
 const X := Vector3.RIGHT
@@ -33,6 +35,42 @@ var rate_key := []
 var rates := {}
 var plans := {}
 var plan_spans: Array[Vector3] = []
+
+# The local valve sits between adjacent gear envelopes. Its indicator
+# follows the metering screw, including when the shared shaft stalls.
+const INLET := Vector3(-2.08,.27,1.55)
+const STROKE := 2.86
+const VALVE := 6
+var valve: Node3D
+var slide: Node3D
+var delivery_id := -1
+
+func build_valve(map):
+	var c = map.city
+	valve = c.group(root,Vector3.ZERO)
+	for z in [.22,STROKE-.22]:
+		c.box(valve,Vector3(.70,-.06,z),Vector3(.59,.13,.20),GREEN)
+	c.box(valve,Z*STROKE*.5,Vector3(.86,.19,STROKE+.82),DARK)
+	for side in [-1,1]:
+		c.box(valve,X*side*.404+Z*STROKE*.5+U*.13,Vector3(.06,.09,STROKE+.81),GOLD)
+		for i in 4:
+			c.box(valve,X*side*.30+Z*(i+1)*STROKE/4.+U*.113,Vector3(.138,.036,.062),LIGHT)
+	c.box(valve,Z*STROKE*.5+U*.134,Vector3(.095,.078,STROKE+.23),GOLD)
+	for z in [-.345,STROKE+.345]:
+		c.box(valve,Z*z+U*.145,Vector3(.74,.10,.102),GOLD)
+	map.Batch.bake_upright(valve,c.metal)
+	slide = c.group(valve,Vector3.ZERO)
+	c.drum(slide,U*.229,.288,.11,GOLD,-1.,20)
+	c.drum(slide,U*.353,.24,.138,GREEN,-1.,20)
+	c.drum(slide,U*.45,.188,.056,MINT,-1.,20)
+	c.drum(slide,U*.492,.075,.028,LIGHT)
+	map.Batch.bake_upright(slide,c.metal)
+
+func local_valve(s) -> bool:
+	return inside and focus>=6 and focus==B.bay(s) and B.active(s)
+
+func grip(g,progress := 0.) -> Vector2:
+	return g.screen_point(valve.global_position+U*.506+Z*STROKE*progress)
 
 func origin(map,n: int) -> Vector3:
 	return map.highlift.center(map,n)+X*1.6+Z*3.2
@@ -150,10 +188,18 @@ func sync(map,s):
 			root.queue_free()
 			root = null
 			boxes.clear()
+			valve = null
+			slide = null
 		return
 	if not root: root = map.city.group(map,Vector3.ZERO)
 	root.position = map.highlift.root.position
 	while boxes.size()+6<=s.Ballast.bay(s): build(map,boxes.size()+6)
+	if local_valve(s):
+		if not valve: build_valve(map)
+		valve.visible = true
+		valve.position = origin(map,focus)+INLET
+		slide.position.z = STROKE*B.fraction(s)
+	elif valve: valve.visible = false
 	var done := C.count(s)
 	# The workshop replaces six output lights as each gallery opens.
 	# Rebuild only when that set changes, even if the player stays wide.
@@ -236,6 +282,10 @@ func press(g,p: Vector2) -> bool:
 			return true
 		return false
 	stage = C.count(s)
+	if local_valve(s) and valve and valve.visible and not stalled(s) and B.can_fill(s) and grip(g).distance_to(p)<36.:
+		held = VALVE
+		delivery_id = B.count(s)
+		return true
 	if BACK.has_point(p): held = 4
 	if RECOVER.has_point(p) and stalled(s): held = 3
 	for k in 3:
@@ -252,6 +302,12 @@ func release(g,p: Vector2):
 		if BACK.has_point(p): g.north.view_lift(g)
 		return
 	var s = g.state
+	if k==VALVE:
+		if stalled(s) or not local_valve(s) or delivery_id!=B.count(s) or not valve or grip(g,1.).distance_to(p)>35.: return
+		if not B.fill(s): return
+		g.play_sound(SPILL,-7.)
+		g.save()
+		return
 	if stage!=C.count(s) or k<0 or not inside: return
 	if k==3:
 		if not RECOVER.has_point(p) or not stalled(s): return
@@ -307,7 +363,7 @@ func overlay(h) -> Array:
 			var left: int = s.Ballast.free_water(s)
 			h.panel(810,303,390,125,h.PANEL,h.EDGE,12)
 			h.label(810,340,"Water ballast   •   %d left"%left,20,h.MINT,true,390)
-			h.label(810,374,"Steady   ~%.1f → %.1f rpm"%[s.Ballast.dry_rpm(s),s.Ballast.filled_rpm(s)],18,h.WHITE,false,390)
+			h.label(810,374,"Lift screw   ~%.1f → %.1f rpm"%[s.Ballast.dry_rpm(s),s.Ballast.filled_rpm(s)],18,h.WHITE,false,390)
 			h.label(810,407,"One charge offsets %d N·m this trip"%s.Ballast.current_relief(s),17,h.FAINT,false,390)
 			tip = "Press B and drag the cistern to the descending tray"
 		if s.Optics.preparing(s):
@@ -427,6 +483,39 @@ func overlay(h) -> Array:
 			h.label(810,580,"%s   •   %s"%[status,eta],16,h.WHITE)
 			if not active and is_inf(proposed): tip = "Drag to the gold bearing   •   Hover to compare with waiting"
 		else: h.label(810,580,status+"   •   Required / available torque",16,h.FAINT)
+	if local_valve(s) and valve and valve.visible and not stalled(s):
+		var start := grip(g)
+		var end := grip(g,1.)
+		var open := B.can_fill(s)
+		var pulling := held==VALVE
+		var caption := ""
+		if pulling and (not open or delivery_id!=B.count(s)):
+			tip = "Lift changed   •   Release and try again"
+		elif open:
+			caption = "Water ×%d"%B.free_water(s)
+			h.ring(start,23,h.MINT)
+			h.ring(end,18,h.GOLD)
+			var hover := start.distance_to(h.mouse)<36.
+			if pulling or hover or (not ready and held<0 and not s.Optics.preparing(s)):
+				var stop: Vector2 = g.north.pointer if pulling else end.move_toward(start,23.)
+				if start.distance_to(stop)>31.: g.north.arrow(h,start.move_toward(stop,18.),stop,h.MINT,false)
+				var action := "Release" if pulling and end.distance_to(g.north.pointer)<=35. else "Pull to gold"
+				tip = "%s   •   Lift −%.0f N·m   •   Screw ~%.1f → %.1f rpm"%[action,B.current_relief(s),B.dry_rpm(s),B.filled_rpm(s)]
+			elif active and held<0: tip = "Pull Water to gold to ease the lift   •   Both machines share the drive"
+		elif freight.has("water"):
+			caption = "Ports %d / 4"%freight.ports
+			for i in freight.ports:
+				h.draw_circle(grip(g,(i+1)*.25)+Vector2(-18,0),4,h.MINT)
+		elif B.free_water(s)<=0:
+			caption = "Reserved" if B.reserves(s)>0 else "Empty"
+		elif B.turns(focus,B.count(s)%5)*TAU-B.arc(s)<=B.STROKE+.001:
+			caption = "Arriving"
+		else:
+			caption = "Light load"
+		if caption:
+			var ink: Color = h.MINT if open or freight.has("water") else h.FAINT
+			h.panel(start.x-60,start.y-61,120,32,h.INK,ink,10)
+			h.label(start.x-60,start.y-39,caption,16,ink,true,120)
 	h.panel(810,600,390,50,h.PANEL,h.GOLD,11)
-	h.label(810,632,"Highlift [B]   •   "+s.Ballast.next_action(s),18,h.GOLD,true,390)
+	h.label(810,632,"Highlift [B]   •   "+B.next_action(s,local_valve(s)),18,h.GOLD,true,390)
 	return [title,tip]
