@@ -161,7 +161,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS: 240 frames" godot --headless --script tests/bridge_motion.gd
           XDG_DATA_HOME="$RUNNER_TEMP/crown-shafts" python3 tools/check_godot.py --timeout 120 --expect "PASS: Crown shafts" godot --headless --script tests/crown_shaft_motion.gd
           python3 tools/check_godot.py --expect "DRIVE " godot --headless --script tests/drive_cost.gd
-          python3 tools/check_godot.py --expect "PASS: 720 press poses" godot --headless --script tests/press.gd
+          CAPTURE_DIR="$RUNNER_TEMP/inspection/brassworks" xvfb-run -a python3 tools/check_godot.py --expect "PASS: 720 press poses" godot --audio-driver Dummy --script tests/press.gd
           python3 tools/check_godot.py --expect "PASS: lift audio" godot --headless --script tests/foley.gd
           python3 tools/check_godot.py --expect "PASS: coin dies" godot --headless --script tests/mint.gd
           python3 tools/check_godot.py --expect "PASS: cam sounds" godot --headless --script tests/cam_sound.gd

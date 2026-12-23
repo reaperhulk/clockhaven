@@ -7,6 +7,8 @@ A miniature clockwork kingdom built with Godot 4.8. Turn a winding bench into an
 ## Explore the kingdom
 Read [Building a working city](CITY.md) for the layout rules, machine types and inspection checks. [Lighting and geometry](LIGHTING.md) describes the asset bake and comparison tools.
 
+**Tune the press.** Once the first Gearmill is running, drag down from the brass balance to compare Single and Twin at the current gear ratio. Twin stamps 75% more brass per turn and slows the shaft. Try it while saving for Gearmill 2, then compare lift times after payment. Release on a die to fit it, or outside to cancel. A click opens the full upgrade panel. You can also zoom in on the Brassworks and drag from the anvil. Watch the teal die retract on Single.
+
 Hover over **Goals** to preview your next action and its payoff. Press **9** or select **Goals** from the first wind to explore all 42 destinations. The Kingdom map shows the route through Crown Weir. **Clocks & rail** and **Upper city** show the last nine destinations. Their teal rings track completion. Select a region and choose a destination to visit it. Hover or tap a locked destination to see its prerequisite. You can also browse with **← / →**, select a destination with **1–5**, or press **Enter** to resume an active upper-city route or visit the recommended destination. **Esc** or **9** closes the survey without travelling. The machinery keeps running while you look.
 
 Inside Goals, press **R** for **Routes**. Follow the arrows from Skywire through Firewatch. The rings show work completed on each route. Select a locked stop to see what opens it. The five shortcuts below the routes open Duet medals, Gallery seals, Perfect choruses, Unison gold and Canon gold. Press **1–5** to use them. Perfect choruses opens the first improvable street. Each gold shortcut selects the first trio still missing that medal. Press **Enter** to resume an active trial or lift.
@@ -69,6 +71,8 @@ Finish every valve or station to start the next bridge directly from that worksh
 | Kiln | Vault | 4 | 9 |
 
 Each pair can fit one set at a time. Dies add 50% of the base blank value on that table, bringing the total premium to 75% with burnishing. Seats add 2 N·m at the motor. The ring tracks turns of the machine doing the cutting. A disconnected shaft stops work. You can let several pairs cut while raising a tower. Reverse the drag after fitting to switch production. Starting a replacement removes the previous bonus immediately. Rewind clears all four pairs.
+
+The first pair also changes lift mechanics. With Mint dies fitted, new counterweights reduce the initial tower load to 2 N·m and the lens pickup load to 4 N·m. The teal stripe stays on the collar if you switch back to valve seats. This works before the Crown opens.
 
 **Build the Crown ring.** With all ten beacons lit, drag a double-ringed workshop gear to the Crown. Each pair cuts six leaves. Visit the Crown to drag a ready gold pin to the teal reader, or let the shaft feed it automatically. A completed quadrant keeps both bonuses until rewind.
 

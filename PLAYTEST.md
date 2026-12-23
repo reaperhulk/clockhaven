@@ -787,3 +787,9 @@ On chord five, try tuning Reed and Flute together. Can you tell what to do when 
 2. Prime both Forge valves and polish six Mint blanks. Before dragging between the two badges, predict which direction gives you more torque. Try the other direction to cut Mint dies.
 3. With Mint dies fitted, inspect the Exchange beacon. Compare a standard lift with sliding the pin left for a Mint weight. What changes at halfway? Does switching gears help more than spending brass?
 4. Reverse the tool exchange before the next lift. Did you have a reason to change tools even with plenty of brass?
+
+## First production choice
+
+1. After the first Gearmill starts, drag down from the brass total and hold. Which die will fund Gearmill 2 sooner? Release on a die. A short click still opens the full production panel.
+2. Fit the roof gear. Once the brass has been spent, pull down again. Do the lift time and predicted balance make you want to switch? Try Esc to cancel.
+3. Once Brassworks is running, zoom in on its front wall and drag from the anvil. Watch the smaller teal die when you switch from Single to Twin. Was the connection between die travel, brass and shaft speed clear?

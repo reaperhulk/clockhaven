@@ -123,6 +123,24 @@ func input(g,event) -> bool:
 		pressed = -1
 		rollers.held = false
 		return false
+	if pressed==CANCELLED:
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+			pressed = -1
+			if not event.pressed: return true
+		elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT: return true
+	if pressed==0 or selecting():
+		if event is InputEventMouseMotion:
+			if pressed==0 and event.position.y-start.y>12: begin_selector(event.position)
+			pick = event.position
+			return true
+		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+			pressed = CANCELLED
+			return true
+		if selecting():
+			if event is InputEventMouseButton:
+				if not event.pressed and event.button_index==MOUSE_BUTTON_LEFT: drop(g,event.position)
+				pressed = -1
+			return true
 	if rollers.input(g,event):
 		stamp.clear()
 		return true
@@ -134,6 +152,10 @@ func input(g,event) -> bool:
 	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return false
 	var id := hit(g,event.position)
 	if event.pressed:
+		if id<0 and not opened and not event.shift_pressed and die_hit(g,event.position):
+			start = event.position
+			begin_selector(start,true)
+			return true
 		if id==8:
 			rollers.begin(g,event.position)
 			pressed = -1 if rollers.held else id
@@ -178,7 +200,7 @@ func header(h,map: bool):
 	h.label(x,49 if map else 55,h.balance(s.brass)+" brass",16 if map else 20,h.GOLD,true,box.size.x)
 	var rate: String = h.amount(s.rate())+"/s"
 	if not map:
-		rate = ("Twin" if s.twin_press else "Output")+"   "+rate
+		rate = ("Twin" if s.twin_press else "Single")+"   "+rate
 		if h.roof_timer>0: rate = "Copper  +%.1f brass"%h.roof_credit
 	h.label(x,70 if map else 80,rate,14 if map else 15,h.MINT,false,box.size.x-14)
 	var p := Vector2(box.end.x-14,65 if map else 75)
@@ -279,3 +301,115 @@ func draw(h):
 		h.label(194,y+28,result,14,h.MINT,false,181)
 		var cost: String = "%d brass  →"%price if ready else "Need %d more"%ceili(price-s.brass)
 		h.label(367,y+28,cost,15,h.GOLD if ready else h.FAINT,false,147)
+
+# The balance opens the full ledger on a tap. Pull down for a direct
+# comparison at the current gear ratio, leaving the world in view.
+const CANCELLED := -2
+const SELECT := 9
+var pick := Vector2.ZERO
+var anchor := Vector2.ZERO
+var savings := Vector2.ZERO
+var savings_key := []
+var savings_until := 0
+
+func selecting() -> bool:
+	return pressed==SELECT
+
+func die_hit(g,p: Vector2) -> bool:
+	if p.y<110 or p.y>704 or g.north.browsing or g.region or not g.state.levels[1] or g.zoom>5. or g.roof_focused: return false
+	var press = g.island.press
+	if not is_instance_valid(press.frame) or not press.frame.is_visible_in_tree(): return false
+	if p.distance_to(g.screen_point(press.frame.to_global(Vector3(0,.94,.36))))>400./g.zoom: return false
+	for rect in g.hud.hits.values():
+		if rect.has_point(p): return false
+	# Confirm the press is in front of any tower under the cursor.
+	var hit: Vector3 = preload("res://orbit_pick.gd").new().pick(g.island,g.camera,p)
+	var local: Vector3 = press.frame.to_local(hit)
+	return absf(local.x)<.31 and local.y>=.56 and local.y<=1.32 and local.z>=.25 and local.z<=.41
+
+func begin_selector(p: Vector2, world := false):
+	pressed = SELECT
+	opened = false
+	pick = p
+	anchor = Vector2(clampf(start.x,318,962),start.y+58)
+	# Keep the yoke and both dies visible while the player compares them.
+	if world: anchor.y = 32 if start.y>=400 else 566
+	stamp.clear()
+	savings_key.clear()
+
+func choice(twin: bool) -> Rect2:
+	return Rect2(anchor+Vector2(6 if twin else -294,40),Vector2(288,122))
+
+func drop(g,p: Vector2):
+	if start.distance_to(p)<18: return
+	for twin in [false,true]:
+		if not choice(twin).has_point(p) or twin==g.state.twin_press: continue
+		g.state.twin_press = twin
+		g.play_sound(g.SHIFT)
+		g.save()
+		return
+
+func save_times(s,target: Array):
+	if not target: return
+	var key := [target,s.drive,s.queued_winds,s.brass>=target[1]]
+	if savings_key==key and Time.get_ticks_msec()<savings_until: return
+	savings_key = key
+	savings_until = Time.get_ticks_msec()+350
+	for i in 2:
+		var trial = s.simulation_copy()
+		trial.twin_press = i==1
+		savings[i] = trial._wait_for_price(target[1])
+
+func draw_selector(h):
+	var g = h.game
+	var s = g.state
+	var id := active_id(g)
+	var target := []
+	var heading := "Compare dies"
+	if id==-1:
+		target = ["Gearmill 2",s.cost(0)] if s.levels[0]==1 else reserve_target(s)
+		save_times(s,target)
+		if target: heading = "%s   •   %s brass"%[target[0],h.amount(target[1])]
+	else:
+		forecasts(g,id)
+		heading = s.North.NAMES[s.north_site] if id==-2 else s.job_name(id)
+		if id in [0,1,2]: heading += " "+str(s.levels[id]+1)
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG)
+	h.draw_line(start,pick,h.GOLD,2,true)
+	h.draw_circle(start,6,h.GOLD)
+	h.panel(anchor.x-304,anchor.y,608,202,h.INK,h.EDGE,16)
+	h.label(anchor.x-294,anchor.y+27,heading+"   •   "+("Speed" if s.drive else "Torque"),18,h.WHITE,true,588)
+	var hint := "Drag onto a die   •   Release outside to cancel"
+	for i in 2:
+		var twin := i==1
+		var box := choice(twin)
+		var x := box.position.x
+		var y := box.position.y
+		var quote: Vector2 = s.press_forecast(twin,s.drive)
+		var hovered := box.has_point(pick)
+		var active: bool = twin==s.twin_press
+		var tint: Color = h.GOLD if hovered else h.MINT if active else h.EDGE
+		h.panel(x,y,288,122,h.PANEL,tint,11)
+		var name := "Twin" if twin else "Single"
+		if hovered:
+			hint = ("Keep " if active else "Release to fit ")+name+"   •   Esc cancels"
+			h.draw_circle(Vector2(x+266,y+99),7,h.GOLD)
+			h.draw_circle(Vector2(x+266,y+99),3,h.INK)
+		h.label(x+15,y+25,name+("   •   Fitted" if active else ""),18,h.MINT if active else h.WHITE,true)
+		h.label(x+15,y+50,"+75% per turn" if twin else "Less friction",16,h.FAINT)
+		h.label(x+15,y+77,"%s brass/s   •   %.1f rpm"%[h.amount(quote.x),quote.y],17,h.WHITE)
+		var line := "Shaft stopped" if quote.y==0 else "No lift ordered"
+		if id!=-1:
+			var k: int = i*2+int(s.drive)
+			line = "Done in %s   •   %s left"%[h.duration_text(times[k]),h.amount(balances[k])] if is_finite(times[k]) else "Check load and coupling"
+		elif target and is_finite(savings[i]):
+			line = "Ready to build" if not savings[i] else "Funded in "+h.duration_text(savings[i])
+		h.label(x+15,y+104,line,16,h.GOLD,true)
+		# Each miniature ram follows the actual output shaft, even at rest.
+		var height := 9.*(1.-cos(h.brass_phase()))
+		h.draw_rect(Rect2(x+222,y+49,50,4),h.FAINT)
+		for j in i+1:
+			var px := x+238 if not twin else x+226+j*23
+			h.draw_rect(Rect2(px+6,y+10,6,29-height),h.FAINT)
+			h.draw_rect(Rect2(px,y+39-height,18,10),h.MINT if j else h.GOLD)
+	h.label(anchor.x-294,anchor.y+188,hint,16,h.WHITE,false,588)

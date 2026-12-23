@@ -173,6 +173,7 @@ func run():
 		quit()
 		return
 	check_geometry()
+	await check_twin("" if record or orbit else folder)
 	var strikes := 0
 	var still := 0
 	s.muted = false
@@ -261,3 +262,55 @@ func run():
 	await process_frame
 	await create_timer(0.4).timeout
 	quit()
+
+func check_twin(folder: String):
+	var panel = game.hud.production
+	var s = game.state
+	game.focus = press.frame.to_global(Vector3(0,1.08,.23))
+	game.yaw = press.frame.get_parent().rotation.y
+	game.pitch = .33
+	game.zoom = game.CLOSE_ZOOM
+	game.update_camera()
+	var moving := AABB()
+	for part in press.auxiliary.get_children():
+		moving = part.get_aabb()
+	assert(is_equal_approx(moving.position.y,-press.DIE))
+	# The moving tool must clear both the fixed die and its stem.
+	assert(press.auxiliary.position.x+moving.position.x>.027)
+	for twin in [true,false]:
+		var rendered := folder!="" and DisplayServer.get_name()!="headless"
+		if rendered:
+			game.hud.show()
+			await RenderingServer.frame_post_draw
+		var down := InputEventMouseButton.new()
+		down.button_index = MOUSE_BUTTON_LEFT
+		down.pressed = true
+		down.position = game.screen_point(press.frame.to_global(Vector3(0,press.BED-.03,.4)))
+		game._input(down)
+		assert(panel.selecting())
+		if rendered:
+			game.hud.queue_redraw()
+			await RenderingServer.frame_post_draw
+			if twin: assert(root.get_texture().get_image().save_png(folder.path_join("choose.png"))==OK)
+			game.hud.hide()
+		down.pressed = false
+		down.position = panel.choice(twin).get_center()
+		game._input(down)
+		assert(s.twin_press==twin and not panel.selecting())
+		press.clutch(twin,.25)
+		for j in 720:
+			var angle := TAU*j/720
+			press.sample(angle,-angle)
+			var bottom: float = press.auxiliary.position.y-press.DIE
+			var gap: float = bottom-press.BED
+			var expected: float = press.THROW*(1-cos(angle))+(0. if twin else press.RECESS)
+			assert(absf(gap-expected)<.000001)
+			assert(absf(press.plunger.position.y-press.plunger.scale.y*.175-bottom-.075)<.000001)
+		if rendered:
+			await RenderingServer.frame_post_draw
+			var image: Image = root.get_texture().get_image()
+			var front: Vector3 = press.auxiliary.to_global(Vector3(0,-press.DIE+.039,.061))
+			var center: Vector2 = game.screen_point(front)
+			var paint := image.get_pixelv(Vector2i(center.round()))
+			assert(paint.g>paint.r+.08 and paint.b>paint.r+.08, "Teal die face hidden at "+str(center))
+			assert(image.save_png(folder.path_join("twin.png" if twin else "single.png"))==OK)

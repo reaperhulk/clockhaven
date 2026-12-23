@@ -14,6 +14,10 @@ func run():
 	var s = game.state
 	var panel = game.hud.production
 	s.muted = true
+	s.levels = [1,0,0,0]
+	game.island.populate(s)
+	game._process(1)
+	await try_dies(s,panel)
 	s.levels = [2,0,0,0]
 	game.island.populate(s)
 	game._process(4)
@@ -57,6 +61,11 @@ func run():
 	var rich: float = panel.completion(s,0,true,true)
 	print("Gearmill 3 | single ",quick," s | twin ",rich," s")
 	assert(quick<rich)
+	tap(panel.CITY)
+	await select_die(panel,false,"die-lift")
+	assert(not s.twin_press and not panel.opened)
+	await select_die(panel,true)
+	tap(panel.CITY)
 	panel.forecasts(game,0)
 	assert(panel.balances[3]>panel.balances[1] and panel.following[1]==38)
 	var copy = s.simulation_copy()
@@ -219,3 +228,47 @@ func bearings(s,panel):
 	settle()
 	await capture("bearing-close")
 	print("PASS: bearing transfer")
+
+func select_die(panel,twin: bool,shot := "",cancel := false):
+	var start: Vector2 = panel.CITY.get_center()
+	click(start,true,false)
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	motion.position = start+Vector2(0,30)
+	game._input(motion)
+	assert(panel.selecting())
+	motion.position = panel.choice(twin).get_center()
+	game._input(motion)
+	if shot: await capture(shot)
+	if cancel: key(KEY_ESCAPE)
+	click(motion.position,false)
+	assert(not panel.selecting())
+
+func try_dies(s,panel):
+	var angle: float = s.output_angle
+	var cash: float = s.brass
+	var speed: float = s.speed
+	await select_die(panel,true,"die-first",true)
+	assert(not s.twin_press and not panel.opened)
+	await select_die(panel,true)
+	assert(s.twin_press and s.output_angle==angle and s.brass==cash and s.speed==speed)
+	assert(s.press_forecast(true,s.drive).x>s.press_forecast(false,s.drive).x)
+	await select_die(panel,false)
+	assert(not s.twin_press)
+	for fast in [false,true]:
+		var durations := []
+		for twin in [false,true]:
+			var trial = s.simulation_copy()
+			trial.shift(fast)
+			trial.twin_press = twin
+			assert(trial.plan_workshop(0))
+			var eta: Vector2 = trial.simulation_copy().workshop_elapsed(0)
+			durations.append(eta.y)
+			if not twin: continue
+			# Give the player 150 ms to react to the payment.
+			trial.advance(eta.x+.15)
+			assert(trial.jobs.has(0))
+			trial.twin_press = false
+			var switched: float = eta.x+.15+trial.workshop_elapsed(0).y
+			print("Gearmill 2 | Speed ",fast," | Single / Twin ",durations," | Twin to Single ",switched)
+			assert(switched<durations.min())

@@ -3499,12 +3499,14 @@ func brass_hover(s) -> bool:
 func brass_tip(s) -> Array[String]:
 	var rpm: float = s.speed*s.ratio(s.drive)*60/TAU
 	return ["Main shaft   •   %.1f rpm   •   %s brass / turn"%[rpm,amount(s.yield_per_turn())],
-		"Steady brass/s   •   Torque %s   •   Speed %s   •   Shift [X]"%[amount(s.forecast(false)),amount(s.forecast(true))]]
+		"Drag brass down to change dies   •   Click for upgrades"]
 
 func workshop_notice(s,id: int) -> String:
 	if id==3: return "Great Bell   •   Open the brass balance to fit roller bearings"
 	if id==0 and s.levels[0]==1:
-		return "%s brass per turn   •   Click Output to tune the drive"%amount(s.yield_per_turn())
+		return "%s brass per turn   •   Drag brass down"%amount(s.yield_per_turn())
+	if id==1 and s.levels[1]==1:
+		return "Brassworks   •   Zoom in and drag the press"
 	if id==0 and s.levels[0]==2:
 		return "Gearmill 2   •   Brassworks unlocked"
 	return s.NAMES[id]+"  •  Level "+str(s.levels[id])
@@ -6147,7 +6149,7 @@ func controls_menu():
 	control_section(670,175,"Wind and build",[
 		["Crank clockwise","Wind the spring"],
 		["Space","Wind here or on the map"],
-		["Brass readout","Tune production and invest"],
+		["Brass balance","Drag for dies, click to invest"],
 		["Drag a loose gear","Fit it into a socket"],
 		["Drag from the drive","Build or upgrade a workshop"],
 		["Drag a mint grip","Follow the arrow or gold ring"],
@@ -6419,6 +6421,9 @@ func _draw():
 	pins = {}
 	var s = game.state
 	hits.clear()
+	if production.selecting() and production.available(game):
+		production.draw_selector(self)
+		return
 	if production.rollers.held and production.available(game):
 		production.rollers.draw(self)
 		return

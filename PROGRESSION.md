@@ -1854,3 +1854,9 @@ Lighting the Forge or Mint opens a map shortcut into that machine. Tuning both l
 - Forge → Mint cuts dies over two Forge turns. The Mint adds 50% of base value per polished blank and can shape future counterweights. For the same brass, the first part of a weighted tower lift needs 2 N·m instead of 5. A weighted lens needs 4 N·m instead of 9 after pickup. A teal stripe marks the fitted collar.
 
 The die must be finished when the counterweight is installed. A reserved delivery uses the tool available when it is funded. Tool changes leave existing weights intact. The Northreach tests compare identical funded lifts across both tool directions. Speed and Overdrive can magnify load differences near a stall. Shifting down can beat either investment.
+
+## Switching dies during the opening
+
+From Gearmill 1, drag the brass balance down to compare dies at the current ratio. The estimate shows time to afford the next purchase when idle. With an order it includes funding, construction and the brass remaining at completion. A short click opens the full panel. Once built, the Brassworks anvil also accepts the gesture at close range.
+
+In the Gearmill 2 replay in `tests/production.gd`, starting one second after enabling the first mill without winding, Torque takes 18.65 s with Single and 14.64 s with Twin. Switching from Twin to Single 150 ms after payment takes 14.14 s total. In Speed the same strategies take 11.80 s, 11.92 s and 10.90 s respectively. These are isolated order times. Keeping Twin through construction leaves more brass for the following purchase.

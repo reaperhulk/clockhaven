@@ -23,6 +23,10 @@ var stem: MeshInstance3D
 var frame: Node3D
 var crank: Node3D
 var ram: Node3D
+var auxiliary: Node3D
+var plunger: Node3D
+var extension := 0.
+const RECESS := .11
 
 func build(city, root: Node3D):
 	var reach: float = (city.MILL_SEAT-city.MILL_POST)*SCALE_FACTOR
@@ -51,11 +55,15 @@ func build(city, root: Node3D):
 	city.box(frame,Vector3(0,0.60,0.19-offset/2),Vector3(0.848,0.04,0.38+offset),city.GOLD)
 	city.box(frame,Vector3(0,BED-0.03,0.325),Vector3(0.418,0.06,0.15),city.BRONZE)
 	for side in [-1,1]:
-		var post := Vector3(side*0.35,0,0.325)
-		city.box(frame,post+UP*1.07,Vector3(0.08,0.90,0.10),city.ROOF)
-		for h in [0.67,1.51]:
-			city.box(frame,post+UP*h,Vector3(0.116,0.068,0.13),city.GOLD)
-		city.box(frame,Vector3(side*0.35,1.51,0.13-offset/2),Vector3(0.07,0.06,0.26+offset),city.BRONZE)
+		var post := Vector3(side*.353,0,.325)
+		# The ram reaches 1.49 at top dead center. Leave .006 at
+		# the cap and .003 between each moving cheek and its guide.
+		city.box(frame,post+UP*1.092,Vector3(.08,.808,.10),city.ROOF)
+		city.box(frame,post+UP*1.092+BACK*.054,Vector3(.018,.808,.008),city.GOLD)
+		for h in [.654,1.530]:
+			city.box(frame,post+UP*h,Vector3(.116,.068,.13),city.GOLD)
+			city.drum(frame,post+UP*h+BACK*.073,.024,.016,city.BRONZE,-1,8).rotation.x = PI/2
+		city.box(frame,Vector3(side*.353,1.53,.13-offset/2),Vector3(.07,.06,.26+offset),city.BRONZE)
 	crank = city.joint(frame,UP*CENTER)
 	for band in [[0.15,0.308,0.044,city.GOLD],[0.181,0.288,0.018,city.DARK],
 			[0.205,0.088,0.03,city.GOLD]]:
@@ -69,17 +77,40 @@ func build(city, root: Node3D):
 	for side in [-1,1]:
 		city.box(ram,UP*side*0.074,Vector3(0.62,0.052,0.084),city.GOLD)
 		city.box(ram,Vector3(side*0.276,0,0),Vector3(0.068,0.096,0.084),city.BRONZE)
-	city.box(ram,-UP*0.1875,Vector3(0.095,0.175,0.084),city.BRONZE)
-	city.box(ram,-UP*(DIE-0.0375),Vector3(0.33,0.075,0.122),city.GOLD)
+	city.box(ram,Vector3(-.063,-.1875,0),Vector3(0.095,0.175,0.084),city.BRONZE)
+	# Both tools are carried by the same yoke. The second face has
+	# 75% of the first face's area and retracts above the anvil.
+	stamp(city,ram,-.063,.18,city.GOLD)
+	auxiliary = city.joint(frame,Vector3(.103,0,.325))
+	stamp(city,auxiliary,0.,.135,"279b99")
+	plunger = city.joint(frame,Vector3(.103,0,.325))
+	city.box(plunger,-UP*.0875,Vector3(.065,.175,.076),city.BRONZE)
+	Batch.bake_upright(plunger)
+	Batch.bake_upright(auxiliary)
 	Batch.bake(crank)
 	Batch.bake_upright(ram)
 	Batch.bake_upright(frame)
+
+func stamp(city, head: Node3D, x: float, width: float, pigment):
+	city.box(head,Vector3(x,-DIE+.009,0),Vector3(width,.018,.122),city.BRONZE)
+	city.box(head,Vector3(x,-DIE+.039,0),Vector3(width,.042,.122),pigment)
+	city.box(head,Vector3(x,-DIE+.0675,0),Vector3(width-.02,.015,.104),city.GOLD)
+	for side in [-1,1]:
+		city.drum(head,Vector3(x+side*width*.23,-DIE+.039,.065),.012,.008,city.DARK,-1,8).rotation.x = PI/2
+
+func clutch(twin: bool, delta: float):
+	extension = move_toward(extension,1. if twin else 0.,absf(delta)*6.)
 
 func sample(angle: float, input: float):
 	riser.rotation.y = fmod(input,TAU)
 	cross.rotation.y = fmod(angle,TAU)
 	crank.rotation.z = fmod(angle,TAU)
 	ram.position.y = (crank.transform*PIN).y
+	# Keep the upper end of the plunger flush with the bottom rail.
+	var lift := RECESS*(1.-smoothstep(0.,1.,extension))
+	plunger.scale.y = 1.-lift/.175
+	plunger.position.y = ram.position.y-.1
+	auxiliary.position.y = ram.position.y+lift
 
 # Only the downstroke ends on the bed. A hold, rewind, camera change or
 # offline catch-up must never replay an impact.
