@@ -311,14 +311,15 @@ func goal(s,site: int,route: int) -> Array:
 			return ["Raising "+s.Locks.NAME[job.gate],"Route another gate while the cam turns" if not s.fleet.ice.has("waiting") and s.Locks.levels(s).count(6)<2 else "Watch trained valves shorten the lift"]
 		if s.Locks.open(s): work = "Trace from Go through the numbered stops"
 		else: next = "North Locks"
-	if site==21 and s.fleet.has("orchard") and s.Orchard.donor(s)<0:
+	if site==21 and s.fleet.has("orchard") and s.Orchard.graft_hint(s).x<0:
 		var length: int = s.Orchard.guide(s)
 		if length:
 			var first: int = s.fleet.orchard.trees.size()
 			return ["Pull the shaft to socket %d"%(first%6+length),"Plant %d for %dM   •   21%% fewer turns"%[length,s.Orchard.cost(first,length)/1000000]]
 	if site==21 and s.Orchard.active(s):
 		var n: int = s.Orchard.count(s)
-		var donor: int = s.Orchard.donor(s)
+		var gesture: Vector2i = s.Orchard.graft_hint(s)
+		var donor: int = gesture.x if gesture.y>=n else -1
 		var target: int = s.Orchard.bloom_target(s)
 		if target>=0: return ["Drag the opal to socket %d"%(target%6+1),"Matching the graft saves %d%% of turns"%s.Orchard.BLOOM]
 		target = s.Orchard.opal_target(s)
@@ -326,8 +327,10 @@ func goal(s,site: int,route: int) -> Array:
 		if donor>=0:
 			var kind: String = s.Orchard.TREE[s.fleet.orchard.trees[donor]]
 			if s.fleet.orchard.grafts[n]>=0: return ["Graft "+kind+" onto the sprout","Improve load relief from 25% to 43%"]
-			if s.Orchard.can_spread(s): return ["Drag "+kind+" to the last queued gear","Graft several trees at once"]
+			if gesture.y>n: return ["Drag "+kind+" to socket %d"%(gesture.y%6+1),"Graft several trees at once"]
 			return ["Drag "+kind+" to the sprout","Every three new varieties add a queue slot"]
+		var planned: int = s.Orchard.planned_pair(s)
+		if planned>=0: return ["Keep this pollen until 60%","Send the opal to %d for 35%% fewer turns"%(planned%6+1)]
 		if s.Orchard.fits(s): return ["Queue the next tree","Match its climate for 21% fewer turns"]
 		if s.Orchard.varieties(s)<9 and s.Orchard.missing_pair(s).x>=0:
 			return ["Follow the numbered graft arrow","All nine unlock earlier Starloom copies"]

@@ -606,7 +606,10 @@ func overlay(h) -> Array:
 	var suggested := O.opal_target(s) if ripe else -1
 	var bloom_target := suggested if suggested>n and O.paired(s,suggested,O.fruit(s,n)) else -1
 	var aiming := ripe and held==103 and picked_at==n
-	var guide := O.guide(s) if free and held<0 and O.donor(s)<0 else 0
+	var gesture := O.graft_hint(s)
+	var pick := gesture.x if gesture.y>=n else -1
+	var guide := O.guide(s) if free and held<0 and pick<0 else 0
+	var planned := O.planned_pair(s) if not ripe and pick<0 else -1
 	var length := span_length(g,g.north.pointer)
 	var first_pair := n==0 and next==2
 	if first_pair and not ripe:
@@ -638,20 +641,24 @@ func overlay(h) -> Array:
 				var when := "Now" if to<n else "At socket %d"%[to%6+1]
 				tip = "%s   •   %.1f → %.1f N·m   •   −%d%% load"%[when,load,load*(1.-.01*saving),saving]
 				if to>n and O.paired(s,to,O.fruit(s,n)): tip += "   •   −%d%% turns"%O.BLOOM
-	var pick := O.donor(s)
-	var multi: bool = O.can_spread(s) and o.grafts[n]<0
+	var multi := gesture.y>n
+	if planned>=0 and held<0 and pick<0:
+		tip = "Keep %s pollen   •   At 60%% send its opal to socket %d"%[O.TREE[O.fruit(s,n)],planned%6+1]
 	if held<0 and not ripe and pick>=0:
 		var from := point(g,pick)
-		var end := point(g,next-1 if multi else n)
+		var end := point(g,gesture.y)
 		var kind: int = o.trees[pick]
 		var reward := "New variety" if not o.book & (1<<(o.trees[n]*3+kind)) else "Known variety"
 		tip = "Drag %s to sprout   •   −%d%% load   •   %s"%[O.TREE[kind],O.relief(n,kind),reward]
 		if across: tip = "Drag %s up from the row below   •   %s"%[O.TREE[kind],reward]
 		if o.grafts[n]>=0: tip = "Graft %s onto the sprout   •   25%% → 43%% less load"%O.TREE[kind]
-		if multi: tip = "Drag %s to socket %d   •   Graft through the queue"%[O.TREE[kind],(next-1)%6+1]
+		if multi: tip = "Drag %s%s to socket %d   •   Graft %d trees"%[O.TREE[kind]," from below" if across else "",gesture.y%6+1,next-n]
 		h.draw_circle(from,35,h.INK,false,6,true)
 		h.ring(from,35,h.MINT)
-		if not across and from.distance_to(end)>85.:
+		if across:
+			h.panel(from.x-32,from.y-15,64,30,h.INK,h.MINT,10)
+			h.label(from.x-32,from.y+6,O.TREE[kind],15,h.MINT,true,64)
+		if from.distance_to(end)>85.:
 			g.north.arrow(h,from.move_toward(end,38.),end.move_toward(from,39.),h.MINT,false)
 		if multi:
 			h.ring(end,32,h.MINT)
@@ -711,6 +718,10 @@ func overlay(h) -> Array:
 				h.label(p.x-14,p.y+6,str(id%6+1),17,ink,true,28)
 			h.panel(p.x-38,y,76,26,h.INK,ink,8)
 			h.label(p.x-38,y+18,"−%d%% turns"%O.BLOOM,14,ink,true,76)
+		elif id==planned and held<0:
+			h.ring(p,32,h.MINT)
+			h.panel(p.x-42,p.y-78,84,27,h.INK,h.MINT,9)
+			h.label(p.x-42,p.y-59,"At 60% → "+str(id%6+1),15,h.MINT,true,84)
 		elif id in group or (id>n and id<next and o.grafts[id]>=0 and not ripe):
 			var pollen: int = o.trees[held] if id in group else o.grafts[id]
 			var ink: Color = colors[pollen]
@@ -718,6 +729,12 @@ func overlay(h) -> Array:
 			h.panel(p.x-32,y,64,27,h.INK,ink,9)
 			h.label(p.x-32,y+19,"−%d%%"%O.relief(id,pollen),15,ink,true,64)
 			if id in group: h.ring(p,31,ink)
+		# Leave the path from a previous-row donor to its socket clear.
+		if across and pick>=0 and held<0 and id!=n:
+			var a := point(g,pick)
+			var b := point(g,gesture.y)
+			var label := p+Vector2(0,57)
+			if Geometry2D.get_closest_point_to_segment(label,a,b).distance_to(label)<40.: continue
 		h.panel(p.x-34,p.y+42,68,30,h.INK,tint,9)
 		h.label(p.x-34,p.y+63,text,15,tint,true,68)
 	if ripe:
@@ -750,10 +767,15 @@ func overlay(h) -> Array:
 		var end: Vector2 = point(g,last) if guide or length else g.north.pointer
 		h.ring(start,32,h.MINT)
 		if guide or length:
-			var rise := Vector2(0,58)
-			h.draw_line(start-Vector2(0,32),start-rise,h.MINT,2.,true)
+			# Leave room above the torque and paired-opal labels.
+			var rise := Vector2(0,104 if next>n+1 and (o.grafts[next-1]>=0 or O.weight(s,next-1)>=0) else 58)
+			var offset := Vector2(48,0) if rise.y>58 else Vector2.ZERO
+			if offset.x:
+				h.draw_line(start+Vector2(26,-18),start+offset-Vector2(0,28),h.MINT,2.,true)
+				h.draw_line(start+offset-Vector2(0,28),start+offset-rise,h.MINT,2.,true)
+			else: h.draw_line(start-Vector2(0,32),start-rise,h.MINT,2.,true)
 			h.draw_line(end-Vector2(0,40 if length else 25),end-rise,h.MINT,2.,true)
-			g.north.arrow(h,start-rise,end-rise,h.MINT)
+			g.north.arrow(h,start+offset-rise,end-rise,h.MINT)
 		elif start.distance_to(end)>36:
 			g.north.arrow(h,start,end,h.MINT)
 		if guide:
@@ -768,8 +790,9 @@ func overlay(h) -> Array:
 	if held in range(80,83): g.north.arrow(h,card(held-80).get_center(),g.north.pointer,h.GOLD)
 	var total := O.varieties(s)
 	var preview := -1
+	var lost_match := -1
 	if total<9 and held<0 and not ripe and pick<0 and not free:
-		var pair := O.missing_pair(s)
+		var pair := gesture
 		if pair.x>=0:
 			var a := point(g,pair.x)
 			var b := point(g,pair.y)
@@ -805,7 +828,12 @@ func overlay(h) -> Array:
 				if total==8: result = "Unlock early Starloom Copy"
 				elif total%3==2: result = "Unlock slot %d"%(O.capacity(s)+1)
 			tip = "%s → %s   •   %s"%[O.TREE[o.trees[held]],O.TREE[o.trees[id]],result]
-			if id==n: tip += "   •   −%d%% load"%O.relief(n,o.trees[held])
+			if id==n:
+				tip += "   •   −%d%% load"%O.relief(n,o.trees[held])
+				var match_id := O.planned_pair(s)
+				if match_id>=0 and not O.paired(s,match_id,o.trees[held]):
+					lost_match = match_id%6+1
+					tip = "Load relief %d%% → %d%%   •   Lose the opal match on %d"%[O.relief(n,o.grafts[n]),O.relief(n,o.trees[held]),lost_match]
 	if group:
 		var matches := 0
 		for id in group:
@@ -813,6 +841,10 @@ func overlay(h) -> Array:
 		tip = "%s pollen   •   %d new grafts   •   %d climate matches"%[O.TREE[o.trees[held]],group.size(),matches]
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(812,155,"Opal Orchard",25,h.WHITE,true)
+	if total==9:
+		h.label(994,154,"Copy after 2 tapestries",16,h.GOLD,true,216)
+	else:
+		h.label(1010,154,"%d planting slots"%O.capacity(s),16,h.MINT,true,200)
 	var caption := "All twelve rows planted" if n==72 else "Growing   •   %d / %d slots in use"%[next-n,O.capacity(s)]
 	if O.active(s):
 		var rpm: float = s.Honey.rpm(s)*O.speed(s,o.trees[n])
@@ -873,9 +905,27 @@ func overlay(h) -> Array:
 		h.label(825,y+48,sub,16,tint)
 	h.label(814,443,"Catalogue   %d / 9"%total,18,h.WHITE,true)
 	var goal := "%d more for slot %d"%[3-total%3,O.capacity(s)+1]
-	if total==9: goal = "All varieties found" if n==72 else "Graft a line at 10%"
+	var reward := "9 unlock early Starloom Copy"
+	if total==9:
+		goal = "All varieties found" if n==72 else "Graft a line at 10%"
+		reward = "Five planting slots unlocked"
+		if multi or group:
+			goal = "Graft the whole line"
+			reward = "Match opals for −35% turns"
+		elif lost_match>=0:
+			goal = "Change pollen now?"
+			reward = "Socket %d loses 35%% bonus"%lost_match
+		elif planned>=0 or bloom_target>=0:
+			var socket := maxi(planned,bloom_target)%6+1
+			goal = "%s opal → %d"%[O.TREE[O.fruit(s,n)],socket]
+			reward = "Send now for −35% turns" if ripe else "At 60% save 35% of turns"
+		elif O.blooming(s):
+			goal = "Matched opal active"
+			reward = "Growing in 35% fewer turns"
+	elif preview>=0 and not o.book & (1<<preview):
+		reward = "%s → %s"%[O.TREE[preview%3],O.TREE[preview/3]]
 	h.label(814,473,goal,16,h.MINT)
-	h.label(814,499,"Starloom Copy after 2" if total==9 else "9 unlock early Starloom Copy",15,h.GOLD)
+	h.label(814,499,reward,15,h.GOLD)
 	h.label(1038,434,"Tree ↓   •   Donor →",15,h.FAINT)
 	for i in 3:
 		for j in 3:
@@ -902,5 +952,5 @@ func overlay(h) -> Array:
 		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,ink if on else h.EDGE,11)
 		h.label(box.position.x,box.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,box.size.x)
 	if O.active(s) and s.Honey.forecast(s,s.Honey.gear(s)).z<=0.: tip = "Stalled   •   Select 24 → 40 and press 1"
-	if held<0 and notice and Time.get_ticks_msec()<until and not ripe and not guide: tip = notice
+	if held<0 and notice and Time.get_ticks_msec()<until and not ripe and not guide and gesture.x<0 and planned<0: tip = notice
 	return [title,tip]

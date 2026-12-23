@@ -30,6 +30,8 @@ Fill the planting queue and look for a numbered pair of trees. Before releasing 
 
 Once the catalogue is full, graft several trees at once. Hold a ripe opal over two different trees. Can you tell which will take fewer turns and which will place less load on the shaft? What did you choose?
 
+When the catalogue names a future opal destination, try dragging a different donor over the growing tree. Can you tell what you risk losing? Try sending the opal first and changing pollen afterwards. Does the queued bonus stay visible?
+
 ## Starloom in Northreach
 
 Start with Dawn. Pause over one bobbin and then the other without releasing. How much would each drop cost? Try cancelling, then thread both in one pass. Can you tell what matching does and what linking the teal rings will unlock?

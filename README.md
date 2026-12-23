@@ -226,6 +226,8 @@ Use **Prepare next chord** to program unused stops while the current chord finis
 
 **Balance a waiting tree.** Queue a second tree while the first grows. At 60% growth, its crown opal ripens. Drag the ripe opal from its crown to a waiting socket. The opal takes the graft donor’s colour, or the growing tree’s own colour without a graft. A matching climate cuts the recipient’s load by 40%. Other climates save 20%. Refunding the recipient returns the opal.
 
+**Keep a useful pollen colour.** When a queued graft matches the colour of the next opal, the catalogue names its socket. Drag a different donor over the growing tree to compare the load change with the bonus at risk. You can send the opal first at 60% growth and then change the graft. A delivered opal keeps its colour.
+
 **Pair an opal with a graft.** After grafting a line, look for the gold numbers when the opal ripens. Drop it on a numbered tree to match its graft and save 35% of its turns. You can also match the climate on the same tree for 40% less load. The number of turns locks in when growth starts. Changing pollen later still affects torque and the colour of the next opal.
 
 **Balance the growing tree.** From row three, drag the opal back to a mature tree with an empty ring in the same row. This reduces the load for the rest of the current growth cycle. Drag over a ring to compare torque before releasing. Each jewel fits one ring, so check whether a waiting tree could use it more.

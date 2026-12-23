@@ -518,6 +518,7 @@ jobs:
       - name: Inspect queued Orchard gears and first grafts across walkways
         if: matrix.suite == 'saves'
         run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/orchard-single-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 180 --expect "PASS: Opal Orchard" godot --headless --script tests/focused_route.gd -- orchard --explore --guided --return-opals --single-grafts
           XDG_DATA_HOME="$RUNNER_TEMP/orchard-guided-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/orchard-guided" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Opal Orchard" godot --audio-driver Dummy --script tests/focused_route.gd -- orchard --explore --guided --return-opals
           XDG_DATA_HOME="$RUNNER_TEMP/orchard-route-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/orchard" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Opal Orchard" godot --audio-driver Dummy --script tests/focused_route.gd -- orchard --walkway --return-opals
           XDG_DATA_HOME="$RUNNER_TEMP/orchard-lines-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/orchard-lines" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Opal Orchard" godot --audio-driver Dummy --script tests/focused_route.gd -- orchard --walkway --return-opals --graft-lines --refine --bloom

@@ -255,7 +255,7 @@ func play(t):
 	var refunded := false
 	var crossed := 0
 	var lines := "--graft-lines" in OS.get_cmdline_user_args()
-	prefer_pairs = "--bloom" in OS.get_cmdline_user_args()
+	prefer_pairs = "--bloom" in OS.get_cmdline_user_args() or "--guided" in OS.get_cmdline_user_args()
 	var saved := 0
 	var queued_grafts := []
 	var groups := 0
@@ -264,6 +264,9 @@ func play(t):
 	var refine := lines and "--refine" in OS.get_cmdline_user_args()
 	var walkway: bool = t.hands_on or "--walkway" in OS.get_cmdline_user_args()
 	var guided := "--guided" in OS.get_cmdline_user_args()
+	var discoveries := 0
+	var holds := {}
+	var singles := "--single-grafts" in OS.get_cmdline_user_args()
 	var planting_only := "--plant-only" in OS.get_cmdline_user_args()
 	var pulls := 0
 	var planted := 0
@@ -281,14 +284,42 @@ func play(t):
 		if n<6: first_max = maxf(first_max,t.elapsed-t.released)
 		if guided:
 			var length := O.guide(s)
-			var donor := O.donor(s)
+			var gesture := Vector2i(O.donor(s),n) if singles else O.graft_hint(s)
+			if not singles and not planting_only and gesture.x<0 and O.donor(s)>=0 and not O.ripe(s):
+				assert(O.planned_pair(s)>n)
+				if not holds:
+					await t.capture("keep-opal")
+					var donor := O.donor(s)
+					var phase: float = s.Honey.travel(s)
+					# Inspect a cancelled alternative without resetting the replay clock.
+					assert(b.press(g,b.point(g,donor)) and b.held==donor)
+					t.move_to(b.point(g,n))
+					await t.capture("opal-trade")
+					b.release(g,Vector2(790,100))
+					assert(s.Honey.travel(s)==phase and O.planned_pair(s)>n)
+				holds[n] = O.planned_pair(s)
 			if t.elapsed-t.released<t.decision: motion(t,1.)
 			elif not planting_only and O.ripe(s):
 				await move_opal(t,b,s)
 				assert(O.picked(s,n))
-			elif not planting_only and donor>=0:
-				t.pull(b.point(g,donor),b.point(g,n))
-				assert(O.donor(s)!=donor)
+				if holds.has(n): assert(O.destination(s,n)==holds[n])
+			elif not planting_only and gesture.x>=0:
+				var mature := gesture.y<n
+				var size := O.varieties(s)
+				var before: float = s.Honey.travel(s)
+				if mature and not discoveries: await t.capture("catalogue-hint")
+				if gesture.y>n and not groups: await t.capture("line-hint")
+				t.pull(b.point(g,gesture.x),b.point(g,gesture.y))
+				assert(before==s.Honey.travel(s) and O.graft_hint(s)!=gesture)
+				assert(o.grafts[gesture.y]==o.trees[gesture.x])
+				if mature:
+					assert(O.varieties(s)==size+1)
+					discoveries += 1
+				elif gesture.y>n:
+					groups += 1
+					saved += gesture.y-n
+					for id in range(n,gesture.y+1): assert(o.grafts[id]==o.trees[gesture.x])
+				if size==8 and O.varieties(s)==9: await t.capture("catalogue-full")
 				crossed += 1
 			elif length:
 				var first: int = o.trees.size()
@@ -486,8 +517,17 @@ func play(t):
 		if planting_only:
 			assert(deliveries==0 and crossed==0)
 		else:
-			assert(planted==72 and pulls==29 and deliveries==52 and returns==17 and crossed==72)
-			assert(t.gaps.all(func(gap): return gap[0]<23.))
+			print("Guide details | lines ",groups," saved ",saved," discoveries ",discoveries," paired ",blooms," returns ",returns," elapsed ",t.elapsed-start)
+			if singles:
+				assert(planted==72 and pulls==29 and deliveries==52 and returns==17 and crossed==72)
+				assert(t.gaps.all(func(gap): return gap[0]<23.))
+			else:
+				print("Held fruit ",holds.size())
+				assert(planted==72 and O.varieties(s)==9 and discoveries==4)
+				assert(pulls==27 and groups==11 and saved==44 and crossed==44)
+				assert(holds.size()==4 and blooms==38 and deliveries==54 and returns==15)
+				assert(t.gaps.all(func(gap): return gap[0]<30.) and t.elapsed-t.released<30.)
+				assert(absf(t.elapsed-start-1547.25)<2.)
 	elif fast:
 		assert(deliveries>=50 and choices>=30 and inspected_match)
 		if lines:

@@ -121,7 +121,11 @@ static func paired(s,i: int,opal: int) -> bool:
 	return opal>=0 and i>=0 and i<s.fleet.orchard.grafts.size() and s.fleet.orchard.grafts[i]==opal
 
 static func bloom_target(s) -> int:
-	if not ripe(s): return -1
+	return planned_pair(s) if ripe(s) else -1
+
+# Before the opal ripens the player can still change its colour.
+static func planned_pair(s) -> int:
+	if not active(s) or picked(s,count(s)): return -1
 	var n := count(s)
 	var k := fruit(s,n)
 	var best := -1
@@ -295,6 +299,27 @@ static func missing_pair(s) -> Vector2i:
 			if a!=b and not o.book & (1<<(o.trees[b]*3+o.trees[a])) and can_graft(s,a,b):
 				return Vector2i(a,b)
 	return Vector2i(-1,-1)
+
+# One gesture for the field arrows, survey and guided replay. A ripe
+# opal takes precedence, then a live graft, then the next planting.
+# Mature crosses fill gaps in the catalogue while the queue is full.
+static func graft_hint(s) -> Vector2i:
+	var none := Vector2i(-1,-1)
+	if ripe(s): return none
+	var a := donor(s)
+	if a>=0:
+		var o: Dictionary = s.fleet.orchard
+		# Keep a useful fruit colour until delivery. The grower can still
+		# match the climate afterwards without recolouring the picked opal.
+		if o.grafts[o.done]>=0 and planned_pair(s)>=0 and s.Honey.forecast(s,s.Honey.gear(s)).z>0.:
+			var replace := false
+			for i in range(o.done+1,o.trees.size()):
+				if waiting(s,i) and paired(s,i,o.trees[a]): replace = true
+			if not replace: return none
+		var line: bool = o.grafts[o.done]<0 and can_spread(s)
+		return Vector2i(a,o.trees.size()-1 if line else o.done)
+	if fits(s) or varieties(s)==9: return none
+	return missing_pair(s)
 
 static func graft(s,a: int,b: int) -> bool:
 	if not can_graft(s,a,b): return false
