@@ -94,8 +94,20 @@ static func engage(s):
 		release_charge(s,carrier)
 		fill(s)
 
-static func assign(s,k: int) -> bool:
-	if not available(s,k) or s.brass<COST or s.Honey.pending(s): return false
+# A complete terrace lets the player route a carrier through the cistern.
+# Use the same reservation as a shelf tap, including for immediate starts.
+static func can_prime(s,k: int) -> bool:
+	if not available(s,k) or not s.Rain.full_ridge(s,bay(s)): return false
+	if free_water(s)<=0 or s.brass<COST or s.Honey.pending(s): return false
+	var j: int = count(s)%5+s.fleet.ballast.queue.size()
+	return weight(bay(s),j)-ORE[k]>RELIEF and starting_drive(s,bay(s),j,k).z>0.
+
+static func assign(s,k: int,prime := false) -> bool:
+	if prime:
+		if not can_prime(s,k): return false
+		var b: Dictionary = s.fleet.ballast
+		b.bookings = b.get("bookings",0) | (1<<k)
+	elif not available(s,k) or s.brass<COST or s.Honey.pending(s): return false
 	s.fleet.ballast.queue.append(k)
 	s.brass -= COST
 	if not active(s): engage(s)
@@ -129,7 +141,7 @@ static func undo(s) -> bool:
 	s.brass += COST
 	return true
 
-# Gold pairs add a third fill. The screw opens four
+# Gold pairs add a third fill, complete terraces a fourth. The screw opens four
 # metering ports in a quarter turn, including when advancing offline.
 const RELIEF := 9.
 const PORTS := 4
@@ -138,7 +150,7 @@ const STROKE := TAU*.25
 # Five connected stations feed a larger ballast chamber on the ridge.
 # The float valve always leaves at least 1 N·m on the driving screw.
 static func limit(s,n: int) -> float:
-	return 16. if s.Rain.supplies(s,n/6*6+5) else RELIEF
+	return 16. if s.Rain.full_ridge(s,n) else RELIEF
 
 static func relief(s,n: int,j: int,k: int) -> float:
 	return minf(limit(s,n),weight(n,j)-ORE[k]-1.)
@@ -150,7 +162,7 @@ static func current_relief(s) -> float:
 	return relief(s,bay(s),count(s)%5,b.queue[0])
 
 static func capacity(s,n: int) -> int:
-	return clampi(n-4,0,2)+int(s.Rain.supplies(s,n))
+	return clampi(n-4,0,2)+s.Rain.bonus_fills(s,n)
 
 static func reserves(s) -> int:
 	if count(s)>=SIZE*5: return 0
@@ -247,12 +259,17 @@ static func orders(s,ahead: bool,use_water := true,whole := false) -> Dictionary
 					if not trips.has(trip): trips[trip] = estimate(s,n,j,k,cost==1,rates)
 					var first: float = trips[trip]
 					var total: float = first+rest.seconds
-					if choice and plans.has(k) and total>=plans[k].seconds: continue
 					if not choice and best.has(key) and total>=best[key].seconds: continue
 					var option := {"seconds":total,"first":first,"order":[k]+rest.order,
 						"water":rest.water | (cost<<k)}
-					if choice: plans[k] = option
-					else: best[key] = option
+					if not choice: best[key] = option
+					elif not cost: plans[k] = option
+					else:
+						# Compare both drop targets with the best remaining
+						# route for each water budget, including the last fill.
+						var dry: Dictionary = plans[k]
+						var fastest: Dictionary = option if total<dry.seconds else dry
+						plans[k] = fastest.merged({"tray":dry,"tank":option})
 	return plans
 
 # Compare the assigned trips and the best dry order under the same

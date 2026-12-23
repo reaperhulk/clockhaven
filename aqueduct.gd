@@ -657,23 +657,25 @@ func overlay(h) -> Array:
 	var gold := R.gold_mask(s,n)
 	var destination := ""
 	var fills := "+1 fill"
+	var earned := 0
+	if offer or gold:
+		for slot in 5:
+			if R.supplies(s,n/5*6+slot): earned += 1
+	var completes := offer and earned==4
 	if offer:
 		var tower := n/5*6+n%5+1
 		destination = "tower %d"%tower
 		if not R.supplies(s,n/5-1):
 			destination = "towers %d + %d"%[n/5,tower]
 			fills = "+2 fills"
-		elif n%5==4:
-			var full := true
-			for slot in 4:
-				if not R.supplies(s,n/5*6+slot): full = false
-			if full:
-				destination = "towers %d + %d"%[tower,tower+1]
-				fills = "+2 fills"
+		elif completes:
+			destination = "towers %d–%d"%[tower-4,tower+1]
+			fills = "+8 fills"
 	var headline := "Rainworks   •   Pump gears"
-	if offer: headline = "Gold pair   •   %s   •   +36M"%R.gold_label(n)
+	if offer: headline = "Gold %d/5   •   %s   •   +36M"%[earned,R.gold_label(n)]
+	elif earned==5: headline = "Gold 5/5   •   Four fills per tower"
 	elif gold:
-		headline = "Gold pair   •   +36M paid" if (r.beds[n]&gold)==gold else "Gold pair   •   +36M at bloom"
+		headline = "Gold %d/5   •   +36M paid"%earned if (r.beds[n]&gold)==gold else "Gold pair   •   +36M at bloom"
 	elif n==R.SIZE: headline = "Rainworks   •   %d gold pairs"%r.get("gilded",{}).size()
 	h.label(812,155,headline,22 if offer or gold or n==R.SIZE else 26,h.GOLD if offer or gold else h.WHITE,true)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
@@ -716,7 +718,7 @@ func overlay(h) -> Array:
 	var pair_rpm := comparison(s,lower,kit,upper).z if paired else 0.
 	if n==R.SIZE:
 		h.label(812,191,"180 blooms   •   +%d Highlift fills"%R.extra_fills(s),18,h.GOLD,true)
-		tip = "Each gold pair feeds a tower   •   Full terraces give up to 16 N·m"
+		tip = "Full terraces   •   Drag ore to a cistern for a wet load"
 	else:
 		var terrain: String = ["Marsh","Meadow","Ridge"][R.terrain(n)]
 		var subtitle := "%s   •   12M brass per bed"%terrain
@@ -1092,9 +1094,10 @@ func overlay(h) -> Array:
 	if offer:
 		if paired and R.in_range(n,pair_rpm) and s.brass>=2*R.SEED:
 			footer = "Gold   •   +1 drop each   •   Fill %s"%destination
+			if completes: footer = "Unlock cistern loading   •   %s"%destination
 		elif not R.active(s) and held<0 and forecast_id<0:
 			if pick<0:
-				tip = "Tap one bed per bank   •   Five pairs boost all six lifts to 16 N·m"
+				tip = "Tap one bed per bank   •   Five gold pairs give four fills per tower"
 				footer = "Gold feeds Highlift %s"%destination
 			elif pair<0: tip = "Tap a bed on the opposite bank to compare"
 			elif kit<0: tip = "Fit a set marked Gold or try another pair"

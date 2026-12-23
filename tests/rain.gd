@@ -185,6 +185,7 @@ func join(t,n: int,k: int,orders: Array):
 	if n==0 and k==0: await t.capture("join")
 	if n==0 and k==1: await t.capture("link")
 	if orders and n==10 and k==0: await t.capture("match")
+	if orders and n==14 and k==0: await t.capture("full-terrace")
 	if n==5 and k==1: await t.capture("lineup")
 	t.click(z,false)
 	assert(angles==[R.lift(s,0),R.lift(s,1)])
@@ -346,6 +347,9 @@ func beds(t,start: float):
 			if orders and n==10 and k==2 and r.has("pair") and not t.get_meta("gold_lift",false):
 				t.set_meta("gold_lift",true)
 				await t.capture("growing")
+			if orders and n==14 and k==2 and not r.has("pair") and not t.get_meta("terrace_paid",false):
+				t.set_meta("terrace_paid",true)
+				await t.capture("terrace-paid")
 			if orders and n==10 and k==2 and not r.has("pair") and not t.get_meta("gold_paid",false):
 				t.set_meta("gold_paid",true)
 				await t.capture("paid")

@@ -306,6 +306,24 @@ func audit(t):
 		print("Highlift geometry | %s | %d calls | %d primitives"%[pose,calls,faces])
 	print("PASS: Highlift geometry")
 
+func check_cistern_routes(s,plans: Dictionary):
+	var checked := 0
+	var error := 0.
+	for k in plans:
+		var choice: Dictionary = plans[k]
+		assert(choice.has("tank")==B.can_prime(s,k))
+		if not choice.has("tank"): continue
+		assert(choice.seconds==minf(choice.tank.seconds,choice.tray.seconds))
+		for route in [choice.tray,choice.tank]:
+			assert(bool(route.water & (1<<k))==(route==choice.tank))
+			var copy = s.simulation_copy()
+			for pick in route.order:
+				assert(B.assign(copy,pick,bool(route.water & (1<<pick))))
+			error = maxf(error,absf(delivery_time(copy)-route.seconds))
+			checked += 1
+	print("Cistern forecast | ",checked," routes | peak error ",error)
+	assert(checked>=6 and error<.25)
+
 func check_terraces(s):
 	var clone = s.simulation_copy()
 	var r: Dictionary = clone.fleet.rain
@@ -314,14 +332,14 @@ func check_terraces(s):
 			var station := row*5+slot
 			var tower := row*6+slot
 			var end := row*6+5
-			assert(B.capacity(clone,tower)==3 and B.capacity(clone,end)==3)
+			assert(B.capacity(clone,tower)==4 and B.capacity(clone,end)==4)
 			assert(B.limit(clone,tower)==16.)
 			# The badge is recorded at launch. The second bloom earns water.
 			var mask: int = r.gilded[station]
 			r.beds[station] ^= mask & -mask
 			assert(B.capacity(clone,tower)==2 and B.capacity(clone,end)==2)
 			assert(B.capacity(clone,row*6+(slot+1)%5)==3)
-			assert(B.limit(clone,tower)==9. and clone.Rain.extra_fills(clone)==26)
+			assert(B.limit(clone,tower)==9. and clone.Rain.extra_fills(clone)==44)
 			r.beds[station] ^= mask & -mask
 			for j in 5:
 				for k in 5:
@@ -449,18 +467,24 @@ func play(t):
 	var extra: int = s.Rain.extra_fills(s)
 	if "--carry-water" in OS.get_cmdline_user_args():
 		if "--gold" in OS.get_cmdline_user_args():
-			assert(extra==28)
+			assert(extra==52)
 			check_terraces(s)
 		else: assert(extra>0)
 	var glass := false
 	var incoming := {}
 	var checked_booking := false
+	var direct := 0
+	var delayed := 0
+	var checked_routes := false
 	var optimize: bool = fast and (t.hands_on or "--plan-water" in OS.get_cmdline_user_args())
 	for n in B.SIZE:
 		var plan := order(s,n) if fast else [4,3,2,1,0]
 		var wet := 0
 		if optimize and B.capacity(s,n)>0:
 			var plans := B.orders(s,false) if not b.queue else {}
+			if not b.queue and s.Rain.full_ridge(s,n) and not checked_routes:
+				check_cistern_routes(s,plans)
+				checked_routes = true
 			var best := best_plan(plans) if not b.queue else incoming
 			plan = best.order
 			wet = best.water
@@ -474,6 +498,7 @@ func play(t):
 				await t.capture("early-charge")
 		var sent: int = b.queue.size()
 		var dispatched := false
+		var defer_send := false
 		if sent: assert(sent==1 and b.queue[0]==plan[0])
 		for tick in 300:
 			if B.count(s)==(n+1)*5: break
@@ -498,6 +523,35 @@ func play(t):
 					t.move_to(pos)
 					await t.capture("balance")
 					t.click(pos,false)
+				elif optimize and charge and s.Rain.full_ridge(s,n):
+					var tank: Vector2 = view.valve(g)
+					assert(tank.distance_to(pos)>70. and Rect2(52,133,680,530).has_point(tank))
+					assert(B.can_prime(s,k))
+					var water_left := B.free_water(s)
+					if not direct:
+						var short = s.simulation_copy()
+						short.brass = B.COST-1
+						assert(not B.assign(short,k,true) and B.free_water(short)==water_left)
+						assert(short.fleet.ballast==b and short.brass==B.COST-1)
+						t.pull(from,Vector2(41,220))
+						assert(B.available(s,k) and s.brass==balance and B.free_water(s)==water_left)
+					t.click(from,true,false)
+					t.move_to(tank)
+					if not direct: await t.capture("cistern-load")
+					t.click(tank,false)
+					assert(B.free_water(s)==water_left-1)
+					if sent:
+						assert(B.booked(s,k))
+						bookings += 1
+						if not direct:
+							await t.capture("cistern-staged")
+							var copy = s.simulation_copy()
+							assert(B.undo(copy) and copy.brass==balance and B.free_water(copy)==water_left)
+							continuity(s)
+					else:
+						assert(b.has("water") and b.ports==0 and not B.booked(s,k))
+						fills += 1
+					direct += 1
 				else: t.pull(from,pos)
 				assert(B.active(s) and b.queue.back()==k and not B.assign(s,k),str([n,sent,b]))
 				assert(absf(balance-s.brass-B.COST)<.001)
@@ -508,7 +562,7 @@ func play(t):
 					t.pull(from,pos)
 					assert(b.queue.back()==k)
 				var reserve: bool = charge if optimize else (n>=6 and B.turns(n,sent)>2.5)
-				if fast and reserve and B.eligible(s,k) and B.free_water(s)>0:
+				if fast and reserve and not B.booked(s,k) and B.eligible(s,k) and B.free_water(s)>0:
 					if optimize:
 						var trip := B.count(s)
 						for step in 100:
@@ -611,7 +665,7 @@ func play(t):
 				if remaining>.55:
 					await pour(t)
 					continue
-			if fast and n>=(1 if optimize else 7) and n<B.SIZE-1 and not dispatched and B.count(s)%5==4 and B.arc(s)>TAU*.46*B.turns(n,4):
+			if fast and n>=(1 if optimize else 7) and n<B.SIZE-1 and not dispatched and not defer_send and B.count(s)%5==4 and B.arc(s)>TAU*.46*B.turns(n,4):
 				# Compare the five trips together. Leave this dispatch until
 				# arrival if the best carrier is still on the descending tray.
 				var options := B.orders(s,true,optimize)
@@ -624,7 +678,11 @@ func play(t):
 					var empty = s.simulation_copy()
 					empty.advance_offline(90.)
 					full_queue(empty)
-				if B.can_send(s,first):
+				if not B.can_send(s,first):
+					assert(b.queue==[first])
+					delayed += 1
+					defer_send = true
+				else:
 					var src: Vector2 = view.card(first).get_center()
 					t.click(src,true,false)
 					t.move_to(view.dispatch(g))
@@ -706,7 +764,9 @@ func play(t):
 		if n%6==5: print("Highlift row ",n/6+1," | ",t.elapsed-start," | ",s.brass)
 	if optimize:
 		print("Highlift water | ",extra," bonus | ",bookings+fills," used | ",sent_ahead," ahead")
-		assert(sent_ahead==34 and bookings+fills==61+extra)
+		print("Cistern loads ",direct," | delayed ",delayed)
+		assert(sent_ahead+delayed==34 and bookings+fills==61+extra)
+		if extra==52: assert(checked_routes and direct>=65 and sent_ahead>=32)
 	if fast:
 		assert(sent_ahead>=24)
 		assert(s.Cross.count(s)>0)

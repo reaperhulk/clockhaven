@@ -461,7 +461,9 @@ func press(game,p: Vector2) -> bool:
 		return true
 	for k in 5:
 		if not card(k).has_point(p): continue
-		if B.available(s,k): held = k
+		if B.available(s,k):
+			held = k
+			trip = B.count(s)
 		elif B.can_send(s,k): held = 30+k
 		elif B.eligible(s,k):
 			held = 20+k
@@ -516,7 +518,11 @@ func release(game,p: Vector2):
 		if s.Honey.shifting(s): s.Honey.allocate(s,0)
 		s.Honey.shift(s,0)
 		game.north.action(game,"reduction")
-	elif k<0 or target(game).distance_to(p)>59 or not B.assign(s,k): return
+	elif k<0: return
+	elif s.Rain.full_ridge(s,stage) and valve(game).distance_to(p)<=35:
+		if trip!=B.count(s) or not B.assign(s,k,true): return
+		k = 7
+	elif target(game).distance_to(p)>59 or not B.assign(s,k): return
 	game.play_sound(SPILL if k==7 else game.LATCH,-7.)
 	game.save()
 
@@ -638,11 +644,21 @@ func overlay(h) -> Array:
 	if preview>=0 and not future and not B.available(s,preview): preview = -1
 	var begin := 0 if future else next
 	var tower := n+int(future)
+	var full: bool = s.Rain.full_ridge(s,n)
+	var direct: bool = full and preview>=0 and not future and B.can_prime(s,preview)
+	var at_tank := direct and held==preview and valve(g).distance_to(g.north.pointer)<=35
+	var at_tray := direct and held==preview and p.distance_to(g.north.pointer)<=59
+	var route := {}
 	if preview>=0 and begin<5:
 		if plans.is_empty(): plans = B.orders(s,future)
 		var trips := "Trip 5" if begin==4 else "Trips %d–5"%(begin+1)
-		var note := "H₂O suggested" if plans[preview].water else "Dry"
+		route = plans[preview]
+		var note := "H₂O suggested" if route.water else "Dry"
 		prompt = "Tower %d   •   %s   •   %s"%[tower+1,trips,note]
+		if direct:
+			prompt = "%s   •   Tray %.1fs   •   Tank %.1fs"%[trips,route.tray.seconds,route.tank.seconds]
+			if at_tank: route = route.tank
+			elif at_tray: route = route.tray
 	else: preview = -1
 	h.label(813,178,prompt,17,h.MINT if sorting or preview>=0 else h.FAINT)
 	if forward_times:
@@ -672,10 +688,10 @@ func overlay(h) -> Array:
 			if B.booked(s,carrier): mark += " H₂O"
 			if i==j: mark = "Live "+mark
 		if preview>=0 and i>=begin:
-			var pick: int = plans[preview].order[i-begin]
+			var pick: int = route.order[i-begin]
 			mark = "−%d"%B.ORE[pick] if pick else "Empty"
-			if plans[preview].water & (1<<pick): mark = "−%d H₂O"%B.ORE[pick] if pick else "0 H₂O"
-			if not is_finite(plans[preview].seconds): mark = "Stall"
+			if route.water & (1<<pick): mark = "−%d H₂O"%B.ORE[pick] if pick else "0 H₂O"
+			if not is_finite(route.seconds): mark = "Stall"
 		h.label(x,257,mark,14,ink,false,75)
 	var achievable := false
 	for k in 5:
@@ -714,8 +730,9 @@ func overlay(h) -> Array:
 				achievable = true
 				ink = h.MINT
 		elif (preview>=0 and (ok or forward)) or (n<5 and ok):
-			var total: float = plans[k].seconds
-			var first: float = plans[k].first
+			var choice: Dictionary = route if preview==k else plans[k]
+			var total: float = choice.seconds
+			var first: float = choice.first
 			status = "Next %.0fs   •   Total %.1fs"%[first,total] if is_finite(total) else "Would stall"
 			if ahead==k: status = "Sent   •   Total %.1fs   ×"%total if is_finite(total) else "Sent   •   Stall   ×"
 		h.label(982,y+31,status,17,ink,false,220)
@@ -724,6 +741,7 @@ func overlay(h) -> Array:
 		h.panel(815,567,392,12,h.PANEL,h.EDGE,6)
 		h.panel(815,567,maxf(10,392*fraction),12,h.MINT,h.MINT,6)
 		hint = "Stage the next carrier on the descending tray" if can else "The freight climbs one screw lead per revolution"
+		if can and full and B.free_water(s)>0: hint = "Drag ore to the roof for water or the tray for ore alone"
 		if not can and offer_pair:
 			hint = "F   •   Fit gears on tower %d while freight climbs"%(s.Cross.tower(s)+1)
 		if not done: hint = "Each carrier works once   •   Save heavier ore for long climbs"
@@ -736,7 +754,9 @@ func overlay(h) -> Array:
 			if next==5:
 				goal = "Extra shelf on arrival   •   %.1fs"%balance.x if B.qualifies(balance) else "Dry plan   •   %.1fs / %.1fs"%[balance.x,balance.y]
 			h.label(813,643,goal,16,h.GOLD)
-		elif b.queue.size()==1 and can: h.label(813,643,"Stage up to %d more   •   Drag to the tray"%mini(5-next,B.depth(s)-1),16,h.FAINT)
+		elif b.queue.size()==1 and can:
+			var where := "Tray or cistern" if full and B.free_water(s)>0 else "Drag to the tray"
+			h.label(813,643,"Stage up to %d more   •   %s"%[mini(5-next,B.depth(s)-1),where],16,h.FAINT)
 	if b.queue.size()>1:
 		h.panel(813,616,396,42,h.PANEL,h.EDGE,9)
 		var refund := "Recall both   •   Refund 36M" if ahead>=0 else "Recall last carrier   •   Refund 18M"
@@ -778,11 +798,13 @@ func overlay(h) -> Array:
 		if start.distance_to(g.north.pointer)>5: g.north.arrow(h,start,g.north.pointer,h.MINT)
 	var pour := B.can_fill(s)
 	var reserve := can_reserve(s)
-	var primed := not live and B.free_water(s)>0 and n<5
-	if pour or reserve or primed:
+	var primed: bool = not live and B.free_water(s)>0 and (n<5 or full)
+	if pour or reserve or primed or direct:
 		var v := valve(g)
-		if primed:
-			if preview<0: hint = "Load ore first   •   Then drag water from the roof to the tray"
+		if direct: h.ring(v,35,h.MINT)
+		elif primed:
+			if full: hint = "Full terrace   •   Drag ore to the roof for water or the tray for ore alone"
+			elif preview<0: hint = "Load ore first   •   Then drag water from the roof to the tray"
 		else: h.ring(v,35,h.MINT)
 		if pour: h.ring(p,34,h.MINT)
 		var y := maxf(106.,v.y-87)
@@ -792,6 +814,7 @@ func overlay(h) -> Array:
 		if maximum>B.RELIEF: label = "Water %d   •   up to %d N·m"%[B.free_water(s),maximum]
 		if bonus and n<5: label += "   •   Terrace %d"%(n+2)
 		elif bonus: label += "   •   " + ("Full terrace" if maximum>B.RELIEF else "Gold pair")
+		if direct: label = "Water   •   −%d N·m   •   Load 18M"%B.relief(s,n,next,preview)
 		var width := 308 if bonus else 176
 		h.panel(v.x-width/2,y,width,36,h.INK,tint,10)
 		h.label(v.x-width/2,y+24,label,16,tint,true,width)
@@ -844,6 +867,10 @@ func overlay(h) -> Array:
 		hint = "Gold goes first   •   Teal shows the remaining carriers in order"
 		if plans[preview].water: hint = "H₂O marks suggested fills   •   Tap a staged carrier or pour on the live tray"
 		if ahead==preview: hint = "Tap to recall   •   The next tower starts after this delivery run"
+	if direct:
+		hint = "Ore to cistern for water   •   Ore to tray for a dry load"
+		if at_tank:
+			hint = "Release to load ore and water   •   18M" if trip==done else "Delivery changed   •   Drag again"
 	if live and drive.z<=0:
 		h.panel(813,card(5).position.y,396,49,h.PANEL,h.GOLD,9)
 		h.label(813,590,"%.1f / %.1f N·m   •   Engage reduction"%[drive.x,drive.y],17,h.GOLD,true,396)

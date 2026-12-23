@@ -74,6 +74,12 @@ static func supplies(s,tower: int) -> bool:
 		if not mask or (s.fleet.rain.beds[first+i]&mask)!=mask: return false
 	return true
 
+static func full_ridge(s,tower: int) -> bool:
+	return tower>=12 and tower<36 and supplies(s,tower/6*6+5)
+
+static func bonus_fills(s,tower: int) -> int:
+	return int(supplies(s,tower))+int(full_ridge(s,tower))
+
 static func first_fill(s) -> int:
 	for tower in range(1,5):
 		if supplies(s,tower): return tower+1
@@ -82,7 +88,7 @@ static func first_fill(s) -> int:
 static func extra_fills(s) -> int:
 	var total := 0
 	for tower in range(1,36):
-		if supplies(s,tower): total += 1
+		total += bonus_fills(s,tower)
 	return total
 
 static func gold_available(s) -> bool:
