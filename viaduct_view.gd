@@ -109,6 +109,11 @@ func create(map):
 			part.material_override = c.metal
 			part.position.y = map.yard.fittings[i][j].position.y-.38
 			ship.add_child(part)
+		var slider := MeshInstance3D.new()
+		slider.material_override = c.metal
+		slider.mesh = map.yard.weights[i].mesh
+		slider.position.y = .12
+		ship.get_child(1).add_child(slider)
 		ships.append(ship)
 		ropes.append(c.drum(root,Vector3.ZERO,.036,1.,GILT))
 
@@ -262,6 +267,46 @@ func arcade(c,beam,span: float,k: int,lit: bool):
 		c.drum(beam,p+UP*.53,.33,.17,SEA,.18,8)
 		c.drum(beam,p+UP*.63,.14,.03,GILT,-1.,8)
 
+const PULLEY := .29
+const HANGER := Vector3(-1.,-.55,-PULLEY)
+
+func counterweight(c,foot,axle,span: float,units: int) -> Dictionary:
+	if not units: return {}
+	var center := Vector3.BACK*span+HANGER
+	c.box(axle,HANGER+Vector3(.39,.11,PULLEY*.5),Vector3(.16,.16,PULLEY+.12),SEA)
+	c.box(axle,HANGER+Vector3(.39,0,0),Vector3(.16,.19,.13),GILT)
+	var pin = c.drum(axle,HANGER+X*.135,.061,.63,GILT)
+	pin.rotation.z = PI/2
+	assert((axle.transform*pin.position).is_equal_approx(center+X*.135))
+	var wheel = c.group(foot,center)
+	var m := Metal.new()
+	m.ring(.061,.107,0.,.24,Color(GILT),16)
+	m.ring(.226,PULLEY,0.,.124,Color(COPPER),28)
+	for side in [-1,1]: m.ring(.225,.31,side*.075,.026,Color(GILT),28)
+	for i in 6: m.bar(i*TAU/6,.10,.232,.047,0.,.085,Color("83f4ef" if not i else GILT))
+	m.attach(wheel,c.metal).rotation.z = PI/2
+	var ballast := Metal.new()
+	for i in units:
+		ballast.disk(.178,-.15*i-.064,.128,Color(GILT),16,false)
+		ballast.disk(.135,-.15*i-.139,.022,Color(SEA),16,false)
+	var bob := ballast.attach(foot,c.metal)
+	bob.position = center-Vector3.BACK*PULLEY
+	var strands := []
+	for side in [-1,1]:
+		strands.append(c.drum(foot,center+Vector3.BACK*(side*PULLEY),.023,1.,GILT))
+	return {"wheel":wheel,"bob":bob,"strands":strands,"travel":-1.}
+
+func reeve(parts: Dictionary,travel: float):
+	if parts.is_empty() or parts.travel==travel: return
+	parts.travel = travel
+	parts.wheel.rotation.x = -travel/PULLEY
+	parts.bob.position.y = -.95-travel
+	for i in 2:
+		var rope: Node3D = parts.strands[i]
+		var drop := .40+(travel if not i else S.RISE-travel)
+		rope.scale.y = drop
+		rope.position.y = HANGER.y-drop*.5
+
 func add_span(map,s,n: int):
 	var c = map.city
 	var k: int = S.spans(s)[n].gear
@@ -286,6 +331,9 @@ func add_span(map,s,n: int):
 		c.box(nut,post*.77,Vector3(.23,.17,.15),shade)
 		c.drum(nut,post,.108,.37,SEA)
 		c.drum(nut,post,.117,.132,"80fff6")
+	var units: int = S.spans(s)[n].get("weights",0)
+	if units:
+		c.box(nut,Vector3(-.84,-.17,0),Vector3(.42,.094,.10),GILT)
 	arcade(c,beam,span,k,false)
 	map.Batch.bake_upright(beam,c.metal)
 	var lamps = c.group(beam,Vector3.ZERO)
@@ -312,6 +360,7 @@ func add_span(map,s,n: int):
 	var bearing_ring := Metal.new()
 	bearing_ring.ring(.247,.34,-.33,.16,Color(GILT),20)
 	bearing_ring.attach(foot,c.metal).position = Vector3.BACK*span
+	var tackle := counterweight(c,foot,axle,span,units)
 	map.Batch.bake_upright(axle,c.metal)
 	var drum = map.wheel(root,p.lerp(q,.5),S.TEETH[k],c.COPPER)
 	# The wheel remains keyed to its shaft and witness after the
@@ -337,7 +386,7 @@ func add_span(map,s,n: int):
 	c.drum(cap,UP*(.65+rise),.34,.44,shade,.05,8)
 	c.drum(cap,UP*(.91+rise),.058,.08,GILT)
 	map.Batch.bake_upright(cap,c.metal)
-	decks.append({"lamps":lamps,"drum":drum,"out":out,"foot":foot,"beam":beam,"screw":screw,"k":k})
+	decks.append({"rig":tackle,"units":units,"lamps":lamps,"drum":drum,"out":out,"foot":foot,"beam":beam,"screw":screw,"k":k})
 
 func sync(map,s):
 	var progress := S.beacon_progress(s)
@@ -362,7 +411,7 @@ func sync(map,s):
 	var line := S.spans(s)
 	var mismatch := decks.size()>line.size()
 	for j in mini(decks.size(),line.size()):
-		if decks[j].k!=line[j].gear: mismatch = true
+		if decks[j].k!=line[j].gear or decks[j].units!=line[j].get("weights",0): mismatch = true
 	if mismatch:
 		for d in decks:
 			for obj in [d.foot,d.out,d.drum]: obj.queue_free()
@@ -380,6 +429,7 @@ func sync(map,s):
 		d.lamps.visible = d.out.visible and line[n].get("market",false)
 		if d.out.visible: d.out.rotation.y = fmod(last,TAU)
 		var lift := 1. if d.out.visible else S.fraction(s)
+		reeve(d.rig,S.RISE*lift)
 		d.beam.position.y = -S.RISE*(1.-lift)
 		d.screw.rotation.y = fmod(-TAU*S.TURNS[n]*lift,TAU)
 	drive_phase = last
@@ -646,7 +696,10 @@ func overlay(h) -> Array:
 			h.panel(808,y,406,74,h.INK,h.GOLD if held==k or test==k else h.EDGE,12)
 			h.cog(Vector2(844,y+37),13+k*4,h.GOLD)
 			h.label(874,y+18,"%d teeth   •   %s brass"%[S.TEETH[k],h.amount(price)],17,h.WHITE if s.brass>=price else h.CORAL,true)
-			h.label(874,y+35,"Optional   •   "+income(h,S.frontage(k),unit),14,h.MINT)
+			var reward := income(h,S.frontage(k),unit)
+			if n+1<S.LOAD.size():
+				reward = "Next −%d%% or +%s brass/turn"%[roundi(S.frontage(k)*S.SUPPORT*100),h.amount(roundf(S.frontage(k)*unit))]
+			h.label(874,y+35,reward,14,h.MINT)
 			h.label(874,y+52,"Solo   •   %.1f / %.1f N·m   •   %s"%[f.x,f.y,estimate(n,f.z)],15,h.WHITE if f.z else h.CORAL)
 			h.label(874,y+68,"Fleet   •   %.1f / %.1f N·m"%[fleet.x,fleet.y],15,h.MINT if fleet.z else h.CORAL)
 			var grip := fleet_grip(k)
@@ -697,7 +750,10 @@ func overlay(h) -> Array:
 			h.ring(hub,16,h.MINT)
 		else:
 			target(h,hub,str(S.TEETH[choice]) if held in range(3) else "+")
-		h.label(798,473,"%d turns   •   %.0f N·m at drum   •   Estimated time"%[S.TURNS[n],S.LOAD[n]],16,h.WHITE,false,424)
+		var load_text := "%d turns   •   %.0f N·m at drum   •   Estimated time"%[S.TURNS[n],S.LOAD[n]]
+		if S.ballast(s):
+			load_text = "%d turns   •   Counterweight   %.1f → %.1f N·m"%[S.TURNS[n],S.LOAD[n],S.effort(s,1,0)]
+		h.label(798,473,load_text,16,h.WHITE,false,424)
 		if waiting:
 			var lesson := "Drag a wheel for solo or its %s grip for fleet"%mode
 			if test>=0:
@@ -765,15 +821,21 @@ func overlay(h) -> Array:
 				h.label(ring.x-20,ring.y+6,str(i+1),18,h.INK if selected else h.WHITE,true,40)
 		var rpm := S.hoist_rpm(s)
 		h.label(798,473,"%.1f / %.1f N·m   •   %.1f hoist rpm"%[f.x,f.y,rpm],18,h.MINT if f.z else h.CORAL,false,424)
-		h.label(798,503,"%.1f turns left   •   %.1f rpm at steady speed"%[S.TURNS[n]*left,f.z],16,h.FAINT,false,424)
+		var detail := "%.1f turns left   •   %.1f rpm steady"%[S.TURNS[n]*left,f.z]
+		if S.ballast(s): detail += "   •   Weight −%d%%"%roundi(100*S.SUPPORT*S.ballast(s))
+		h.label(798,503,detail,15,h.FAINT,false,424)
 	else:
 		title = span_name+"Connect the next axle"
 		help = "Drag either output onto the outer pier"
 		target(h,point(game,line.back().gear,true),"32")
 		h.panel(808,195,406,74,h.INK,h.GOLD,12)
 		h.cog(Vector2(850,232),21,h.GOLD)
-		h.label(891,239,"32 teeth   •   Free output",20,h.WHITE,true)
 		var stalls := S.frontage(line.back().gear)
+		if n+1<S.LOAD.size():
+			h.label(891,226,"Counterweight   •   Free",19,h.WHITE,true)
+			h.label(891,251,"%s   •   %d%% less load"%[S.NAMES[n+1],roundi(stalls*S.SUPPORT*100)],16,h.GOLD)
+		else:
+			h.label(891,239,"32 teeth   •   Free output",20,h.WHITE,true)
 		var fee := stalls*S.SHOP_PRICE
 		h.panel(808,278,406,74,h.INK,h.MINT,12)
 		h.cog(Vector2(850,315),21,h.MINT)

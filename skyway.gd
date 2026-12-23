@@ -1,6 +1,7 @@
 extends RefCounted
 ## The driven wheel winds a hoist on its own axle. Each finished span
 ## hands rotation on through a 32-tooth wheel, restoring the line ratio.
+const SUPPORT := .20
 const RISE := 4.
 const SHOP_TRADE := .01
 const SHOP_PRICE := 120000
@@ -84,8 +85,18 @@ static func price(s,k: int) -> int:
 static func ratio(k: int) -> float:
 	return 32./TEETH[k]
 
+# Closed shop bays lend their weights to the next lift. Keep its rig
+# intact after retrofit, and preserve the load of older lifts in flight.
+static func ballast(s) -> int:
+	var n := count(s)
+	if not n or n>=LOAD.size(): return 0
+	var line := spans(s)
+	if line.size()>n: return line[n].get("weights",0)
+	var source: Dictionary = line[n-1]
+	return 0 if source.get("market",false) else frontage(source.gear)
+
 static func effort(s,k: int,mask: int) -> float:
-	var weight: float = LOAD[count(s)]
+	var weight: float = LOAD[count(s)]*(1.-SUPPORT*ballast(s))
 	for i in 3:
 		if mask & (1<<i): weight *= .70 if s.fleet.roles[i]==0 else .88
 	return weight*ratio(k)
@@ -141,7 +152,7 @@ static func place(s,k: int,launch := Launch.SOLO) -> bool:
 	s.fleet.erase("landing_wheel")
 	s.fleet.erase("landing_tow")
 	if not s.fleet.has("spans"): s.fleet.spans = []
-	s.fleet.spans.append({"gear":k,"start":s.shafts[4],"stop":s.shafts[4]+TAU*TURNS[n]/ratio(k),"latched":false,"mask":7 if fleet else 0,"harness":harness})
+	s.fleet.spans.append({"weights":ballast(s),"gear":k,"start":s.shafts[4],"stop":s.shafts[4]+TAU*TURNS[n]/ratio(k),"latched":false,"mask":7 if fleet else 0,"harness":harness})
 	s.North.govern(s)
 	return true
 

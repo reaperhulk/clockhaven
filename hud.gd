@@ -5342,7 +5342,7 @@ func controls_menu():
 				["Trial wheel","Drag to test, tap to lift"],
 				["Rings → pier","Gather ships during a lift"],
 				["Tow 3 / Linked","Drag to launch with ships"],
-				["Output → pier","Connect the next span"],
+				["Output → pier","Ease next lift or earn brass"],
 				["Bearing → Tow","Recall a linked fleet"],
 				["V","See the whole bridge"]])
 		elif fleet:

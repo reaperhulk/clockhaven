@@ -256,6 +256,8 @@ func goal(s,site: int,route: int) -> Array:
 				return ["Sweep numbered rings to the pier","Call the trained harness" if s.Skyway.prepared(s) else "Gather ships, then link their beacons"]
 			else: work = "Fit the output wheel when the pier seats"
 		elif s.Skyway.spans(s).size()>s.Skyway.count(s):
+			if s.Skyway.count(s)<11:
+				return ["Drag an output onto the pier","Ease the next lift or earn brass every turn"]
 			return ["Drag the output wheel onto the pier","Connect the next axle to the drive"]
 		else:
 			var grip := "Linked" if s.Skyway.prepared(s) else "Tow 3"

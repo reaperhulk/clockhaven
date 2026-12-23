@@ -362,7 +362,7 @@ The twelve spans are the first specialization challenge. A chosen gear remains p
 | 32 teeth | 6.4 | Same as input |
 | 48 teeth | 8.0 | Two thirds of input |
 
-Each span carries one, two or three shops in order of wheel size. Seating a market output costs 120,000 brass per shop, lights the windows and adds 0.01 per shop to the northern trade multiplier inside the trade formula. This scales with the trade factor and current gearing. The card quotes the marginal brass per main shaft turn. A free output restores the same speed. Completed bridges, including older saves, can open all remaining shops at the terminus for the same unit price. A trial or a raised pier alone earns nothing.
+Each span carries one, two or three shops in order of wheel size. Seating a market output costs 120,000 brass per shop, lights the windows and adds 0.01 per shop to the northern trade multiplier inside the trade formula. This scales with the trade factor and current gearing. The card quotes the marginal brass per main shaft turn. A free output restores the same speed. Before the terminus, each closed bay lends a counterweight that removes 20% of the next lift’s original load. A wide span can support 60%. The engine applies ship and harness factors to what remains. After the lift, the weights stay at the bottom of their guides. Opening shops later preserves the original rig. Lifts already in progress on older saves keep their original load. Completed bridges, including older saves, can open all remaining shops at the terminus for the same unit price. A trial or a raised pier alone earns nothing.
 
 Each Trade ship cuts wheel prices by 20% of list price. Each towing Lift ship removes 30% of the remaining load, compared with 12% for a towing Trade ship. Linking three ships removes another 58% of the remaining load. Players can refit ships for free even during a stall.
 
@@ -376,8 +376,11 @@ The four-second `skyway --explore --check-harness` replay uses the first three w
 
 | Route | Twelve spans | Longest pointer gap |
 | --- | ---: | ---: |
-| Tow on stall | 13:55 | 114.95 s |
-| Gather the fleet in flight | 6:27 | 29.65 s |
+| Market after Landing, tow on stall | 13:50 | 114.95 s |
+| Counterweights, tow on stall (`--free-output`) | 7:31 | 46.20 s |
+| Market after Landing, gather the fleet in flight | 6:26 | 29.65 s |
+
+These are scripted decision gaps. Seven exceeded a minute on the first route and none did on the other two. The counterweight replay opens all 33 shops together at the end. It samples pulley phase, strand endpoints and the falling weight against actual screw travel. Set `NORTH_SHOTS` to an output directory in a graphical run to capture the sixth hoist at 10%, 50% and 90% of its stroke.
 
 Each wheel has a solo launch and a fleet grip. Tow 3 calls the ships with separate lines. Training all three spring crews at Silk fleet or completing one linked span upgrades this grip to Linked until rewind. The grip forecasts the current formation at the current drive ratio. A lift with three untrained ships leaves them at the upper stop until the output wheel seats. Linking there teaches the next launch without cutting any turns from the completed lift.
 
@@ -397,7 +400,7 @@ For four-second decisions use `--explore --fleet-thread` with `tests/industrial_
 | Linked fleet, same gears | 6:16 | 31.20 s |
 | Linked fleet, fastest forecast | 5:02 | 27.95 s |
 
-The focused replay below measures the twelve spans alone with four-second decisions. All rows use `godot --headless --script tests/focused_route.gd -- skyway --explore --check-harness` plus the listed options. The first two use the same gear sequence and fleet training. The last two select the quickest fleet forecast at each bearing.
+The following timings predate the counterweight option. The focused replay measures the twelve spans alone with four-second decisions. All rows use `godot --headless --script tests/focused_route.gd -- skyway --explore --check-harness` plus the listed options. The first two use the same gear sequence and fleet training. The last two select the quickest fleet forecast at each bearing.
 
 | Options | Skyway duration | Longest pointer gap |
 | --- | ---: | ---: |

@@ -94,6 +94,17 @@ func check(t):
 		# Compare screw travel with the actual line shaft, including
 		# a drum that continues to turn after the moving nut seats.
 		var span: Dictionary = S.spans(t.game.state)[j]
+		assert(d.units==span.get("weights",0))
+		if d.units:
+			var travel_up: float = S.RISE+d.beam.position.y
+			assert(absf(angle_difference(d.rig.wheel.rotation.x,-travel_up/b.PULLEY))<.00001)
+			assert(absf(d.rig.bob.position.y+.95+travel_up)<.00001)
+			for i in 2:
+				var rope: Node3D = d.rig.strands[i]
+				assert(is_equal_approx(rope.position.y+.5*rope.scale.y,b.HANGER.y))
+				var end_y: float = d.beam.position.y-.95 if i else d.rig.bob.position.y
+				assert(is_equal_approx(rope.position.y-.5*rope.scale.y,end_y))
+		else: assert(d.rig.is_empty())
 		assert(d.lamps.get_parent()==d.beam and d.lamps.visible==(span.latched and span.get("market",false)))
 		var turns: float = minf(S.TURNS[j],(travel-span.start)*S.ratio(d.k)/TAU)
 		assert(absf(angle_difference(d.screw.rotation.y,-turns*TAU))<.00001)
@@ -277,6 +288,29 @@ func gather(t,k: int,n: int):
 	check(t)
 	if n==3: await t.capture("fleet-return")
 
+func inspect_pulley(t,percent: int):
+	var game = t.game
+	var y = t.map.bridge
+	var view := [game.focus,game.yaw,game.pitch,game.zoom,game.hud.visible]
+	game.hud.hide()
+	game.focus = y.decks[5].drum.global_position-Vector3.UP*2.77
+	game.yaw = y.heading(5)+.19
+	game.pitch = .12
+	game.zoom = 7.1
+	var near: float = game.camera.near
+	game.camera.near = 28.
+	game.update_camera()
+	await RenderingServer.frame_post_draw
+	var img = t.root.get_texture().get_image()
+	assert(img.save_png(OS.get_environment("NORTH_SHOTS").path_join("pulley-%d.png"%percent))==OK)
+	game.camera.near = near
+	game.focus = view[0]
+	game.yaw = view[1]
+	game.pitch = view[2]
+	game.zoom = view[3]
+	game.hud.visible = view[4]
+	game.update_camera()
+
 func play(t):
 	var b = t.map.bridge
 	var s = t.game.state
@@ -298,7 +332,8 @@ func play(t):
 	var empty = s.simulation_copy()
 	empty.brass = 0
 	assert(not S.place(empty,0) and not S.place(empty,0,S.Launch.FLEET))
-	var invest := "skyway" in OS.get_cmdline_user_args()
+	var free := "--free-output" in OS.get_cmdline_user_args()
+	var invest := "skyway" in OS.get_cmdline_user_args() and not free
 	var shops := 0
 	for n in S.LOAD.size():
 		assert(S.shops(s)==shops)
@@ -379,6 +414,11 @@ func play(t):
 		else:
 			t.pull(b.card(k).get_center(),p)
 		assert(S.working(s) and not S.latch(s) and not S.place(s,k))
+		if n==1:
+			var legacy = s.simulation_copy()
+			S.spans(legacy).back().erase("weights")
+			assert(not S.ballast(legacy) and S.ballast(s)==S.frontage(S.spans(s)[0].gear))
+			assert(is_equal_approx(S.effort(legacy,k,0),S.LOAD[n]*S.ratio(k)))
 		if n==0 and OS.get_environment("SKYWAY_FRAMES"):
 			await preload("res://tests/skyway_motion.gd").new().record(t,OS.get_environment("SKYWAY_FRAMES"))
 		t.wait_for_drive(.2)
@@ -416,7 +456,7 @@ func play(t):
 				for index in S.spans(s).size():
 					var live: Dictionary = S.spans(s)[index]
 					var restored: Dictionary = S.spans(saved)[index]
-					for field in ["gear","latched","mask","harness"]: assert(live[field]==restored[field])
+					for field in ["gear","latched","mask","harness","weights"]: assert(live[field]==restored[field])
 					# Text saves round the last decimal of the shaft angle.
 					for field in ["start","stop"]: assert(absf(live[field]-restored[field])<1e-9)
 			var copy = s.simulation_copy()
@@ -425,7 +465,11 @@ func play(t):
 			for step in 720: sample.advance(.5)
 			assert(is_equal_approx(copy.brass,sample.brass))
 			assert(is_equal_approx(copy.shafts[4],sample.shafts[4]))
+		var shots := [10,50,90] if free and n==5 and OS.get_environment("NORTH_SHOTS")!="" else []
 		for frame in 1200:
+			if shots and S.fraction(s)*100>=shots[0]:
+				if shots[0]==50: await t.capture("lifting")
+				await inspect_pulley(t,shots.pop_front())
 			if not S.working(s): break
 			if audit and frame<12: check_rate(t)
 			else: t.wait_for_drive(.25)
@@ -459,6 +503,15 @@ func play(t):
 		var poor = s.simulation_copy()
 		poor.brass = price-1
 		assert(not S.latch(poor,true) and poor.brass==price-1 and S.latch(poor))
+		if n+1<S.LOAD.size():
+			var paid = s.simulation_copy()
+			paid.brass = price
+			assert(S.latch(paid,true) and not S.ballast(paid))
+			assert(S.ballast(poor)==k+1)
+			for option in 3:
+				for lines in [0,3,7]:
+					assert(is_equal_approx(S.effort(poor,option,lines),S.effort(paid,option,lines)*(1.-.2*(k+1))))
+		else: assert(not S.ballast(poor))
 		assert(not S.retrofit(s))
 		t.pull(b.card(int(market)).get_center(),b.point(t.game,k,true))
 		if market: shops += k+1
@@ -473,6 +526,7 @@ func play(t):
 		assert(S.count(s)==n+1 and not S.latch(s))
 		check(t)
 		if n==6: await t.capture("choose")
+	if free: assert(t.gaps.all(func(gap): return gap[0]<60.))
 	if rings:
 		assert(t.gaps.all(func(gap): return gap[0]<35.))
 		assert(t.elapsed-start<400.)
@@ -493,9 +547,9 @@ func play(t):
 	t.key(KEY_V)
 	t.settle()
 	await t.capture("terminus")
-	if invest:
+	if invest or free:
 		var closed := S.shops(s,false)
-		assert(closed==S.frontage(S.spans(s)[0].gear))
+		assert(closed==(33 if free else S.frontage(S.spans(s)[0].gear)))
 		var empty_purse = s.simulation_copy()
 		empty_purse.brass = 0.
 		assert(not S.retrofit(empty_purse) and S.shops(empty_purse)==shops)

@@ -677,6 +677,7 @@ jobs:
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/sky-harness-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/sky-harness" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: skyway" godot --audio-driver Dummy --script tests/focused_route.gd -- skyway --check-harness
           XDG_DATA_HOME="$RUNNER_TEMP/sky-rings-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/sky-rings" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: skyway" godot --audio-driver Dummy --script tests/focused_route.gd -- skyway --explore --tow-rings --check-harness
+          XDG_DATA_HOME="$RUNNER_TEMP/sky-weights-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/sky-weights" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: skyway" godot --audio-driver Dummy --script tests/focused_route.gd -- skyway --explore --free-output --check-harness
           XDG_DATA_HOME="$RUNNER_TEMP/sky-dock-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/sky-dock" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: skyway" godot --audio-driver Dummy --script tests/focused_route.gd -- skyway --explore --sky-dispatch --sky-dock --check-harness
           XDG_DATA_HOME="$RUNNER_TEMP/sky-crew-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 240 --expect "PASS: skyway" godot --headless --script tests/focused_route.gd -- skyway --explore --fleet-thread --sky-dispatch --wide-spans --check-harness
 
