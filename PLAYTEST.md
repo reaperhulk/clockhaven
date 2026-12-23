@@ -58,6 +58,11 @@ Let the first tapestry finish with two different inlays. Without starting the ne
 - With ten stars seated, can you tell which terrace will benefit from opening the inlet? After fitting your first Rainworks kit, try using both drops. What made you choose those beds?
 - Connect two empty beds after your first two watered lifts. Did the blue rings tell you what happened to the saved water? Brake one pump and watch how the other responds.
 
+## Planning two Rainworks lifts
+
+- Pin a flax bed. Can you find the suggested partner and tell why the game chose it? Try another flower and compare the result.
+- On terrace three, compare a lower iris with an upper flax at the first station. If a gold pair takes longer, would you take the reward or the earlier finish? Can you tell which gear set buys each outcome before you spend any brass?
+
 ## First impressions
 
 Try a fresh save without opening Controls. Where did you reach first? Release halfway through a click and resume. After funding the Gearmill, can you tell which gear to move and where it belongs? Try improving the roof before you have 13 brass. Did the cues make it clear how your turn affected the lift?

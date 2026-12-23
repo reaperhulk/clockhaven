@@ -248,19 +248,26 @@ static func next_water(s,id: int,spend := -1) -> bool:
 	if gold_mask(s,r.done) & (1<<r.pump[other]): return true
 	return other!=spend and not sent(s,other) and not returning(s,other)
 
-# Input torque, available torque, pump rpm and seconds to the first
-# clutch release. After that release the governor can change ratio again.
+# Launch torque, capacity and pump rpm, followed by seconds until both
+# clutches are free. A slower flower keeps the water it started with.
 static func compare(s,id: int,k: int,other := -1,spend := -1) -> Vector4:
 	var n := count(s)
 	var ratio := gain(s,k)
-	var torque := pressure(n,id)*(.62 if next_water(s,id,spend) else 1.)
-	var travel := turns(n,id)
+	var first := pressure(n,id)*(1.-SHARE_RELIEF if next_water(s,id,spend) else 1.)
+	var second := 0.
+	var a := turns(n,id)
+	var b := a
 	if other>=0:
-		torque += pressure(n,other)*(.62 if next_water(s,other,spend) else 1.)
-		travel = minf(travel,turns(n,other))
-	var v := forecast(s,torque*ratio-load_at(s))
+		second = pressure(n,other)*(1.-SHARE_RELIEF if next_water(s,other,spend) else 1.)
+		b = turns(n,other)
+	var v := forecast(s,(first+second)*ratio-load_at(s))
 	var rpm := v.z*ratio
-	return Vector4(v.x,v.y,rpm,travel*60./rpm if rpm>0. else INF)
+	var seconds := minf(a,b)*60./rpm if rpm>0. else INF
+	if a!=b and rpm>0.:
+		var remaining := first if a>b else second
+		var after := forecast(s,remaining*ratio-load_at(s)).z*ratio
+		seconds += absf(a-b)*60./after if after>0. else INF
+	return Vector4(v.x,v.y,rpm,seconds)
 
 # Water each remaining bed in screen order, lower bank first. Stored
 # water is local to this projection. Pumps stay in the same gear set.

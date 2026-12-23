@@ -511,6 +511,44 @@ func comparison(s,id: int,k: int,other := -1,spend := -1) -> Vector4:
 	if not readings.has(key): readings[key] = R.compare(s,id,k,other,spend)
 	return readings[key]
 
+# A first pin is a question about its partner. Prefer an available
+# gold reward. Keep the heaviest remaining flower on each side
+# matched with a light one across the channel, then compare times.
+func peak_pair(s,id: int,bed: int) -> float:
+	var n := R.count(s)
+	var peak := R.pressure(n,id)+R.pressure(n,bed)
+	var loads := [[],[]]
+	for i in 6:
+		if i!=id and i!=bed and vacant(s,i): loads[i/3].append(R.pressure(n,i))
+	if loads[0].size()!=loads[1].size(): return peak
+	for row in loads: row.sort()
+	for i in loads[0].size():
+		peak = maxf(peak,loads[0][i]+loads[1][-1-i])
+	return peak
+
+func partner(s,id: int,other := -1) -> Vector2i:
+	var best := Vector2i(-1,-1)
+	var seconds := INF
+	var lightest := INF
+	var gold := false
+	var offer := R.gold_available(s)
+	var bank := 1-id/3
+	for bed in range(bank*3,bank*3+3):
+		if (other>=0 and bed!=other) or not vacant(s,bed): continue
+		var peak := peak_pair(s,id,bed) if other<0 else 0.
+		for k in 3:
+			if R.price(s,k)+2*R.SEED>s.brass: continue
+			var q := comparison(s,id,k,bed)
+			if not is_finite(q.w): continue
+			var pays := offer and R.in_range(R.count(s),q.z)
+			if gold and not pays: continue
+			if pays==gold and (peak>lightest or (peak==lightest and q.w>=seconds)): continue
+			lightest = peak
+			best = Vector2i(bed,k)
+			seconds = q.w
+			gold = pays
+	return best
+
 func bed_reading(s,id: int,prime := false) -> Vector3:
 	var key := id+10 if prime else id
 	if not readings.has(key): readings[key] = R.preview(s,id,prime)
@@ -617,6 +655,9 @@ func overlay(h) -> Array:
 		upper = queued[1]
 	var pick := lower if lower>=0 else upper
 	var pair := upper if lower>=0 else -1
+	var suggestion := Vector2i(-1,-1)
+	if pick>=0 and held<0 and not R.active(s):
+		suggestion = partner(s,pick,pair)
 	var paired := joining and dest_id>=0
 	var pair_rpm := comparison(s,lower,kit,upper).z if paired else 0.
 	if n==R.SIZE:
@@ -630,7 +671,7 @@ func overlay(h) -> Array:
 		if pick>=0:
 			subtitle = "%s %s alone"%["Upper" if pick>=3 else "Lower",R.FLOWER[R.kind(n,pick)]]
 			if pair>=0:
-				subtitle = "%s + %s   •   First finish"%[R.FLOWER[R.kind(n,pick)],R.FLOWER[R.kind(n,pair)]]
+				subtitle = "%s + %s   •   Both blooms"%[R.FLOWER[R.kind(n,pick)],R.FLOWER[R.kind(n,pair)]]
 			elif R.next_water(s,pick): subtitle += "   •   Auto runoff"
 			if spend>=0: subtitle = "Queued pair after spending runoff"
 		h.label(812,190,subtitle,18,h.GOLD,true)
@@ -652,14 +693,19 @@ func overlay(h) -> Array:
 				h.label(dest.x-40,dest.y-4,R.FLOWER[R.kind(n,id)],16,rim,true,80)
 				h.label(dest.x-40,dest.y+15,"%.1f rpm"%pair_rpm if pair_rpm>0 else "Stall",14,rim,false,80)
 				continue
-			if id in queued or id==single: h.panel(dest.x-44,dest.y-28,88,57,h.MINT,h.MINT,14)
+			if pair<0 and id==suggestion.x: h.panel(dest.x-44,dest.y-28,88,57,h.MINT,h.MINT,14)
+			elif id in queued or id==single: h.panel(dest.x-44,dest.y-28,88,57,h.MINT,h.MINT,14)
 			elif id in pins: h.panel(dest.x-44,dest.y-28,88,57,h.GOLD,h.GOLD,14)
 			if kit>=0 and r.pump[id/3]<0: continue
 			var kind := R.kind(n,id)
 			var ink: Color = DYE[kind].lightened(.29)
 			h.panel(dest.x-40,dest.y-24,80,49,h.INK,ink,11)
 			h.label(dest.x-40,dest.y-4,R.FLOWER[kind],16,ink,true,80)
-			h.label(dest.x-40,dest.y+15,"Queued" if id in queued or id==single else "Pinned" if id in pins else "%.2f turns"%R.turns(n,id),14,h.GOLD if id in pins else h.FAINT,false,80)
+			var detail := "%.2f turns"%R.turns(n,id)
+			if id in queued or id==single: detail = "Queued"
+			elif id in pins: detail = "Pinned"
+			elif id==suggestion.x: detail = "Pair"
+			h.label(dest.x-40,dest.y+15,detail,14,h.GOLD if id in pins else h.MINT if id==suggestion.x else h.FAINT,false,80)
 		if kit>=0:
 			tip = "Drag either pump to a bed on its bank   •   Run both if torque allows"
 			if r.pump[0]>=0 and r.pump[1]>=0: tip = "Tap a pump to brake it or release the brake"
@@ -721,7 +767,11 @@ func overlay(h) -> Array:
 						h.panel(dest.x-43,dest.y-27,86,55,ink,ink,13)
 					h.panel(dest.x-40,dest.y-24,80,49,h.INK,ink,11)
 					h.label(dest.x-40,dest.y-4,R.FLOWER[R.kind(n,id)],16,ink,true,80)
-					h.label(dest.x-40,dest.y+15,"Queued" if id in queued or id==single else speed,14,h.MINT if id in queued or id==single else h.WHITE,false,80)
+					var caption := speed
+					if id in queued or id==single: caption = "Queued"
+					elif id in pins: caption = "Pinned"
+					elif id==suggestion.x: caption = "Pair"
+					h.label(dest.x-40,dest.y+15,caption,14,h.GOLD if id in pins else h.MINT if caption!=speed else h.WHITE,false,80)
 				if r.water[j] and not r.reuse[1-j] and r.pump[1-j]>=0:
 					tip = "Drag the pump with blue drops to the opposite pump for 38% less load"
 				if r.water[j]:
@@ -783,13 +833,13 @@ func overlay(h) -> Array:
 	var shortest := INF
 	if solo_plan:
 		for k in 3:
-			if times[k]<shortest and R.price(s,k)<=s.brass:
+			if times[k]<shortest and R.price(s,k)+R.SEED<=s.brass:
 				shortest = times[k]
 				fastest = k
 	if pick>=0:
 		for k in 3:
 			var eta := comparison(s,pick,k,pair,spend).w
-			if eta<shortest:
+			if eta<shortest and R.price(s,k)+(2 if pair>=0 else 1)*R.SEED<=s.brass:
 				shortest = eta
 				fastest = k
 	for k in 3:
@@ -833,6 +883,29 @@ func overlay(h) -> Array:
 		if solo_plan:
 			h.label(812,447+j*32,"Solo times   •   Lower bank first" if not j else "Tap a bed on each bank to compare pairs",17,h.FAINT)
 			continue
+		if pair<0 and suggestion.y>=0:
+			var suggested := comparison(s,pick,suggestion.y,suggestion.x)
+			var helps := offer and R.in_range(n,suggested.z)
+			var reason := "Balance the remaining loads"
+			if offer: reason = "Fits the gold speed range" if helps else "Try another first pin for gold"
+			var crop: String = R.FLOWER[R.kind(n,suggestion.x)]
+			var hint := "Pair with %s for 24M"%crop
+			h.label(812,447+j*32,reason if j else hint,17,h.FAINT if j else h.MINT)
+			continue
+		if pair>=0 and suggestion.y>=0:
+			var speed: int = R.TEETH[fastest]
+			var candidate := comparison(s,pick,suggestion.y,pair)
+			var pays := offer and R.in_range(n,candidate.z)
+			if not j:
+				h.label(812,447,"Fastest   •   %d → %d   •   ~%.1fs for both"%[speed,64-speed,shortest],17,h.MINT)
+			elif pays:
+				# Match the tenths shown on the two gear cards.
+				var extra := (roundi(candidate.w*10.)-roundi(shortest*10.))/10.
+				var cost := "+%.1fs"%extra if extra>=.1 else "Same time"
+				h.label(812,479,"Gold   •   %s   •   +36M and +1 fill"%cost,17,h.GOLD)
+			elif offer: h.label(812,479,"No gold here   •   Try another pairing",17,h.FAINT)
+			else: h.label(812,479,"24M for both   •   Tap a bed to unpin",17,h.FAINT)
+			continue
 		var id: int = r.pump[j]
 		var label := "Upper" if j else "Lower"
 		if id>=0:
@@ -869,7 +942,7 @@ func overlay(h) -> Array:
 	if pick>=0:
 		footer = "After pumps stop   •   Tap again to unpin" if R.active(s) else "12M per bed   •   Tap again to unpin"
 		if kit<0 and pair<0: tip = "Tap the other bank to compare a pair   •   Drag gears to fit"
-		if pair>=0: footer = "Times until the first bed finishes"
+		if pair>=0: footer = "Pair times assume no manual assists"
 		if held in range(10,13) and not R.active(s):
 			tip = "White dots mark where the gear teeth meet   •   Release on gold"
 	if sharing>=0:
@@ -962,6 +1035,26 @@ func overlay(h) -> Array:
 			elif kit<0: tip = "Fit a set marked Gold or try another pair"
 			elif R.in_range(n,comparison(s,pick,kit,pair).z): tip = "Drag between the pinned beds for gold"
 			else: tip = "Try another pair or refit for gold"
+	if pair<0 and suggestion.x>=0:
+		var q := comparison(s,pick,suggestion.y,suggestion.x)
+		var reward := "Gold pair" if offer and R.in_range(n,q.z) else "Pair"
+		var teeth: int = R.TEETH[suggestion.y]
+		footer = "%s   •   %d → %d   •   ~%.1fs"%[reward,teeth,64-teeth,q.w]
+		tip = "Tap the teal %s to compare both pumps"%R.FLOWER[R.kind(n,suggestion.x)]
+	if held<0 and not R.active(s) and pair>=0:
+		var choice := suggestion
+		if choice.y<0:
+			tip = "Allow 24M for both beds after fitting gears"
+			if not is_finite(comparison(s,pick,0,pair).w): tip = "Pair would stall   •   Choose lighter beds"
+		else:
+			var teeth: int = R.TEETH[choice.y]
+			var gold_pair := offer and R.in_range(n,comparison(s,pick,choice.y,pair).z)
+			if gold_pair: footer = "Highlift tower %d   •   One extra fill"%(n/5*6+n%5+1)
+			var goal := "gold" if gold_pair else "speed"
+			if kit!=choice.y:
+				tip = "Fit %d → %d for %s   •   Then link the pinned beds"%[teeth,64-teeth,goal]
+			else:
+				tip = "Drag between the pinned beds   •   24M for both" if not gold_pair else "Drag between the pinned beds for gold"
 	if queued and not joining:
 		var blocked := not is_finite(comparison(s,queued[0],kit,queued[1]).w)
 		if blocked:

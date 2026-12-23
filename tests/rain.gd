@@ -127,7 +127,7 @@ func flower(n: int,bank: int,kind: int) -> int:
 	return -1
 
 # Try all 27 opening forecasts, then match the remaining beds in
-# opposite load order. Use the fastest qualifying first clutch release.
+# opposite load order. Use the fastest qualifying pair completion.
 func gold_order(s,n: int) -> Array:
 	var best := INF
 	var order := []
@@ -458,6 +458,72 @@ func queue_one(t,n: int,id: int):
 	if (n==5 and id==1) or (n==10 and id==3): continuity(s)
 	assert(s.brass==cash and before==[R.lift(s,0),R.lift(s,1)])
 
+func partners(t,start: float):
+	var g = t.game
+	var b = t.map.rain
+	var s = g.state
+	var r: Dictionary = s.fleet.rain
+	var errors := []
+	var first_errors := []
+	var picked := [0,0,0]
+	var poor = s.simulation_copy()
+	poor.brass = R.PRICE[0]+2*R.SEED-1
+	b.refresh(poor,0,-1)
+	assert(b.partner(poor,0)==Vector2i(-1,-1))
+	poor.brass += 1
+	assert(b.partner(poor,0).y==0)
+	for n in R.SIZE:
+		for i in 3:
+			assert(n==r.done and not R.active(s))
+			var from_bank := (i+n)%2
+			var first := -1
+			var choice_pair := Vector2i(-1,-1)
+			b.refresh(s,n,r.kits.back() if R.fitted(s) else -1)
+			for kind in 3:
+				var id := flower(n,from_bank,(kind+n+i)%3)
+				if not b.vacant(s,id): continue
+				pin(t,n,id)
+				t.wait_for_drive(t.decision)
+				var choice: Vector2i = b.partner(s,id)
+				if choice.y<0: continue
+				choice_pair = choice
+				first = id
+				if not R.gold_available(s) or R.in_range(n,R.compare(s,id,choice_pair.y,choice_pair.x).z): break
+			assert(first>=0,str([n,i,r.beds[n]]))
+			assert(first in b.pins)
+			if not i and n in [0,2,10,13]: await t.capture("partner%d"%n)
+			pin(t,n,choice_pair.x)
+			t.wait_for_drive(t.decision)
+			var kit := choice_pair.y
+			assert(b.partner(s,choice_pair.x,first).y==kit)
+			if not i and n in [0,2,10,13]: await t.capture("both%d"%n)
+			if not R.fitted(s) or kit!=r.kits.back():
+				t.pull(b.card(kit).get_center(),b.hub(g,n))
+				t.wait_for_drive(t.decision)
+			assert(kit==r.kits.back())
+			picked[kit] += 1
+			var q := R.compare(s,first,kit,choice_pair.x)
+			var cash: float = s.brass
+			t.pull(b.target(g,n,first),b.target(g,n,choice_pair.x))
+			assert(R.active(s) and s.brass==cash-2*R.SEED and r.pump.has(first) and r.pump.has(choice_pair.x))
+			var elapsed := 0.
+			for step in 700:
+				if not R.active(s): break
+				var dt := 1. if R.fraction(s,0)<.8 and R.fraction(s,1)<.8 and -1 not in r.pump else .25
+				move(t,dt)
+				elapsed += dt
+			assert(not R.active(s),str([n,i,kit,q]))
+			assert(elapsed<55.,str([n,i,first,choice_pair,elapsed,q]))
+			errors.append(absf(elapsed-q.w))
+			first_errors.append(absf(elapsed-minf(R.turns(n,first),R.turns(n,choice_pair.x))*60./q.z))
+		assert(n+1==r.done)
+	errors.sort()
+	first_errors.sort()
+	print("Pair errors | first p95 %.2f s | both p95 %.2f s | max %.2f s"%[first_errors[85],errors[85],errors.back()])
+	print("Partner route | ",picked," | gold ",r.get("gilded",{}).size())
+	assert(r.gilded.size()==20 and errors[85]<first_errors[85] and errors.back()<.55)
+	print("PASS: Rainworks partners | %.2f seconds"%[t.elapsed-start])
+
 func play(t):
 	var g = t.game
 	var b = t.map.rain
@@ -478,6 +544,9 @@ func play(t):
 	assert(b.lines.size()==6)
 	check(t)
 	await t.capture("rain")
+	if "--partners" in OS.get_cmdline_user_args():
+		await partners(t,start)
+		return
 	if "--prime" in OS.get_cmdline_user_args(): await prime_check(t)
 	if "--pairs" in OS.get_cmdline_user_args():
 		await beds(t,start)

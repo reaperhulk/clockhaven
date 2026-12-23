@@ -236,6 +236,11 @@ jobs:
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/dials-rest-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 180 --expect "PASS: Six counterweight axes" godot --headless --script tests/focused_route.gd -- dials --check-drives --link-drives --plan-stars --axes --explore
 
+      - name: Compare Rainworks partner suggestions with all 90 paired lifts
+        if: matrix.suite == 'mechanics'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/rain-partner-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/rain-partners" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Rainworks partners" godot --audio-driver Dummy --script tests/focused_route.gd -- rain --partners
+
       - name: Recover unfinished Starloom cards across cloth and bay changes
         if: matrix.suite == 'mechanics'
         run: |
