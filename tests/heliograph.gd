@@ -42,7 +42,65 @@ func optics():
 
 var captured_fork := false
 
-func stroke(t,b,n,keep: bool):
+var retries := 0
+var longest := 0
+var recovery_us := 0
+var thinking := 0.
+var handoffs := 0
+
+# Try a wrong branch before following the reference solution. Walk all
+# the way to a dead end, then return directly to the last viable fork.
+func detour(t,b,n: int,next: int):
+	if b.stops.size()!=2: return
+	var g = t.game
+	var chosen: Array = b.chain.duplicate()
+	var before: Array = b.layouts.duplicate()
+	var old: Dictionary = g.state.fleet.helio.duplicate(true)
+	for id in b.stops.keys():
+		if id==next or H.can_complete(n,chosen+[id],b.stops[id]): continue
+		var wrong: int = id
+		var hops := 0
+		while true:
+			hops += 1
+			var started := Time.get_ticks_usec()
+			t.move_to(b.target(g,wrong))
+			recovery_us = maxi(recovery_us,Time.get_ticks_usec()-started)
+			assert(b.chain.back()==wrong and not b.trace.solved)
+			if b.looped:
+				pause_at_fork(t,hops,n)
+				assert(b.chain==chosen and b.layouts==before and b.stops.has(next))
+				await t.capture("loop%d"%n)
+				retries += 1
+				return
+			if not b.stops: break
+			wrong = b.stops.keys()[0]
+		assert(b.rewind_to==chosen.size()-1 and g.state.fleet.helio==old)
+		var lost: int = b.chain.size()-chosen.size()
+		if lost>longest:
+			longest = lost
+			await t.capture("retry%d"%lost)
+		pause_at_fork(t,hops,n)
+		var end: Vector2 = b.target(g,chosen.back())
+		var start: Vector2 = b.target(g,b.chain.back())
+		var steps := ceili(start.distance_to(end)/6.)
+		for step in steps: t.move_to(start.lerp(end,(step+1.)/steps))
+		assert(b.chain==chosen and b.layouts==before and b.stops.has(next),str([n,chosen,b.chain]))
+		assert(g.state.fleet.helio.mask==old.mask)
+		retries += 1
+		break
+
+func pause_at_fork(t,hops: int,n: int):
+	var s = t.game.state
+	var printed := H.count(s)
+	var mask: int = s.fleet.helio.mask
+	# Simulate one long pause over a crossing as the press changes sheets.
+	var cost := (25. if n==13 and not handoffs else 4.)+.25*hops
+	t.wait_for_drive(cost)
+	thinking += cost
+	handoffs += H.count(s)-printed
+	assert(H.draft(s)==n and s.fleet.helio.mask==mask and t.map.sunpress.held==H.ENTRY)
+
+func stroke(t,b,n,keep: bool,carry := false):
 	var g = t.game
 	var f: Dictionary = g.state.fleet.helio
 	var old: int = f.mask
@@ -56,6 +114,7 @@ func stroke(t,b,n,keep: bool):
 		for id in H.trace(n,SOLUTION[n]).path:
 			if id not in H.PLATES[n][2]: continue
 			var p: Vector2 = b.point(g,id)
+			if carry and not cancel: await detour(t,b,n,id)
 			var before: int = b.shown
 			t.move_to(p)
 			assert(b.chain.back()==id and not b.trace.solved)
@@ -69,9 +128,11 @@ func stroke(t,b,n,keep: bool):
 			t.move_to(p)
 			last = p
 			if not cancel and n==0 and b.chain.size()==2: await t.capture("drawing")
+		if carry and not cancel: await detour(t,b,n,H.EYE)
 		t.move_to(b.eye(g))
 		assert(b.trace.solved and f.mask==old)
 		if not cancel and n==23: await t.capture("traced")
+		if carry and not cancel: return
 		t.click(Vector2(60,180) if cancel else b.eye(g),false,false)
 		assert(b.trace.solved!=cancel and g.state.brass==brass and jobs==f.jobs)
 		if cancel: assert(f.mask==old and b.shown==old)
@@ -172,6 +233,7 @@ func prices(t,b,s):
 	for k in 2:
 		var a = s.simulation_copy()
 		var eta: float = b.times[k]
+		if b.held==H.ENTRY: assert(H.align(a,b.n,b.mask,b.shown))
 		if not H.feed(a,k==1):
 			assert(k==1 and funds<H.FOIL and is_inf(eta))
 			continue
@@ -191,6 +253,9 @@ func route_heat(t,b,s):
 		var r: Rect2 = b.split_label(t.game,j)
 		for i in 25: assert(not r.grow(27).has_point(b.point(t.game,i)))
 	t.wait_for_drive(4. if "--consider" in OS.get_cmdline_user_args() else t.decision)
+	if not H.can_split(s):
+		assert(f.printed>plate and not H.reserved(s))
+		return 0
 	var choice := H.NOW if H.savings(s,H.NOW)>=H.savings(s,H.NEXT) else H.NEXT
 	var dst: Vector2 = b.lens_point(t.game,choice-1)
 	assert(not H.split(s,plate+1,choice) and not H.split(s,plate,3))
@@ -255,10 +320,13 @@ func play(t):
 	var check := "--press" in OS.get_cmdline_user_args()
 	var draw := check and "--draw" in OS.get_cmdline_user_args()
 	var reserve := check and "--reserve" in OS.get_cmdline_user_args()
+	var carry := draw and "--carry" in OS.get_cmdline_user_args()
 	var booked := 0
 	var early := 0
 	var practice := "--practice" in OS.get_cmdline_user_args()
 	var hot := 0
+	var defaults := 0
+	var shown_auto := false
 	var split := "--split" in OS.get_cmdline_user_args()
 	for n in H.TOTAL:
 		assert(b.n==n and not b.trace.solved and not H.submit(s,false))
@@ -277,7 +345,7 @@ func play(t):
 			t.click(Vector2(65,180),false,false)
 			assert(f.mask==old)
 			if draw: t.wait_for_drive(t.decision)
-			await stroke(t,b,n,draw)
+			await stroke(t,b,n,draw,carry)
 		if draw:
 			t.wait_for_drive(.25*(b.chain.size()-1))
 			flips += 1
@@ -285,7 +353,11 @@ func play(t):
 		if n==0:
 			var poor = s.simulation_copy()
 			poor.brass = 0.
-			assert(not H.submit(poor,true) and H.submit(poor,false))
+			if carry:
+				assert(not H.expose(poor,n,b.mask,b.shown,true) and poor.fleet.helio==f)
+				assert(not H.expose(poor,n,b.mask+1,b.shown,false) and poor.fleet.helio==f)
+				assert(H.expose(poor,n,b.mask,b.shown,false))
+			else: assert(not H.submit(poor,true) and H.submit(poor,false))
 		if f.jobs.size()==2: assert(not H.submit(s,false))
 		for tick in 500:
 			if reserve or f.jobs.size()<(2 if fast else 1): break
@@ -298,8 +370,13 @@ func play(t):
 		var load := H.load_at(s) if full else 0.
 		var dest: Vector2 = b.slot(k).get_center()
 		var funds: float = s.brass
-		t.click(b.eye(g),true,false)
-		t.move_to(dest)
+		if carry:
+			assert(b.held==H.ENTRY and b.trace.solved and f.mask!=b.shown)
+			for step in 6: t.move_to(b.eye(g).lerp(dest,(step+1)/6.))
+			assert(b.trace.solved and funds==s.brass)
+		else:
+			t.click(b.eye(g),true,false)
+			t.move_to(dest)
 		if n in [0,11,23]: await t.capture("route-light%d"%n)
 		t.click(dest,false,false)
 		assert(absf(funds-s.brass-H.FOIL*k)<.001)
@@ -323,10 +400,28 @@ func play(t):
 				assert(not H.cancel(s) and not b.beams[0].visible)
 				t.pull(b.eye(g),dest)
 				assert(H.reserved(s))
+			assert(H.auto_next(s)==(f.printed>=H.PREHEAT_AT))
+			if f.printed==H.PREHEAT_AT:
+				await t.capture("preheat")
+				var release = s.simulation_copy()
+				assert(H.cancel(release) and not H.auto_next(release))
+				var total: float = s.print_time(false)
+				var batch = s.simulation_copy()
+				batch.advance_offline(total-.05)
+				assert(H.active(batch))
+				batch.advance(.1)
+				assert(not H.active(batch))
 			booked += 1
 			var routed := 0
 			for tick in 200:
 				if not H.reserved(s): break
+				if H.auto_next(s) and H.can_split(s) and not shown_auto:
+					shown_auto = true
+					b.finish_request()
+					b.compare(s,0.)
+					b.finish_request()
+					assert(b.forks[1].visible and not b.forks[0].visible)
+					await t.capture("auto-next")
 				if split and H.can_split(s): routed = await route_heat(t,b,s)
 				if practice and H.can_focus(s):
 					assert(f.printed>=4 and f.printed<8)
@@ -341,11 +436,13 @@ func play(t):
 					early += 1
 				t.wait_for_drive(.5)
 			assert(f.jobs.size()==2 and f.jobs.back()==bool(k) and not H.heated(s))
-			if split and f.printed>=9:
+			if f.printed>=9:
 				assert(not f.has("split") and not b.forks[0].visible and not b.forks[1].visible)
 				var turns: float = (s.fleet.hive.stop-s.fleet.hive.start)*H.ratio(s)/TAU
 				var expected := H.cycles(f.printed,f.jobs[0])
-				assert(is_equal_approx(turns,expected*(.8 if routed==H.NEXT else 1.)))
+				var automatic: bool = f.printed>H.PREHEAT_AT and not routed
+				if automatic: defaults += 1
+				assert(is_equal_approx(turns,expected*(.8 if automatic or routed==H.NEXT else 1.)))
 		assert(H.draft(s)==n+1,str([n,b.held,f,b.trace]))
 		foils += k
 		motion(t)
@@ -398,17 +495,29 @@ func play(t):
 	assert(f.printed==24 and foils==f.quick)
 	assert(b.face.visible and not b.sockets.visible and b.face.get_parent()==b.gears.back())
 	if t.crown>0: assert(absf(t.elapsed-start-(536.32 if assist else 541.92 if fast else 711.52))<4.)
-	if split:
+	if reserve:
+		print("Auto preheats ",defaults)
+	if carry:
+		print("Deliberation | ",thinking," seconds | ",handoffs," handoffs | heat ",routes," | booked ",booked," | focused ",early)
+	elif split:
 		assert(routes[0]>0 and routes[1]>0 and routes[0]+routes[1]==14)
 		assert(t.elapsed-start<430.)
 		print("PASS: Eighth lamp ",routes)
-	if reserve:
+	if reserve and not carry:
 		assert(booked>=12 and hot>=8)
 		if practice:
-			assert(early==4 and t.elapsed-start<497.22)
+			assert(early==4 and t.elapsed-start<450.)
+			if not split: assert(defaults==10)
 			print("PASS: Guided heat ",early)
-		else: assert(absf(t.elapsed-start-497.22)<5.)
+		elif not split: assert(absf(t.elapsed-start-448.30)<5.)
 		print("PASS: Press reservations ",booked," heated ",hot)
+	if carry:
+		print("Recovery | ",retries," forks | longest ",longest," | max input us ",recovery_us)
+		assert(retries==36 and longest==10 and handoffs>0)
+		if reserve and split and practice and "--consider" in OS.get_cmdline_user_args():
+			assert(early==4 and booked>=18 and defaults>0 and shown_auto)
+			assert(routes.min()>0 and t.elapsed-start<485.)
+		print("PASS: continuous exposures")
 	await t.capture("press24")
 	t.key(KEY_V)
 	t.settle()

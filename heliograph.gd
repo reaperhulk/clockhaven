@@ -97,6 +97,23 @@ static func stops(n: int,chain: Array,mask: int) -> Dictionary:
 			options[EYE] = layout
 	return options
 
+# Search only physically reachable continuations of a failed stroke.
+# A crossing may visit the same mirror twice with one fixed orientation.
+static func can_complete(n: int,chain: Array,layout: int) -> bool:
+	if chain.back()==EYE: return trace(n,layout).solved
+	var options := stops(n,chain,layout)
+	for id in options:
+		if can_complete(n,chain+[id],options[id]): return true
+	return false
+
+static func recovery(n: int,chain: Array,layouts: Array) -> int:
+	for i in range(chain.size()-2,0,-1):
+		var prefix := chain.slice(0,i+1)
+		var options := stops(n,prefix,layouts[i])
+		for id in options:
+			if id!=chain[i+1] and can_complete(n,prefix+[id],options[id]): return i
+	return -1
+
 static func align(s,n: int,start: int,layout: int) -> bool:
 	if not open(s) or n>=TOTAL or draft(s)!=n or reserved(s): return false
 	if s.fleet.helio.mask!=start or not trace(n,layout).solved: return false
@@ -164,9 +181,18 @@ static func feed(s,foil: bool) -> bool:
 	if active(s) and s.fleet.helio.jobs.size()==2: return reserve(s,foil)
 	return submit(s,foil)
 
+# Commit the mirror layout and feed as one operation. A missed
+# reservation or unaffordable foil must leave the original draft intact.
+static func expose(s,n: int,start: int,layout: int,foil: bool) -> bool:
+	if not align(s,n,start,layout): return false
+	if feed(s,foil): return true
+	s.fleet.helio.mask = start
+	return false
+
 static func advice(s) -> Array:
 	if not s.fleet.has("helio"): return ["Drag gold light through the mirrors","Light every star and reach the teal eye"]
 	if can_focus(s): return ["Drag gold light to teal","Soften the plate to reduce load"]
+	if auto_next(s): return ["Next plate saves 20% of its turns","Drag heat to Now at 40% to override"]
 	if can_split(s): return ["Drag the eighth lamp to Now or Next","Save turns on one of the two plates"]
 	if reserved(s): return ["Next plate reserved","Tap Cancel to release the draft"]
 	var n := draft(s)
@@ -177,6 +203,7 @@ static func advice(s) -> Array:
 			var benefit := "It feeds when the press frees a slot"
 			if count(s)>=4: benefit = "Focus heat at 40% to reduce load"
 			if count(s)>=8: benefit = "Auto heat cuts pressure by 40%"
+			if count(s)>=PREHEAT_AT: benefit = "Unused heat preheats the waiting sheet"
 			return ["Drag the eye to reserve a plate",benefit]
 		return ["Drag the eye to copper or foil","Compare times before spending brass"]
 	return ["Drag gold light through the mirrors","Light every star and reach the teal eye"]
@@ -198,6 +225,13 @@ const NOW := 1
 const NEXT := 2
 const FINISH_CUT := .45
 const PREHEAT_CUT := .20
+
+const PREHEAT_AT := 12
+
+# The twelfth fin captures unused heat at handoff. Until then a
+# reservation can be refunded, or the eighth lamp can override it.
+static func auto_next(s) -> bool:
+	return count(s)>=PREHEAT_AT and reserved(s) and not s.fleet.helio.has("split")
 
 static func can_split(s) -> bool:
 	return reserved(s) and count(s)>=8 and not s.fleet.helio.has("split") and progress(s)>=.4
@@ -254,6 +288,7 @@ static func progress(s) -> float:
 
 static func finish(s):
 	var f: Dictionary = s.fleet.helio
+	var preheated: bool = f.get("split")==NEXT or auto_next(s)
 	f.erase("heated")
 	if f.jobs.pop_front(): f.quick += 1
 	f.printed += 1
@@ -261,7 +296,6 @@ static func finish(s):
 		f.jobs.append(f.reserve)
 		f.erase("reserve")
 		f.mask = PLATES[draft(s)][4] if draft(s)<TOTAL else 0
-	var preheated: bool = f.get("split")==NEXT
 	f.erase("split")
 	if f.jobs: plan(s,preheated)
 	else: s.Honey.tune(s)
