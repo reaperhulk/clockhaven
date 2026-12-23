@@ -127,6 +127,47 @@ static func weight(s) -> float:
 static func load_at(s) -> float:
 	return weight(s)*ratio(s)
 
+# One paid, pre-tied part per working dock. The current role and shaft
+# load stay untouched until landing, even if the clutch is moved.
+static func queued(s,i: int) -> int:
+	return s.fleet.get("next_parts",{}).get(i,-1)
+
+static func beacons_ordered(s) -> bool:
+	if not s.fleet.has("docks"): return false
+	for i in 3:
+		if s.fleet.docks[i].size()+int(queued(s,i)>=0)<4: return false
+	return true
+
+static func can_stage(s,i: int) -> bool:
+	return i in range(3) and crew(s,i) and active(s,i) and count(s,i)<3 and queued(s,i)<0
+
+static func stage_next(s,i: int,role: int,stage: int) -> bool:
+	if role not in [0,1] or not can_stage(s,i) or stage!=count(s,i): return false
+	if s.brass<PRICE[stage+1]: return false
+	if not s.fleet.has("next_parts"): s.fleet.next_parts = {}
+	s.fleet.next_parts[i] = role
+	s.brass -= PRICE[stage+1]
+	return true
+
+static func unstage(s,i: int) -> bool:
+	if queued(s,i)<0 or not active(s,i): return false
+	s.brass += PRICE[count(s,i)+1]
+	s.fleet.next_parts.erase(i)
+	if not s.fleet.next_parts: s.fleet.erase("next_parts")
+	return true
+
+static func handoff(s):
+	if not s.fleet.has("next_parts"): return
+	for i in s.fleet.next_parts.keys():
+		if active(s,i): continue
+		var stage := count(s,i)
+		if stage==3 and -1 not in s.fleet.roles and not s.fleet.has("lead_beacon"): s.fleet.lead_beacon = i
+		s.fleet.roles[i] = s.fleet.next_parts[i]
+		s.fleet.next_parts.erase(i)
+		s.fleet.docks[i].append(travel(s)+TAU*TURNS[stage])
+		seat(s,i,stage)
+	if not s.fleet.next_parts: s.fleet.erase("next_parts")
+
 # A thread routed through the dock and back to its planet attaches
 # before the governor evaluates the new load. Reject stale drags.
 static func fit(s,i: int,role: int,tied_stage := -1) -> bool:
@@ -175,13 +216,16 @@ static func preview(s,run: Dictionary) -> Vector3:
 # torque and clutch selection as the other ships finish. Idle docks use 0.
 static func arrivals(s,run: Dictionary = {},dock := -1,role := -1,tied := false) -> Vector3:
 	var trial = s.simulation_copy()
-	if dock>=0 and not fit(trial,dock,role,count(trial,dock) if tied else -1): return Vector3.INF
+	if dock>=0:
+		if active(trial,dock):
+			if not stage_next(trial,dock,role,count(trial,dock)): return Vector3.INF
+		elif not fit(trial,dock,role,count(trial,dock) if tied else -1): return Vector3.INF
 	if run and not tie_all(trial,run): return Vector3.INF
 	var times := Vector3.ZERO
 	for i in 3:
 		if active(trial,i): times[i] = INF
 	var elapsed := 0.
-	for event in 3:
+	for event in 6:
 		if times.is_finite(): break
 		var dt: float = trial.advance_to_dock()
 		if not is_finite(dt): break

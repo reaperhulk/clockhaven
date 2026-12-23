@@ -28,10 +28,13 @@ static func frontage(k: int) -> int:
 static func ready(s) -> bool:
 	return s.Air.total(s)==12
 
-# The last beacon sets the pace. Each hoist has its own start angle.
+# A pre-tied beacon can drive the trial inlet on its own. Otherwise
+# the last beacon sets the pace. The paid hoist still needs all three.
 static func beacon_progress(s) -> float:
 	if s.fleet.has("spans"): return 1.
 	if not s.fleet.has("docks"): return 0.
+	var lead: int = s.fleet.get("lead_beacon",-1)
+	if lead>=0: return s.Air.fraction(s,lead) if s.Air.active(s,lead) else 1.
 	var progress := 1.
 	for i in 3:
 		if s.fleet.docks[i].size()!=4: return 0.

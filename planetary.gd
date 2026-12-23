@@ -34,6 +34,7 @@ var held := -1
 var grip := -1
 var threaded := -1
 var stage_at_pickup := -1
+var loaded := [-1,-1,-1]
 var through_row := false
 var previous := Vector2.ZERO
 
@@ -387,7 +388,13 @@ func press(game,p: Vector2) -> bool:
 	var id := hit(game,p)
 	if id>=0 and A.count(game.state,id)==4: held = 6
 	for role in 2:
-		if spool(role).has_point(p): held = role
+		if spool(role).has_point(p):
+			held = role
+			for i in 3: loaded[i] = A.count(game.state,i) if A.active(game.state,i) else -1
+	for i in 3:
+		if A.queued(game.state,i)>=0 and pull_grip(i).has_point(p):
+			held = 8+i
+			return true
 	grip = 2 if A.automatic(game.state) else int(A.high(game.state))
 	for i in 3:
 		if not A.can_tie(game.state,i): continue
@@ -411,7 +418,9 @@ func release(game,p: Vector2):
 	if from==6:
 		if p.distance_to(game.north.start)<10: game.north.view_yard(game,not overlook)
 		return
-	if from>=3:
+	if from>=8:
+		if pull_grip(from-8).has_point(p): ok = A.unstage(s,from-8)
+	elif from>=3:
 		var i := from-3
 		var landed := pull_stop(i).has_point(p) if pulling else hit(game,p)==i
 		if landed: ok = A.tie_all(s,rig)
@@ -424,7 +433,10 @@ func release(game,p: Vector2):
 		if pin_at(game,p)==threaded:
 			ok = A.fit(s,threaded,from,stage_at_pickup)
 	else:
-		ok = A.fit(s,hit(game,p),from)
+		var dock := hit(game,p)
+		if dock>=0 and from in [0,1] and loaded[dock]>=0:
+			ok = A.stage_next(s,dock,from,loaded[dock])
+		else: ok = A.fit(s,dock,from)
 	threaded = -1
 	if ok:
 		game.play_sound(game.SHIFT if from==2 else game.SEAT,-6.)
@@ -460,18 +472,21 @@ func finish_request():
 	times = pending
 	pending = null
 
-func update_times(s):
+func update_times(s,game=null):
 	var loose := {}
 	var active := 0
 	for i in 3:
 		if A.active(s,i): active |= 1<<i
 		if A.can_tie(s,i): loose[i] = A.count(s,i)
 	var dock := threaded if held in [0,1] else -1
+	if game and held in [0,1] and dock<0:
+		var target := hit(game,game.north.pointer)
+		if A.can_stage(s,target) and loaded[target]==A.count(s,target) and s.brass>=A.PRICE[loaded[target]+1]: dock = target
 	var rigging: Dictionary = rig if held in [3,4,5] else loose
-	if dock>=0 and s.brass<A.PRICE[stage_at_pickup]: dock = -1
+	if threaded>=0 and dock>=0 and s.brass<A.PRICE[stage_at_pickup]: dock = -1
 	var now := Time.get_ticks_msec()
 	var key := [s.get_instance_id(),active,A.total(s),A.weight(s),A.high(s),A.automatic(s),s.drive,s.governor,
-		s.couplings[4],s.stall_torque(),s.speed==0.,s.reserve>0.,s.queued_winds,held,dock,rigging]
+		s.couplings[4],s.stall_torque(),s.speed==0.,s.reserve>0.,s.queued_winds,held,dock,rigging,s.fleet.get("next_parts",{})]
 	if request>=0 and WorkerThreadPool.is_task_completed(request): finish_request()
 	if times and times.key!=key: times = null
 	if request>=0 or (times and now<refresh_at) or (not active and dock<0): return
@@ -492,7 +507,7 @@ func overlay(h) -> Array:
 	var map = game.north
 	var s = game.state
 	if overlook: return ["Silk fleet   •   %d / 12 parts"%A.total(s),"Click the fleet or press V to return to the gearbox"]
-	update_times(s)
+	update_times(s,game)
 	var arrivals := times.arrivals if times else Vector3.ZERO
 	var assisted := times.assisted if times else Vector3.ZERO
 	var fast := A.high(s)
@@ -559,7 +574,7 @@ func overlay(h) -> Array:
 			if held==3+i: h.ring(p,30,h.GOLD if (latched if sliding else want==i) else h.MINT)
 			elif tying: h.ring(eye,20,h.GOLD)
 		if active: h.draw_arc(p,24,-PI/2,TAU*A.fraction(s,i)-PI/2,48,h.MINT,4,true)
-		if held in [0,1] and not active: h.ring(p,29,h.MINT if i==want else h.GOLD)
+		if held in [0,1] and (not active or A.can_stage(s,i)): h.ring(p,29,h.MINT if i==want else h.GOLD)
 		h.panel(810,y,399,48,ink,h.MINT if (tying and held==i+3) or (not tying and want==i) else h.EDGE,11)
 		if sliding and reached and A.can_tie(s,i) and A.valid_run(s,rig):
 			var chosen := rig.has(i)
@@ -586,6 +601,16 @@ func overlay(h) -> Array:
 			if grip_x>stop.end.x+110: map.arrow(h,Vector2(grip_x-22,center.y),Vector2(stop.end.x+10,center.y),tint_pull,false)
 			continue
 		h.label(821,y+31,str(i+1),18,tint,true,25)
+		var pending_role := A.queued(s,i)
+		if pending_role>=0:
+			var part: String = A.STAGES[n+1]
+			var silk := "Trade" if pending_role else "Lift"
+			h.label(854,y+31,"%s → %s %s"%[type,silk,part],15,h.WHITE,true)
+			if times: h.label(1055,y+31,eta(arrivals[i]),15,h.MINT,false,74)
+			h.draw_rect(Rect2(817,y+42,384*A.fraction(s,i),2),h.MINT)
+			h.panel(1134,y+7,68,34,h.PANEL,h.GOLD,9)
+			h.label(1134,y+30,"Undo ×",15,h.GOLD,true,68)
+			continue
 		h.label(854,y+31,type,17,h.WHITE,true)
 		if A.trained(s,i) and n<4:
 			h.draw_circle(Vector2(843,y+13),4,h.GOLD if A.automatic(s) else h.MINT)
@@ -600,6 +625,9 @@ func overlay(h) -> Array:
 			var hover := grip_box.has_point(map.pointer)
 			h.panel(grip_box.position.x+5,y+7,66,34,h.MINT if hover else h.PANEL,h.MINT,9)
 			h.label(grip_box.position.x+5,y+30,"← Tie",16,ink if hover else h.MINT,true,66)
+		elif A.can_stage(s,i):
+			var next_role: int = s.fleet.roles[i]
+			h.label(1134,y+31,"Trade +" if next_role else "Lift +",15,h.MINT if next_role else h.GOLD,true,68)
 		elif n or active:
 			var role: int = s.fleet.roles[i]
 			h.label(1135,y+31,"Lift" if not role else "Trade",15,h.GOLD if not role else h.MINT,false,70)
@@ -682,10 +710,13 @@ func overlay(h) -> Array:
 			var lesson := "Shift to Auto to rig for you"
 			if current==2: lesson = "Auto ties trained docks"
 			elif teach: lesson = "Auto shifts to the faster gear"
+			for i in 3:
+				if A.can_stage(s,i): lesson = "Drag silk onto a lift to queue its next part"
 			tip = "%d / 3 trained   •   %s"%[trained,lesson]
-		if s.fleet and s.fleet.docks.all(func(d): return d.size()==4) and not loose:
+		if (A.beacons_ordered(s) or s.fleet.has("lead_beacon")) and not loose:
 			var progress: float = s.Skyway.beacon_progress(s)
-			tip = "Free Skyway trial   •   Last beacon %d%% / %d%%"%[floori(100*progress),roundi(100*s.Skyway.TRIAL_OPEN)]
+			var source_name := "Beacon %d"%(s.fleet.lead_beacon+1) if s.fleet.has("lead_beacon") else "Last beacon"
+			tip = "Skyway trial   •   %s   %d%% / %d%%"%[source_name,floori(100*progress),roundi(100*s.Skyway.TRIAL_OPEN)]
 			h.draw_rect(Rect2(824,649,376,3),h.EDGE)
 			h.draw_rect(Rect2(824,649,376*clampf(progress/s.Skyway.TRIAL_OPEN,0.,1.),3),h.GOLD)
 		h.label(800,641,tip,15,h.FAINT,false,424)
@@ -777,4 +808,27 @@ func overlay(h) -> Array:
 	elif teach and held<0 and loose==0 and arrivals.is_finite():
 		title = "Auto unlocked   •   %d / 3 crews trained"%trained
 		help = "Drag the gold clutch to Auto   •   Trained crews will tie their own springs"
+	if held in [0,1] and want>=0 and not routing and loaded[want]>=0:
+		var n: int = loaded[want]
+		if n!=A.count(s,want):
+			title = "Part landed   •   Pick up silk again"
+			help = "Release to cancel"
+		elif A.queued(s,want)>=0: help = "One part already queued   •   Tap Undo to refund it"
+		elif n==3: help = "Beacon rising   •   Change the ship’s role once it lands"
+		elif not A.crew(s,want): help = "Tie a spring here and engage Auto to queue a part"
+		elif A.can_stage(s,want):
+			var price: int = A.PRICE[n+1]
+			var due := eta(times.direct[want]) if times and s.brass>=price else ""
+			title = "Queue %s   •   %dk brass   •   %.1f N·m   %s"%[A.STAGES[n+1],price/1000,A.WEIGHT[n+1]*.3,due]
+			help = "Release to pre-tie   •   Switch to %s when %s lands"%["Trade" if held else "Lift",A.STAGES[n]]
+			if s.fleet.roles[want]==held: help = "Release to pre-tie   •   %s follows %s"%[A.STAGES[n+1],A.STAGES[n]]
+			if s.brass<price: help = "Need %dk brass to queue"%[price/1000]
+	if held<0 and A.beacons_ordered(s) and not s.Skyway.accessible(s) and not loose and arrivals.is_finite():
+		title = "All beacons ordered   •   Try Skyway gears during the lift"
+		help = "At %d%% on the gold bar, open Skyway to plan a tow"%roundi(100*s.Skyway.TRIAL_OPEN)
+	if held>=8:
+		if A.queued(s,held-8)>=0:
+			title = "Cancel queued part   •   Refund %dk brass"%(A.PRICE[A.count(s,held-8)+1]/1000)
+			help = "Release over Undo   •   The current lift keeps moving"
+		else: help = "Part already started   •   Release to continue"
 	return [title,help]

@@ -14,7 +14,7 @@ func capture(t,title: String):
 		# forecast the HUD would normally pick up on a later frame.
 		y.finish_request()
 		y.refresh_at = 0
-		y.update_times(t.game.state)
+		y.update_times(t.game.state,t.game)
 		y.finish_request()
 	await t.capture(title)
 
@@ -422,6 +422,113 @@ func sweep_stays(t):
 	print("Fleet sweep | ",before," -> ",after)
 	await capture(t,"sweep-done")
 
+func simultaneous(original):
+	var s = original.simulation_copy()
+	for i in 3: assert(A.fit(s,i,0,0))
+	assert(not A.stage_next(s,0,1,0) and A.shift(s,2))
+	var poor = s.simulation_copy()
+	poor.brass = A.PRICE[1]-1
+	assert(not A.stage_next(poor,0,1,0) and not poor.fleet.has("next_parts"))
+	var cash: float = s.brass
+	for i in 3:
+		assert(not A.stage_next(s,i,1,1))
+		assert(A.stage_next(s,i,1,0))
+	assert(s.brass==cash-3*A.PRICE[1] and s.fleet.roles==[0,0,0])
+	var stuck = s.simulation_copy()
+	stuck.couplings[4] = 0
+	stuck.advance_offline(180.)
+	assert(A.total(stuck)==0 and stuck.fleet.next_parts==s.fleet.next_parts)
+	assert(A.shift(s,0))
+	var offline = s.simulation_copy()
+	offline.advance_offline(180.)
+	assert(is_finite(s.advance_to_dock()) and A.total(s)==3)
+	assert(s.fleet.roles==[1,1,1] and not s.fleet.has("next_parts"))
+	for i in 3:
+		assert(not A.can_tie(s,i) and A.active(s,i) and absf(A.fraction(s,i))<.00001)
+		assert(not A.unstage(s,i))
+	assert(is_equal_approx(A.weight(s),.9*A.WEIGHT[1]))
+	assert(is_finite(s.advance_to_dock()) and A.total(s)==6 and A.total(offline)==6)
+	assert(offline.fleet.docks==s.fleet.docks)
+	print("PASS: simultaneous pre-tied handoffs")
+
+func queue_parts(t):
+	var game = t.game
+	var s = game.state
+	var y = t.map.yard
+	var booked := 0
+	for step in 1400:
+		if A.total(s)==12: break
+		var i := -1
+		for dock in 3:
+			if A.count(s,dock)<4 and not A.active(s,dock):
+				i = dock
+				break
+			if i<0 and A.can_stage(s,dock): i = dock
+		if i<0:
+			if s.Skyway.accessible(s) and s.Skyway.trial(s)<0:
+				assert(s.fleet.has("lead_beacon") and s.fleet.has("next_parts"))
+				assert(not s.Skyway.ready(s))
+				await try_landing(t,true)
+				continue
+			t.wait_for_drive(.2)
+			continue
+		t.wait_for_drive(t.decision)
+		if A.count(s,i)==4: continue
+		var role := int(i!=2)
+		var start: Vector2 = y.spool(role).get_center()
+		var pos: Vector2 = y.row(i).get_center()
+		var live := A.active(s,i)
+		if live and not A.can_stage(s,i): continue
+		var stage := A.count(s,i)
+		t.click(start,true,false)
+		t.wait_for_drive(.5)
+		if live and A.count(s,i)!=stage:
+			t.move_to(pos)
+			t.click(pos,false,false)
+			assert(not A.active(s,i))
+			continue
+		if live and not booked: pos = y.socket(game,i)
+		t.move_to(pos)
+		if live and not booked: await capture(t,"queue-offer")
+		var funds: float = s.brass
+		var angle := A.angles(s)
+		var weight := A.weight(s)
+		t.click(pos,false,false)
+		assert(is_equal_approx(funds-s.brass,A.PRICE[stage+int(live)]),str([i,stage,live,s.fleet]))
+		if not live: continue
+		assert(A.queued(s,i)==role and A.weight(s)==weight and A.angles(s)==angle)
+		assert(not A.stage_next(s,i,1-role,stage))
+		booked += 1
+		if booked==1:
+			await capture(t,"queue-paid")
+			var undo: Vector2 = y.pull_grip(i).get_center()
+			t.pull(undo,undo)
+			assert(A.queued(s,i)<0 and is_equal_approx(funds,s.brass))
+			# Landing during a drag must not turn a reservation into
+			# an immediate purchase. Let a copy finish before release.
+			t.click(start,true,false)
+			var late = s.simulation_copy()
+			late.advance_offline(180.)
+			var saved: float = late.brass
+			game.state = late
+			y.release(game,y.row(i).get_center())
+			game.state = s
+			t.click(Vector2(43,375),false,false)
+			assert(late.brass==saved and not A.active(late,i))
+			t.pull(start,y.row(i).get_center())
+			assert(A.queued(s,i)==role)
+			if OS.get_environment("NORTH_SAVE_TEST")=="1":
+				assert(s.save_game()==OK)
+				var restored = s.get_script().new()
+				restored.restore(0.)
+				assert(A.queued(restored,i)==role)
+				restored.advance_offline(240.)
+				assert(A.count(restored,i)==stage+2 and not restored.fleet.has("next_parts"))
+		if booked<=3: check_arrivals(s)
+		if booked==3: await capture(t,"queue-three")
+	print("Paid fleet handoffs | ",booked)
+	assert(booked>=3 and not s.fleet.has("next_parts") and s.Skyway.trial_tow(s))
+
 func play(t):
 	var game = t.game
 	var s = game.state
@@ -446,6 +553,7 @@ func play(t):
 	if frames: await preload("res://tests/fleet_motion.gd").new().record(t,frames)
 	await thread_test(t)
 	check_crew(s)
+	if "--fleet-queue" in OS.get_cmdline_user_args(): simultaneous(s)
 	var fast: bool = t.decision==1.
 	var thread := not fast and "--fleet-thread" in OS.get_cmdline_user_args()
 	var sweep := "--fleet-sweep" in OS.get_cmdline_user_args()
@@ -462,6 +570,9 @@ func play(t):
 		if not early and (fast or learn or sweep or "--fleet-auto" in OS.get_cmdline_user_args()) and n==1:
 			shift(t,2)
 			await capture(t,"fleet-crew")
+		if n==1 and "--fleet-queue" in OS.get_cmdline_user_args():
+			await queue_parts(t)
+			break
 		for i in 3:
 			var role := i%2 if fast else int(i!=2)
 			var handle: Vector2 = y.spool(role).get_center()

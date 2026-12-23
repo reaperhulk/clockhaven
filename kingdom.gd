@@ -2769,6 +2769,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				Song.finish(self)
 				Parade.finish(self)
 				Beacons.finish(self)
+				Air.handoff(self)
 			North.govern(self)
 		if north_delivery>=0 and couplings[4] and angle>0:
 			# Round the last fraction of a shaft step onto the exact dock.

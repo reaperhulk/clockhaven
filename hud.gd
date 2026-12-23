@@ -5347,10 +5347,10 @@ func controls_menu():
 				["V","See the whole bridge"]])
 		elif fleet:
 			control_section(670,175,"Silk fleet",[
-				["Beacons at 35%","Try Skyway gears for free"],
+				["Auto + silk","Queue on a trained lift"],
 				["Spool → dock → pin","Fit and tie in one drag"],
 				["Teal pin → dock","Match the ship or row"],
-				["Dock → next pin","Chain ties before release"],
+				["Beacon at 35%","Try Skyway gears for free"],
 				["Finished ship","Change its role for free"],
 				["V","Toggle the side view"]])
 		elif silk:

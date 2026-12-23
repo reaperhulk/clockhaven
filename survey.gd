@@ -240,6 +240,9 @@ func goal(s,site: int,route: int) -> Array:
 			if s.Air.can_tie(s,dock):
 				var reward := "Take 70% off this load and unlock Auto" if not s.Air.auto_unlocked(s) else "Teach this crew to carry 70% of future loads in Auto"
 				return ["Pull Tie left across row %d"%(dock+1),reward]
+		for dock in 3:
+			if s.Air.can_stage(s,dock):
+				return ["Drag silk to moving dock %d"%(dock+1),"Queue the next part while this one rises"]
 	if site==7 and s.Skyway.ready(s) and s.Skyway.count(s)<12:
 		if s.Skyway.can_link(s):
 			return ["Drag across all three balloons","Learn the harness for future lifts" if s.Skyway.moored(s) else "Cut the towing load by 58%"]

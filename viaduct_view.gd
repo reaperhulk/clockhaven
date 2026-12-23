@@ -609,12 +609,14 @@ func overlay(h) -> Array:
 	h.panel(810,595,399,50,h.INK,h.MINT,12)
 	if S.ready(s): h.label(810,627,"Silk fleet   •   Refit ships",18,h.MINT,true,399)
 	var lift: int = s.fleet.roles.count(0)
-	h.label(798,546,"%d Lift   •   %d Trade   •   %d%% off gears"%[lift,3-lift,(3-lift)*20],17,h.GOLD,false,424)
+	var trade: int = s.fleet.roles.count(1)
+	h.label(798,546,"%d Lift   •   %d Trade   •   %d%% off gears"%[lift,trade,trade*20],17,h.GOLD,false,424)
 	var waiting := not S.ready(s)
 	var test := S.trial(s)
 	var note := "Refit ships for more torque or lower prices"
 	if waiting:
-		note = "Last beacon   %d%%   •   Estimates use current motor"%floori(S.beacon_progress(s)*100.)
+		var source_name := "Beacon %d"%(s.fleet.lead_beacon+1) if s.fleet.has("lead_beacon") else "Last beacon"
+		note = "%s   %d%%   •   Estimates use current motor"%[source_name,floori(S.beacon_progress(s)*100.)]
 		h.label(810,627,"← Silk fleet   •   Check beacons",18,h.MINT,true,399)
 	h.label(798,572,note,15,h.FAINT,false,424)
 	if n==S.LOAD.size():
