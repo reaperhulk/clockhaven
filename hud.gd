@@ -5218,7 +5218,7 @@ func controls_menu():
 				["Tap pier","Compare both routes"],
 				["Plan lantern","Tap a dark pier or tap twice"],
 				["Drag handle","Book the numbered pier"],
-				["2/7 or −2/5","Stronger or faster return"],
+				["Two lanterns","Pier → handle fills open slots"],
 				["Teal → gold","Brace after 12% travel"],
 				["Six lifts","Earn an upgrade pin"],
 				["V","Inspect the planetary gear"]])

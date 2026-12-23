@@ -1787,9 +1787,23 @@ func furnace_forecast(pair: int) -> FurnaceQuote:
 
 class CraneQuote extends StageQuote:
 	var drive := Vector3.ZERO
+	var batch := 0
 	func sample(s):
-		if drive==Vector3.ZERO and s.fleet.rime.jobs.size()==1:
+		var left: int = s.fleet.rime.jobs.size()
+		if batch and left<=batch:
+			var demand := Honey.forecast(s,Honey.gear(s))
+			if demand.x>drive.x or demand.z<=0.: drive = demand
+		elif not batch and drive==Vector3.ZERO and left==1:
 			drive = Honey.forecast(s,Honey.gear(s))
+
+func dispatch_forecast(target: int,mode: int,offer: Dictionary) -> CraneQuote:
+	var quote := CraneQuote.new()
+	var trial = simulation_copy()
+	if not trial.couplings[4] or not Rime.book_dispatch(trial,target,mode,offer): return quote
+	quote.batch = offer.sites.size()
+	quote.sample(trial)
+	trial._integrate(28800.,WATCH_RIME,quote)
+	return quote
 
 # Preserve the actual queue, clutch, acceleration and automatic rigging.
 # Read the drive when this lift starts, after all preceding handoffs.

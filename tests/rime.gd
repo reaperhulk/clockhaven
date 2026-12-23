@@ -348,6 +348,9 @@ func play(t):
 	var relayed := {}
 	var verified := false
 	var modes := [0,0]
+	var grouped := "--dispatch" in OS.get_cmdline_user_args()
+	var batches := 0
+	var grouped_lifts := 0
 	var checked := false
 	var refunded := false
 	for tick in 15000:
@@ -408,6 +411,73 @@ func play(t):
 			heated += 1
 		if stage_early and E.preparing(s): await stage(t,b,s)
 		var booked: int = R.count(s)+r.jobs.size()
+		if grouped and R.dispatch_ready(s) and booked>=16 and booked<60:
+			if R.capacity(s)-r.jobs.size()<mini(2,60-booked):
+				motion(t,1.)
+				continue
+			t.wait_for_drive(t.decision)
+			var target: int = b.destination
+			if not b.path:
+				for pier in 12:
+					if R.projected(s,pier)<5:
+						target = pier
+						break
+			var origin: Vector2 = b.point(g,target)
+			var mode := 0 if batches==1 else 1
+			var handle: Vector2 = b.lever(g,mode)
+			var plan := R.dispatch(s,target,5)
+			var cash: float = s.brass
+			var state: Dictionary = r.duplicate(true)
+			assert(plan and plan.turns[1]<=plan.turns[0] and plan.peak[0]<=plan.peak[1])
+			if not batches:
+				t.pull(origin,Vector2(42,150))
+				assert(r==state and cash==s.brass)
+				var broke = s.simulation_copy()
+				broke.brass = plan.price-1
+				assert(not R.book_dispatch(broke,target,mode,plan) and broke.fleet.rime==state and broke.brass==plan.price-1)
+				var changed = s.simulation_copy()
+				assert(R.submit(changed,plan.sites[0],mode))
+				var original: Dictionary = changed.fleet.rime.duplicate(true)
+				var balance: float = changed.brass
+				assert(not R.book_dispatch(changed,target,mode,plan))
+				assert(changed.fleet.rime==original and changed.brass==balance)
+				var later = s.simulation_copy()
+				later.advance_offline(300.)
+				assert(R.count(later)==booked and R.book_dispatch(later,target,mode,plan))
+				assert(later.fleet.rime.jobs.size()==plan.sites.size())
+			t.click(origin,true,false)
+			t.move_to(handle)
+			assert(b.offer==plan and state==r and cash==s.brass)
+			b.finish_request()
+			b.compare(g,0.)
+			b.finish_request()
+			assert(b.quotes.size()==2 and b.key.back()==plan)
+			for k in 2:
+				var trial = s.simulation_copy()
+				var q = b.quotes[k]
+				assert(R.book_dispatch(trial,target,k,plan) and q.drive.y>0. and is_finite(q.seconds))
+				trial.advance_offline(q.seconds-.04)
+				assert(R.active(trial) and trial.fleet.rime.jobs.size()==1)
+				trial.advance(.08)
+				assert(not R.active(trial))
+			if batches in [0,1,8]: await t.capture("dispatch%d"%batches)
+			t.click(handle,false)
+			assert(R.count(s)+r.jobs.size()==booked+plan.sites.size() and is_equal_approx(s.brass,cash-plan.price))
+			for j in plan.sites.size():
+				var job: Dictionary = r.jobs[state.jobs.size()+j]
+				assert(job.site==plan.sites[j] and job.mode==plan.orders[mode][j])
+				modes[job.mode] += 1
+			if not batches:
+				check_save(s)
+				if state.jobs:
+					for j in plan.sites.size(): t.pull(b.BRAKE.get_center(),b.BRAKE.get_center())
+					assert(state==r and absf(s.brass-cash)<.01)
+					t.pull(origin,handle)
+					assert(absf(s.brass+plan.price-cash)<.01)
+			batches += 1
+			grouped_lifts += plan.sites.size()
+			motion(t,.3)
+			continue
 		if booked<60 and r.jobs.size()<(R.capacity(s) if fast else 1):
 			t.wait_for_drive(t.decision)
 			if guided: validate_paths(s)
@@ -464,7 +534,7 @@ func play(t):
 	assert(not fast or ((braces>45 or auto) and modes.min()>0 and refunded))
 	if auto:
 		print("Rime rigging | ",predictions," predictions | ",secured.size()," automatic braces | ",braces," manual")
-		assert(braces==5 and secured.size()==54 and predictions>=100 and not R.toggle(s))
+		assert(braces==5 and secured.size()==54 and (predictions>=100 or grouped) and not R.toggle(s))
 		if guided:
 			print("Automatic heat ",relayed.size())
 			assert(verified and heated>=3 and relayed.size()>20)
@@ -472,7 +542,11 @@ func play(t):
 		print("PASS: Rime lanterns ",heated)
 	for i in 12: assert(r.tiers[i]==5 and not R.ready(s,i))
 	var duration: float = t.elapsed-start
-	if guided:
+	if grouped:
+		print("Dispatch | ",batches," gestures for ",grouped_lifts," lifts | ",duration)
+		assert(grouped_lifts==44 and batches==27 and absf(duration-660.7)<5.)
+		print("PASS: Lantern dispatch ",2*batches," forecasts")
+	elif guided:
 		assert(duration>620. and duration<685.)
 		print("PASS: Lantern route ",duration)
 	elif auto: assert(absf(duration-683.30)<6.)

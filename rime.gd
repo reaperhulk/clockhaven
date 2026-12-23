@@ -96,6 +96,41 @@ static func lantern_path(s,target: int) -> Array:
 				cheapest = price
 	return best
 
+static func dispatch_ready(s) -> bool:
+	return open(s) and s.fleet.has("rime") and s.fleet.rime.tiers.count(5)>=2
+
+# Freeze the order on pickup. A lift may land before release, but that
+# must never expand the purchase to fill the newly vacant slot.
+static func dispatch(s,target: int,limit: int) -> Dictionary:
+	if not dispatch_ready(s) or s.Honey.pending(s): return {}
+	if limit<=0 or target not in range(12) or s.fleet.rime.jobs.size()>=capacity(s): return {}
+	var trial = s.simulation_copy()
+	var r: Dictionary = trial.fleet.rime
+	var plan := lantern_path(trial,target).slice(0,mini(limit,capacity(s)-r.jobs.size()))
+	if not plan: return {}
+	var price := 0
+	var turns := [0.,0.]
+	var peak := [0.,0.]
+	var orders := [[],[]]
+	for i in plan:
+		var slow := route(trial,i,0)
+		var fast := route(trial,i,1)
+		price += cost(i,slow.tier)
+		for k in 2:
+			var job := fast if k and cycles(fast)/absf(RATIO[1])<cycles(slow)/RATIO[0] else slow
+			orders[k].append(job.mode)
+			turns[k] += cycles(job)/absf(RATIO[job.mode])
+			peak[k] = maxf(peak[k],effort(trial,job))
+		r.jobs.append(slow)
+	return {"sites":plan,"price":price,"orders":orders,"peak":peak,"turns":turns}
+
+static func book_dispatch(s,target: int,k: int,offer: Dictionary) -> bool:
+	if not offer or k not in [0,1] or s.brass<offer.price: return false
+	if dispatch(s,target,offer.sites.size())!=offer: return false
+	for j in offer.sites.size():
+		if not submit(s,offer.sites[j],offer.orders[k][j]): return false
+	return true
+
 static func capacity(s) -> int:
 	return 2+s.fleet.rime.pins[0]
 
@@ -274,6 +309,7 @@ static func advice(s) -> Array:
 	if s.Ember.preparing(s): return ["Emberfall is ready for fitting","Press E to build while the crane works"]
 	if not count(s) and not active(s): return ["Tap pier 9 or 10","Drag a gear handle to the pier"]
 	if r.jobs.size()>=capacity(s): return ["Crane queue full","Tap a pier to plan the next lift"]
+	if dispatch_ready(s): return ["Drag a dark pier to a handle","Book its lantern route in open slots"]
 	return ["Tap a numbered pier","Compare routes, then drag a handle"]
 
 static func can_brace(s) -> bool:

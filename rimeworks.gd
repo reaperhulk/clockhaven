@@ -42,6 +42,7 @@ var prior := -1
 var site := -1
 var destination := -1
 var path := []
+var offer := {}
 
 var lifted := -1
 var last_order: Array = [-1]
@@ -347,6 +348,7 @@ func card(k: int) -> Rect2:
 
 func press(game,p: Vector2) -> bool:
 	held = -1
+	offer = {}
 	if not inside:
 		var entrance: Rect2 = game.north.RIDGE_LINK if game.north.sunpress.side else LINK
 		if game.north.sunpress.inside and R.open(game.state) and entrance.has_point(p):
@@ -373,6 +375,7 @@ func press(game,p: Vector2) -> bool:
 	held = hit(game,p)
 	if R.can_light(game.state) and R.reaches(game.state,R.MAST) and point(game,R.MAST).distance_to(p)<29:
 		held = R.MAST
+	if held in range(12): offer = R.dispatch(game.state,held,R.capacity(game.state))
 	lifted = R.count(game.state)
 	return true
 
@@ -410,6 +413,16 @@ func release(game,p: Vector2):
 			return
 		plan_lantern(s,destination)
 	elif a<=R.MAST:
+		if a in range(12) and i in [20,21]:
+			if not R.dispatch_ready(s): warn("Light two lanterns to book a route")
+			elif not offer: warn("No lifts available   •   Check the queue and pier")
+			elif s.brass<offer.price: warn("Need more brass   •   Drag a handle for one lift")
+			elif R.book_dispatch(s,a,i-20,offer):
+				plan_lantern(s,a)
+				game.play_sound(game.SEAT,-6.)
+				game.save()
+			else: warn("Route changed   •   Pick up the pier again")
+			return
 		if i==a:
 			until = 0
 			if a==destination:
@@ -450,8 +463,9 @@ func release(game,p: Vector2):
 class Paths:
 	var key: Array
 	var forecasts := []
-	func run(trial,i: int):
-		for k in 2: forecasts.append(trial.crane_forecast(i,k))
+	func run(trial,i: int,order: Dictionary):
+		for k in 2:
+			forecasts.append(trial.dispatch_forecast(i,k,order) if order else trial.crane_forecast(i,k))
 
 var task := -1
 var pending: Paths
@@ -473,14 +487,15 @@ func selected(game) -> int:
 func compare(game,dt: float):
 	if task>=0 and WorkerThreadPool.is_task_completed(task): finish_request()
 	var s = game.state
-	var i := selected(game)
+	var order := offer if held in range(12) and hit(game,game.north.pointer) in [20,21] else {}
+	var i := held if order else selected(game)
 	var r: Dictionary = s.fleet.rime
-	if side or i<0 or r.jobs.size()>=R.capacity(s) or s.brass<R.cost(i,R.projected(s,i)):
+	if side or i<0 or r.jobs.size()>=R.capacity(s) or s.brass<(order.price if order else R.cost(i,R.projected(s,i))):
 		key = []
 		quotes = []
 		return
 	var current := [i,R.count(s),r.jobs.duplicate(true),r.pins.duplicate(),R.automatic(s),
-		s.drive,s.governor,s.couplings[4],s.Honey.gear(s),s.Honey.shifting(s),s.reserve>0.,s.queued_winds]
+		s.drive,s.governor,s.couplings[4],s.Honey.gear(s),s.Honey.shifting(s),s.reserve>0.,s.queued_winds,order]
 	if current!=key:
 		key = current
 		quotes = []
@@ -490,7 +505,7 @@ func compare(game,dt: float):
 	refresh = .3
 	pending = Paths.new()
 	pending.key = key
-	task = WorkerThreadPool.add_task(pending.run.bind(s.simulation_copy(),i),false,"Rimeworks routes")
+	task = WorkerThreadPool.add_task(pending.run.bind(s.simulation_copy(),i,order),false,"Rimeworks routes")
 
 func preview(h,chosen: int):
 	var g = h.game
@@ -521,7 +536,22 @@ func overlay(h) -> Array:
 		return [title,"V or tap to return to the crane"]
 	if n<R.TOTAL:
 		title = "%d / 60 lifts   •   +%s brass / turn per lift"%[n,h.amount(s.North.trade_gain(s,.12))]
-	if destination>=0:
+	var over := hit(g,g.north.pointer)
+	var sending := held in range(12) and not offer.is_empty() and over in [20,21]
+	if sending:
+		var names := PackedStringArray()
+		var last := point(g,held)
+		var tiers := {}
+		for i in offer.sites:
+			var level: int = tiers.get(i,R.projected(s,i))
+			names.append("%d %s"%[i+1,R.LEVELS[level]])
+			tiers[i] = level+1
+			var next := point(g,i)
+			if last.distance_to(next)>1.: h.draw_dashed_line(last,next,h.GOLD,3,7)
+			h.ring(next,25,h.GOLD)
+			last = next
+		title = " → ".join(names) if names.size()<=3 else "%s   …   %s"%[names[0],names[-1]]
+	elif destination>=0:
 		var remaining := "%d lifts to book"%path.size() if path.size()>1 else ("1 lift to book" if path else "All lifts booked")
 		title = "Lantern %d   •   %s"%[destination+1,remaining]
 		var route := PackedVector2Array()
@@ -535,11 +565,12 @@ func overlay(h) -> Array:
 	var help := "Drag a gear handle to a numbered pier   •   Tap a pier to compare routes"
 	var chosen := selected(g)
 	var full: bool = r.jobs.size()>=R.capacity(s)
-	var quoted: bool = chosen>=0 and quotes.size()==2 and key and key[0]==chosen and key[1]==n and key[2]==r.jobs and key[3]==r.pins and key[4]==R.automatic(s)
+	var quoted: bool = quotes.size()==2 and key and key[-1]==(offer if sending else {}) and key[0]==(held if sending else chosen) and key[1]==n and key[2]==r.jobs and key[3]==r.pins and key[4]==R.automatic(s)
 	if not n and not r.jobs: help = "Tap pier 9 or 10   •   Drag a gear handle to your chosen pier"
 	if full: help = "Queue full   •   Tap a pier to plan the next lift"
 	var active: int = r.jobs[0].site if r.jobs else -1
 	if full and destination>=0 and held not in [20,21]: chosen = -1
+	if sending: chosen = -1
 	if chosen>=0: preview(h,chosen)
 	if active>=0 and r.jobs[0].brace>=0:
 		var a := point(g,r.jobs[0].brace)
@@ -592,7 +623,13 @@ func overlay(h) -> Array:
 		h.label(p.x-30,p.y+6,"2/7" if k==0 else "−2/5",17,tint,true,60)
 	if held in [20,21]:
 		g.north.arrow(h,lever(g,held-20),g.north.pointer,h.MINT if held==20 else h.GOLD)
-	if held in range(13) and (R.support(s,held) or (lighting and R.reaches(s,held))): g.north.arrow(h,point(g,held),g.north.pointer,h.MINT)
+	if sending:
+		h.ring(lever(g,over-20),36,h.WHITE)
+		var start := point(g,held)
+		var end := lever(g,over-20)
+		var dir := start.direction_to(end)
+		g.north.arrow(h,start+dir*27,end-dir*40,h.MINT if over==20 else h.GOLD,false)
+	elif held in range(13) and (R.support(s,held) or (lighting and R.reaches(s,held))): g.north.arrow(h,point(g,held),g.north.pointer,h.MINT)
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(814,158,"Rimeworks",26,h.WHITE,true)
 	if n<R.TOTAL:
@@ -610,6 +647,7 @@ func overlay(h) -> Array:
 	if chosen>=0:
 		var level := R.projected(s,chosen)
 		desc = "Pier %d   •   %s   •   %.1fM brass"%[chosen+1,R.LEVELS[level],R.cost(chosen,level)/1000000.]
+	elif sending: desc = "Lantern %d   •   %d lift%s   •   %.1fM brass"%[held+1,offer.sites.size(),"" if offer.sites.size()==1 else "s",offer.price/1000000.]
 	elif n==60: desc = "All twelve lanterns lit"
 	h.label(814,193,desc,18,h.WHITE)
 	var staging: bool = n<R.TOTAL and s.Ember.visitable(s)
@@ -622,7 +660,14 @@ func overlay(h) -> Array:
 	for k in 2:
 		if staging: break
 		var value: String = ["2/7   •   Counterclockwise, stronger","−2/5   •   Clockwise, faster"][k]
-		if chosen>=0:
+		if sending:
+			value = "2/7 only" if k==0 else "Short path"
+			if quoted:
+				var drive: Vector3 = quotes[k].drive
+				if drive!=Vector3.ZERO: value += "   •   %.1f / %.1f N·m"%[drive.x,drive.y]
+				value += "   •   ~"+h.duration_text(quotes[k].seconds) if is_finite(quotes[k].seconds) else "   •   Stall"
+			else: value += "   •   %.1f sun turns"%offer.turns[k]
+		elif chosen>=0:
 			var job := R.route(s,chosen,k)
 			var label := "2/7" if k==0 else "−2/5"
 			value = "%s   •   %.0f°"%[label,absf(job.steps)*360./32.]
@@ -660,13 +705,18 @@ func overlay(h) -> Array:
 			if absf(gain)>.1 and not assist and not lighting and not R.spare(s):
 				var cue := "Times include queued lifts" if r.jobs else "Drag the handle to pier %d"%(chosen+1)
 				help = "%s saves ~%s   •   %s"%[faster,h.duration_text(absf(gain)),cue]
+	if sending: info = "Peak drive load   •   Finish incl. queue" if quoted else "Comparing routes"
 	h.label(814,444,info,18,h.GOLD,true)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	h.label(814,488,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
+	if not sending and n<60 and r.tiers.has(5) and not staging:
+		var cue := "Light one more lantern to book routes"
+		if R.dispatch_ready(s): cue = "Pier → handle   •   Fill open slots"
+		h.label(814,512,cue,16,h.FAINT)
 	if r.jobs.size()>1:
 		h.panel(814,522,392,46,h.PANEL,h.EDGE,10)
 		h.label(814,552,"Refund last   •   Pier %d"%(r.jobs.back().site+1),16,h.WHITE,false,392)
-	elif not g.state.Ember.open(g.state):
+	elif not sending and not g.state.Ember.open(g.state):
 		var hint := "Tap an unnumbered pier to plan a lantern"
 		if chosen>=0: hint = "Tap pier %d again to plan its lantern"%(chosen+1)
 		if destination>=0: hint = "Tap pier %d to clear the plan"%(destination+1)
@@ -682,10 +732,16 @@ func overlay(h) -> Array:
 			var faster := "teal 2/7" if quotes[0].seconds<=quotes[1].seconds else "gold −2/5"
 			help = "Drag %s to pier %d   •   Shorter lift"%[faster,site+1]
 		else: help = "Drag a handle to pier %d   •   Lanterns warm nearby lifts"%(site+1)
+	if R.dispatch_ready(s) and not full and not assist and not lighting and not R.spare(s) and held<0 and not staging and n<60:
+		var slots: int = R.capacity(s)-r.jobs.size()
+		if slots>1: help = "Drag a dark pier to a handle   •   Book up to %d lifts"%slots
 	if R.trained(s)==R.TRAINING and not r.has("automatic") and not lighting:
 		help = "Auto brace unlocked   •   Tap to secure future lifts at 12% travel"
 	if v.z<=0. and r.jobs and not assist: help = "Stalled   •   Choose 24 → 40 and press 1"
 	if n<60 and not lighting and not assist and chosen<0 and held<0 and Time.get_ticks_msec()<until: help = status
+	if sending:
+		help = "Release for %s   •   Slide away to cancel"%("2/7 only" if over==20 else "fewest turns")
+		if s.brass<offer.price: help = "Need more brass   •   Drag a handle to the pier for one lift"
 	for k in 4:
 		var box: Rect2 = g.north.organ.button(k+4)
 		var on: bool = s.Honey.shifting(s) if k==3 else k==s.Honey.gear(s)
