@@ -20,6 +20,7 @@ const COOL := Color("4be6ed")
 const FIRE := Color("ff8938")
 const COLOR := [Color("af3723"),Color("177578"),Color("62548e"),Color("b45b21")]
 const LINK := Rect2(814,521,392,48)
+const ROUTE := Rect2(50,116,211,42)
 const VALVE := Rect2(994,126,211,42)
 const UNDO := Rect2(814,532,392,42)
 var root: Node3D
@@ -108,7 +109,7 @@ func compare(s,dt: float):
 		return
 	var f: Dictionary = s.fleet.ember
 	var current := [f.done,installed,f.cold,f.get("steam",{}).duplicate(),E.automatic(s),
-		s.drive,s.governor,s.couplings[4],s.Honey.gear(s),s.Honey.shifting(s),s.reserve>0.,s.queued_winds,s.Rime.count(s),s.fleet.rime.jobs.duplicate(true)]
+		s.drive,s.governor,s.couplings[4],s.Honey.gear(s),s.Honey.shifting(s),s.reserve>0.,s.queued_winds,s.Rime.count(s),s.fleet.rime.jobs.duplicate(true),E.catch_heat(s),E.routing(s),f.get("pin",-1)]
 	if current!=key:
 		key = current
 		quotes = []
@@ -299,11 +300,11 @@ func rebuild(map,s):
 	picks = E.options(installed)
 	prior = f.done
 
-# A pair of reusable light shafts marks the moulds fed by the last
-# street. Each one fades as its casting takes up the available heat.
+# Reuse the same five shafts of light across streets. Each one fades
+# as its casting takes up the available heat.
 func mould_heat(s):
 	var first := row(s)*5
-	if not E.preheated(s,first):
+	if not E.preheated(s,first) and not s.fleet.ember.has("jackets"):
 		for glow in heat: glow.hide()
 		return
 	if not heat:
@@ -316,7 +317,7 @@ func mould_heat(s):
 		cone.height = 10.
 		var material := ShaderMaterial.new()
 		material.shader = preload("res://kiln_heat.gdshader")
-		for j in 2:
+		for j in 5:
 			var glow := MeshInstance3D.new()
 			glow.mesh = cone
 			glow.material_override = material
@@ -325,10 +326,10 @@ func mould_heat(s):
 			root.add_child(glow)
 			heat.append(glow)
 	heat[0].material_override.set_shader_parameter("phase",fmod(s.Honey.travel(s),TAU))
-	for j in 2:
+	for j in 5:
 		var id := first+j
 		var height := 2.6*(1.-E.progress(s) if id==E.count(s) else 1.)
-		heat[j].visible = id>=E.count(s) and height>.01
+		heat[j].visible = id>=E.count(s) and height>.01 and (E.preheated(s,id) or E.jacket(s,id))
 		heat[j].scale.y = maxf(.001,height*.1)
 		heat[j].position = kiln(id)+U*(.073+height*.5)
 
@@ -345,7 +346,7 @@ func sync(map,s):
 	var f: Dictionary = s.fleet.ember
 	if f.done!=prior: until = 0
 	if f.done!=prior or installed!=f.parts: rebuild(map,s)
-	if heat or f.has("preheat"): mould_heat(s)
+	if heat or f.has("preheat") or f.has("jackets"): mould_heat(s)
 	var phi := float(s.Rime.angles(s)[0])
 	for i in feed.size():
 		if i: phi = map.city.mesh_phase(PI/2,phi,32,32)
@@ -396,6 +397,9 @@ func press(game,p: Vector2) -> bool:
 	if E.open(s) and E.count(s)<E.TOTAL and VALVE.has_point(p):
 		held = 21
 		return true
+	if E.count(s)>=5 and E.count(s)<E.TOTAL and ROUTE.has_point(p):
+		held = 22
+		return true
 	for k in 5:
 		if E.fits(s) and card(k).has_point(p):
 			held = k
@@ -405,7 +409,7 @@ func press(game,p: Vector2) -> bool:
 	for k in 4:
 		if game.north.organ.button(k+4).has_point(p): held = 10+k
 	if UNDO.has_point(p): held = 20
-	if outlet_open(s) and hearth(game,E.count(s)).distance_to(p)<40:
+	if (E.aiming(s) or outlet_open(s)) and hearth(game,E.count(s)).distance_to(p)<40:
 		held = 200+E.count(s)
 	elif E.ready(s) and target(game,E.count(s)).distance_to(p)<43:
 		held = 100+E.count(s)
@@ -430,7 +434,7 @@ func outlet_open(s) -> bool:
 func receiver(game,p: Vector2) -> int:
 	var s = game.state
 	for id in range(E.count(s),s.fleet.ember.parts.size()):
-		if E.accepts(s,id) and target(game,id).distance_to(p)<46.: return id
+		if (E.accepts(s,id) or (E.aiming(s) and E.candidate(s,id))) and target(game,id).distance_to(p)<46.: return id
 	return -1
 
 func warn(message: String):
@@ -461,13 +465,20 @@ func release(game,p: Vector2):
 	elif k>=200:
 		var to := receiver(game,p)
 		var boost := E.top_up(s,to)
-		if not E.divert(s,k-200,to): return
-		if boost and to%5==4 and to<E.TOTAL-1: warn("Next street preheated   •   First two casts need 18% fewer turns")
+		if E.pin(s,k-200,to): warn("Steam reserved for crank %d at 60%%"%(to%5+1))
+		elif not E.divert(s,k-200,to): return
+		elif boost and to%5==4 and to<E.TOTAL-1: warn("Next street preheated   •   First two casts need 18% fewer turns")
 		elif boost: warn("Live steam   •   Load reduction 22% → 42%")
 		else: warn("Steam engaged   •   42% less load" if to==f.done else "Steam stored   •   22%% less load on machine %d"%(to%5+1))
 	elif k>=100:
 		if hearth(game,k-100).distance_to(p)>46 or not E.quench(s,k-100): return
 		warn("Quenched   •   38% less load")
+	elif k==22:
+		if not ROUTE.has_point(p): return
+		if not E.toggle_route(s):
+			warn("Turn on Auto quench first" if E.lessons(s)==E.TRAINING else "Route steam five times to train the valve")
+			return
+		warn("Auto steam   •   Drag Steam before 60% to pick a different crank" if E.routing(s) else "Manual steam   •   Drag Steam at 60%")
 	elif k==21:
 		if not VALVE.has_point(p): return
 		if not E.toggle(s):
@@ -476,6 +487,7 @@ func release(game,p: Vector2):
 		warn("Auto quench at 30%   •   You control steam" if E.automatic(s) else "Manual quenching   •   Drag the teal crank to its furnace")
 	elif k==20:
 		if not UNDO.has_point(p) or not E.refund(s): return
+		sync(game.north,s)
 	elif k>=10:
 		if not game.north.organ.button(k-6).has_point(p): return
 		if k==13: s.Honey.allocate(s,0)
@@ -498,6 +510,8 @@ func release(game,p: Vector2):
 		if not E.fit(s,k):
 			warn("Wait for the Apiary to finish" if s.Honey.pending(s) else "Each pair costs 1.5M brass")
 			return
+		# Seat the pair and light its mould before the next HUD redraw.
+		sync(game.north,s)
 		notice = ""
 	game.play_sound(game.SEAT if k<5 else game.LATCH,-6.)
 	game.save()
@@ -507,13 +521,13 @@ func steam_guide(h,n: int) -> String:
 	var s = g.state
 	var source := hearth(g,n)
 	var dragging := held==200+n
-	var selected := receiver(g,g.north.pointer) if dragging else -1
+	var selected := receiver(g,g.north.pointer) if dragging else E.destination(s)
 	if dragging:
 		var end: Vector2 = g.north.pointer
 		if selected>=0: end = target(g,selected)
 		if source.distance_to(end)>53.: g.north.arrow(h,source.move_toward(end,40.),end,h.MINT)
 	for id in range(n,s.fleet.ember.parts.size()):
-		if not E.accepts(s,id): continue
+		if not E.candidate(s,id): continue
 		var p := target(g,id)
 		h.ring(p,33,h.MINT if id==selected else h.GOLD)
 		if dragging:
@@ -525,6 +539,10 @@ func steam_guide(h,n: int) -> String:
 			h.label(p.x-46,p.y-59,time,16,h.WHITE,true,92)
 	h.panel(source.x-41,source.y-18,82,36,h.INK,h.MINT,14)
 	h.label(source.x-41,source.y+6,"Steam",17,h.MINT,true,82)
+	if E.aiming(s):
+		if dragging: return "Release on a gold crank to reserve steam for the return stroke"
+		if E.fits(s) and s.fleet.ember.parts.size()==n+1: return "Fit another pair to give Auto steam a second destination"
+		return "Drag Steam before 60% to choose a crank" if not s.fleet.ember.has("pin") else "Drag Steam again to change the destination"
 	if E.automatic(s) and n/5<11:
 		if n%5==4 and E.top_up(s,n):
 			return "Drag Steam to crank 5   •   Preheat the next street for 18% fewer turns on two casts"
@@ -578,6 +596,7 @@ func overlay(h) -> Array:
 		title = "Street %d / 12   •   +%s brass / turn per furnace"%[i+1,h.amount(s.North.trade_gain(s,.22))]
 	var tip := "Drag a gear pair to the gold socket   •   Each pair fits once per street"
 	var free := E.fits(s)
+	var hot := E.catch_heat(s)
 	var can := E.ready(s)
 	var cold: bool = f.cold
 	if pair>=0 and g.north.pointer.x<765:
@@ -595,6 +614,8 @@ func overlay(h) -> Array:
 				h.ring(hearth(g,n),30,h.GOLD)
 		if id>=n:
 			var tint: Color = h.GOLD if id==next and free else (h.MINT if id<next else h.FAINT)
+			if hot and id==next:
+				h.draw_arc(p,36,-PI/2,TAU*(1.-E.progress(s)/E.EXHAUST)-PI/2,48,FIRE,4,true)
 			if id==next and pair>=0:
 				h.ring(p,47,h.GOLD)
 			elif id>=next:
@@ -607,6 +628,7 @@ func overlay(h) -> Array:
 			if f.get("steam",{}).has(id):
 				h.ring(p,32,h.MINT)
 				if id>n: label = "Charged"
+			if id>n and E.jacket(s,id): label = "Hot + steam" if f.get("steam",{}).has(id) else "Hot mould"
 			var x := p.x-52
 			h.panel(x,p.y+54,104,33,h.INK,tint,10)
 			h.label(x,p.y+77,label,16,tint,true,104)
@@ -622,7 +644,22 @@ func overlay(h) -> Array:
 		var text := "Quench   %d / %d"%[learned,E.TRAINING] if learned<E.TRAINING else ("Auto quench   On" if E.automatic(s) else "Auto quench   Off")
 		h.panel(VALVE.position.x,VALVE.position.y,VALVE.size.x,VALVE.size.y,h.PANEL,ink,12)
 		h.label(VALVE.position.x,154,text,17,ink,true,VALVE.size.x)
-	var quoted: bool = free and quotes.size()==5 and key and key[0]==n and key[1]==f.parts and key[2]==cold and key[3]==f.get("steam",{}) and key[4]==E.automatic(s)
+	if n>=5 and n<E.TOTAL:
+		var trained := E.lessons(s)==E.TRAINING
+		var ink: Color = h.MINT if E.routing(s) else (h.GOLD if trained else h.FAINT)
+		var text := "Steam   %d / 5"%E.lessons(s) if not trained else ("Auto steam   On" if E.routing(s) else "Auto steam   Off")
+		h.panel(ROUTE.position.x,116,211,42,h.INK,ink,12)
+		h.label(50,144,text,17,ink,true,211)
+		var caption := "Route steam five times to train the valve"
+		if trained: caption = "Tap to route steam where it saves most time" if E.automatic(s) else "Enable Auto quench to automate steam"
+		if E.routing(s):
+			caption = "At 60% the valve picks the largest time saving"
+			if E.aiming(s):
+				caption = "%s   →   Crank %d at 60%%"%["Reserved" if f.has("pin") else "Best saving",E.destination(s)%5+1]
+			elif f.has("vented"): caption = "Steam sent   •   Next pulse on the next cast"
+			elif E.jacket(s,n+1): caption = "Heat captured   •   Next mould needs 18% fewer turns"
+		h.label(278,144,caption,17,h.WHITE,true)
+	var quoted: bool = free and quotes.size()==5 and key and key[0]==n and key[1]==f.parts and key[2]==cold and key[3]==f.get("steam",{}) and key[4]==E.automatic(s) and key[-3]==E.catch_heat(s) and key[-2]==E.routing(s) and key[-1]==f.get("pin",-1)
 	var info := "All twelve streets restored" if n==60 else "Casting   •   %d / %d slots in use"%[next-n,E.capacity(s)]
 	var caption := "Machine           Gears              Output           State"
 	var proposed := E.exchange(s,held-SWAP,loose_at(g,g.north.pointer)) if held>=SWAP else []
@@ -701,9 +738,12 @@ func overlay(h) -> Array:
 			booking = "%d viable route%s   •   Release away to cancel"%[paths,"s" if paths!=1 else ""]
 			if next%5==4: booking = "Street complete at 1×   •   Release away to cancel"
 	if held not in range(5):
-		if not proposed and E.preheated(s,n): booking = "Preheated   •   Casts 1 and 2 take 18% fewer turns"
+		if hot: booking = "1.5M brass   •   Hot mould takes 18% fewer turns"
+		elif E.lessons(s)==E.TRAINING and next==n+2 and free: booking = "1.5M brass   •   Finish includes queued casts"
+		elif E.jacket(s,n): booking = "Recovered heat   •   18% fewer turns"
+		elif not proposed and E.preheated(s,n): booking = "Preheated   •   Casts 1 and 2 take 18% fewer turns"
 		elif n%5==4 and E.preheated(s,n+1): booking = "Next street preheated   •   Two warm moulds"
-	h.label(813,521,booking,16,FIRE if f.has("preheat") and held not in range(5) else h.FAINT)
+	h.label(813,521,booking,16,FIRE if (hot or f.has("preheat") or f.has("jackets")) and held not in range(5) else h.FAINT)
 	if next-n>1 or (staging and next>0):
 		h.panel(814,532,392,42,h.PANEL,h.EDGE,10)
 		var charged: bool = f.get("steam",{}).has(next-1)
@@ -731,10 +771,13 @@ func overlay(h) -> Array:
 		h.ring(source,30,h.EDGE)
 		h.draw_arc(source,30,-PI/2,TAU*clampf((E.progress(s)-.3)/.3,0.,1.)-PI/2,36,h.MINT,4,true)
 		if not free: tip = "Building steam   •   At 60%, drag from the furnace to a crank"
-	if outlet_open(s) and (held<0 or held==200+n):
+	if (E.aiming(s) or outlet_open(s)) and (held<0 or held==200+n):
 		tip = steam_guide(h,n)
+	if hot and held<0 and not can: tip = "Fit the orange socket before 60% to capture waste heat"
+	elif free and not can and next==n+2 and E.lessons(s)==E.TRAINING and held<0 and not E.aiming(s) and not outlet_open(s):
+		tip = "Queue more gears to run unattended or wait for the next orange socket"
 	if E.active(s) and s.Honey.forecast(s,s.Honey.gear(s)).z<=0.: tip = "Stalled   •   Select 24 → 40 and press 1"
-	if n<60 and held<0 and not outlet_open(s) and notice and Time.get_ticks_msec()<until: tip = notice
+	if n<60 and held<0 and not hot and not outlet_open(s) and notice and Time.get_ticks_msec()<until: tip = notice
 	if n<60 and E.trained(s)==E.TRAINING and not f.has("valve") and held<0 and not outlet_open(s):
 		tip = "Tap Auto quench   •   Cool each furnace at 30% and direct steam yourself"
 	if free and held in range(5):

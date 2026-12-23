@@ -178,7 +178,7 @@ static func finish(s):
 	if s.Ember.active(s) and s.Ember.trip(s)<h.stop:
 		h.travel = s.Ember.trip(s)
 		h.anchor = s.shafts[4]
-		s.Ember.quench(s,s.Ember.count(s))
+		s.Ember.run_valve(s)
 		return
 	if s.Rime.active(s) and s.Rime.trip(s)<h.stop:
 		h.travel = s.Rime.trip(s)

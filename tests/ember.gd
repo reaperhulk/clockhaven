@@ -99,6 +99,20 @@ func check_save(s):
 	a.rewind()
 	assert(not E.open(a) and not E.count(a))
 
+func check_cam(s,id: int,k: int):
+	var trial = s.simulation_copy()
+	assert(E.catch_heat(trial) and E.toggle_route(trial))
+	var h: Dictionary = trial.fleet.hive
+	var f: Dictionary = trial.fleet.ember
+	while not E.pressure(trial):
+		trial.advance(.1)
+		assert(f.done==id-1)
+	assert(not E.catch_heat(trial) and E.fit(trial,k) and not E.jacket(trial,id))
+	var phase: float = trial.Honey.travel(trial)
+	assert(E.toggle_route(trial) and f.has("vented") and E.trip(trial)==INF)
+	assert(trial.Honey.travel(trial)==phase and phase>=lerpf(h.start,h.stop,E.EXHAUST)-1.e-8)
+	assert(not E.pin(trial,f.done,id) and not E.divert(trial,f.done,id))
+
 var predictions := 0
 
 func preview(t,b,id: int,k: int):
@@ -173,6 +187,10 @@ func play(t):
 	var direct := 0
 	var stored := 0
 	var steam: bool = t.hands_on or "--steam" in OS.get_cmdline_user_args()
+	var auto_steam := "--auto-steam" in OS.get_cmdline_user_args()
+	var recovered := 0
+	var routed := {}
+	var pinned := false
 	var immediate := "--direct" in OS.get_cmdline_user_args()
 	var refunded := false
 	var film_path := OS.get_environment("EMBER_FILM")
@@ -186,6 +204,32 @@ func play(t):
 			assert(not E.automatic(s))
 			t.pull(button,button)
 			assert(E.automatic(s))
+		if auto_steam and not E.routing(s) and E.lessons(s)==5:
+			var button: Vector2 = b.ROUTE.get_center()
+			t.pull(button,b.card(1).get_center())
+			assert(not E.routing(s))
+			t.pull(button,button)
+			assert(E.routing(s))
+		if auto_steam and E.routing(s) and f.done>=10:
+			if f.has("vented"): routed[f.done] = true
+			if E.aiming(s) and not pinned and f.parts.size()>f.done+1:
+				var best := E.destination(s)
+				var other: int = f.done if best!=f.done else f.done+1
+				var src: Vector2 = b.hearth(g,f.done)
+				var phase: float = s.Honey.travel(s)
+				t.pull(src,b.target(g,other))
+				assert(E.destination(s)==other and not f.has("vented"))
+				await t.capture("steam-order")
+				check_save(s)
+				t.pull(src,b.target(g,f.parts.size()-1))
+				var copy = s.simulation_copy()
+				assert(E.refund(copy) and E.destination(copy) in range(f.done,f.parts.size()-1) and not copy.fleet.ember.has("pin"))
+				t.pull(src,b.target(g,best))
+				assert(E.destination(s)==best and s.Honey.travel(s)==phase)
+				pinned = true
+			if f.done==13 and E.aiming(s) and not f.has("pin"):
+				await t.capture("steam-auto")
+				t.pull(b.hearth(g,f.done),b.target(g,E.destination(s)))
 		if valve and f.done>=5 and E.active(s) and E.progress(s)>=.3:
 			assert(f.cold)
 			automatic[f.done] = true
@@ -248,7 +292,8 @@ func play(t):
 				if best==n: direct += 1
 				else: stored += 1
 				if stored==1 and best!=n: await t.capture("steam-reserved")
-		if E.fits(s) and (fast or not E.active(s)):
+		var waiting: bool = auto_steam and f.done>=11 and f.parts.size()>f.done+1
+		if E.fits(s) and not waiting and (fast or not E.active(s)):
 			motion(t,t.decision)
 			var id: int = f.parts.size()
 			if id%5==0: plan = choose(s,id/5,fast)
@@ -272,7 +317,23 @@ func play(t):
 					b.finish_request()
 					await t.capture("warm-street")
 				await preview(t,b,id,k)
+			var hot := E.catch_heat(s)
+			if hot and not recovered:
+				check_cam(s,id,k)
+				await t.capture("catch-heat")
 			t.pull(b.card(k).get_center(),p)
+			if hot:
+				assert(E.jacket(s,id) and is_equal_approx(E.work(s,id),E.turns(id)*.82))
+				if not recovered:
+					var copy = s.simulation_copy()
+					assert(E.refund(copy) and not E.jacket(copy,id))
+					check_save(s)
+					b.finish_request()
+					b.compare(s,0.)
+					b.finish_request()
+					assert(b.heat[id%5].visible)
+					await t.capture("hot-mould")
+				recovered += 1
 			assert(f.parts.size()==id+1,str([id,k,b.notice,s.brass]))
 			assert(absf(s.brass+E.COST-cash)<.01)
 			if not refunded and f.parts.size()==f.done+2:
@@ -295,11 +356,18 @@ func play(t):
 		assert(automatic.size()==55 and quenches==5 and predictions>=85 and not E.toggle(s))
 	if steam:
 		assert(direct>0 and (immediate or stored>0))
-		if valve:
+		if auto_steam:
+			print("Heat recovered ",recovered)
+			assert(not f.has("jackets") and recovered==29)
+			assert(absf(t.elapsed-start-1173.)<5. and predictions>=100)
+			assert(t.gaps.all(func(gap): return gap[0]<46.) and t.elapsed-t.released<46.)
+			assert(pinned and routed.size()==50 and direct+stored==5)
+			print("PASS: Steam crew ",routed.size()," pulses, ",direct+stored," manual, ",t.elapsed-start," seconds")
+		elif valve:
 			assert(boosts>0 and preheats==10 and predictions>=100)
 			assert(absf(t.elapsed-start-1314.)<6.)
 			print("PASS: Recovered steam ",preheats)
-		assert(t.gaps.all(func(gap): return gap[0]<29.) and t.elapsed-t.released<29.)
+		if not auto_steam: assert(t.gaps.all(func(gap): return gap[0]<29.) and t.elapsed-t.released<29.)
 	print("Steam direct ",direct," stored ",stored)
 	assert(f.done==60 and not E.fit(s,1))
 	assert(not fast or (refunded and quenches+automatic.size()==60))
