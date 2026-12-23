@@ -387,6 +387,60 @@ func stage(t,b,s):
 		await swap_test(t,s,forge)
 		delivery_times.append(t.elapsed)
 
+var transfers := []
+var compared := 0
+
+func tune(t,b,s,n: int):
+	var g = t.game
+	var r: Dictionary = s.fleet.rime
+	var src := 2 if n==31 else 1
+	var dst := 3-src
+	var start: Vector2 = b.card(src).get_center()
+	var end: Vector2 = b.card(dst).get_center()
+	var old := r.duplicate(true)
+	var cash: float = s.brass
+	var angle := R.angles(s)
+	var u := R.progress(s)
+	if not transfers:
+		t.pull(start,Vector2(764,368))
+		assert(r==old)
+		assert(not R.move_pin(s,0,2) and r==old)
+		var room = s.simulation_copy()
+		assert(R.refund(room) and R.move_pin(room,0,2))
+		assert(R.capacity(room)==room.fleet.rime.jobs.size() and R.spare(room)==0)
+		assert(not R.move_pin(room,0,2) and R.move_pin(room,2,0))
+	t.click(start,true,false)
+	t.move_to(end)
+	b.finish_request()
+	b.compare(g,0.)
+	b.finish_request()
+	assert(b.quotes.size()==3 and b.key[0]==30+src)
+	for k in 3:
+		var a = s.simulation_copy()
+		var q = b.quotes[k]
+		if k!=src and not R.move_pin(a,src,k):
+			assert(not q)
+			continue
+		assert(q and q.drive.y>0. and is_finite(q.seconds))
+		a.advance_offline(q.seconds-.04)
+		assert(R.active(a) and a.fleet.rime.jobs.size()==1)
+		a.advance(.08)
+		assert(not R.active(a))
+		compared += 1
+	var gain: float = b.quotes[src].seconds-b.quotes[dst].seconds
+	print("Refit ",n," | ",src," to ",dst," | saves ",gain)
+	await t.capture("refit%d"%n)
+	assert(old==r and R.angles(s)==angle and R.progress(s)==u)
+	t.click(end,false)
+	assert(r.pins[src]==old.pins[src]-1 and r.pins[dst]==old.pins[dst]+1 and s.brass==cash)
+	assert(r.jobs[0]==old.jobs[0] and R.progress(s)==u and R.angles(s)==angle)
+	var back = s.simulation_copy()
+	for j in 12:
+		assert(R.move_pin(back,dst,src) and back.fleet.rime==old)
+		assert(R.move_pin(back,src,dst) and back.fleet.rime==r)
+	transfers.append(n)
+	if transfers.size()==1: check_save(s)
+
 func play(t):
 	var start: float = t.elapsed
 	var g = t.game
@@ -438,6 +492,7 @@ func play(t):
 		if R.spare(s)>0:
 			var k: int = ([1,2,0] if fast else [0,2,1])[pins%3]
 			t.wait_for_drive(t.decision)
+			if transfers and r.pins[k]==3: k = r.pins.find(r.pins.min())
 			t.pull(b.card(k).get_center(),b.card(k).get_center())
 			assert(R.spare(s)==0)
 			pins += 1
@@ -490,6 +545,8 @@ func play(t):
 			heated += 1
 		if stage_early and E.preparing(s): await stage(t,b,s)
 		var booked: int = R.count(s)+r.jobs.size()
+		if "--refit" in OS.get_cmdline_user_args() and n in [18,27,31] and n not in transfers and r.jobs.size()>=2 and R.progress(s)>.35:
+			await tune(t,b,s,n)
 		if grouped and R.dispatch_ready(s) and booked>=16 and booked<60:
 			if R.capacity(s)-r.jobs.size()<mini(2,60-booked):
 				motion(t,1.)
@@ -623,12 +680,18 @@ func play(t):
 	var duration: float = t.elapsed-start
 	if grouped:
 		print("Dispatch | ",batches," gestures for ",grouped_lifts," lifts | ",duration)
-		assert(grouped_lifts==44 and batches==27 and absf(duration-660.7)<5.)
+		if "--refit" in OS.get_cmdline_user_args():
+			assert(transfers==[18,27,31] and compared==9)
+			assert(t.gaps.all(func(entry): return entry[0]<23.))
+			assert(absf(duration-650.7)<5.)
+			print("PASS: Pin transfers ",transfers," forecasts ",compared)
+		else: assert(absf(duration-656.7)<5.)
+		assert(grouped_lifts==44 and batches==27)
 		print("PASS: Lantern dispatch ",2*batches," forecasts")
 	elif guided:
 		assert(duration>620. and duration<685.)
 		print("PASS: Lantern route ",duration)
-	elif auto: assert(absf(duration-683.30)<6.)
+	elif auto: assert(absf(duration-674.30)<5.)
 	elif fast: assert(duration>640. and duration<760.)
 	else: assert(duration>1100. and duration<1350.)
 	if stage_early:

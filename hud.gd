@@ -5220,7 +5220,7 @@ func controls_menu():
 				["Drag handle","Book the numbered pier"],
 				["Two lanterns","Pier → handle fills open slots"],
 				["Teal → gold","Brace after 12% travel"],
-				["Six lifts","Earn an upgrade pin"],
+				["Pin every 6 lifts","Drag to change upgrades"],
 				["V","Inspect the planetary gear"]])
 		elif game.north.sunpress.inside:
 			advice = [

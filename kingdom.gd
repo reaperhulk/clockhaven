@@ -1796,6 +1796,17 @@ class CraneQuote extends StageQuote:
 		elif not batch and drive==Vector3.ZERO and left==1:
 			drive = Honey.forecast(s,Honey.gear(s))
 
+# Queue finish and peak demand of the waiting lifts. The active lift
+# still takes time but its load cannot change with the pin layout.
+func rigging_forecast(src: int,dst: int) -> CraneQuote:
+	var quote := CraneQuote.new()
+	var trial = simulation_copy()
+	if src!=dst and not Rime.move_pin(trial,src,dst): return quote
+	if not trial.couplings[4] or not Rime.active(trial): return quote
+	quote.batch = trial.fleet.rime.jobs.size()-1
+	trial._integrate(28800.,WATCH_RIME,quote)
+	return quote
+
 func dispatch_forecast(target: int,mode: int,offer: Dictionary) -> CraneQuote:
 	var quote := CraneQuote.new()
 	var trial = simulation_copy()

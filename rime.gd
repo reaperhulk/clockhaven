@@ -141,7 +141,31 @@ static func spare(s) -> int:
 static func pin(s,k: int) -> bool:
 	if not s.fleet.has("rime") or k not in range(3) or not spare(s) or s.fleet.rime.pins[k]>=3: return false
 	s.fleet.rime.pins[k] += 1
+	refit(s)
 	return true
+
+static func can_move(s,src: int,dst: int) -> bool:
+	if not s.fleet.has("rime") or count(s)>=TOTAL or src not in range(3) or dst not in range(3) or src==dst: return false
+	var r: Dictionary = s.fleet.rime
+	return r.pins[src]>0 and r.pins[dst]<3 and (src!=0 or r.jobs.size()<capacity(s))
+
+static func move_pin(s,src: int,dst: int) -> bool:
+	if not can_move(s,src,dst): return false
+	var pins: Array = s.fleet.rime.pins
+	pins[src] -= 1
+	pins[dst] += 1
+	refit(s)
+	return true
+
+# The moving hook is already rigged. Rebuild the waiting jobs from
+# their original wind exposure so repeated changes never compound.
+static func refit(s):
+	var r: Dictionary = s.fleet.rime
+	for j in range(1,r.jobs.size()): size_job(r.jobs[j],r.pins)
+
+static func size_job(job: Dictionary,pins: Array):
+	job.weight = (62.+job.tier*11.+job.wind*12.)*RADII[job.site]/8.*(1.-.11*pins[1])
+	job.hoist = (.34+job.tier*.037+job.wind*.021)*(1.-.11*pins[2])
 
 static func cost(i: int,level: int) -> int:
 	return (4+level+(2 if RADII[i]>9. else 0))*300000
@@ -160,10 +184,9 @@ static func route(s,i: int,mode: int) -> Dictionary:
 	# neighbouring piers are rebuilt, including earlier booked work.
 	var shelter := mini(projected(s,(i+11)%12),projected(s,(i+1)%12))
 	var wind := maxi(0,tier+1-shelter)
-	var weight: float = (62.+tier*11.+wind*12.)*RADII[i]/8.*(1.-.11*r.pins[1])
-	var hoist: float = (.34+tier*.037+wind*.021)*(1.-.11*r.pins[2])
-	return {"site":i,"tier":tier,"start":start,"steps":steps,"mode":mode,"weight":weight,
-		"hoist":hoist,"wind":wind,"brace":-1}
+	var job := {"site":i,"tier":tier,"start":start,"steps":steps,"mode":mode,"wind":wind,"brace":-1}
+	size_job(job,r.pins)
+	return job
 
 static func cycles(job: Dictionary) -> float:
 	return absf(job.steps)/32.+job.hoist
