@@ -184,6 +184,8 @@ When two or more ranks show gold pipes, sweep from one gold pipe to another. Lis
 
 The third chord opens a third stop and gives you a gold pin. Keep the pin in **Relief** to cut pump load by 11%, move it to **Stops** to run a fourth pump, or try **Returns** to automatically redirect a freed pump to an unfinished rank. Drag between rows while the pumps are idle. Preview the trade before releasing, or drop outside to cancel. You earn another pin every third chord through chord fifteen.
 
+On a fresh chord, **drag a fitted pin to a lit wheel** to give it the fastest free tower. Relief assigns one pump per pipe, Stops fills every stop, and Returns uses the fewest pumps the return mechanism can support. Hold over a different wheel to compare finish times and torque. Colored rings show the proposed connections and gold dots mark towers expected to rest next chord. Release on the wheel to start. A stalled setup stays disconnected. You can still wire stops by hand or prepare them during the previous chord.
+
 For fewer manual assignments, try one return pin on two-part chords and two on three-part chords. Feed one wheel and look for **Auto return** beside the others. You can leave them to play in sequence, help with a crank, or feed several wheels at once for speed.
 
 **Play ahead.** Once all the current pipes have air flowing, an idle wheel marked **Next Flute**, **Next Bass** or **Next Reed** can take a stop for the next chord. Drag a free stop to the marked wheel. Hold to hear the note and see how many turns the stop needs to fill that pipe on its own. The stop shows its new destination and draws no torque until the chord changes. Tap the reserved stop to cancel. Use **Prepare next chord** to edit the full queue, including ranks in both chords.

@@ -5263,7 +5263,7 @@ func controls_menu():
 				["Sweep gold pipes","Seat valves at half air"],
 				["Rest","Top pumps cool one chord"],
 				["Auto returns","Reroute freed stops"],
-				["Drag gold pins","Refit when pumps stop"]])
+				["Drag gold pins","Row to refit • wheel to play"]])
 		elif game.north.gale.inside:
 			advice = [
 				"Check each intermediate shaft. Two equal pairs can overload it even at the correct final speed.",

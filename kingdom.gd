@@ -1838,13 +1838,18 @@ func chord_forecast(stop := -1, rank := -1) -> ChordForecast:
 	if not Organ.open(self) or not fleet.has("organ") or Organ.count(self)>=Organ.SIZE: return result
 	var trial = simulation_copy()
 	if stop>=0 and not Organ.route(trial,stop,rank): return result
-	if not Organ.active(trial): return result
+	return trial.advance_chord()
+
+# Consume a simulation copy with the proposed pump routes already fitted.
+func advance_chord() -> ChordForecast:
+	var result := ChordForecast.new()
+	if not Organ.active(self): return result
 	result.valid = true
-	result.start_torque = trial.fleet.organ.load
+	result.start_torque = fleet.organ.load
 	result.parts = Organ.count(self)
-	trial._integrate(28800.,WATCH_CHORD,result)
-	if Organ.count(trial)>result.parts: result.finish = result.seconds
-	elif is_finite(result.seconds): result.missing = Organ.waiting(trial)
+	_integrate(28800.,WATCH_CHORD,result)
+	if Organ.count(self)>result.parts: result.finish = result.seconds
+	elif is_finite(result.seconds): result.missing = Organ.waiting(self)
 	return result
 
 # Consume a simulation copy up to the next docking event. A fixed shaft

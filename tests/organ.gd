@@ -678,6 +678,35 @@ func play_key(t,n: int) -> int:
 	assert(not b.side)
 	return refs.size()
 
+func check_arrangements(s):
+	var stop = s.simulation_copy()
+	stop.couplings[4] = 0
+	assert(not B.play_arrangement(stop,0,0) and not B.active(stop))
+	assert(not B.play_arrangement(s,1,0) and not B.play_arrangement(s,0,2))
+	var elapsed := []
+	for row in 3:
+		for lead in 2:
+			var start := Time.get_ticks_usec()
+			var setup := B.arrange(s,row,lead,0)
+			var cost := Time.get_ticks_usec()-start
+			assert(setup.pumps==[2,4,1][row] and setup.to[12]==lead)
+			assert(setup.to[1]<0 and is_finite(setup.seconds))
+			if lead==0: elapsed.append(setup.seconds)
+			var trial = s.simulation_copy()
+			if row: assert(B.move_pin(trial,0,row))
+			assert(B.play_arrangement(trial,row,lead))
+			assert(not B.play_arrangement(trial,row,lead))
+			assert(trial.fleet.organ.to==setup.to and is_equal_approx(trial.fleet.organ.load,setup.load))
+			for j in 3: assert(is_equal_approx(setup.flow[j],trial.fleet.organ.flow[j]))
+			var live := 0.
+			while B.count(trial)==3 and live<90.:
+				trial.advance(.1)
+				live += .1
+			assert(absf(live-setup.seconds)<.11 and trial.fleet.organ.rest==setup.rest)
+			print("Arrangement | row %d | lead %d | %d pumps | %.2f Nm | %.2fs | %.1fs live | %d us"%[row,lead,setup.pumps,setup.load,setup.seconds,live,cost])
+	assert(elapsed[1]<elapsed[0] and elapsed[0]<elapsed[2])
+	assert(B.spare(s)==1 and not B.active(s))
+
 # Start with Bass playing and Reed reserved by the final Gale lifts.
 func first_pin(t):
 	var s = t.game.state
@@ -746,22 +775,72 @@ func first_pin(t):
 		check(t)
 	assert(B.pins(s)==1 and B.spare(s)==1 and B.capacity(s)==3)
 	assert(not B.active(s))
+	check_arrangements(s)
 	await t.capture("pin-earned")
 	var earned: float = t.elapsed-start
 	t.wait_for_drive(t.decision)
-	t.pull(b.pin_head(0,0),b.rack_row(2).get_center())
+	var pin: Vector2 = b.pin_head(0,0)
+	t.click(pin,true,false)
+	assert(b.arrangement.row==0 and b.arrangement.pumps==2)
+	for row in [1,2]:
+		t.move_to(b.rack_row(row).get_center())
+		t.wait_for_drive(.25)
+		assert(b.arrangement.row==row and B.spare(s)==1 and not B.active(s))
+		await t.capture("pin-row%d"%row)
+	t.click(b.rack_row(2).get_center(),false,false)
 	assert(B.rack(s)==Vector3i(0,0,1))
 	await t.capture("pin-chosen")
 	var pick := B.suggest(s,0)
 	assert(pick.has("stop"))
 	t.wait_for_drive(t.decision)
-	t.pull(b.key(t.game,pick.stop),b.target(t.game,0))
+	var wheel: Vector2 = b.target(t.game,0)
+	var handle: Vector2 = b.pin_head(2,0)
+	t.pull(handle,b.target(t.game,2))
+	assert(not B.active(s))
+	t.click(handle,true,false)
+	t.move_to(wheel)
+	t.wait_for_drive(.3)
+	assert(b.arrangement.pumps==1 and b.arrangement.lead==0)
+	var setup: Dictionary = b.arrangement.duplicate(true)
+	await t.capture("pin-wheel")
+	t.click(wheel,false,false)
 	assert(B.connected(s)==1 and B.suggest(s,1).get("automatic",false))
+	assert(o.to==setup.to and is_equal_approx(o.load,setup.load))
+	assert(absf(s.chord_forecast().finish-setup.seconds)<.1)
 	await t.capture("first-return")
 	var run = s.simulation_copy()
 	run.advance_offline(400.)
 	assert(B.count(run)==4 and run.fleet.organ.swaps==1)
 	print("PASS: first Windglass pin | %.2f seconds from landing"%earned)
+
+func arrange(t,n: int):
+	var s = t.game.state
+	var b = t.map.organ
+	if n==6 or n==9:
+		t.wait_for_drive(t.decision)
+		var row := 1 if n==6 else 2
+		t.pull(b.pin_head(0,0),b.rack_row(row).get_center())
+		assert(B.rack(s)[row]==1)
+	var row := 0 if n<6 else (1 if n<9 else (n-9)%3)
+	var lead := B.waiting(s)
+	var start: Vector2 = b.pin_head(row,0)
+	var end: Vector2 = b.target(t.game,lead)
+	t.wait_for_drive(t.decision)
+	t.click(start,true,false)
+	t.move_to(end)
+	t.wait_for_drive(.45)
+	assert(b.held==b.PIN+row and b.arrangement.lead==lead)
+	var setup: Dictionary = b.arrangement.duplicate(true)
+	print("Arrange ",n," | ",row," | ",lead," | ",setup.seconds)
+	assert(is_finite(setup.seconds))
+	if n in [3,6,9,10,11]: await t.capture("layout%d"%n)
+	t.click(end,false,false)
+	assert(B.active(s) and B.connected(s)==setup.pumps and s.fleet.organ.to==setup.to)
+	assert(is_equal_approx(s.fleet.organ.load,setup.load))
+	assert(absf(s.chord_forecast().finish-setup.seconds)<.1)
+	if n in [3,6,11]:
+		continuity(s)
+		await t.capture("pattern%d"%n)
 
 func play(t):
 	var s = t.game.state
@@ -789,7 +868,8 @@ func play(t):
 	var keys := "--organ-keys" in OS.get_cmdline_user_args()
 	var automatic := "--organ-returns" in OS.get_cmdline_user_args()
 	var passive := automatic and "--no-cranks" in OS.get_cmdline_user_args()
-	var suggested := automatic or "--organ-stops" in OS.get_cmdline_user_args()
+	var presets := "--arrange" in OS.get_cmdline_user_args()
+	var suggested := presets or automatic or "--organ-stops" in OS.get_cmdline_user_args()
 	var covered := 0
 	var guided := not fast and ("--organ-guide" in OS.get_cmdline_user_args() or suggested)
 	var assists := 0
@@ -807,6 +887,7 @@ func play(t):
 		var staged := false
 		var used := 0
 		if guided and n==3: await refit(t)
+		if presets and n>=3: await arrange(t,n)
 		if automatic and n in [3,6]:
 			t.pull(b.pin_head(0,0),b.rack_row(2).get_center())
 			assert(B.rack(s).z==n/3)
@@ -833,7 +914,7 @@ func play(t):
 					j = rank
 					score = weight
 			var returning := false
-			if automatic and j>=0:
+			if (automatic or presets) and j>=0:
 				var advice := B.suggest(s,j,b.stop_cache)
 				if advice.get("automatic",false):
 					returning = true
@@ -987,7 +1068,7 @@ func play(t):
 			t.key(KEY_V)
 			t.settle()
 		print("Chord ",n+1," | ",snappedf(t.elapsed-start,.01)," | ",o.swaps)
-	assert(not B.route(s,1,0) and (o.swaps>0)==(fast or automatic))
+	assert(not B.route(s,1,0) and (o.swaps>0)==(fast or automatic or presets))
 	for part in b.pipes: assert(is_equal_approx(part.scale.y,1.))
 	await t.capture("keyboard")
 	if echo:
@@ -1047,6 +1128,10 @@ func play(t):
 		assert(recalls>=10 and triples==2 and tuned==42 and seats>=10)
 		assert(t.gaps.all(func(gap): return gap[0]<30.))
 		print("PASS: earned keyboard")
+	elif presets:
+		assert(moves==3 and o.swaps==9 and tuned==42)
+		assert(t.elapsed-start<900. and t.gaps.all(func(gap):return gap[0]<30.))
+		print("PASS: pin arrangements | ",moves," manual | ",o.swaps," returns")
 	elif automatic:
 		print("Automatic route | ",moves," assignments | ",o.swaps," returns | ",tuned," tuned | ",assists," assists")
 		assert(covered==18 and moves==18 and o.swaps==24 and tuned==42)

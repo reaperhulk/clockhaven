@@ -76,6 +76,55 @@ static func move_pin(s,source: int,dest: int) -> bool:
 	s.fleet.organ.returns = layout.z
 	return true
 
+static func can_arrange(s) -> bool:
+	if not open(s) or not pins(s) or count(s)>=SIZE or active(s) or s.Honey.pending(s): return false
+	var o: Dictionary = s.fleet.organ
+	return not o.air.max() and not o.used.max() and connected(s)==0
+
+# The lead wheel takes the fastest free rotor. Spread the remaining
+# rotors over silent ranks first, then reinforce the longest air stroke.
+static func arrange(s,row: int,lead: int,source := -1) -> Dictionary:
+	if not can_arrange(s) or row not in range(3) or lead not in range(3) or not need(s,lead): return {}
+	var trial = s.simulation_copy()
+	if source>=0 and source!=row and not move_pin(trial,source,row): return {}
+	if rack(trial)[row]<=0: return {}
+	var o: Dictionary = trial.fleet.organ
+	var free := []
+	for i in SIZE:
+		if i not in o.rest and o.next[i]<0: free.append(i)
+	free.sort_custom(func(a,b): return o.rates[a]>o.rates[b] if o.rates[a]!=o.rates[b] else a<b)
+	var ranks: int = 3-SCORE[o.stage].count(0)
+	var pumps := ranks
+	if row==Rack.STOPS: pumps = capacity(trial)
+	if row==Rack.RETURNS: pumps = maxi(1,ranks-o.returns)
+	if free.size()<pumps: return {}
+	var flow := [0.,0.,0.]
+	for k in pumps:
+		var rank := lead
+		if k>0:
+			for j in 3:
+				if not need(s,j): continue
+				if not flow[j]:
+					if flow[rank] or need(s,j)>need(s,rank): rank = j
+				elif flow[rank] and need(s,j)/flow[j]>need(s,rank)/flow[rank]:
+					rank = j
+		var tower: int = free[k]
+		o.to[tower] = rank
+		flow[rank] += o.rates[tower]
+	plan(trial)
+	var routes: Array = o.to.duplicate()
+	var clutch: Vector3 = trial.Honey.forecast(trial,trial.Honey.gear(trial))
+	var quote = trial.advance_chord()
+	return {"to":routes,"flow":flow,"lead":lead,"row":row,"pumps":pumps,"load":quote.start_torque,
+		"clutch":clutch,"seconds":quote.finish,"rest":o.rest if is_finite(quote.finish) else []}
+
+static func play_arrangement(s,row: int,lead: int) -> bool:
+	var setup := arrange(s,row,lead)
+	if not setup or not is_finite(setup.seconds): return false
+	s.fleet.organ.to = setup.to
+	plan(s)
+	return true
+
 static func need(s,j: int) -> float:
 	return SCORE[count(s)][j] if count(s)<SIZE else 0.
 

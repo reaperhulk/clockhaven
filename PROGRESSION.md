@@ -601,6 +601,12 @@ After Gale Reach, press **U** to route the eighteen towers into an organ. The fi
 
 The `gale --explore --pipes` replay continues past the Hall entrance with Bass running and Reed queued. It drags a free stop onto Next Flute while Reed plays and tunes each of the three pipes. On this route the first pin and third stop unlock 69.75 seconds after entering the Hall. Moving the new pin from Relief to Returns lets one pump fill Bass and then Reed on chord four. The replay verifies that handoff offline and also tests the alternative of preparing two stops during Flute.
 
+### Playing a pin
+
+In the same replay, Bass leads chord four in 28.15 s with Relief (two pumps, 9.22 N·m), 25.22 s with Stops (four, 19.04 N·m) or 37.27 s with Returns (one, 5.60 N·m). Giving Reed the fastest tower instead takes 33.36 s with Relief. These forecasts assume no further intervention. The replay checks all six combinations against 0.1 s simulation steps, including which towers rest next.
+
+Run `godot --headless --script tests/focused_route.gd -- organ --explore --arrange` to rotate among fitted pins after the first three manual connections. With tuning and cranks this took 831.72 simulated seconds for all 18 chords, including nine automatic returns. The longest interval between inputs was 29 s. The suggested individual stops route is still faster for players who enjoy hand wiring.
+
 ### Earned keyboard
 
 Each completed chord unlocks its numbered key in the side view (**V**). Each key plays all of its original notes. When a rank is receiving air, a matching note from the same rank tunes it for 18% less pumping torque. On chord 16, for example, key 12 plays D3, D4 and B4, matching all three ranks. A match on two or three ranks together opens the same halfway valve action as a sweep across the pipe mouths. Seating a valve raises the total reduction on its rank to 30%. Neither action changes the air delivered, the next shaft stop or a queued assignment.

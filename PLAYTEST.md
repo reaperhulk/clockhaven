@@ -719,7 +719,7 @@ As the last towers rise, try setting up Windglass without opening the guide. Wha
 
 ### Windglass Hall
 
-Enter with Bass and Reed prepared. Which tower is working now and which one is waiting? Can you queue Flute without leaving the instrument? When the first pin arrives, decide whether to keep it in Relief or move it. What do you expect to happen if you fit it to Returns and start just one pump?
+Enter with Bass and Reed prepared. Which tower is working now and which one is waiting? Can you queue Flute without leaving the instrument? When the first pin arrives, decide whether to keep it in Relief or move it. Before starting chord four, hold the pin over each row. Which setup would you choose for speed? Which saves your best towers for later? Try moving the fitted pin between Bass and Reed. Can you tell which tower changes jobs, which ones will rest and what releasing here will do? Try your choice and compare the result with your prediction.
 
 Look for the suggested stop on the first Bass wheel. What do you think its number means? Compare a slow and a fast tower. When the suggestion is below the highest available flow, can you tell why? Can you hear the note without connecting a stop? Try adding a second tower and predict how much sooner the chord will sound. While it plays, prepare the next chord and check that auditioning a Reed leaves the Bass running. On chord four, keep the pin spare and see if you can tell which pipe will need attention next.
 

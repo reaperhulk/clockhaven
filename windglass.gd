@@ -328,6 +328,29 @@ var heard := false
 var after_drop
 var before_drop
 var refresh := 0.
+var arrangement := {}
+var preview_row := -1
+var preview_lead := -1
+
+# Forecast at most a few times a second while the governor settles.
+# Moving between rows or choosing another lead refreshes immediately.
+func preview_pin(game,delta: float):
+	var s = game.state
+	if preparing==stage or not B.can_arrange(s):
+		arrangement.clear()
+		return
+	var p: Vector2 = game.north.pointer
+	var row := rack_at(p)
+	var lead := wheel_at(game,p)
+	if row>=0: lead = B.waiting(s)
+	elif lead>=0: row = held-PIN
+	refresh -= delta
+	if row==preview_row and lead==preview_lead and refresh>0.: return
+	preview_row = row
+	preview_lead = lead
+	refresh = .2
+	arrangement = B.arrange(s,row,lead,held-PIN)
+
 
 func wheel_at(game,p: Vector2) -> int:
 	for j in 3:
@@ -367,6 +390,8 @@ func listen(game,delta: float):
 	for j in 3: ringing[j] = maxf(0.,ringing[j]-delta)
 	if inside and not side and held in range(18) and stage<B.SIZE and stage==B.count(game.state):
 		audition(game,delta)
+	if inside and not side and held in range(PIN,PIN+3) and stage==B.count(game.state):
+		preview_pin(game,delta)
 	var n := B.count(game.state)
 	if previous!=n: echo_left = 0.
 	var ridge: bool = game.north.gale.inside and n<=2
@@ -455,11 +480,18 @@ func draw_rack(h,s) -> String:
 			h.cog(p,12,color)
 			h.draw_circle(p,4,h.INK)
 			h.draw_circle(p,2,color)
-	if dragging and not B.active(s) and dest<0: h.cog(h.game.north.pointer,11,h.GOLD)
-	if n==3 and not B.active(s) and not o.air.max():
-		if layout.x: return "Drag gold to Returns to let Bass feed Reed"
-		if layout.z: return "One stop can now fill both pipes in turn"
-		return "Use four stops at once for more flow"
+	if dragging and arrangement:
+		for i in 18:
+			var j: int = arrangement.to[i]
+			if j>=0: h.ring(key(h.game,i),27,COLORS[j].lightened(.35))
+			if i in arrangement.rest: h.draw_circle(key(h.game,i)+Vector2(0,16),4,h.GOLD)
+		h.ring(target(h.game,arrangement.lead),53,h.GOLD)
+	elif dragging and not B.active(s) and dest<0:
+		h.cog(h.game.north.pointer,11,h.GOLD)
+	if preparing!=n and B.can_arrange(s):
+		if dragging and arrangement:
+			return ["One pump per pipe","Fill all available stops","Reuse pumps as pipes fill"][arrangement.row]
+		return "Drag gold to a wheel to play or a row to refit"
 	if n<15 and not B.active(s): return "Drag pins to refit   •   Next pin at chord %d"%((B.pins(s)+1)*3)
 	return "Release all stops to move pins" if B.active(s) else "Drag a gold pin to another row to refit"
 
@@ -468,6 +500,16 @@ func pin_advice(s,p: Vector2) -> Array:
 	var dest := rack_at(p)
 	if stage!=B.count(s): return ["Chord complete","Release and pick up a pin again"]
 	if B.active(s): return ["Pins locked while pumping","Release all stops or wait for the chord to finish"]
+	if preparing!=stage and B.can_arrange(s):
+		if arrangement:
+			var rank: String = B.RANK[arrangement.lead]
+			var label := "Fastest → %s   •   %d %s   •   %.2f N·m"%[rank,arrangement.pumps,"pump" if arrangement.pumps==1 else "pumps",arrangement.load]
+			var eta := "~%.1f s"%arrangement.seconds if is_finite(arrangement.seconds) else "Would stall"
+			if dest<0:
+				return [label,eta+"   •   "+("Release to play   •   Pull away to cancel" if is_finite(arrangement.seconds) else "Choose a lighter arrangement")]
+			if dest==source: return [label,eta+"   •   Drag to a lit wheel to give it the fastest tower"]
+			return [label,eta+"   •   Release to refit   •   Drag the fitted pin to a wheel to play"]
+		if dest<0: return ["Choose a lit wheel","Fastest tower feeds that wheel   •   Release here to cancel"]
 	if dest<0 or dest==source: return ["Move a pin between rows","Release on a teal row to fit   •   Release outside to cancel"]
 	if not B.can_move_pin(s,source,dest):
 		if dest!=B.Rack.RELIEF and B.rack(s)[dest]>=3: return ["Row full","Up to three pins fit here"]
@@ -669,6 +711,8 @@ func press(game,p: Vector2) -> bool:
 		var row := rack_at(p)
 		if row>=0 and B.rack(game.state)[row]>0:
 			held = PIN+row
+			refresh = 0.
+			preview_pin(game,0.)
 			return true
 	for k in range(4,8):
 		if button(k).has_point(p):
@@ -692,9 +736,14 @@ func release(game,p: Vector2):
 		if chord_at(game,p)==k: recall(game,k)
 		return
 	if k in range(PIN,PIN+3):
-		if B.move_pin(s,k-PIN,rack_at(p)):
+		var lead := wheel_at(game,p)
+		if preparing!=stage and lead>=0 and B.play_arrangement(s,k-PIN,lead):
+			game.play_sound(game.LATCH,-6.,p.x)
+			game.save()
+		elif B.move_pin(s,k-PIN,rack_at(p)):
 			game.play_sound(game.SEAT,-7.,p.x)
 			game.save()
+		arrangement.clear()
 		return
 	if k==MOUTHS:
 		sweep(game,p)
@@ -831,8 +880,11 @@ func overlay(h) -> Array:
 	h.panel(782,111,466,552,h.PANEL,h.EDGE,19)
 	h.label(804,150,"Next chord" if preview else "Windglass Hall",25,h.WHITE,true)
 	var status := "%d / %d stops"%[assigned,B.capacity(s)] if not complete else "Fully voiced"
-	if held in range(PIN,PIN+3) and stage==n and B.can_move_pin(s,held-PIN,rack_at(game.north.pointer)):
-		status = "Pin preview"
+	if held in range(PIN,PIN+3) and stage==n:
+		preview_pin(game,0.)
+		if arrangement or B.can_move_pin(s,held-PIN,rack_at(game.north.pointer)):
+			status = "Pin preview"
+	var showing_pin := held in range(PIN,PIN+3) and stage==n and not arrangement.is_empty()
 	h.label(1021,148,status,18,h.MINT,false,207)
 	for j in 3:
 		var p := target(game,j)
@@ -863,9 +915,10 @@ func overlay(h) -> Array:
 		h.label(807,y+11,name,17,ink,true)
 		var readout := "Ready" if not preview and (B.need(s,j)>0 or complete) else "Rest"
 		if lit:
-			if not preview: flow += B.extra(o,j)
+			if showing_pin: flow = arrangement.flow[j]
+			elif not preview: flow += B.extra(o,j)
 			readout = "%.1f left   •   %.2f / turn"%[left,flow]
-			if not flow and suggestion.get("automatic",false):
+			if not flow and (is_finite(arrangement.seconds) if showing_pin else suggestion.get("automatic",false)):
 				readout = "%.1f left   •   Auto return"%left
 				ink = h.MINT
 		if lit and not preview and B.tuned(s,j): readout += "   −30%" if B.seated(s,j) else "   −18%"
@@ -1037,7 +1090,13 @@ func overlay(h) -> Array:
 		h.label(805,495,caption,17,h.MINT,true,415)
 	else: h.label(797,496,tip,16,h.FAINT,false,437)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
-	h.label(797,537,"Pumps   %.2f N·m   •   %.1f rpm now"%[o.load,s.Honey.rpm(s)],17,h.WHITE,true,437)
+	if showing_pin:
+		v = arrangement.clutch
+		var rest := "Final chord" if is_finite(arrangement.seconds) else "Drive stalled"
+		if arrangement.rest: rest = "Towers with gold dots rest next chord"
+		h.label(797,537,rest,17,h.WHITE,true,437)
+	else:
+		h.label(797,537,"Pumps   %.2f N·m   •   %.1f rpm now"%[o.load,s.Honey.rpm(s)],17,h.WHITE,true,437)
 	h.label(797,573,"Clutch   %.1f / %.1f N·m   •   %.1f rpm steady"%[v.x,v.y,v.z],16,h.MINT if v.z>0 else h.CORAL,false,437)
 	for k in range(4,8):
 		var r := button(k)
