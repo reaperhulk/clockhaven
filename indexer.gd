@@ -38,12 +38,19 @@ static func slots(s,k: int) -> int:
 		if s.index_cuts[j].head==k: left -= 1
 	return left
 
+# Plate three adds a second waiting position. The next plate cannot
+# enter the carriage until all six blanks on this one have cleared.
+static func room(s) -> int:
+	var n := done(s)
+	if n>=SIZE: return 0
+	return mini((n/6+1)*6,n+(3 if n>=18 else 2))-s.index_cuts.size()
+
 static func fit(s,pin: int,k: int) -> bool:
 	var n := done(s)
 	var j: int = s.index_cuts.size()
 	if n>=SIZE or not s.North.ring_complete(s) or not s.couplings[4]: return false
 	if pin not in range(6) or k not in range(3) or used(s,pin) or not slots(s,k): return false
-	if j>n+1 or n/6!=j/6: return false
+	if room(s)<=0: return false
 	var price: int = COST[material(n,pin)]
 	if s.brass<price: return false
 	s.brass -= price
@@ -61,15 +68,17 @@ static func reuse(n: int,current: Dictionary,pin: int,k: int) -> bool:
 
 static func prime_next(s):
 	var n := done(s)
-	if n<6 or s.index_cuts.size()!=n+2: return
-	var current: Dictionary = s.index_cuts[n]
-	var next: Dictionary = s.index_cuts[n+1]
-	if next.has("oiled") or not reuse(n,current,next.pin,next.head): return
-	next.oiled = current.oiled
-	next.load *= .55
+	if n<6: return
+	for j in range(n+1,s.index_cuts.size()):
+		var current: Dictionary = s.index_cuts[j-1]
+		var next: Dictionary = s.index_cuts[j]
+		if next.has("oiled"): continue
+		if not reuse(n,current,next.pin,next.head): break
+		next.oiled = current.oiled
+		next.load *= .55
 
 static func cancel(s) -> bool:
-	if s.index_cuts.size()!=done(s)+2: return false
+	if s.index_cuts.size()<=done(s)+1: return false
 	var order: Dictionary = s.index_cuts.pop_back()
 	s.brass += COST[material(done(s),order.pin)]
 	return true
@@ -185,10 +194,12 @@ static func shift(s) -> bool:
 	job.coarse = ratio>1.
 	job.load *= ratio
 	job.finish = job.anchor+(job.finish-job.anchor)/ratio
-	# Keep the queued blank's full stroke and exact handoff angle.
-	if s.index_cuts.back()!=job:
-		var queued: Dictionary = s.index_cuts.back()
-		queued.finish = job.finish+(queued.finish-queued.start)
-		queued.start = job.finish
+	# Move every waiting stroke by the same angle, preserving travel.
+	var start: float = job.finish
+	for j in range(done(s)+1,s.index_cuts.size()):
+		var queued: Dictionary = s.index_cuts[j]
+		queued.finish = start+(queued.finish-queued.start)
+		queued.start = start
+		start = queued.finish
 	s.North.govern(s)
 	return true

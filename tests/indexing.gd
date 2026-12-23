@@ -201,7 +201,7 @@ func play(t):
 				assert(s.index_cuts[6].head!=head and not s.index_cuts[7].has("oiled"))
 			if j==1 and fast:
 				assert(not I.fit(s,3,1))
-				var cancel := Vector2(999,622)
+				var cancel: Vector2 = b.UNDO.get_center()
 				t.pull(cancel,cancel)
 				assert(s.index_cuts.size()==1 and is_equal_approx(funds,s.brass))
 				t.pull(p,q)

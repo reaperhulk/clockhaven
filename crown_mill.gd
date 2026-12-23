@@ -15,6 +15,7 @@ var root: Node3D
 var inside := false
 var held := -1
 var stage := -1
+const UNDO := Rect2(1062,599,139,55)
 const LINK := Rect2(832,575,291,54)
 var previous := -1
 var serviced := false
@@ -199,7 +200,7 @@ func press(game,p: Vector2) -> bool:
 	stage = I.done(s)
 	held = -1
 	if stage==I.SIZE: return true
-	if s.index_cuts.size()==stage+2 and Rect2(813,599,388,55).has_point(p):
+	if s.index_cuts.size()>stage+1 and UNDO.has_point(p):
 		held = 9
 		return true
 	if I.swarf(s) and point(game,feed[I.active(s).head]).distance_to(p)<38:
@@ -244,7 +245,7 @@ func release(game,p: Vector2):
 		if n==stage and I.adjustable(s) and point(game,feed[I.active(s).head]).distance_to(p)<38:
 			ok = I.shift(s)
 	elif i==9:
-		if n==stage and Rect2(813,599,388,55).has_point(p): ok = I.cancel(s)
+		if n==stage and UNDO.has_point(p): ok = I.cancel(s)
 	else:
 		for k in 3:
 			if point(game,feed[k]).distance_to(p)>64: continue
@@ -266,11 +267,14 @@ func overlay(h) -> Array:
 	var s = game.state
 	var n := I.done(s)
 	var job := I.active(s)
-	var queue: bool = s.index_cuts.size()==n+2
+	var full := I.room(s)==0
+	var waiting: int = maxi(0,s.index_cuts.size()-n-1)
 	var help := "Drag a coloured blank from the hub to a cutter"
 	var title := "Crown mill   •   %d / 24 blanks cut"%n
 	if n==I.SIZE:
 		return ["Four cam plates ready","Esc for map   •   Drag a gold press to a teal table" if s.cam_orders.size()<4 else "Esc to return to the map"]
+	if not job:
+		title = "Plate %d unlocks "%(n/6+1)+["oil return on the same cutter","oil sharing across matching alloys","a second waiting slot","automatic cams"][n/6]
 	var tip := held
 	if tip<0:
 		for i in 6:
@@ -309,14 +313,14 @@ func overlay(h) -> Array:
 		var teeth: int = I.TEETH[k]
 		var cutting: bool = job and job.head==k
 		var y := 283+k*74
-		var color: Color = h.MINT if left and not queue else h.FAINT
+		var color: Color = h.MINT if left and not full else h.FAINT
 		if cutting: color = h.GOLD
 		h.label(815,y,"%d teeth"%teeth,19,color,true)
 		h.label(928,y,"%.1f rpm"%(rpm*32./teeth),18,h.WHITE)
 		h.label(1093,y,"1 slot" if left==1 else "%d slots"%left,17,h.FAINT)
 		var sub := ["Fastest   •   1.60× load","Direct   •   1.00× load","Reduction   •   0.73× load"][k] as String
-		if aiming and left and not queue:
-			var reuse := I.reuse(n,job,tip,k)
+		if aiming and left and not full:
+			var reuse := I.reuse(n,s.index_cuts.back() if waiting else job,tip,k)
 			var load := I.load_at(n,tip,k)*(.55 if reuse else 1.)
 			var estimate := I.estimate(s,n,tip,k,reuse)
 			sub = "%.1f N·m to start   •   "%load+("Stall" if is_inf(estimate) else "~%.0f s"%estimate)
@@ -334,7 +338,7 @@ func overlay(h) -> Array:
 		if cutting:
 			var angle: float = TAU*I.progress(s,job)
 			h.draw_arc(p,44,-PI/2,angle-PI/2,68,h.MINT if job.has("oiled") else h.GOLD,4,true)
-		if (aiming and left and not queue) or (held in range(6,9) and cutting): h.ring(p,48,color)
+		if (aiming and left and not full) or (held in range(6,9) and cutting): h.ring(p,48,color)
 		if I.ready(s,k):
 			oil = true
 			h.ring(point(game,cups[k]),15,h.MINT)
@@ -353,7 +357,7 @@ func overlay(h) -> Array:
 		progress = clampf(I.progress(s,job),0.,1.)
 		text = "%s   •   %d teeth   •   %d%%"%[I.MATERIAL[I.material(n,job.pin)],I.TEETH[job.head],floori(100*progress)]
 		if job.get("coarse",false): text += "   •   1.5× feed"
-		help = "Drag another blank to queue the next cut" if not queue and n%6!=5 else "Three idle turns fill an oil cup"
+		help = "Drag another blank to queue the next cut" if not full and n%6!=5 else "Three idle turns fill an oil cup"
 		if oil:
 			help = "Drag a teal cup to the active hub now   •   −45% load"
 			if not aiming and held<0:
@@ -363,7 +367,7 @@ func overlay(h) -> Array:
 				game.north.arrow(h,cup.move_toward(hub,19),cup.move_toward(hub,51),h.MINT,false)
 		if job.has("oiled"):
 			help = "Oiled   •   Cutting load reduced by 45%"
-			if n>=6 and not queue and n%6!=5: help = "Queue the same cutter to reuse oil" if n<12 else "Queue the same cutter or alloy to reuse oil"
+			if n>=6 and not full and not waiting and n%6!=5: help = "Queue the same cutter to reuse oil" if n<12 else "Queue the same cutter or alloy to reuse oil"
 			if n>=12 and not dragging and not aiming and held not in range(6,9):
 				if I.adjustable(s):
 					var now := I.seconds(s,job,1.)
@@ -397,16 +401,30 @@ func overlay(h) -> Array:
 			help = "Flutes clear   •   35% less load" if job.chips==I.fast_idle(job) else "Shavings pressed   •   +50k brass"
 			if I.adjustable(s): help += "   •   Tap hub to shift"
 		if rpm<.01 and (not job.get("coarse",false) or not s.couplings[4]): help = "Stalled   •   Press 1 for Reduction or A for the governor"
-	if aiming and not queue and s.brass<I.COST[I.material(n,tip)]:
+	if aiming and not full and s.brass<I.COST[I.material(n,tip)]:
 		help = "Need %s more brass for this blank"%h.amount(ceili(I.COST[I.material(n,tip)]-s.brass))
 	h.label(815,510,text,20,h.GOLD,true)
 	h.draw_rect(Rect2(815,528,385,6),h.EDGE)
 	h.draw_rect(Rect2(815,528,385*progress,6),h.MINT)
 	h.label(815,572,"Line   %.1f N·m used   /   %.1f available"%[N.cam_load(s),N.forecast(s,maxi(1,s.couplings[4])).x],17,h.WHITE)
-	if queue:
-		var next: Dictionary = s.index_cuts.back()
+	if waiting:
 		h.panel(813,599,388,55,h.PANEL,h.MINT,13)
-		h.label(813,633,"%s   •   %s → %d   •   Cancel"%["Oiled" if next.has("oiled") else "Next",I.MATERIAL[I.material(n,next.pin)],I.TEETH[next.head]],17,h.MINT,true,388)
+		for j in waiting:
+			var next: Dictionary = s.index_cuts[n+1+j]
+			var desc := "%d.   %s → %d"%[j+1,I.MATERIAL[I.material(n,next.pin)],I.TEETH[next.head]]
+			if next.has("oiled"): desc += "   •   Oiled"
+			h.label(828,633 if waiting==1 else 621+23*j,desc,16,h.MINT,true)
+		var tail: Dictionary = s.index_cuts.back()
+		var refund: int = I.COST[I.material(n,tail.pin)]/1000
+		h.panel(UNDO.position.x,UNDO.position.y,UNDO.size.x,UNDO.size.y,h.INK,h.GOLD,12)
+		h.label(1062,622,"Undo last",16,h.GOLD,true,139)
+		h.label(1062,643,"+%dk brass"%refund,15,h.WHITE,false,139)
 	else:
-		h.label(815,634,"Queue empty" if n%6!=5 else "Last blank on this plate",18,h.FAINT)
+		var prompt := "Queue empty" if n%6!=5 else "Last blank on this plate"
+		if n>=18 and n%6<=3: prompt = "Two waiting slots unlocked"
+		h.label(815,634,prompt,18,h.FAINT)
+	if aiming and not full and waiting and s.index_cuts.back().has("oiled") and s.brass>=I.COST[I.material(n,tip)]:
+		help = "Match the last cutter or alloy to carry oil forward"
+	if aiming and full and waiting: help = "Queue full   •   Undo last to refund the waiting blank"
+	elif aiming and not s.couplings[4]: help = "Press 1 to reconnect the drive"
 	return [title,help]

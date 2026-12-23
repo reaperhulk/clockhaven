@@ -4804,7 +4804,7 @@ func controls_menu():
 				["Small gear","More speed and higher load"],
 				["A","Governor oils from plate 2"],
 				["Steel at 50%","Drag oiled hub to clear or sell"],
-				["Next blank","Queue while cutting"],
+				["Queue","Plate 4 holds two waiting blanks"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.north.sunline.line.parade.watch.inside:

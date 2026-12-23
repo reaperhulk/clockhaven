@@ -102,6 +102,83 @@ func run():
 	s.advance_offline(600)
 	assert(N.ring_complete(s))
 	assert(game.survey.recommended(s,game.survey.access(s))==2)
+	await plate_queue(s)
 	report_captures()
 	print("PASS: north goals")
 	quit()
+
+const I = preload("res://indexer.gd")
+
+func plate_queue(s):
+	s.brass = 30000000
+	s.shift(false)
+	s.governor = false
+	key(KEY_9)
+	assert(game.survey.goal(s,2,-1)[1].contains("Reuse oil"))
+	key(KEY_ENTER)
+	settle()
+	var mill = map.cutter
+	assert(mill.inside)
+	await capture("mill-start")
+	for plate in 3:
+		for pair in 3:
+			for offset in 2: assert(I.fit(s,2*pair+offset,pair))
+			assert(I.room(s)==0 and not I.fit(s,4,2))
+			s.advance_offline(240)
+			assert(I.done(s)==6*plate+2*pair+2)
+	settle()
+	assert(I.room(s)==3)
+	await capture("mill-upgrade")
+	# The first pair shares a cutter. The second pair shares an alloy.
+	for pair in [[0,1],[1,1],[4,2]]:
+		pull(mill.point(game,mill.pins[pair[0]]),mill.point(game,mill.feed[pair[1]]))
+		settle()
+	assert(I.room(s)==0 and not I.fit(s,2,0))
+	pull(Vector2(925,615),Vector2(925,615))
+	assert(s.index_cuts.size()==21)
+	var funds: float = s.brass
+	pull(Vector2(1120,620),Vector2(1120,620))
+	assert(s.index_cuts.size()==20 and is_equal_approx(s.brass,funds+I.COST[2]))
+	settle()
+	pull(mill.point(game,mill.pins[4]),mill.point(game,mill.feed[2]))
+	assert(s.index_cuts.size()==21)
+	var job := I.active(s)
+	s.shafts[4] = lerpf(job.start,job.finish,.3)
+	settle()
+	assert(game.survey.goal(s,2,-1)[0].contains("teal cup"))
+	pull(mill.point(game,mill.cups[0]),mill.point(game,mill.feed[1]))
+	settle()
+	for j in range(18,21):
+		var order: Dictionary = s.index_cuts[j]
+		assert(order.has("oiled") and is_equal_approx(order.load,.55*I.load_at(18,order.pin,order.head)))
+	var hub: Vector2 = mill.point(game,mill.feed[1])
+	pull(hub,hub)
+	assert(job.coarse)
+	for j in [19,20]:
+		var order: Dictionary = s.index_cuts[j]
+		assert(order.start==s.index_cuts[j-1].finish)
+		assert(is_equal_approx(order.finish-order.start,TAU*I.turns(18,order.pin)*I.TEETH[order.head]/32.))
+	settle()
+	await capture("mill-queue")
+	# Exercise the save format without writing to the player's slot.
+	var cfg := ConfigFile.new()
+	for field in s.SAVE_KEYS: cfg.set_value("town",field,s.get(field))
+	cfg.set_value("town","time",0.)
+	var decoded := ConfigFile.new()
+	assert(decoded.parse(cfg.encode_to_text())==OK)
+	var offline = s.get_script().new()
+	offline.restore_config(decoded,240.)
+	for step in 960: s.advance(.25)
+	assert(I.done(s)==21 and I.done(offline)==21)
+	assert(is_equal_approx(s.shafts[4],offline.shafts[4]) and is_equal_approx(s.brass,offline.brass))
+	assert(not I.cancel(s))
+	for pair in [[2,0],[3,0],[5,2]]: assert(I.fit(s,pair[0],pair[1]))
+	assert(I.room(s)==0)
+	s.advance_offline(240)
+	assert(I.done(s)==24 and I.room(s)==0)
+	assert(game.survey.goal(s,2,-1)[0].contains("press"))
+	key(KEY_9)
+	key(KEY_ENTER)
+	settle()
+	assert(map.browsing and not map.detail and not mill.inside)
+	print("PASS: three-cut carriage")

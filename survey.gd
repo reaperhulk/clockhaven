@@ -284,6 +284,30 @@ func crown_task(s) -> Array:
 		if North.ready_leaf(s,press)>=0: return ["Drag the gold pin to the teal reader","Fit a leaf by hand to speed up the Crown",9]
 	return ["Fit the Crown ring","Watch for a gold pin   •   Opens the Crown mill",9]
 
+func mill_task(s) -> Array:
+	var n := North.Index.done(s)
+	var plate := "Plate %d   •   %d / 6   •   "%[1+n/6,n%6]
+	var job := North.Index.active(s)
+	var action := "Enter, then " if opened else ""
+	if not s.couplings[4]: return [action+"1 to reconnect the mill",plate+"The shaft is disconnected"]
+	if job:
+		if North.Index.swarf(s):
+			return ["Drag steel to teal or gold",plate+"Clear 35% load or sell chips for 50k"]
+		if North.Index.ready(s,North.Index.fast_idle(job)):
+			return ["Drag a teal cup to the cutting hub",plate+"Oil cuts the load by 45%"]
+		var shift := North.required_shift(s,job.load)
+		if shift!=North.Shift.NONE: return [action+North.ACTIONS[shift],plate+"Cutting load exceeds steady torque"]
+		if North.Index.adjustable(s) and North.Index.seconds(s,job,North.Index.factor(job))<North.Index.seconds(s,job,1.):
+			return ["Tap the hub for "+("fine" if job.get("coarse",false) else "coarse")+" feed",plate+"Finish this cut sooner"]
+	var reward: String = ["Reuse oil on the same cutter","Share oil across the same alloy","Queue two blanks behind a cut","Pair presses with tables for automatic cams"][n/6]
+	if not North.Index.room(s):
+		return ["Cutting %s   •   %d%%"%[North.Index.MATERIAL[North.Index.material(n,job.pin)],int(North.Index.progress(s,job)*100)],plate+reward]
+	var cheapest: int = North.Index.COST.max()
+	for pin in 6:
+		if not North.Index.used(s,pin): cheapest = mini(cheapest,North.Index.COST[North.Index.material(n,pin)])
+	if s.brass<cheapest: return ["Save %d more brass for a blank"%ceili(cheapest-s.brass),plate+reward]
+	return ["Drag another blank to queue a cut" if job else "Drag a coloured blank to a numbered cutter",plate+reward]
+
 func goal(s,site: int,route: int) -> Array:
 	if route>=0:
 		if route==4 and s.Skybridge.can_book(s):
@@ -307,7 +331,7 @@ func goal(s,site: int,route: int) -> Array:
 	var work: String = WORK[site]
 	var next: String = PLACE[site+1]
 	if site==2:
-		if s.North.Index.done(s)<24: next = "Automatic cams"
+		if s.North.Index.done(s)<24: return mill_task(s)
 		elif not s.North.Relay.unlocked(s):
 			work = "Pair a gold press with a teal table"
 			next = "Freight relays"
