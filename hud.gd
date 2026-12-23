@@ -5300,9 +5300,9 @@ func controls_menu():
 		elif atlas:
 			control_section(670,175,"Star Atlas",[
 				["Tap a moon","Engage or release it"],
-				["Coloured ring","Moon’s destination"],
+				["Drag a moon","Follow numbered stops"],
 				["Pull the sun","Choose 1, 2, 4 or 8 turns"],
-				["Hold","Preview the landing"],
+				["Hold","See time and load"],
 				["Tap + after chart 5","Join on the final turns"],
 				["V","Inspect the gear stack"]])
 		elif arcade:
@@ -6005,7 +6005,7 @@ func controls_menu():
 			label(147,698,"Restored works keep turning and trading. Auto shifts to reduction when the route finishes.",16,MINT,false,986)
 			return
 		if atlas:
-			label(147,673,"One orbit takes 6 turns for Ember, 8 for Tide and 16 for Iris. Align all three to chart the sky.",17,WHITE,false,986)
+			label(147,673,"After chart 5, tap a short orbit and drag a longer one. The shorter moon can wait to join.",17,WHITE,false,986)
 			label(147,698,"Keys unlock after charts 3, 12 and 24. Tap a brake again between strokes to reclaim its key.",16,MINT,false,986)
 			return
 		if arcade:

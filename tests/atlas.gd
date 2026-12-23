@@ -61,6 +61,7 @@ func play(t):
 	var game = t.game
 	var s = game.state
 	var fast: bool = t.decision==1.
+	var orbit := "--orbit" in OS.get_cmdline_user_args()
 	var start: float = t.elapsed
 	t.visit(t.map.lathe.MAP.get_center())
 	t.visit(t.map.garden.LINK.get_center())
@@ -79,6 +80,7 @@ func play(t):
 	var checked := false
 	var catches := 0
 	var joins := 0
+	var worst := 0.
 	for frame in 200:
 		mesh(t)
 		if a.chart!=prior:
@@ -94,16 +96,47 @@ func play(t):
 		if fast and a.chart==17 and a.brakes:
 			for j in 2: tap(t,b.brake(j).get_center())
 			assert(E.spares(s)==2)
+		if orbit:
+			if a.chart==3 and E.gap(s,1)==3:
+				assert(not E.reachable(s,1,2) and not E.start(s,3,2,1))
+				var braked = s.simulation_copy()
+				assert(E.brake(braked,0) and E.start(braked,3,2,1))
+				braked.advance_offline(120.)
+				assert(braked.fleet.atlas.phase[0]==a.goal[0])
+				braked.couplings[4] = 0
+				assert(is_inf(E.preview(braked,2,0,1).z))
+			for j in 3:
+				for stop in 4:
+					if E.STEPS[stop]>E.gap(s,j): break
+					var pos: Vector2 = b.stop_point(game,j,stop)
+					assert(Rect2(15,95,740,607).has_point(pos),str(pos))
+					assert(b.orbit_stop(game,j,pos)==stop)
 		var max_gap := 0
 		for j in 3:
-			if E.gap(s,j) and (fast or not max_gap): max_gap = maxi(max_gap,E.gap(s,j))
+			if E.gap(s,j) and (fast or orbit or not max_gap): max_gap = maxi(max_gap,E.gap(s,j))
 		var k := 0
 		while k<3 and E.STEPS[k+1]<=max_gap: k += 1
 		var mask := 0
 		var pending := 0
+		var lead := -1
+		if orbit:
+			for j in 3:
+				if E.gap(s,j)==max_gap: lead = j
+			if a.chart==0:
+				var from: Vector2 = b.moon(game,lead)
+				t.pull(from,b.center(game))
+				assert(not E.active(s) and not b.mask and not a.strokes)
+				assert(not E.start(s,1,2,lead) and not E.start(s,1,1,1))
 		for j in 3:
 			var left := E.gap(s,j)
 			if not left: continue
+			if orbit:
+				if left<E.STEPS[k]:
+					if a.chart<5: continue
+					pending |= 1<<j
+				else: mask |= 1<<j
+				if j!=lead: tap(t,b.moon(game,j))
+				continue
 			if fast and left>E.STEPS[k] and not (left&E.STEPS[k]): continue
 			if fast and a.chart>=8 and left<E.STEPS[k]:
 				pending |= 1<<j
@@ -111,13 +144,27 @@ func play(t):
 			mask |= 1<<j
 			tap(t,b.moon(game,j))
 			if not fast: break
-		assert(b.mask==mask and mask!=0,str([a,b.mask,mask]))
+		var tapped := (mask | pending) ^ (1<<lead) if orbit else mask
+		assert(b.mask==tapped and mask!=0,str([a,b.mask,mask]))
 		t.wait_for_drive(t.decision)
 		var c: Vector2 = b.center(game)
 		var to: Vector2 = b.notch(game,k)
+		if orbit:
+			c = b.moon(game,lead)
+			to = b.stop_point(game,lead,k)
 		t.click(c,true,false)
+		if orbit:
+			assert(b.held==lead)
+			for m in range(1,7):
+				t.wait_for_drive(.1)
+				t.move_to(b.point(game,lead,E.angle(s,lead)+TAU*E.STEPS[k]*m/(7.*E.PERIOD[lead])))
+			if a.chart==0: await t.capture("first-pull")
+			assert(not E.active(s))
 		t.move_to(to)
+		if orbit and pending and not joins: await t.capture("join-preview")
 		if a.chart==14 and k==3: await t.capture("forecast")
+		var estimate := E.preview(s,mask,pending,E.STEPS[k]) if orbit else Vector3.ZERO
+		var launch: float = t.elapsed
 		t.click(to,false,false)
 		assert(E.active(s) and a.mask==mask and not b.mask)
 		assert(not E.start(s,mask,1) and not E.brake(s,0))
@@ -131,6 +178,18 @@ func play(t):
 			if pending&(1<<j): delays[j] = E.STEPS[k]-steps
 			expected = maxi(expected,steps)
 			next.append((phase[j]+steps)%E.PERIOD[j])
+		if orbit and pending:
+			assert(a.waiting==pending)
+			if not joins:
+				await t.capture("join-scheduled")
+				var cancel = s.simulation_copy()
+				var j: int = delays.keys()[0]
+				var before := E.angle(cancel,j)
+				assert(E.queue(cancel,j) and E.angle(cancel,j)==before)
+				assert(not (cancel.fleet.atlas.waiting & (1<<j)))
+				continuity(t)
+			joins += delays.size()
+			pending = 0
 		advance(t,.16)
 		if a.chart==1:
 			var pose := E.angle(s,1)
@@ -181,6 +240,8 @@ func play(t):
 			for j in delays:
 				var ticks: float = phase[j]+maxf(0.,swept-delays[j])
 				assert(absf(angle_difference(-ticks*TAU/E.PERIOD[j],b.arms[j].rotation.y))<.00001)
+		if orbit:
+			worst = maxf(worst,absf(t.elapsed-launch-estimate.z))
 		assert(pending==0 and a.waiting==0)
 		assert(not E.active(s) and a.phase==next,str([next,a]))
 		assert(absf(s.Honey.travel(s)-angle-TAU*expected)<.00001)
@@ -188,7 +249,12 @@ func play(t):
 	if fast:
 		assert(catches>=4 and joins==31)
 		assert(t.gaps.all(func(gap):return gap[0]<38.))
-	assert(absf(t.elapsed-start-(848.8 if fast else 1677.52))<20.)
+	if orbit:
+		print("Maximum ETA error ",worst)
+		assert(worst<.6)
+		assert(joins==36 and a.strokes==55 and a.turns==213)
+		assert(absf(t.elapsed-start-1047.3)<5.)
+	else: assert(absf(t.elapsed-start-(848.8 if fast else 1677.52))<20.)
 	assert(checked and a.chart==24 and not E.start(s,1,1))
 	await t.capture("charted")
 	t.key(KEY_V)

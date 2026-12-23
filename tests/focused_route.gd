@@ -2,6 +2,7 @@ extends "res://tests/industrial_route.gd"
 ## Run the campaign's actual gestures against one shipped chapter save.
 ## The opening view and the entry gesture are part of each test.
 const FOCUSED_SUITES := {
+	"atlas": preload("res://tests/atlas.gd"),
 	"apiary": preload("res://tests/apiary.gd"),
 	"arcade": preload("res://tests/arcade.gd"),
 	"skybells": preload("res://tests/skybells.gd"),
@@ -68,6 +69,7 @@ func run():
 		assert(s.Locks.open(s) and not s.Locks.count(s))
 	if section in ["gale","organ"]:
 		assert(s.Wind.open(s))
+	if section=="atlas": s.fleet.erase("atlas")
 	if section in ["apiary","arcade"]:
 		s.fleet.erase("atlas")
 		s.fleet.erase("hive")
@@ -127,11 +129,11 @@ func run():
 	if section=="rime": game.survey.visit(game,18)
 	if section=="heliograph": game.survey.visit(game,17)
 	if section=="ember": game.survey.visit(game,19)
-	if section in ["apiary","arcade","garden"]: game.survey.visit(game,8)
+	if section in ["atlas","apiary","arcade","garden"]: game.survey.visit(game,8)
 	if section=="silk": game.survey.visit(game,5)
 	if section in ["fleet","skyway"]: game.survey.visit(game,6)
 	settle()
-	decision = 4. if "--explore" in args else 1.
+	decision = 4. if "--explore" in args or (section=="atlas" and "--orbit" in args) else 1.
 	key(KEY_ESCAPE)
 	settle()
 	# Replay the prerequisite so ship roles and tower ratios match the policy.

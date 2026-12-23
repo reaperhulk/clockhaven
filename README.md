@@ -136,11 +136,15 @@ Watch the load rise at each landing. Tap a gear pair or drag it to the clutch. T
 
 The first lamp gives you a choice. Enable Auto shift to change gears at landings, add a queue slot to plan the next recipe or leave the lamp on bearings to reduce load. You can redistribute lamps for free as queue slots empty. Press V to inspect the lanterns.
 
-**Chart the sky.** After lighting twelve lanterns, open the Star Atlas. Tap a moon to engage it. Pull the central sun toward 1, 2, 4 or 8 input turns. Hold to preview the landing and release to drive the selected moons. Release between numbers to cancel. Coloured rings mark the destinations. The three arms share the same input, so one four-turn stroke can move several moons at once.
+**Chart the sky.** After lighting twelve lanterns, open the Star Atlas. Drag Ember to the orange dot. Each moon offers numbered stops along its orbit. Hold over a stop to preview the landing, estimated time and torque needed versus available at the tightest point. Release to run the stroke. The arms still need power to turn.
+
+Tap other moons first to bring them along. For independent control, tap a moon to engage it. Pull the central sun toward 1, 2, 4 or 8 input turns. Hold to preview the landing and release to drive the selected moons. Release between numbers to cancel. Coloured rings mark the destinations. The three arms share the same input, so one four-turn stroke can move several moons at once.
 
 If a moon is about to pass its target, tap it when the gold ring appears to brake there. The other arms keep going. Chart 3 earns a brake key, followed by two more at charts 12 and 24. Tap a brake between strokes to assign or reclaim a key. Each spare key reduces the load by 22%. Select Auto to shift at stops or choose the clutch gears yourself. Press V to inspect the gear stack.
 
-After chart 5, start a long stroke with just one moon. If Iris needs eight turns and Ember needs three, pull the sun to eight with Iris selected. After releasing, tap the **+** beside Ember during the first five turns. The ring counts down to the moment Ember takes up the load. They finish together. Tap Ember again during the countdown to cancel. This also lets you keep a brake key spare for a lighter load.
+After chart 5, tap a moon with a short distance left and drag another moon farther than that distance. The shorter arm waits to join so it aligns on the last turn. If you fit a brake, that arm starts immediately and stops at its target instead.
+
+You can also add a moon mid-stroke after chart 5. If Iris needs eight turns and Ember needs three, pull the sun to eight with Iris selected. After releasing, tap the **+** beside Ember during the first five turns. The ring counts down to the moment Ember takes up the load. They finish together. Tap Ember again during the countdown to cancel. This also lets you keep a brake key spare for a lighter load.
 
 **Thaw Frostmere.** After chart 24, follow the Atlas link or press J in Northreach. Start at the outlined mill on the south edge. Tap to heat it alone or drag across neighboring works and release to heat them in sequence. Retrace a step to undo it. While a route runs, draw the next one from the edge of the thawed or heating area. Tap Q1 to cancel that queue. When a seam appears, drag from the warming work to the teal stop to split the ice. Between routes, use Atlas keys for longer routes or insulation. Spare keys reduce the torque you need. Press V for a side view and F1 for help.
 

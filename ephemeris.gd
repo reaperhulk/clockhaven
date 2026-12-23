@@ -120,16 +120,65 @@ static func plan(s):
 	next_stop(s)
 	s.Honey.tune(s)
 
-static func start(s,mask: int,stroke: int) -> bool:
+# Offer only stops that keep every selected moon short of or on its
+# target. After chart five, an unbraked shorter arm can engage late.
+static func reachable(s,mask: int,stroke: int) -> bool:
+	if count(s)>=5: return true
+	for j in 3:
+		if mask & (1<<j) and not (s.fleet.atlas.brakes & (1<<j)) and gap(s,j)<stroke: return false
+	return true
+
+# On an orbit pull the lead moon must run for the entire stroke.
+# A tapped shorter arm can coast first, then engage on a whole turn.
+static func late_mask(s,mask: int,stroke: int) -> int:
+	var late := 0
+	for j in 3:
+		var bit := 1<<j
+		if mask & bit and not (s.fleet.atlas.brakes & bit) and can_join(s,j,mask ^ bit,stroke):
+			late |= bit
+	return late
+
+# Estimate steady-state travel across each clutch change. Return the
+# tightest load / capacity pair and total seconds, or INF on a stall.
+static func preview(s,engaged: int,late: int,stroke: int) -> Vector3:
+	if not s.couplings[4]: return Vector3(0.,0.,INF)
+	var last := -1
+	var seconds := 0.
+	var result := Vector3(0.,INF,0.)
+	for turn in stroke:
+		for j in 3:
+			var bit := 1<<j
+			if late & bit and turn==stroke-gap(s,j): engaged |= bit
+			if s.fleet.atlas.brakes & bit and turn==gap(s,j): engaged &= ~bit
+		if not engaged: break
+		if engaged!=last:
+			last = engaged
+			var load := effort(s,engaged)
+			var k: int = s.Honey.best_gear(s,load) if s.Honey.shifting(s) else s.Honey.gear(s)
+			var f: Vector3 = s.Honey.forecast(s,k,load)
+			if f.z<=0.: return Vector3(f.x,f.y,INF)
+			if f.y-f.x<result.y-result.x:
+				result.x = f.x
+				result.y = f.y
+			seconds = 60./f.z
+		result.z += seconds
+	return result
+
+static func start(s,mask: int,stroke: int,lead := -1) -> bool:
 	if not open(s) or active(s) or s.Honey.pending(s) or count(s)>=SKY.size(): return false
 	if mask not in range(1,8) or stroke not in STEPS: return false
 	init(s)
 	for j in 3:
 		if mask&(1<<j) and not gap(s,j): return false
 	var a: Dictionary = s.fleet.atlas
-	a.mask = mask
+	var late := 0
+	if lead!=-1:
+		if lead not in range(3) or not (mask & (1<<lead)) or gap(s,lead)<stroke: return false
+		if not reachable(s,mask,stroke): return false
+		late = late_mask(s,mask,stroke)
+	a.mask = mask ^ late
 	a.manual = 0
-	a.waiting = 0
+	a.waiting = late
 	a.stroke = stroke
 	a.remaining = stroke
 	a.strokes += 1

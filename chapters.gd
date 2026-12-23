@@ -5,7 +5,7 @@ const STARTS := [
 	[1,"north","16m","Drag the Sun to Dawn Gate and light the beacon."],
 	[2,"indexing","31m","Drag a coloured blank to a gear to cut the first cam plate."],
 	[4,"glass","53m","Drag a saved score to a teal socket to fire the first ring."],
-	[12,"atlas","1h 30m","Select a moon and pull the sun to align your first chart."],
+	[12,"atlas","1h 30m","Drag Ember to the orange dot to chart your first star."],
 	[16,"delta","2h 29m","Drag from the teal inlet to a site, then fit a gear pair."],
 	[21,"orchard","4h 08m","Match a tree to its climate and drag it to a gold socket."],
 	[24,"rain","6h 10m","Fit gears between the pumps and water the first beds."],

@@ -162,7 +162,7 @@ const WORK := [
 	"Drag a spool to a dock", "Fit wheels to raise the next span",
 	"Match the dial’s petals and throw", "Connect a numbered pump to a bed",
 	"Trace a flight through the marked flowers", "Match the flower counts on each cell",
-	"Select a moon and pull the sun", "Start at the outlined mill and route heat",
+	"Drag a moon to a numbered stop", "Start at the outlined mill and route heat",
 	"Fit the gear pairs to the tower", "Drag a stop to a lit instrument wheel",
 	"Route the inlet to a site and fit a pair", "Fit glass to the matching port",
 	"Turn mirrors to aim the beam", "Balance the crane and raise a load",

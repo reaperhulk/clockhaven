@@ -2,6 +2,12 @@
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
+## Star Atlas
+
+Start at the Star Atlas chapter. Can you chart the first star without opening Controls? Try a shared stroke on chart three. What do you expect the two torque numbers to mean?
+
+On chart six, tap Ember and drag Iris to four. When does Ember move? Try again with a brake assigned to Ember. Did the preview explain the difference well enough to decide where to put the key?
+
 ## Lantern Arcade
 
 1. Light the first lamp. Can you tell what it unlocked and how to use it? Try to queue another recipe while the bee is flying.

@@ -478,7 +478,19 @@ The Arcade’s rear row drives three idlers and a 12-tooth pinion. Its 48-tooth 
 
 Add 1.5 N·m of shared drag to the engaged loads. Each spare key takes 22 percentage points off that total. The Apiary clutch then trades speed for torque. An assigned key releases one arm precisely at its target. The alternative is a manual catch in the last 1.35 input turns before crossing a target. The drive recalculates the load and automatic gearing at the actual disengagement angle. A stroke ends early if its last arm releases.
 
-The fast route engages several moons together, makes twelve manual catches and fits brakes after charts seven and sixteen. It uses 55 strokes and 213 input turns. The exploratory route keeps its keys on counterweights and advances one moon at a time in 122 strokes and 368 turns. Their Atlas times are 17:19 and 27:58. These runs cover two strategies with different decision delays. They do not establish that one allocation is always faster.
+In a direct orbit pull, the lead moon can travel 1, 2, 4 or 8 turns up to its target. Selected shorter arms limit the available stops until a brake or a timed join can protect them. After chart five an unbraked arm needing fewer turns waits to engage. For example, a two-turn moon joins a four-turn pull after two turns. A fitted brake instead carries the arm for the first two turns. An unselected arm can still join mid-stroke. The sun control allows overshoot and manual catches.
+
+The preview recalculates the gear ratio and reflected load at each scheduled engagement and brake. It displays the smallest torque margin as a required/available pair. Estimated time assumes steady speed between changes and no further intervention.
+
+Run `godot --headless --script tests/focused_route.gd -- atlas` with the following options. Times include navigating from the chapter fixture. The direct route allows another 0.6 seconds for each drag.
+
+| Strategy | Options | Decision | Strokes | Turns | Time |
+| --- | --- | --- | ---: | ---: | ---: |
+| Single moon, spare keys | `--explore` | 4 s | 122 | 368 | 27:58 |
+| Direct pulls, 36 scheduled joins | `--explore --orbit` | 4 s | 55 | 213 | 17:27 |
+| Sun, brakes, 31 mid-stroke joins and five catches | Default | 1 s | 55 | 213 | 14:09 |
+
+These focused runs use the same starting equipment. The cumulative campaign table above records historical playthroughs.
 
 ## Frostmere
 
