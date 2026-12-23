@@ -26,6 +26,11 @@ var coils := []
 var rig := {}
 var reached := false
 var pulling := false
+var inward := false
+var pull_start := Vector2.ZERO
+var pickup := {}
+var hub_drop := false
+var pin_drop := false
 var fittings := []
 var stock := {}
 var inside := false
@@ -341,6 +346,20 @@ func sweep_stays(s,p: Vector2):
 				held = 3+i
 	previous = p
 
+# Snapshot the loose ends on pickup. A part that lands during an
+# inward pull must never train a different part or spend more silk.
+func follow_ship(game,p: Vector2):
+	var i := held-3
+	var hub := handle(game,0)
+	var pin := spring(game,i)
+	var center := hub.distance_to(p)
+	var offset := pin.distance_to(p)
+	var moved := p.distance_to(pull_start)>=12.
+	hub_drop = moved and center<=30. and center<=offset
+	pin_drop = moved and offset<=27. and not hub_drop
+	if hub_drop and rig.size()!=pickup.size(): rig = pickup.duplicate()
+	elif not hub_drop and rig.size()>1: rig = {i:pickup[i]}
+
 func trace(game,p: Vector2):
 	if held in [0,1]:
 		var dock := hit(game,p)
@@ -357,6 +376,9 @@ func trace(game,p: Vector2):
 				stage_at_pickup = A.count(game.state,dock)
 		return
 	if held not in [3,4,5]: return
+	if inward:
+		follow_ship(game,p)
+		return
 	var s = game.state
 	if not A.valid_run(s,rig): return
 	if pulling:
@@ -376,6 +398,7 @@ func trace(game,p: Vector2):
 func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	threaded = -1
+	inward = false
 	through_row = false
 	previous = p
 	pulling = false
@@ -404,10 +427,20 @@ func press(game,p: Vector2) -> bool:
 			rig = {i:A.count(game.state,i)}
 			reached = false
 	if held in [-1,6] and handle(game,grip).distance_to(p)<32: held = 2
+	if held==-1 and id>=0 and p.x<784 and A.can_tie(game.state,id):
+		held = 3+id
+		inward = true
+		pull_start = p
+		pickup.clear()
+		for i in 3:
+			if A.can_tie(game.state,i): pickup[i] = A.count(game.state,i)
+		rig = {id:pickup[id]}
+		follow_ship(game,p)
 	return true
 
 func release(game,p: Vector2):
 	var s = game.state
+	if inward and held in [3,4,5]: follow_ship(game,p)
 	if pulling and held in [3,4,5] and A.valid_run(s,rig): sweep_stays(s,p)
 	var from := held
 	held = -1
@@ -423,7 +456,9 @@ func release(game,p: Vector2):
 	elif from>=3:
 		var i := from-3
 		var landed := pull_stop(i).has_point(p) if pulling else hit(game,p)==i
+		if inward: landed = hub_drop or pin_drop
 		if landed: ok = A.tie_all(s,rig)
+		inward = false
 		pulling = false
 		rig.clear()
 	elif from==2:
@@ -507,6 +542,7 @@ func overlay(h) -> Array:
 	var map = game.north
 	var s = game.state
 	if overlook: return ["Silk fleet   •   %d / 12 parts"%A.total(s),"Click the fleet or press V to return to the gearbox"]
+	if inward and held in [3,4,5]: follow_ship(game,map.pointer)
 	update_times(s,game)
 	var arrivals := times.arrivals if times else Vector3.ZERO
 	var assisted := times.assisted if times else Vector3.ZERO
@@ -567,11 +603,18 @@ func overlay(h) -> Array:
 			if tying and held!=3+i: more = true
 			var eye := spring(game,i)
 			if held<0 and eye.distance_to(p)>65.:
-				map.arrow(h,eye.move_toward(p,18),p.move_toward(eye,30),h.MINT,false)
+				var start := p.move_toward(eye,28)
+				var end := eye.move_toward(p,22)
+				map.arrow(h,start,end,h.MINT,false)
+				var dot := start.lerp(end,fmod(Time.get_ticks_msec()/1300.,1.))
+				h.draw_circle(dot,4,h.MINT)
 			h.draw_circle(eye,14,ink)
 			h.ring(eye,15,h.MINT)
 			h.label(eye.x-16,eye.y+6,str(i+1),16,h.MINT,true,32)
-			if held==3+i: h.ring(p,30,h.GOLD if (latched if sliding else want==i) else h.MINT)
+			if held==3+i and inward:
+				h.ring(eye,23,h.GOLD if pin_drop else h.MINT)
+				h.ring(p,30,h.MINT)
+			elif held==3+i: h.ring(p,30,h.GOLD if (latched if sliding else want==i) else h.MINT)
 			elif tying: h.ring(eye,20,h.GOLD)
 		if active: h.draw_arc(p,24,-PI/2,TAU*A.fraction(s,i)-PI/2,48,h.MINT,4,true)
 		if held in [0,1] and (not active or A.can_stage(s,i)): h.ring(p,29,h.MINT if i==want else h.GOLD)
@@ -660,7 +703,23 @@ func overlay(h) -> Array:
 		h.ring(p,21,tint)
 		h.panel(p.x-27,p.y+24,54,23,ink,h.EDGE,9)
 		h.label(p.x-27,p.y+41,label,13,tint,true,54)
-	if held in range(6) and (not sliding or A.valid_run(s,rig)):
+	if held<0 and loose>1:
+		var pulse := fmod(Time.get_ticks_msec()/1300.,1.)
+		h.ring(handle(game,0),roundi(33-9*pulse),h.GOLD)
+	if inward and tying:
+		var hub := handle(game,0)
+		var origin := socket(game,held-3)
+		var dest: Vector2 = map.pointer
+		if hub_drop: dest = hub
+		elif pin_drop: dest = spring(game,held-3)
+		if dest.distance_to(origin)>56.:
+			map.arrow(h,origin.move_toward(dest,26),dest.move_toward(origin,27 if hub_drop or pin_drop else 12),h.GOLD if hub_drop else h.MINT,false)
+		var valid := A.valid_run(s,pickup)
+		var shade: Color = h.GOLD if valid else h.CORAL
+		h.draw_circle(hub,26,shade if hub_drop else ink)
+		h.ring(hub,27,shade)
+		h.label(hub.x-24,hub.y+6,"×%d"%pickup.size() if valid else "×",19,ink if hub_drop else shade,true,48)
+	elif held in range(6) and (not sliding or A.valid_run(s,rig)):
 		var source: Vector2 = spring(game,held-3) if held>=3 else (from if held==2 else spool(held).get_center())
 		var end: Vector2 = map.pointer
 		if sliding or (tying and want==held-3):
@@ -732,6 +791,12 @@ func overlay(h) -> Array:
 		if not A.valid_run(s,rig):
 			title = "Part finished   •   Release and start a new line"
 			help = ""
+		elif inward:
+			help = "Pull to the matching pin for one spring or the gold hub for all"
+			if pickup.size()==1 and (hub_drop or pin_drop): help = "Release to train this crew   •   The spring carries 70% of the load"
+			elif hub_drop: help = "Release to tie %d springs   •   Each carries 70%% of its load"%rig.size()
+			elif pin_drop: help = "Release for dock %d   •   Keep pulling to the gold hub for all"%(held-2)
+			elif pickup.size()==1: help = "Pull to the matching pin or the gold hub   •   Release to tie"
 		elif sliding:
 			help = "Pull left to Dock %d   •   Release outside it to cancel"%(held-2)
 			if latched:
@@ -785,29 +850,27 @@ func overlay(h) -> Array:
 			if s.Skyway.trial(s)>=0:
 				help = "Skyway trial fitted   •   Tap the wheel after the last beacon lands"
 				if s.Skyway.trial_tow(s): help = "Fleet tow planned   •   Launch from Skyway after landing"
-		for i in 3:
-			if A.can_tie(s,i): help = "Pull Tie left across a row or drag a teal pin to its dock"
 		if times and loose and assisted.is_finite():
 			var current_eta := "All docks "+fleet_eta(arrivals) if arrivals.is_finite() else "Stalled"
 			title = "%s   •   With springs %s   •   %.1f rpm"%[current_eta,fleet_eta(assisted),rpm*A.ratio(s)]
 		if loose>1:
-			help = "Pull Tie left, then sweep across the other dock numbers"
 			if times and arrivals.is_finite() and assisted.is_finite():
 				var saved := arrivals[arrivals.max_axis_index()]-assisted[assisted.max_axis_index()]
 				if saved>=1.:
 					title = "Tie %d docks   •   Save ~%d s   •   Last arrival %s → %s"%[loose,roundi(saved),fleet_eta(arrivals),fleet_eta(assisted)]
 		if s.North.required_shift(s,s.North.cam_load(s))!=s.North.Shift.NONE:
 			help = "Overloaded   •   Drag the gold clutch to Sun" if fast else "Press X for Torque and 1 for Reduction"
-		if not arrivals.is_finite() and assisted.is_finite():
-			help = "Pull Tie left across each row to restart"
 	if not unlocked and loose==1 and held<0 and arrivals.is_finite():
 		for dock in 3:
 			if A.can_tie(s,dock):
 				title = "Train dock %d to unlock Auto"%(dock+1)
-				help = "Pull Tie left along row %d   •   Auto ties future lifts at this dock"%(dock+1)
 	elif teach and held<0 and loose==0 and arrivals.is_finite():
 		title = "Auto unlocked   •   %d / 3 crews trained"%trained
 		help = "Drag the gold clutch to Auto   •   Trained crews will tie their own springs"
+	if held<0 and loose>0 and (arrivals.is_finite() or assisted.is_finite()):
+		help = "Pull a ship inward to its matching pin to tie a spring"
+		if loose>1: help = "Pull a ship to the gold center ring to tie all %d springs"%loose
+		elif not unlocked: help = "Pull the ship to its matching pin   •   Train the crew to unlock Auto"
 	if held in [0,1] and want>=0 and not routing and loaded[want]>=0:
 		var n: int = loaded[want]
 		if n!=A.count(s,want):

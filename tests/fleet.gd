@@ -367,6 +367,73 @@ func pull_stay(t,i: int):
 	assert(s.fleet.tie_start[i]==at and A.angles(s)==initial)
 
 # Recover after discovering Auto with three landed parts but no crew.
+func pull_hub(t,stage: int):
+	var g = t.game
+	var s = g.state
+	var y = t.map.yard
+	var released: float = t.released
+	var gestures: int = t.gaps.size()
+	var center: Vector2 = y.handle(g,0)
+	var loose := {0:stage,1:stage,2:stage}
+	assert(g.survey.goal(s,6,-1)[0]=="Pull a ship to the center")
+	assert(A.valid_run(s,loose))
+	for i in 3:
+		var start: Vector2 = y.socket(g,i)
+		var eye: Vector2 = y.spring(g,i)
+		var trial = s.simulation_copy()
+		g.state = trial
+		t.pull(start,start)
+		t.pull(start,y.spring(g,(i+1)%3))
+		t.pull(start,Vector2(742,410))
+		assert(A.valid_run(trial,loose))
+		t.click(start,true,false)
+		assert(y.held==3+i and y.inward)
+		t.move_to(center)
+		assert(y.hub_drop and y.rig==loose)
+		t.move_to(eye)
+		assert(y.pin_drop and y.rig=={i:stage})
+		if i==0: await capture(t,"hub-single")
+		t.click(eye,false,false)
+		assert(A.trained(trial,i) and not A.can_tie(trial,i))
+		for other in 3:
+			if other!=i: assert(A.can_tie(trial,other))
+		g.state = s
+	var late = s.simulation_copy()
+	g.state = late
+	t.click(y.socket(g,2),true,false)
+	t.move_to(center)
+	late.shafts[4] = A.limit(late)+.0001
+	assert(not A.valid_run(late,loose))
+	t.click(center,false,false)
+	assert(late.fleet.stays==s.fleet.stays)
+	g.state = s
+	t.released = released
+	t.gaps.resize(gestures)
+	y.sync(t.map,s)
+	await capture(t,"hub-offer")
+	t.wait_for_drive(t.decision)
+	var start: Vector2 = y.socket(g,2)
+	t.click(start,true,false)
+	assert(y.inward)
+	for j in 12:
+		t.wait_for_drive(.06)
+		t.move_to(start.lerp(center,(j+1)/12.))
+		if j==3: await capture(t,"hub-pull")
+	assert(y.hub_drop and y.rig==loose and A.valid_run(s,loose))
+	var before := A.arrivals(s)
+	var after := A.arrivals(s,loose)
+	if audit: check_arrivals(s,loose)
+	await capture(t,"hub-preview")
+	var angle := A.angles(s)
+	var funds: float = s.brass
+	t.click(center,false,false)
+	assert(A.angles(s)==angle and funds==s.brass and not y.inward)
+	assert(A.arrivals(s).is_equal_approx(after))
+	for i in 3: assert(A.trained(s,i) and not A.can_tie(s,i))
+	assert(is_equal_approx(A.weight(s),.9*A.WEIGHT[stage]))
+	print("Hub pull | ",stage," | remaining ",before[before.max_axis_index()]," -> ",after[after.max_axis_index()])
+	await capture(t,"hub-trained")
+
 # Use the stationary grips on the first simultaneous untrained lifts.
 func sweep_stays(t):
 	var s = t.game.state
@@ -557,6 +624,8 @@ func play(t):
 	var fast: bool = t.decision==1.
 	var thread := not fast and "--fleet-thread" in OS.get_cmdline_user_args()
 	var sweep := "--fleet-sweep" in OS.get_cmdline_user_args()
+	var hub := "--fleet-hub" in OS.get_cmdline_user_args()
+	var rescue := "--fleet-rescue" in OS.get_cmdline_user_args()
 	var early := "--first-tie" in OS.get_cmdline_user_args()
 	var grips := early or "--fleet-grips" in OS.get_cmdline_user_args()
 	var learn := grips or "--fleet-crew" in OS.get_cmdline_user_args()
@@ -567,7 +636,7 @@ func play(t):
 		probe.mesh(drive,g,32,32)
 		drive = g
 	for n in 4:
-		if not early and (fast or learn or sweep or "--fleet-auto" in OS.get_cmdline_user_args()) and n==1:
+		if not early and (fast or learn or sweep or hub or rescue or "--fleet-auto" in OS.get_cmdline_user_args()) and n==1:
 			shift(t,2)
 			await capture(t,"fleet-crew")
 		if n==1 and "--fleet-queue" in OS.get_cmdline_user_args():
@@ -621,6 +690,10 @@ func play(t):
 			assert(not A.fit(s,i,1-role))
 			assert(is_equal_approx(A.load_at(s)*1.,A.weight(s)*A.ratio(s)))
 		if sweep and n==1: await sweep_stays(t)
+		if hub and n==0: await pull_hub(t,n)
+		if rescue and n==3:
+			t.wait_for_drive(16.)
+			await pull_hub(t,n)
 		print("Fleet ",A.STAGES[n]," | ",snappedf(t.crown+t.elapsed,.1)," | ",A.weight(s)," Nm")
 		if n==2:
 			var copy = s.simulation_copy()
@@ -677,7 +750,7 @@ func play(t):
 				assert(is_equal_approx(y.coils[i].scale.z,y.TRAVEL))
 		var wait_start: float = t.elapsed
 		for frame in 2000:
-			if n==3 and sweep and "--trial-tow" in OS.get_cmdline_user_args() and s.Skyway.trial(s)<0 and s.Skyway.accessible(s):
+			if n==3 and (sweep or rescue) and "--trial-tow" in OS.get_cmdline_user_args() and s.Skyway.trial(s)<0 and s.Skyway.accessible(s):
 				await try_landing(t,true)
 			if n==3 and fast and s.Skyway.trial(s)<0 and s.Skyway.beacon_progress(s)>=.5 and "--no-trial" not in OS.get_cmdline_user_args():
 				await try_landing(t)

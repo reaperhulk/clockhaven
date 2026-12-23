@@ -236,10 +236,15 @@ func goal(s,site: int,route: int) -> Array:
 			for dock in 3:
 				if s.Air.trained(s,dock) and s.Air.count(s,dock)<4:
 					return ["Drag the gold clutch to Auto","Trained docks will tie their own springs"]
+		var loose := 0
+		for dock in 3:
+			if s.Air.can_tie(s,dock): loose += 1
+		if loose>1:
+			return ["Pull a ship to the center","Tie %d springs and unlock Auto"%loose if not s.Air.auto_unlocked(s) else "Tie %d springs and train their crews"%loose]
 		for dock in 3:
 			if s.Air.can_tie(s,dock):
 				var reward := "Take 70% off this load and unlock Auto" if not s.Air.auto_unlocked(s) else "Teach this crew to carry 70% of future loads in Auto"
-				return ["Pull Tie left across row %d"%(dock+1),reward]
+				return ["Pull ship %d to its matching pin"%(dock+1),reward]
 		for dock in 3:
 			if s.Air.can_stage(s,dock):
 				return ["Drag silk to moving dock %d"%(dock+1),"Queue the next part while this one rises"]

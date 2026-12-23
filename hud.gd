@@ -5349,7 +5349,7 @@ func controls_menu():
 			control_section(670,175,"Silk fleet",[
 				["Auto + silk","Queue on a trained lift"],
 				["Spool → dock → pin","Fit and tie in one drag"],
-				["Teal pin → dock","Match the ship or row"],
+				["Ship → center","Tie every loose spring"],
 				["Beacon at 35%","Try Skyway gears for free"],
 				["Finished ship","Change its role for free"],
 				["V","Toggle the side view"]])
@@ -6029,7 +6029,7 @@ func controls_menu():
 			label(147,698,"Trace all three beacons to teach the harness, even at the top. Three trained spring crews already know it.",16,MINT,false,986)
 			return
 		if fleet:
-			label(147,673,"Pull Tie left to the dock number or drag a teal pin to the dock. Its crew learns to carry 70% of the load.",17,WHITE,false,986)
+			label(147,673,"Pull a ship to its matching pin for one spring, or to the center for all. Each carries 70% of its load.",17,WHITE,false,986)
 			label(147,698,"A dot marks each trained dock. Shift to Auto to tie its spring on this lift and future lifts.",16,MINT,false,986)
 			return
 		if silk:
