@@ -4,6 +4,7 @@ uniform vec3 first : source_color;
 uniform vec3 second : source_color;
 uniform vec3 third : source_color;
 uniform float woven = 0.0;
+uniform bool linked = false;
 uniform float stitches = 0.0;
 uniform float selvedge = 0.0;
 uniform bool tricolour = false;
@@ -16,7 +17,12 @@ void vertex() {
 void fragment() {
 	vec2 p = coord;
 	float row = p.y*3.;
-	if (row > woven) { discard; }
+	// Two tension tapes span the open warp between the reeds. Their
+	// centre lines follow the sixth warp thread on each side. The reeds
+	// cover the cut ends as they advance, even when one side is braked.
+	float tape = abs(abs(p.x-.5)-1.02/2.584);
+	float pixel = max(.001, fwidth(p.x));
+	if (row > woven && (!linked || tape>.037)) { discard; }
 	vec3 yarn = row<1. ? first : (row<2. ? second : third);
 	// A mirrored jacquard repeat with a gold selvedge.
 	vec2 q = abs(vec2(p.x-.5, p.y-1.)) * vec2(2.,1.);
@@ -86,6 +92,15 @@ void fragment() {
 		base = mix(base,vec3(.007,.052,.105),seal);
 		wire = mix(wire,gold,seal);
 		filigree *= 1.-seal;
+	}
+	if (linked && row > woven) {
+		float core = 1.-smoothstep(.020,.020+min(pixel,.015),tape);
+		float chevron = abs(fract(p.y*5.+tape*8.)-.5);
+		float braid = 1.-smoothstep(.055,.13+aa,chevron);
+		vec3 silk = selvedge>1.5 ? vec3(1.,.39,.045) : vec3(.008,.81,.69);
+		base = mix(vec3(.006,.05,.11),silk,core);
+		wire = max(smoothstep(.027,.034,tape),braid*(1.-distant));
+		filigree = 0.;
 	}
 	float metal = mix(max(.32*filigree,wire),.17,distant);
 	ALBEDO = mix(base,vec3(.98,.65,.23),metal);

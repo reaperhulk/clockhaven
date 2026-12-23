@@ -1735,7 +1735,7 @@ func simulation_copy():
 	return trial
 
 const WATCH_NORTH := -3
-const WATCH_FREIGHT := -4
+const WATCH_SHAFT := -4
 const WATCH_DOCK := -5
 const WATCH_CHORD := -6
 const WATCH_PRISM := -7
@@ -1856,6 +1856,22 @@ func advance_to_dock() -> float:
 	_integrate(28800.,WATCH_DOCK,quote)
 	return quote.seconds
 
+# Both bobbins start with the same yarn. The slower one reaches the
+# tensioner last, before either clutch can run out of its first band.
+func loom_link_seconds(dye: int,plain := false) -> float:
+	if not Weave.open(self) or Weave.count(self)>=6 or not couplings[4] or not fleet.has("weaving"): return INF
+	if Weave.spool(self,0) or Weave.spool(self,1): return INF
+	var trial = simulation_copy()
+	if plain: trial.fleet.orchard.erase("silk")
+	if not Weave.sweep(trial,dye): return INF
+	var n := Weave.count(trial)
+	var slow := minf(Weave.gain(trial,n,0),Weave.gain(trial,n,1))
+	var arc := Weave.end(trial,0,1)*Weave.link_at(n)/slow
+	var quote := StageQuote.new()
+	quote.shaft_target = trial.shafts[4]+arc/Honey.ratio(Honey.gear(trial))
+	trial._integrate(28800.,WATCH_SHAFT,quote)
+	return quote.seconds
+
 # Forecast on a copy so a future governor shift never changes the live train.
 func freight_seconds(i: int, back := false) -> float:
 	if not freight.has(i) or (back and not freight[i].has("back")): return INF
@@ -1863,7 +1879,7 @@ func freight_seconds(i: int, back := false) -> float:
 	if not couplings[4]: return INF
 	var quote := StageQuote.new()
 	quote.shaft_target = freight[i].back.arrival if back else freight[i].arrival
-	simulation_copy()._integrate(28800.,WATCH_FREIGHT,quote)
+	simulation_copy()._integrate(28800.,WATCH_SHAFT,quote)
 	return quote.seconds
 
 
@@ -1967,7 +1983,7 @@ func lift_quote(site: int, weighted: bool) -> StageQuote:
 				var shipment = simulation_copy()
 				var trip := StageQuote.new()
 				trip.shaft_target = freight[source].arrival
-				shipment._integrate(28800.,WATCH_FREIGHT,trip)
+				shipment._integrate(28800.,WATCH_SHAFT,trip)
 				if trip.seconds<quote.ready:
 					# The shaft event solver stops within 1e-8 of the dock.
 					shipment.shafts[4] = trip.shaft_target
@@ -2649,7 +2665,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				cam_stop = minf(cam_stop,Beacons.limit(self))
 			if round_stop>0: cam_stop = minf(cam_stop,round_stop)
 			limit = (cam_stop-shafts[4])/gearing(couplings[4])
-		if watch==WATCH_FREIGHT:
+		if watch==WATCH_SHAFT:
 			limit = minf(limit,(estimate.shaft_target-shafts[4])/gearing(couplings[4]))
 		if couplings[4]:
 			# Split at the last tool turn so a new die affects only
@@ -2807,7 +2823,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		if watch==WATCH_LOCK: reached = Locks.count(self)>estimate.parts
 		if watch==WATCH_DOCK: reached = Air.total(self)>estimate.parts
 		if watch==WATCH_CHORD: reached = Organ.count(self)>estimate.parts or not Organ.active(self)
-		if watch==WATCH_FREIGHT: reached = shafts[4]>=estimate.shaft_target-1e-8
+		if watch==WATCH_SHAFT: reached = shafts[4]>=estimate.shaft_target-1e-8
 		for id in jobs.keys():
 			jobs[id].left -= angle*local_ratio(id)
 			var change := change_cam(id)

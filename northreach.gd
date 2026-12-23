@@ -1604,6 +1604,7 @@ func tick(game, delta: float):
 		dial.heard = n
 	else: dial.heard = -1
 	if loom.inside:
+		loom.compare(game.state,delta)
 		if loom.focus!=loom.bay(game.state): view_loom(game,loom.wide)
 		var n: int = game.state.Weave.count(game.state)
 		if loom.heard>=0 and n>loom.heard: game.play_sound(game.BELL,-8.)

@@ -22,6 +22,7 @@ func check(t):
 			prev = unit.gear
 			var u := 3. if n<W.count(s) else (W.progress(s,j) if n==W.count(s) else 0.)
 			assert(unit.bar.position.distance_to(unit.start+unit.path*u/3.)<.00001)
+			if u>0: assert(unit.cloth.material_override.get_shader_parameter("linked")==bool(s.fleet.weaving.joined & (1<<n)))
 			if u>0: assert(is_equal_approx(unit.cloth.material_override.get_shader_parameter("woven"),u))
 			var other = b.stations[n*2+1-j]
 			assert(unit.bar.position.distance_to(other.bar.position)>.15)
@@ -135,17 +136,24 @@ func forecasts(s):
 			if gear<3: test.Honey.shift(test,gear)
 			var before: float = test.brass
 			var f := W.sweep_preview(test,k)
+			var seconds: float = test.loom_link_seconds(k)
+			assert(is_finite(seconds)==(f.z>0.))
 			assert(W.sweep(test,k)==(f.z>0.))
 			if f.z>0.:
 				assert(W.matching(test) and not W.sweep(test,k))
 				check_forecast(test,0,f)
 				assert(is_equal_approx(before-test.brass,2*W.PRICE[k]))
+				assert(test.loom_link_seconds((k+1)%3)==INF)
+				test.advance_offline(seconds-.05)
+				assert(not W.ready(test))
+				test.advance(.1)
+				assert(W.ready(test))
 				paired += 1
 			else: assert(test.brass==before and not W.active(test))
 	assert(paired>0)
 	var off = s.simulation_copy()
 	off.couplings[4] = 0
-	assert(not W.sweep(off,0))
+	assert(not W.sweep(off,0) and off.loom_link_seconds(0)==INF)
 	var stop := W.preview(off,0,0)
 	assert(stop.y==0. and stop.z==0. and W.thread(off,0,0))
 	assert(W.rpm(off,0)==0. and stalled>0 and checked==96)
@@ -175,6 +183,7 @@ func play(t):
 	poor.brass = 0.
 	assert(not W.thread(poor,0,0) and not W.brake(s,0))
 	poor.brass = W.PRICE[0]*2-1
+	assert(poor.loom_link_seconds(0)==INF)
 	assert(not W.sweep(poor,0) and not W.spool(poor,0) and not W.spool(poor,1))
 	var sweeping := "--sweep" in OS.get_cmdline_user_args()
 	var sweeps := 0

@@ -40,6 +40,8 @@ In Orchard row 7, try Twist on a citron and Wax on a fir. Swap the finishes and 
 
 ## Starloom in Northreach
 
+Before touching the loom, which yarn would let you link first? What does the time mean and how much of it did the Orchard save? Try starting without reading the guide. What tells you when to drag again?
+
 Start with Dawn. Pause over one bobbin and then the other without releasing. How much would each drop cost? Try cancelling, then thread both in one pass. Can you tell what matching does and what linking the teal rings will unlock?
 
 1. Try to earn a pattern on the first tapestry. Can you find three free matches without using the yarn cards? When the cloth finishes, where would you pick up its pattern?

@@ -34,6 +34,57 @@ var mounts := []
 var notice := ""
 var until := 0
 
+# Compare first-band sweeps only. A partly filled loom has independent
+# clutch phases and may need a different yarn on each side.
+class Links:
+	var identity: Array
+	var times := {}
+	var savings := {}
+	var best := -1
+	func forecast(trial):
+		var finishes := O.dyes(trial,W.count(trial))
+		for dye in 3:
+			var seconds: float = trial.loom_link_seconds(dye)
+			if not is_finite(seconds): continue
+			times[dye] = seconds
+			if best<0 or seconds<times[best]: best = dye
+			if dye==finishes.x or dye==finishes.y:
+				var plain: float = trial.loom_link_seconds(dye,true)
+				savings[dye] = plain-seconds
+
+var request := -1
+var pending: Links
+var links: Links
+var identity := []
+var refresh := 0.
+
+func finish_request():
+	if request<0: return
+	WorkerThreadPool.wait_for_task_completion(request)
+	request = -1
+	if pending.identity==identity: links = pending
+	pending = null
+
+func compare(s,dt: float):
+	if request>=0 and WorkerThreadPool.is_task_completed(request): finish_request()
+	var n := W.count(s)
+	if wide or n>=6 or not s.couplings[4] or not W.can_sweep(s,0) or W.spool(s,0) or W.card_available(s):
+		identity = []
+		links = null
+		return
+	var current := [n,O.dyes(s,n),s.drive,s.governor,s.couplings[4],s.Honey.gear(s),s.Honey.shifting(s),
+		s.reserve>0.,s.queued_winds,s.brass>=2*W.PRICE[0],s.brass>=2*W.PRICE[1],s.brass>=2*W.PRICE[2]]
+	if current!=identity:
+		identity = current
+		links = null
+		refresh = 0.
+	refresh -= dt
+	if request>=0 or refresh>0.: return
+	refresh = .5
+	pending = Links.new()
+	pending.identity = current
+	request = WorkerThreadPool.add_task(pending.forecast.bind(s.simulation_copy()),false,"First band times")
+
 static func bay(s) -> int:
 	return mini(5,W.count(s)/6)
 
@@ -165,6 +216,10 @@ func wind(s,n: int,j: int,unit: Dictionary):
 		if batches: ungroup()
 		unit.spool.mesh = drum(dye)
 		unit.tint = dye
+	var linked := bool(w.joined & (1<<n))
+	if unit.get("linked")!=linked:
+		unit.linked = linked
+		unit.cloth.material_override.set_shader_parameter("linked",linked)
 	var trim := W.edge(s,n)
 	if unit.get("edge",-1)!=trim:
 		unit.edge = trim
@@ -411,6 +466,12 @@ func card_result(s,dye: int) -> String:
 		return "No card" if W.pattern(s).is_empty() else "Keep card"
 	return "New card" if used.size()==2 else "%d/3 colours"%(used.size()+1)
 
+func treatment(s,n: int,dye: int) -> String:
+	var finish := "Twist" if O.dyes(s,n).x==dye else "Wax"
+	var gain: float = links.savings[dye]
+	if not is_finite(gain): return "Orchard %s keeps both bobbins turning"%finish
+	return "Orchard %s   •   Link %.1f s sooner"%[finish,gain]
+
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -442,6 +503,7 @@ func overlay(h) -> Array:
 	var card_order := W.pattern(s) if reading else []
 	if reading and hit(g,g.north.pointer)==1: card_order.reverse()
 	var sweeping := held in range(10,13) and caught>=0 and stage==n and n<W.SIZE
+	var opening: bool = links!=null and links.identity[0]==n and not card_ready and W.can_sweep(s,0) and W.spool(s,0).is_empty()
 	var across := sweeping and hit(g,g.north.pointer)==1-caught
 	var forecast := W.sweep_preview(s,held-10) if across else Vector4.ZERO
 	if sweeping:
@@ -494,11 +556,15 @@ func overlay(h) -> Array:
 			var result := card_result(s,k)
 			h.label(1003,y+32,result,15,h.FAINT if result in ["No card","Keep card"] else h.WHITE,true)
 		else:
-			h.label(824,y+22,"%s   •   %dM brass"%[W.YARN[k],W.PRICE[k]/1000000],17,TEXT[k],true)
-			var silk: Vector2i = s.Orchard.dyes(s,n)
-			var finish := "Twisted" if silk.x==k else ("Waxed" if silk.y==k else "")
-			if finish: h.label(1017,y+22,finish,16,h.MINT,true,100)
-			h.label(824,y+43,"%.1f turns   •   %.1f N·m at the bobbin"%[W.turns(s,mini(n,35),k),W.yarn_load(s,mini(n,35),k)],15,h.WHITE)
+			h.label(824,y+22,"%s   •   %dM each"%[W.YARN[k],W.PRICE[k]/1000000],17,TEXT[k],true)
+			var silk := O.dyes(s,n)
+			var finish := "Twist −⅓ turns" if silk.x==k else ("Wax −40% load" if silk.y==k else "")
+			if opening:
+				var eta := "Link %.1f s"%links.times[k] if links.times.has(k) else ("Need %dM"%(2*W.PRICE[k]/1000000) if s.brass<2*W.PRICE[k] else "Stall")
+				h.label(1002,y+22,eta,16,h.MINT if k==links.best else h.WHITE,true,121)
+			var stats := "%.1f turns   •   %.1f N·m"%[W.turns(s,mini(n,35),k),W.yarn_load(s,mini(n,35),k)]
+			h.label(824,y+43,stats+("" if finish else " at the bobbin"),15,h.WHITE)
+			if finish: h.label(991,y+43,finish,15,h.MINT,true,130)
 		for j in 2:
 			var used := n==W.SIZE or k in W.spool(s,j)
 			var p := Vector2(1146+j*35,y+25)
@@ -563,6 +629,15 @@ func overlay(h) -> Array:
 			if held<0 and n<W.AUTO_AT:
 				var end := point(g,n,0)
 				g.north.arrow(h,center.move_toward(end,30.),end.move_toward(center,39.),h.GOLD)
+		if n<6 and held<0 and not w.joined & (1<<n) and W.running(s,0) and W.running(s,1) and not W.ready(s):
+			# The cloth meters show full tapestry progress. This mark tracks
+			# the earlier moment when the slower bobbin can take a link.
+			var mid := point(g,n,0).lerp(point(g,n,1),.5)
+			var u := minf(W.progress(s,0),W.progress(s,1))/W.link_at(n)
+			h.panel(mid.x-53,mid.y-16,106,32,h.INK,h.EDGE,9)
+			h.label(mid.x-53,mid.y+4,"Link %d%%"%int(u*100.),15,h.WHITE,true,106)
+			h.draw_line(mid+Vector2(-41,10),mid+Vector2(41,10),h.EDGE,3.,true)
+			h.draw_line(mid+Vector2(-41,10),mid+Vector2(-41+82*u,10),h.MINT,3.,true)
 		if W.ready(s) and n<6 and held<0:
 			var a := point(g,n,0)
 			var b := point(g,n,1)
@@ -619,6 +694,10 @@ func overlay(h) -> Array:
 		var drive := ("Now   " if sweeping else "Input   ")+"%.1f / %.1f N·m   •   %s"%[v.x,v.y,pair(s,s.Honey.gear(s))]
 		h.label(812,530,drive if s.couplings[4] else "Drive disconnected",17,h.MINT)
 	var info := "Match yarns to reduce load by 24%"
+	if opening:
+		info = "Link time if you thread both bobbins"
+		if held in range(10,13) and links.savings.has(held-10):
+			info = treatment(s,n,held-10)
 	if n==W.SIZE:
 		info = "All 216 bands woven"
 		tip = "Starloom restored   •   V to see all six bays"
@@ -634,7 +713,7 @@ func overlay(h) -> Array:
 			if W.fits(s,0) or W.fits(s,1): tip += "   •   Drag yarn to queue the next band"
 			elif not (w.joined & (1<<n)):
 				var pct := mini(100,int(100.*minf(W.progress(s,0),W.progress(s,1))/W.link_at(n)))
-				tip = "Tensioners   %d%%   •   Link when both rings light"%pct
+				tip = "When the rings turn teal, drag between them for 22% less load" if n<6 else "Tensioners   %d%%   •   Link when both rings light"%pct
 		if w.park>=0: tip = "Tap the braked bobbin to resume both"
 		if W.ready(s):
 			tip = "Drag between teal bobbins   •   −22% load and unlock inlays"
@@ -707,19 +786,30 @@ func overlay(h) -> Array:
 		if across:
 			tip = "On release   •   %dM brass   •   %.1f / %.1f N·m   •   %s"%[price/1000000,forecast.x,forecast.y,pair(s,int(forecast.w))]
 			info = "Matching colours   •   24% less load"
+			if opening and links.savings.has(held-10): info = treatment(s,n,held-10)
 			if W.running(s,0) or W.running(s,1): info = "Queued yarn saves load when colours align"
 			if not W.can_sweep(s,held-10): tip = "No space on both bobbins"
 			elif s.brass<price: tip = "Need %dM brass to thread both"%(price/1000000)
 			elif forecast.z<=0.: tip = "Both would stall   •   Release to cancel"
 		else:
 			info = action+"   •   Match −24%"
+			if opening: info = treatment(s,n,held-10) if links.savings.has(held-10) else "Matching colours   •   24% less load"
 			if hit(g,g.north.pointer)<0: tip = action+"   •   Release away to cancel"
+			elif opening and s.brass>=price: tip = action+"   •   Release here for one band"
 	elif n<W.SIZE and held<0 and slot<0 and not W.ready(s) and not W.active(s) and not card_ready and n<W.copy_at(s):
-		var dye := W.suggested_yarn(s)
+		var dye := links.best if opening else W.suggested_yarn(s)
 		if dye>=0:
-			tip = "Drag %s to one bobbin, then across to the other   •   %dM"%[W.YARN[dye],2*W.PRICE[dye]/1000000]
+			tip = "Drag %s across both gold rings   •   %dM brass"%[W.YARN[dye],2*W.PRICE[dye]/1000000]
+			if n==0 and not W.spool(s,0):
+				var start := Vector2(811,card(dye).get_center().y)
+				var lower := point(g,n,0)
+				g.north.arrow(h,start,lower.move_toward(start,40.),TEXT[dye])
+				tip = "Drag %s to the lower ring, then up to the other   •   %dM"%[W.YARN[dye],2*W.PRICE[dye]/1000000]
 			h.draw_circle(Vector2(811,card(dye).get_center().y),8,h.INK)
 			h.draw_circle(Vector2(811,card(dye).get_center().y),5,TEXT[dye])
+		elif not s.couplings[4]: tip = "Drive disconnected   •   Press 1 to engage"
+		elif s.brass<2*W.PRICE[0] and not W.spool(s,0): tip = "Thread one bobbin for 4M or both for 8M"
+		elif opening: tip = "Pair would stall   •   Use 24 → 40 and press 1 or thread one bobbin"
 	if n==W.SIZE:
 		h.panel(812,521,395,52,h.PANEL,h.GOLD,11)
 		h.label(812,553,"Set the stars   •   Astrolabes [Q]",18,h.GOLD,true,395)
