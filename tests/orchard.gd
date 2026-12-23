@@ -266,6 +266,8 @@ func play(t):
 	var guided := "--guided" in OS.get_cmdline_user_args()
 	var discoveries := 0
 	var holds := {}
+	var yarn := "--orchard-yarn" in OS.get_cmdline_user_args()
+	var finishes := 0
 	var presses := "--presses" in OS.get_cmdline_user_args()
 	var hand_cut := "--hand-cut" in OS.get_cmdline_user_args()
 	var enabled := {}
@@ -348,6 +350,36 @@ func play(t):
 				await move_opal(t,b,s)
 				assert(O.picked(s,n))
 				if holds.has(n): assert(O.destination(s,n)==holds[n])
+			elif yarn and gesture.x<0 and not length and O.silk_hint(s).x>=0:
+				var hint := O.silk_hint(s)
+				var index := O.cloth(s)
+				var old := O.dyes(s,index)
+				var a: Vector2 = b.reel(hint.x).get_center()
+				var z: Vector2 = b.point(g,hint.y)
+				var phase: float = s.Honey.travel(s)
+				var cash: float = s.brass
+				if not finishes:
+					assert(not O.prepare(s,index-1,hint.x,hint.y))
+					assert(not O.prepare(s,index,hint.x,n+1))
+					t.pull(a,Vector2(790,100))
+					assert(O.dyes(s,index)==old)
+					await t.capture("twist")
+				t.click(a,true,false)
+				assert(b.held==b.REEL+hint.x)
+				t.move_to(z)
+				if finishes<2: await t.capture("yarn%d"%hint.x)
+				assert(O.dyes(s,index)==old)
+				t.click(z,false,false)
+				var pair := O.dyes(s,index)
+				assert(pair[hint.x]==o.trees[hint.y] and pair.x!=pair.y)
+				assert(s.Honey.travel(s)==phase and cash==s.brass)
+				finishes += 1
+				if finishes==2:
+					var copy = s.simulation_copy()
+					assert(O.prepare(copy,index,1-hint.x,hint.y) and O.dyes(copy,index)==Vector2i(pair.y,pair.x))
+					assert(O.prepare(copy,index,1-hint.x,hint.y) and O.dyes(copy,index)[1-hint.x]<0)
+					continuity(s)
+					await t.capture("both-yarns")
 			elif presses and gesture.x<0 and not length and O.early(s) and not orders.has(n) and (hand_cut or not O.automatic(s,O.fruit(s,n))):
 				var dest := O.planned_pair(s)
 				var a: Vector2 = b.point(g,n)
@@ -598,7 +630,14 @@ func play(t):
 				print("Presses ",enabled," | orders ",orders.size()," | delivered ",delivered.size()," | automatic ",auto_sent.size())
 				assert(orders==delivered and enabled.size()==3)
 				assert(not o.has("reserved") and not o.has("delivery") and not o.has("passed"))
-				if hand_cut:
+				if yarn:
+					print("Prepared yarn ",finishes," | ",o.silk," | ",t.elapsed-start)
+					assert(finishes==12 and not O.prepare(s,5,0,70))
+					assert(t.gaps.all(func(gap): return gap[0]<=45.) and t.elapsed-t.released<=45.)
+					for i in 6:
+						var pair := O.dyes(s,i)
+						assert(pair.x in [0,1] and pair.y==2)
+				elif hand_cut:
 					assert(orders.size()==32 and auto_sent.size()==1)
 					assert(absf(t.elapsed-start-1422.)<3. and t.gaps.all(func(gap): return gap[0]<35.))
 				else:
@@ -694,6 +733,67 @@ func play(t):
 	t.key(KEY_ESCAPE)
 	t.settle()
 	print("PASS: Opal Orchard | %.2f seconds | %.2f cumulative | %d crosses"%[t.elapsed-start,t.crown+t.elapsed,crossed+saved])
+	if yarn: await check_yarn(t)
+
+func bay_time(s,treated: bool) -> float:
+	var trial = s.simulation_copy()
+	if not treated: trial.fleet.orchard.erase("silk")
+	var elapsed := 0.
+	for n in 6:
+		var pair := O.dyes(trial,n)
+		for k in 3:
+			assert(trial.Weave.count(trial)==n)
+			var quote: Vector4 = trial.Weave.sweep_preview(trial,k)
+			assert(trial.Weave.sweep(trial,k))
+			var load: float = trial.Weave.LOAD[k]*(.6 if pair.y==k else 1.)
+			var turns: float = trial.Weave.TURNS[k]*(2./3. if pair.x==k else 1.)
+			var total := 0.
+			for j in 2:
+				total += load*trial.Weave.gain(trial,n,j)
+				var arc: float = trial.Weave.end(trial,j,k+1)-trial.Weave.end(trial,j,k)
+				assert(is_equal_approx(arc,TAU*turns))
+			assert(is_equal_approx(total*.76,trial.Weave.load_at(trial)))
+			assert(is_equal_approx(quote.x,trial.Honey.forecast(trial,trial.Honey.gear(trial)).x))
+			for tick in 1800:
+				if not trial.Weave.active(trial): break
+				trial.advance(.25)
+				elapsed += .25
+			assert(not trial.Weave.active(trial))
+	assert(trial.Weave.count(trial)==6)
+	return elapsed
+
+func check_yarn(t):
+	var s = t.game.state
+	var b = t.map.loom
+	t.key(KEY_W)
+	t.settle()
+	assert(b.inside and s.Weave.count(s)==0)
+	var plain := bay_time(s,false)
+	var treated := bay_time(s,true)
+	assert(treated<plain*.85)
+	assert(s.Weave.suggested_yarn(s) in [O.dyes(s,0).x,O.dyes(s,0).y])
+	if "--compare-yarn" in OS.get_cmdline_user_args():
+		for twist in 3:
+			for wax in 3:
+				if twist==wax: continue
+				var alt = s.simulation_copy()
+				for i in 6: alt.fleet.orchard.silk[i] = Vector2i(twist,wax)
+				print("First bay | Twist ",s.Weave.YARN[twist]," | Wax ",s.Weave.YARN[wax]," | ",bay_time(alt,true))
+	await t.capture("prepared-loom")
+	var pair := O.dyes(s,0)
+	var quote: Vector4 = s.Weave.sweep_preview(s,pair.y)
+	t.click(b.card(pair.y).get_center(),true,false)
+	t.move_to(b.point(t.game,0,0))
+	t.move_to(b.point(t.game,0,1))
+	assert(b.caught==0)
+	await t.capture("wax-sweep")
+	t.click(b.point(t.game,0,1),false,false)
+	assert(s.Weave.matching(s) and is_equal_approx(quote.x,s.Honey.load_at(s)))
+	var loom = preload("res://tests/loom.gd").new()
+	loom.motion(t,1.)
+	loom.check(t)
+	loom.continuity(s)
+	print("PASS: Orchard yarn | first bay ",plain," → ",treated," seconds")
 
 func film(t,folder: String):
 	var g = t.game

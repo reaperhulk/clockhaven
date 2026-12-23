@@ -495,7 +495,10 @@ func overlay(h) -> Array:
 			h.label(1003,y+32,result,15,h.FAINT if result in ["No card","Keep card"] else h.WHITE,true)
 		else:
 			h.label(824,y+22,"%s   •   %dM brass"%[W.YARN[k],W.PRICE[k]/1000000],17,TEXT[k],true)
-			h.label(824,y+43,"%.1f turns   •   %.0f N·m at the bobbin"%[W.turns(s,mini(n,35),k),W.LOAD[k]],15,h.WHITE)
+			var silk: Vector2i = s.Orchard.dyes(s,n)
+			var finish := "Twisted" if silk.x==k else ("Waxed" if silk.y==k else "")
+			if finish: h.label(1017,y+22,finish,16,h.MINT,true,100)
+			h.label(824,y+43,"%.1f turns   •   %.1f N·m at the bobbin"%[W.turns(s,mini(n,35),k),W.yarn_load(s,mini(n,35),k)],15,h.WHITE)
 		for j in 2:
 			var used := n==W.SIZE or k in W.spool(s,j)
 			var p := Vector2(1146+j*35,y+25)

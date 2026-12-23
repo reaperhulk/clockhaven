@@ -518,6 +518,7 @@ jobs:
       - name: Inspect queued Orchard gears and first grafts across walkways
         if: matrix.suite == 'saves'
         run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/orchard-yarn" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/orchard-yarn" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Orchard yarn" godot --audio-driver Dummy --script tests/focused_route.gd -- orchard --explore --guided --return-opals --presses --orchard-yarn --compare-yarn
           XDG_DATA_HOME="$RUNNER_TEMP/orchard-presses" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/orchard-presses" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Orchard presses 9 polished" godot --audio-driver Dummy --script tests/focused_route.gd -- orchard --explore --guided --return-opals --presses
           XDG_DATA_HOME="$RUNNER_TEMP/orchard-cut" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 180 --expect "PASS: Orchard presses 32 polished" godot --headless --script tests/focused_route.gd -- orchard --explore --guided --return-opals --presses --hand-cut
           XDG_DATA_HOME="$RUNNER_TEMP/orchard-single-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 180 --expect "PASS: Opal Orchard" godot --headless --script tests/focused_route.gd -- orchard --explore --guided --return-opals --single-grafts

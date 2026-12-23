@@ -5186,6 +5186,9 @@ func controls_menu():
 			advice = [
 				"Graft from the row below for the first tree in a new row. Use the same row for the next five.",
 				"Match an opal to a graft for 35% fewer turns. Grow matches in two rows to automate that colour."]
+			if game.state.Orchard.cloth(game.state)>=0:
+				advice[0] = "Orchard rows 7–12   •   Drag Twist or Wax to a tree at 30% growth. Repeat to remove a finish."
+				advice[1] = "Twist saves a third of the turns. Wax cuts torque by 40%. Use different yarns for each finish."
 			control_section(670,175,"Opal Orchard   [O]",[
 				["Card → socket","Plant two of each tree"],
 				["Pull shaft → ring","Match a row of trees"],

@@ -26,6 +26,11 @@ var held := -1
 const EXTEND := 104
 const PRESS := 105
 const CUT := 108
+const REEL := 109
+var cloth := -1
+
+func reel(j: int) -> Rect2:
+	return Rect2(149+304*j,206,294,54)
 
 func dial(k: int) -> Rect2:
 	return Rect2(149+203*k,113,192,55)
@@ -475,6 +480,12 @@ func press(g,p: Vector2) -> bool:
 	if wide:
 		held = 102
 		return true
+	if O.cloth(s)>=0 and not O.ripe(s):
+		for j in 2:
+			if reel(j).has_point(p):
+				held = REEL+j
+				cloth = O.cloth(s)
+				return true
 	if O.varieties(s)==9 and O.count(s)<O.SIZE:
 		for k in 3:
 			if dial(k).has_point(p):
@@ -530,6 +541,13 @@ func release(g,p: Vector2):
 	if k<0 or not inside: return
 	var o: Dictionary = s.fleet.orchard
 	notice = ""
+	if k in [REEL,REEL+1]:
+		if not O.prepare(s,cloth,k-REEL,hit(g,p)):
+			warn("Drag a reel to a tree at 30% growth or later")
+			return
+		g.play_sound(g.SEAT,-7.,p.x)
+		g.save()
+		return
 	if k==CUT:
 		var dest := hit(g,p)
 		if not O.reserve(s,picked_at,dest): return
@@ -611,6 +629,61 @@ func release(g,p: Vector2):
 		g.play_sound(GRAFT,-6.,point(g,id).x,[1.08,1.,.93][o.trees[k]])
 	g.save()
 
+func silk_overlay(h,tip: String,prompt: bool) -> String:
+	var g = h.game
+	var s = g.state
+	var index := O.cloth(s)
+	if index<0 or (O.ripe(s) and held not in [REEL,REEL+1]): return tip
+	var pair := O.dyes(s,index)
+	var drag := held in [REEL,REEL+1] and cloth==index
+	var tool := held-REEL
+	var to := hit(g,g.north.pointer) if drag else -1
+	var k := O.fibre(s,to)
+	var preview := O.preview_dyes(pair,tool,k) if k>=0 else pair
+	for j in 2:
+		var box := reel(j)
+		var dye: int = preview[j]
+		var tint: Color = PALETTE[dye] if dye>=0 else h.GOLD
+		var p := box.position
+		h.panel(p.x,p.y,box.size.x,box.size.y,h.INK,h.MINT if tool==j else h.EDGE,12)
+		# Brass cheeks and a wound core echo the Starloom bobbins.
+		for side in [-1,1]:
+			h.draw_rect(Rect2(p+Vector2(11,25+15*side),Vector2(35,4)),BRASS)
+		h.draw_rect(Rect2(p+Vector2(16,14),Vector2(25,26)),tint)
+		for line in 5:
+			h.draw_line(p+Vector2(16,19+line*5),p+Vector2(41,14+line*5),Color(h.INK,.45),2.)
+		var name: String = "Twist" if j==O.TWIST else "Wax"
+		var detail := "⅓ fewer turns" if j==O.TWIST else "40% less torque"
+		var yarn: String = s.Weave.YARN[dye] if dye>=0 else "Drag to tree"
+		h.label(p.x+57,p.y+22,name+"   •   "+yarn,17,h.MINT if dye>=0 else h.GOLD,true)
+		h.label(p.x+57,p.y+43,"Cloth %d   •   "%(index+1)+detail,15,h.WHITE)
+	if drag:
+		var source := reel(tool).get_center()+Vector2(0,32)
+		for id in range(O.row(s)*6,O.count(s)+1):
+			var dye := O.fibre(s,id)
+			if dye<0: continue
+			var p := point(g,id)
+			h.ring(p,34,h.MINT if id==to else h.GOLD)
+			h.panel(p.x-36,p.y-16,72,32,h.INK,h.GOLD,10)
+			h.label(p.x-36,p.y+6,s.Weave.YARN[dye],16,h.WHITE,true,72)
+		var end: Vector2 = point(g,to) if k>=0 else g.north.pointer
+		if end.distance_to(source)>55.: g.north.arrow(h,source,end.move_toward(source,36.),h.MINT)
+		if k<0: return "Drag to a tree at 30% growth or later   •   Release away to cancel"
+		if pair[tool]==k: return "Release to remove this finish"
+		var action: String = "Swap finishes" if pair[1-tool]==k else O.TREE[k]+" → "+s.Weave.YARN[k]
+		if tool==O.TWIST: return action+"   •   %.1f → %.1f turns per bobbin"%[s.Weave.TURNS[k],s.Weave.TURNS[k]*2./3.]
+		return action+"   •   %.1f → %.1f N·m per bobbin"%[s.Weave.LOAD[k],s.Weave.LOAD[k]*.6]
+	if prompt and held<0:
+		var hint := O.silk_hint(s)
+		if hint.x>=0:
+			h.ring(point(g,hint.y),34,h.GOLD)
+			if hint.x==O.WAX:
+				var dye := O.fibre(s,hint.y)
+				return "Starloom   •   Drag Wax to %s for lighter %s yarn"%[O.TREE[dye],s.Weave.YARN[dye]]
+			return "Starloom   •   Drag Twist to a tree at 30% growth or later"
+		if pair.x>=0 and pair.y>=0 and not O.early(s): return "Cloth %d ready   •   Drag again to change yarn before the row ends"%(index+1)
+	return tip
+
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -638,7 +711,7 @@ func overlay(h) -> Array:
 		if O.varieties(s)==9: tip = "All nine varieties found   •   V for orchard view"
 	var across := n%6==0 and O.ready(s)
 	if across and o.grafts[n]<0: tip = "Drag a tree from the previous row to graft the first sapling"
-	var ripe := O.ripe(s)
+	var ripe := O.ripe(s) and held not in [REEL,REEL+1]
 	var suggested := O.opal_target(s) if ripe else -1
 	var bloom_target := suggested if suggested>n and O.paired(s,suggested,O.fruit(s,n)) else -1
 	var aiming := ripe and held==103 and picked_at==n
@@ -748,7 +821,9 @@ func overlay(h) -> Array:
 			text = O.TREE[o.trees[id]]
 		var offer := bloom_target>=0 and id>n and O.waiting(s,id) and O.paired(s,id,O.fruit(s,n))
 		var paired := id>n and id<next and O.paired(s,id,O.weight(s,id))
-		if offer or paired:
+		if held in [REEL,REEL+1]:
+			pass # Yarn targets replace all graft and opal callouts during the drag.
+		elif offer or paired:
 			var y := p.y-(103 if offer and aiming else 76)
 			var ink: Color = h.GOLD if offer else h.MINT
 			h.ring(p,34,ink)
@@ -783,7 +858,9 @@ func overlay(h) -> Array:
 			if Geometry2D.get_closest_point_to_segment(label,a,b).distance_to(label)<40.: continue
 		h.panel(p.x-34,p.y+42,68,30,h.INK,tint,9)
 		h.label(p.x-34,p.y+63,text,15,tint,true,68)
-	if early and (held==CUT or (held<0 and planned>=0 and not guide)):
+	var show_polish := held<0 and planned>=0 and not guide
+	if early and reserved<0 and O.automatic(s,O.fruit(s,n)) and O.silk_hint(s).x>=0: show_polish = false
+	if early and (held==CUT or show_polish):
 		var start := point(g,n)
 		h.ring(start,31,h.MINT)
 		var end: Vector2 = g.north.pointer if held==CUT else point(g,planned)
@@ -1027,6 +1104,7 @@ func overlay(h) -> Array:
 		var ink: Color = h.GOLD if on else h.WHITE
 		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,ink if on else h.EDGE,11)
 		h.label(box.position.x,box.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,box.size.x)
+	tip = silk_overlay(h,tip,not guide and gesture.x<0 and (not early or reserved>=0 or O.automatic(s,O.fruit(s,n))))
 	if O.active(s) and s.Honey.forecast(s,s.Honey.gear(s)).z<=0.: tip = "Stalled   •   Select 24 → 40 and press 1"
 	if held<0 and notice and Time.get_ticks_msec()<until and not ripe and not guide and gesture.x<0 and planned<0: tip = notice
 	return [title,tip]

@@ -35,7 +35,11 @@ static func paired(s,n: int) -> bool:
 	return bool(s.fleet.weaving.get("paired",0) & (1<<n))
 
 static func turns(s,n: int,k: int) -> float:
-	return TURNS[k]*(1.+.05*(n/6))*(.5 if paired(s,n) else 1.)
+	var base: float = TURNS[k]*(1.+.05*(n/6))*(.5 if paired(s,n) else 1.)
+	return base*2./3. if n<6 and s.Orchard.dyes(s,n).x==k else base
+
+static func yarn_load(s,n: int,k: int) -> float:
+	return LOAD[k]*(.60 if n<6 and s.Orchard.dyes(s,n).y==k else 1.)
 
 static func contrast(s) -> int:
 	return 18 if paired(s,count(s)) else 6
@@ -104,8 +108,8 @@ static func live_yarn(s,j: int) -> int:
 static func tension(s,lower: int,upper: int) -> float:
 	var w: Dictionary = s.fleet.weaving
 	var torque := 0.
-	if lower>=0: torque += LOAD[lower]*gain(s,w.done,0)
-	if upper>=0: torque += LOAD[upper]*gain(s,w.done,1)
+	if lower>=0: torque += yarn_load(s,w.done,lower)*gain(s,w.done,0)
+	if upper>=0: torque += yarn_load(s,w.done,upper)*gain(s,w.done,1)
 	if lower==upper: torque *= .76
 	if w.joined & (1<<w.done): torque *= 1.-link_relief(edge(s,w.done))*.01
 	torque *= 1.-.14*embroidery(s)
@@ -166,9 +170,22 @@ static func sweep_preview(s,k: int) -> Vector4:
 
 static func suggested_yarn(s) -> int:
 	if active(s) or count(s)>=copy_at(s): return -1
+	var finishes: Vector2i = s.Orchard.dyes(s,count(s))
+	var best := -1
+	var seconds := INF
 	for dye in 3:
-		if s.brass>=2*PRICE[dye] and sweep_preview(s,dye).z>0.: return dye
-	return -1
+		if s.brass<2*PRICE[dye]: continue
+		var forecast := sweep_preview(s,dye)
+		if forecast.z<=0.: continue
+		if finishes==Vector2i(-1,-1): return dye
+		# Both bobbins have the same yarn length. The slower one sets
+		# the finishing time under the current steady-state forecast.
+		var rpm := forecast.z*minf(1.,gain(s,count(s),1)/gain(s,count(s),0))
+		var duration := 60.*turns(s,count(s),dye)/rpm
+		if duration<seconds:
+			best = dye
+			seconds = duration
+	return best
 
 static func sweep(s,k: int) -> bool:
 	if not can_sweep(s,k) or s.brass<2*PRICE[k] or sweep_preview(s,k).z<=0.: return false

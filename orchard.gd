@@ -398,6 +398,55 @@ static func graft(s,a: int,b: int) -> bool:
 		s.Honey.tune(s)
 	return true
 
+# The last six rows supply the six cloths of the first loom bay.
+# A tree can supply fibre after its first growth stroke. Only committed
+# gears qualify, so refunding the queue cannot refund a harvested tree.
+const SILK_ROW := 6
+const TWIST := 0
+const WAX := 1
+
+static func cloth(s) -> int:
+	return row(s)-SILK_ROW if open(s) and count(s)<SIZE else -1
+
+static func dyes(s,index: int) -> Vector2i:
+	return s.fleet.get("orchard",{}).get("silk",{}).get(index,Vector2i(-1,-1))
+
+static func fibre(s,id: int) -> int:
+	var n := count(s)
+	if cloth(s)<0 or id<row(s)*6 or id>n: return -1
+	if id==n and (not active(s) or progress(s)<.30): return -1
+	return s.fleet.orchard.trees[id]
+
+static func prepare(s,index: int,tool: int,id: int) -> bool:
+	if index<0 or index!=cloth(s) or tool not in [TWIST,WAX]: return false
+	var k := fibre(s,id)
+	if k<0: return false
+	var pair := preview_dyes(dyes(s,index),tool,k)
+	var o: Dictionary = s.fleet.orchard
+	if not o.has("silk"): o.silk = {}
+	o.silk[index] = pair
+	return true
+
+static func preview_dyes(pair: Vector2i,tool: int,k: int) -> Vector2i:
+	if pair[1-tool]==k: pair[1-tool] = pair[tool]
+	pair[tool] = -1 if pair[tool]==k else k
+	return pair
+
+static func silk_hint(s) -> Vector2i:
+	var index := cloth(s)
+	if index>=0:
+		var pair := dyes(s,index)
+		if pair.x<0 or pair.y<0:
+			for i in range(row(s)*6,count(s)+1):
+				var k := fibre(s,i)
+				if k>=0 and k!=pair.x and k!=pair.y:
+					# Save wax for the highest-torque yarn unless the
+					# player already assigned Night to the other reel.
+					if k==2 and pair.y<0: return Vector2i(WAX,i)
+					if pair.x<0: return Vector2i(TWIST,i)
+					if pair.x==2: return Vector2i(WAX,i)
+	return Vector2i(-1,-1)
+
 static func finish(s):
 	s.fleet.orchard.erase("reserved")
 	s.fleet.orchard.erase("passed")

@@ -329,6 +329,8 @@ func goal(s,site: int,route: int) -> Array:
 			if s.fleet.orchard.grafts[n]>=0: return ["Graft "+kind+" onto the sprout","Improve load relief from 25% to 43%"]
 			if gesture.y>n: return ["Drag "+kind+" to socket %d"%(gesture.y%6+1),"Graft several trees at once"]
 			return ["Drag "+kind+" to the sprout","Every three new varieties add a queue slot"]
+		var silk: Vector2i = s.Orchard.silk_hint(s)
+		if silk.x>=0: return ["Prepare Starloom cloth %d"%(s.Orchard.cloth(s)+1),"Drag %s onto a tree at 30%% growth"%("Twist" if silk.x==0 else "Wax")]
 		var planned: int = s.Orchard.planned_pair(s)
 		if planned>=0 and s.Orchard.early(s):
 			var dest: int = s.fleet.orchard.get("reserved",-1)
