@@ -482,6 +482,7 @@ jobs:
           NORTH_SHOTS="$RUNNER_TEMP/inspection/rings" xvfb-run -a python3 tools/check_godot.py --expect "PASS: workshop progress rings" godot --audio-driver Dummy --script tests/workshop_rings.gd
           NORTH_SHOTS="$RUNNER_TEMP/inspection/governor" xvfb-run -a python3 tools/check_godot.py --expect "PASS: governor forecast" godot --audio-driver Dummy --script tests/governor.gd
           NORTH_SHOTS="$RUNNER_TEMP/inspection/northreach" xvfb-run -a python3 tools/check_godot.py --expect "PASS: polar drive" godot --audio-driver Dummy --script tests/north_input.gd
+          NORTH_SHOTS="$RUNNER_TEMP/inspection/north-goals" xvfb-run -a python3 tools/check_godot.py --expect "PASS: north goals" godot --audio-driver Dummy --script tests/north_goals.gd
           FREIGHT_TEST_SAVES=1 XDG_DATA_HOME="$RUNNER_TEMP/return-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/returns" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: empty carriers" godot --audio-driver Dummy --script tests/returns.gd
           FREIGHT_TEST_SAVES=1 XDG_DATA_HOME="$RUNNER_TEMP/freight-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/freight" xvfb-run -a python3 tools/check_godot.py --expect "PASS: freight dispatch" godot --audio-driver Dummy --script tests/freight.gd
           NORTH_SHOTS="$RUNNER_TEMP/inspection/freight" xvfb-run -a python3 tools/check_godot.py --expect "PASS: concurrent dispatch" godot --audio-driver Dummy --script tests/dispatch.gd

@@ -204,6 +204,86 @@ func link_advice(s,link: Dictionary) -> Array:
 		return ["Drag the "+s.Delta.WORKS[rank]+" card to gold",reward]
 	return ["Drag teal to gold for a "+s.Delta.WORKS[rank],reward]
 
+# Title, explanation and camera target. Connections need both endpoints in
+# view, so only single-machine work takes the player into close-up.
+const North = preload("res://north.gd")
+const CITY_LIFT := -2
+
+func north_task(s) -> Array:
+	var i := North.resume_site(s)
+	var first := "Enter, then " if opened else ""
+	if s.north[9]==3: return crown_task(s)
+	if s.north_site>=0:
+		var stage: String = North.STAGES[s.north[i]].to_lower()
+		var job: String = North.NAMES[i]+" "+stage
+		if not s.couplings[4]: return [first+"1 to reconnect the drive",job+"   •   Disconnected",i]
+		var shift := North.recovery(s)
+		if shift!=North.Shift.NONE:
+			var capacity: float = s.shaft_capacity(s.drive)/s.gearing(s.couplings[4])
+			return [first+North.ACTIONS[shift],"%s   •   %.1f N·m available, %.1f needed"%[job,capacity,North.force(s,i)],i]
+		if s.north_left<=0:
+			if s.north_delivery>=0 and not s.delivered(s.north_delivery):
+				return [job+" queued","Waiting for freight from "+North.NAMES[s.north_delivery],i]
+			return [job+" queued","Starts automatically   •   %d more brass"%maxi(0,ceili(North.price(s,i)-s.brass)),i]
+		var help := "The drive is aligning the teeth"
+		if North.can_push(s):
+			var rim: bool = s.north[i]==2
+			var brass: bool = i==0 and s.north[i]==0
+			var direction := North.direction_at(i) if brass else -North.direction_at(i)
+			help = ("Turn the rim " if rim else "Turn brass " if brass else "Turn copper ")+("clockwise" if direction>0 else "counterclockwise")
+		if s.latched_slot: help = "Next stroke queued"
+		return [job+"   •   %d%%"%int(100*North.fraction(s,i)),help,i]
+	if not s.jobs.is_empty() or s.planned_job()>=0:
+		return ["Finish the city lift first","Return to Clockhaven to free the drive",CITY_LIFT]
+	if i<0:
+		if s.north.count(3)==1: return ["Drag Dawn Gate to the Forge or Mint","Forge adds torque   •   Mint earns more brass per turn",-1]
+		var paths := PackedStringArray()
+		for child in range(1,9):
+			if North.ready(s,child): paths.append(North.NAMES[North.PARENT[child]]+" → "+North.NAMES[child])
+		return ["Drag from a lit beacon   •   %d / 9 lit"%s.north.count(3),"   •   ".join(paths.slice(0,2)),-1]
+	var cost := "%d brass"%North.price(s,i)
+	if s.north[i]==0:
+		if i==0: return ["Drag the Sun to Dawn Gate",cost+"   •   Connect Northreach to the city",-1]
+		return ["Drag Dawn Gate to the Crown",cost+"   •   Complete the tenth beacon",-1]
+	if s.north[i]==1: return ["Slide right to raise "+North.NAMES[i],cost+"   •   Mount the beacon next",i]
+	return ["Pull up to light "+North.NAMES[i],cost+"   •   "+North.reward(s,i),i]
+
+func crown_task(s) -> Array:
+	if not s.couplings[4]: return [("Enter, then " if opened else "")+"1 to reconnect the drive","The Crown needs the Sun shaft",9]
+	var pending := []
+	var cutting := -1
+	var saving := -1
+	for press in North.PRESSES:
+		if s.quadrants.has(press): continue
+		if not s.die_orders.has(press):
+			pending.append(press)
+			continue
+		var target: int = 2*press+1-s.die_orders[press].source
+		if not North.can_route(s,target):
+			cutting = press
+			continue
+		var cost: int = North.QUADRANT_COST[North.PRESSES.find(press)]
+		if s.brass>=cost:
+			return ["Drag the %s gear to the Crown"%North.NAMES[target],"%d brass   •   Keep both tools and fit six leaves"%cost,-1]
+		if saving<0: saving = press
+	for press in pending:
+		if North.paired(s,press):
+			return ["Drag between %s and %s gears"%[North.NAMES[press],North.NAMES[press+1]],"The second gear will feed the Crown",-1]
+	for press in pending:
+		var count := North.primed(s,press)
+		if count<North.valves(press):
+			return [North.NAMES[press]+"   •   Drag crank to valve","Release on teal   •   %d / %d primed   •   +%.2f N·m at hub"%[count,North.valves(press),North.valve_gain(s)],press]
+		var table: int = press+1
+		return [North.NAMES[table]+"   •   Follow a gold blank","%d / %d polished   •   +%.2f brass per turn"%[North.finished(s,table),North.PLAN[table][3],North.station_gain(s,table)],table]
+	if saving>=0:
+		var cost: int = North.QUADRANT_COST[North.PRESSES.find(saving)]
+		return ["Save %d more brass for the Crown"%ceili(cost-s.brass),"Route the double-ringed gear when ready",-1]
+	if cutting>=0:
+		return ["Cutting tools   •   %d%%"%int(100*North.die_progress(s,cutting)),"The second gear will feed the Crown",-1]
+	for press in North.PRESSES:
+		if North.ready_leaf(s,press)>=0: return ["Drag the gold pin to the teal reader","Fit a leaf by hand to speed up the Crown",9]
+	return ["Fit the Crown ring","Watch for a gold pin   •   Opens the Crown mill",9]
+
 func goal(s,site: int,route: int) -> Array:
 	if route>=0:
 		if route==4 and s.Skybridge.can_book(s):
@@ -222,9 +302,7 @@ func goal(s,site: int,route: int) -> Array:
 			if s.brass>=s.cost(0): return ["Drag copper into the toothed socket","The Gearmill earns brass automatically"]
 			return ["Turn the brass wheel clockwise","Earn %d brass for your first Gearmill"%s.cost(0)]
 		return [s.next_goal(),"Light the Eternal Sun to reach Northreach"]
-	if site==1:
-		if s.north.count(3)==10: return ["Drag workshop gears to the Crown","Finish the ring to open the Crown mill"]
-		return ["Drag the Sun to Dawn Gate" if s.north[0]==0 else s.North.objective(s),progress(s,1)+"   •   Build the Crown ring"]
+	if site==1: return north_task(s).slice(0,2)
 	if site==41: return [WORK[site],progress(s,site)+"   •   Optional Duet medals"]
 	var work: String = WORK[site]
 	var next: String = PLACE[site+1]
@@ -548,11 +626,13 @@ func latest(g):
 	if route>=0: Routes.visit(g,route)
 	else:
 		var dest := recommended(g.state,access(g.state))
+		var focus: int = north_task(g.state)[2] if dest==1 else -1
+		if focus==CITY_LIFT: dest = 0
 		# Cam and relay assignments take place on the Northreach map.
 		if dest==2 and g.state.North.Index.done(g.state)==24: dest = 1
-		visit(g,dest)
+		visit(g,dest,false,focus)
 
-func visit(g,i: int,wire := false):
+func visit(g,i: int,wire := false,focus := -1):
 	if not access(g.state)[i]:
 		note = "%s   •   %s to unlock"%[PLACE[i],NEED[i]]
 		return
@@ -564,7 +644,9 @@ func visit(g,i: int,wire := false):
 		return
 	if not m.browsing or not m.dormant: m.enter(g)
 	match i:
-		1: m.frame(g,false)
+		1:
+			if focus>=0: m.selected = focus
+			m.frame(g,focus>=0)
 		2: m.action(g,"index")
 		3,4:
 			m.selected = 8
@@ -735,6 +817,10 @@ func draw(h):
 	h.label(302,75,task[1],16,h.MINT,false,530)
 	h.panel(845,33,222,45,h.PANEL,h.GOLD if hover==101 else h.EDGE,14)
 	var resume: String = "North Locks" if site_id==13 and h.game.state.Locks.open(h.game.state) else PLACE[site_id]
+	if site_id==1:
+		var focus: int = north_task(h.game.state)[2]
+		if focus==CITY_LIFT: resume = PLACE[0]
+		elif focus>=0: resume = North.NAMES[focus]
 	if site_id==2 and h.game.state.North.Index.done(h.game.state)==24:
 		resume = "Freight relays" if h.game.state.North.Relay.unlocked(h.game.state) else "Automatic cams"
 	if route>=0: resume = h.game.state.Beacons.Chimes.title(h.game.state) if route==9 and h.game.state.Beacons.Chimes.open(h.game.state) and not h.game.state.Beacons.Signals.active(h.game.state) else "Night Signals" if route==9 and h.game.state.Beacons.count(h.game.state)==33 else Routes.resume_title(route)

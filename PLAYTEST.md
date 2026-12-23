@@ -754,3 +754,9 @@ On chord five, try tuning Reed and Flute together. Can you tell what to do when 
 1. Send freight through tower seven, switch to Crossdrive and start fitting a pair. What could you do here to speed up the lift?
 2. Hover over Water. Which shaft do you expect to speed up, and what do you expect to spend? Pull the handle to the gold ring and watch the torque reading as the ports open.
 3. Reserve water for a later carrier in Highlift. Return to the gears. Can you tell how much water you can still spend and when you should save it?
+
+## From the Sun to the Crown
+
+1. After lighting the Sun, open Goals with **9** and press **Enter**. Connect Dawn Gate, then check Goals again. Can you tell whether the order needs brass, torque or help turning a gear?
+2. Light Dawn Gate. Before choosing Forge or Mint, predict how each would change production. Which did you choose and why?
+3. With all ten beacons lit, use Goals to prepare a pair. Drag one gear to its partner. Before reopening Goals, predict which one you will send to the Crown. Note any place where Enter leaves you unable to perform the suggested action.

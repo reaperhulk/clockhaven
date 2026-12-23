@@ -1630,6 +1630,8 @@ python3 tools/branches.py
 
 ## Northreach
 
+The Goals screen follows the current stroke. Enter frames a single machine during construction or workshop preparation and opens the wide map when a drag needs two endpoints. The Northreach card always opens the wide map. Once all ten beacons shine, a finished pair can cut in either direction. The receiving workshop feeds six leaves into the Crown. While the cut runs or brass accumulates, the game suggests preparing another pair.
+
 The northern gear trains form the upgrade tree. Each western beacon adds 4 N·m. Eastern tables ship blanks once their beacons are lit. For each hub revolution the Mint ships 6 blanks, Exchange 8, Harbor 4 and Vault 7.2 on average. Harbor and Vault use a 32-to-40 reduction. With B blanks per revolution across all lit tables, Reduction multiplies base production by `1.25^(B/6)`. Overdrive scales the additional trade income in proportion to Meridian turns. The reflected load of each installed machine grows with the square of its speed ratio. Foundry and Exchange unlock automatic shifts as the counterweight seats or a lens engages. Restoring the Crown lights the polar sky. Rewind is an optional replay bonus and never a prerequisite.
 
 In `tests/north.gd` a completed Meridian starts from rest with zero brass, workshop levels 3/2/3/1 and two seconds per placement. Base construction costs 1,956,700 brass. Optional counterweights cost 80,000 at Forge and increase by 30,000 per tier to 200,000 at the Crown. Buying all five adds 700,000 brass and saves 37.25 seconds in Reduction. The test samples funding at quarter-second intervals and rounds each wait up.
