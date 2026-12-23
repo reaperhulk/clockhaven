@@ -60,7 +60,13 @@ static func gold_mask(s,n: int) -> int:
 # Five stations feed the first five towers on each ridge. Their
 # common overflow feeds the sixth only once all five pairs bloom.
 static func supplies(s,tower: int) -> bool:
-	if not s.fleet.has("rain") or tower<12 or tower>=36: return false
+	if not s.fleet.has("rain"): return false
+	# The first completed pair per terrace also primes an opening tower.
+	if tower in range(1,5):
+		for slot in 5:
+			if supplies(s,(tower+1)*6+slot): return true
+		return false
+	if tower<12 or tower>=36: return false
 	var first := tower/6*5
 	for i in 5:
 		if tower%6!=5 and tower%6!=i: continue
@@ -68,9 +74,14 @@ static func supplies(s,tower: int) -> bool:
 		if not mask or (s.fleet.rain.beds[first+i]&mask)!=mask: return false
 	return true
 
+static func first_fill(s) -> int:
+	for tower in range(1,5):
+		if supplies(s,tower): return tower+1
+	return 0
+
 static func extra_fills(s) -> int:
 	var total := 0
-	for tower in range(12,36):
+	for tower in range(1,36):
 		if supplies(s,tower): total += 1
 	return total
 

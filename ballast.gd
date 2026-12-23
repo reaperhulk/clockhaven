@@ -153,7 +153,7 @@ static func capacity(s,n: int) -> int:
 	return clampi(n-4,0,2)+int(s.Rain.supplies(s,n))
 
 static func reserves(s) -> int:
-	if count(s)<25 or count(s)>=SIZE*5: return 0
+	if count(s)>=SIZE*5: return 0
 	return capacity(s,bay(s))-s.fleet.ballast.get("spent",0)
 
 # A carrier is unique within a tower. Its reservation follows it when
@@ -302,6 +302,19 @@ static func swap_times(s,a: int,b: int) -> Vector2:
 		times.x += trip_time(s,j,k,wet)
 		times.y += trip_time(s,b if j==a else a,k,wet)
 	return times
+
+# Only a move from a light slot to a heavier one can unlock a fill.
+# The preview must not spend it or change any existing reservation.
+static func unlocked_fill(s,a: int,b: int) -> Vector2:
+	if free_water(s)<=0 or not can_swap(s,a,b): return Vector2(-1,0)
+	var queue: Array = s.fleet.ballast.queue
+	for j in [a,b]:
+		var k: int = queue[j-count(s)%5]
+		var dest := b if j==a else a
+		if eligible(s,k) or weight(bay(s),dest)-ORE[k]<=RELIEF: continue
+		var dry := trip_time(s,dest,k,false)
+		if is_finite(dry): return Vector2(k,dry-trip_time(s,dest,k,true))
+	return Vector2(-1,0)
 
 static func swap(s,a: int,b: int) -> bool:
 	if not can_swap(s,a,b): return false

@@ -321,12 +321,21 @@ func check_terraces(s):
 			r.beds[station] ^= mask & -mask
 			assert(B.capacity(clone,tower)==2 and B.capacity(clone,end)==2)
 			assert(B.capacity(clone,row*6+(slot+1)%5)==3)
-			assert(B.limit(clone,tower)==9. and clone.Rain.extra_fills(clone)==22)
+			assert(B.limit(clone,tower)==9. and clone.Rain.extra_fills(clone)==26)
 			r.beds[station] ^= mask & -mask
 			for j in 5:
 				for k in 5:
 					var dry: int = B.weight(tower,j)-B.ORE[k]
 					if dry>B.RELIEF: assert(B.relief(s,tower,j,k)==mini(16,dry-1))
+		for slot in 5:
+			var station := row*5+slot
+			r.beds[station] ^= r.gilded[station]
+			assert(B.capacity(clone,row-1)==int(slot<4))
+		assert(B.limit(clone,row-1)==9.)
+		for slot in 5:
+			var station := row*5+slot
+			r.beds[station] ^= r.gilded[station]
+			assert(B.capacity(clone,row-1)==1)
 	r.erase("gilded")
 	assert(not clone.Rain.extra_fills(clone) and B.capacity(clone,35)==2)
 
@@ -440,16 +449,17 @@ func play(t):
 	var extra: int = s.Rain.extra_fills(s)
 	if "--carry-water" in OS.get_cmdline_user_args():
 		if "--gold" in OS.get_cmdline_user_args():
-			assert(extra==24)
+			assert(extra==28)
 			check_terraces(s)
 		else: assert(extra>0)
 	var glass := false
 	var incoming := {}
+	var checked_booking := false
 	var optimize: bool = fast and (t.hands_on or "--plan-water" in OS.get_cmdline_user_args())
 	for n in B.SIZE:
 		var plan := order(s,n) if fast else [4,3,2,1,0]
 		var wet := 0
-		if optimize and n>=5:
+		if optimize and B.capacity(s,n)>0:
 			var plans := B.orders(s,false) if not b.queue else {}
 			var best := best_plan(plans) if not b.queue else incoming
 			plan = best.order
@@ -459,19 +469,23 @@ func play(t):
 		if optimize and n==1:
 			assert(B.depth(s)==3 and b.get("rack",false))
 			await t.capture("earned")
+			if wet:
+				t.move_to(view.card(plan[0]).get_center())
+				await t.capture("early-charge")
 		var sent: int = b.queue.size()
 		var dispatched := false
 		if sent: assert(sent==1 and b.queue[0]==plan[0])
 		for tick in 300:
 			if B.count(s)==(n+1)*5: break
 			# Space the two actions on a wet transfer over the current rise.
-			var charge: bool = sent<5 and bool(wet & (1<<plan[sent]))
+			var index := 3-sent if optimize and n==1 and sent in [1,2] else sent
+			var charge: bool = sent<5 and bool(wet & (1<<plan[index]))
 			var travel := TAU*B.turns(n,B.count(s)%5)
 			var stage_now: bool = not fast or not B.active(s) or (b.queue.size()==1 and B.arc(s)>travel*(.33 if charge else .5))
 			if optimize and n==1 and sent>=2:
 				stage_now = B.arc(s)>travel*(.68 if sent==2 else .5)
 			if sent<5 and b.queue.size()<B.depth(s) and stage_now:
-				var k: int = plan[3-sent] if optimize and n==1 and sent in [1,2] else plan[sent]
+				var k: int = plan[index]
 				var pos: Vector2 = view.target(g)
 				assert(Rect2(60,134,660,525).has_point(pos),str([n,pos]))
 				var from: Vector2 = view.card(k).get_center()
@@ -501,21 +515,22 @@ func play(t):
 							if B.arc(s)>=travel*.66 or B.count(s)!=trip: break
 							t.wait_for_drive(t.decision)
 						assert(B.count(s)==trip and view.waiting[0].visible)
-						from = view.pallet(g,0)
-						assert(view.rack_slot(g,from)==1)
+						from = view.pallet(g,b.queue.size()-2)
+						assert(view.rack_slot(g,from)==b.queue.size()-1)
 					var free := B.free_water(s)
 					var amount := B.reserves(s)
 					var cost: float = s.brass
 					var load: float = b.load
 					var arc := B.arc(s)
 					assert(B.saving(s,k)>0.)
-					if not bookings: await t.capture("water-offer")
+					if not checked_booking: await t.capture("water-offer")
 					if n==12 and extra and free==2: await t.capture("gold-offer")
 					t.pull(from,from)
 					assert(B.booked(s,k) and B.free_water(s)==free-1 and B.reserves(s)==amount)
 					assert(b.load==load and B.arc(s)==arc and s.brass==cost)
 					if not B.free_water(s): assert(not B.fill(s))
-					if not bookings:
+					if not checked_booking:
+						checked_booking = true
 						await t.capture("water-booked")
 						t.pull(from,from)
 						assert(not B.booked(s,k) and B.free_water(s)==free)
@@ -549,13 +564,25 @@ func play(t):
 					await t.capture("shelves")
 					var phase := B.arc(s)
 					var frames := B.swap_times(s,1,2)
-					assert(frames.y<=frames.x)
+					# A dry swap can be slower yet open room for water.
+					var offer := B.unlocked_fill(s,1,2)
+					var unlocks := bool(wet & (1<<plan[2])) and not B.eligible(s,plan[2])
+					if not unlocks: assert(frames.y<=frames.x)
 					var funds: float = s.brass
 					t.click(view.pallet(g,0),true,false)
 					t.move_to(view.pallet(g,1))
 					await t.capture("shelf-swap")
 					t.click(view.pallet(g,1),false)
 					assert(b.queue==plan.slice(0,3) and s.brass==funds and B.arc(s)==phase)
+					if unlocks:
+						var shelf: Vector2 = view.pallet(g,1)
+						assert(offer.x==plan[2] and is_equal_approx(offer.y,B.saving(s,plan[2])))
+						assert(B.eligible(s,plan[2]) and frames.y-offer.y<=frames.x)
+						await t.capture("early-offer")
+						t.pull(shelf,shelf)
+						assert(B.booked(s,plan[2]) and not B.free_water(s))
+						bookings += 1
+						await t.capture("early-booked")
 					continuity(s)
 				if n==6 and sent==(2 if fast else 5):
 					continuity(s)
@@ -589,7 +616,7 @@ func play(t):
 				# arrival if the best carrier is still on the descending tray.
 				var options := B.orders(s,true,optimize)
 				var proposed := order(s,n+1)
-				var first: int = best_plan(options).order[0] if optimize and n>=4 else proposed[0]
+				var first: int = best_plan(options).order[0] if optimize else proposed[0]
 				incoming = options[first]
 				for alternative in options.values():
 					assert(alternative.seconds>=options[first].seconds-.0001)
@@ -685,6 +712,7 @@ func play(t):
 		assert(s.Cross.count(s)>0)
 		assert(not B.dry_orders(s,false))
 	if water or fast: assert(fills>0)
+	assert(not fast or checked_booking)
 	assert(bookings==opened and (bookings>=20 if fast else bookings==0),str([bookings,opened]))
 	if concurrent and not water:
 		assert(sent_ahead>=24,str(sent_ahead))

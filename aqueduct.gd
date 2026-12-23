@@ -655,6 +655,21 @@ func overlay(h) -> Array:
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	var offer := R.gold_available(s)
 	var gold := R.gold_mask(s,n)
+	var destination := ""
+	var fills := "+1 fill"
+	if offer:
+		var tower := n/5*6+n%5+1
+		destination = "tower %d"%tower
+		if not R.supplies(s,n/5-1):
+			destination = "towers %d + %d"%[n/5,tower]
+			fills = "+2 fills"
+		elif n%5==4:
+			var full := true
+			for slot in 4:
+				if not R.supplies(s,n/5*6+slot): full = false
+			if full:
+				destination = "towers %d + %d"%[tower,tower+1]
+				fills = "+2 fills"
 	var headline := "Rainworks   •   Pump gears"
 	if offer: headline = "Gold pair   •   %s   •   +36M"%R.gold_label(n)
 	elif gold:
@@ -951,7 +966,7 @@ func overlay(h) -> Array:
 				# Match the tenths shown on the two gear cards.
 				var extra := (roundi(candidate.w*10.)-roundi(shortest*10.))/10.
 				var cost := "+%.1fs"%extra if extra>=.1 else "Same time"
-				h.label(812,479,"Gold   •   %s   •   +36M and +1 fill"%cost,17,h.GOLD)
+				h.label(812,479,"Gold   •   %s   •   +36M and %s"%[cost,fills],17,h.GOLD)
 			elif offer: h.label(812,479,"No gold here   •   Try another pairing",17,h.FAINT)
 			else: h.label(812,479,"24M for both   •   Tap a bed to unpin",17,h.FAINT)
 			continue
@@ -1075,13 +1090,12 @@ func overlay(h) -> Array:
 			footer = "After lift   •   %d → %d saves ~%.1fs"%[teeth,64-teeth,saved]
 			tip = "Wait to refit for speed or link now to queue with this set"
 	if offer:
-		var tower := n/5*6+n%5+1
 		if paired and R.in_range(n,pair_rpm) and s.brass>=2*R.SEED:
-			footer = "Gold   •   +1 drop each   •   +1 fill at tower %d"%tower
+			footer = "Gold   •   +1 drop each   •   Fill %s"%destination
 		elif not R.active(s) and held<0 and forecast_id<0:
 			if pick<0:
 				tip = "Tap one bed per bank   •   Five pairs boost all six lifts to 16 N·m"
-				footer = "Gold feeds Highlift tower %d   •   +1 fill"%tower
+				footer = "Gold feeds Highlift %s"%destination
 			elif pair<0: tip = "Tap a bed on the opposite bank to compare"
 			elif kit<0: tip = "Fit a set marked Gold or try another pair"
 			elif R.in_range(n,comparison(s,pick,kit,pair).z): tip = "Drag between the pinned beds for gold"
@@ -1100,7 +1114,7 @@ func overlay(h) -> Array:
 		else:
 			var teeth: int = R.TEETH[choice.y]
 			var gold_pair := offer and R.in_range(n,comparison(s,pick,choice.y,pair).z)
-			if gold_pair: footer = "Highlift tower %d   •   One extra fill"%(n/5*6+n%5+1)
+			if gold_pair: footer = "Highlift %s   •   %s"%[destination,fills]
 			var goal := "gold" if gold_pair else "speed"
 			if kit!=choice.y:
 				tip = "Fit %d → %d for %s   •   Then link the pinned beds"%[teeth,64-teeth,goal]

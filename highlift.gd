@@ -257,7 +257,7 @@ func header(c,fixed,high: float):
 
 func sync_water(map,s):
 	var n := B.bay(s)
-	if n<5 or B.count(s)==180:
+	if B.count(s)==180 or not B.capacity(s,n):
 		if cistern: cistern.visible = false
 		return
 	if not cistern:
@@ -289,13 +289,13 @@ func sync_water(map,s):
 func valve(g) -> Vector2:
 	return g.screen_point(cistern.global_position+U*(height(B.bay(g.state))+2.94))
 
-func build(map,n: int):
+func build(map,n: int,s):
 	var c = map.city
 	var a := center(map,n)
 	var fixed = c.group(root,a)
 	if n>=6 and (n+n/6)%2==0: trestle(map,a,n)
 	var high := height(n)+2.03
-	if n>=5: header(c,fixed,high)
+	if B.capacity(s,n): header(c,fixed,high)
 	var levels := []
 	for j in 5:
 		var level = part(c,root,storey(map,j))
@@ -362,7 +362,7 @@ func sync(map,s):
 	root.position = map.rain.root.position
 	var need := mini(36,6*(1+B.bay(s)/6))
 	if bays.size()<need: ungroup()
-	while bays.size()<need: build(map,bays.size())
+	while bays.size()<need: build(map,bays.size(),s)
 	for row in need/6:
 		var phase: float = map.rain.outputs[row]
 		for i in 6:
@@ -567,8 +567,8 @@ func overlay(h) -> Array:
 		key = current
 		plans.clear()
 		if n<5:
-			balance = B.balance(s)
-			if can: plans = B.orders(s,false)
+			if trial: balance = B.balance(s)
+			if can: plans = B.orders(s,false,not trial)
 		exchanges.clear()
 		rates.clear()
 		savings.clear()
@@ -614,14 +614,19 @@ func overlay(h) -> Array:
 				prompt = "Cancel water first   •   Load too light"
 			else:
 				var pair := source*5+dest_slot
-				if not exchanges.has(pair): exchanges[pair] = B.swap_times(s,source,dest_slot)
-				var times: Vector2 = exchanges[pair]
+				if not exchanges.has(pair):
+					exchanges[pair] = [B.swap_times(s,source,dest_slot),B.unlocked_fill(s,source,dest_slot)]
+				var times: Vector2 = exchanges[pair][0]
+				var unlock: Vector2 = exchanges[pair][1]
 				var before := "~%.1f s"%times.x if is_finite(times.x) else "Stall"
 				var after := "~%.1f s"%times.y if is_finite(times.y) else "Stall"
 				if is_finite(times.x) and is_finite(times.y):
 					var gain := times.x-times.y
 					var result := "Same time" if absf(gain)<.05 else ("Save %.1f s"%gain if gain>0. else "Add %.1f s"%-gain)
 					exchange_hint = "Release to swap   •   "+result+"   •   Water follows the ore"
+					if unlock.y>=.05:
+						var carrier := "Empty" if not unlock.x else "%d N·m"%B.ORE[int(unlock.x)]
+						exchange_hint = "After swap   •   Tap %s for water   •   Both trips ~%.1fs"%[carrier,times.y-unlock.y]
 				prompt = "Both trips   •   %s  →  %s"%[before,after]
 	# Only uncommitted charges are offered. The player still opens each valve.
 	var preview := held if held in range(5) else -1
@@ -702,13 +707,13 @@ func overlay(h) -> Array:
 		if ok:
 			var rpm: float = rates[k]
 			status = "%.1f rpm   •   ~%.0f s"%[rpm,60.*B.turns(n,next)/rpm] if rpm>0 else "Would stall"
-		if n<5 and ok:
+		if trial and ok:
 			var total: float = balance.x+plans[k].seconds
 			status = "Next %.0fs   •   Tower %.1fs"%[plans[k].first,total] if is_finite(total) else "Would stall"
-			if trial and B.qualifies(Vector2(total,balance.y)):
+			if B.qualifies(Vector2(total,balance.y)):
 				achievable = true
 				ink = h.MINT
-		elif preview>=0 and (ok or forward):
+		elif (preview>=0 and (ok or forward)) or (n<5 and ok):
 			var total: float = plans[k].seconds
 			var first: float = plans[k].first
 			status = "Next %.0fs   •   Total %.1fs"%[first,total] if is_finite(total) else "Would stall"
@@ -727,9 +732,9 @@ func overlay(h) -> Array:
 		var rpm: float = B.rpm(s)
 		if drive.z>0: h.label(813,606,"Drive %.1f / %.1f N·m   •   Screws %.1f rpm"%[drive.x,drive.y,rpm],16,h.MINT)
 		if trial and b.queue.size()==1 and is_finite(balance.y):
-			var goal := "Extra shelf   •   Tower plan ≤ %.1fs"%balance.y
+			var goal := "Extra shelf   •   Dry plan ≤ %.1fs"%balance.y
 			if next==5:
-				goal = "Extra shelf on arrival   •   %.1fs"%balance.x if B.qualifies(balance) else "Tower plan   •   %.1fs / %.1fs"%[balance.x,balance.y]
+				goal = "Extra shelf on arrival   •   %.1fs"%balance.x if B.qualifies(balance) else "Dry plan   •   %.1fs / %.1fs"%[balance.x,balance.y]
 			h.label(813,643,goal,16,h.GOLD)
 		elif b.queue.size()==1 and can: h.label(813,643,"Stage up to %d more   •   Drag to the tray"%mini(5-next,B.depth(s)-1),16,h.FAINT)
 	if b.queue.size()>1:
@@ -738,7 +743,7 @@ func overlay(h) -> Array:
 		h.label(813,644,refund,17,h.WHITE,true,396)
 	if not live:
 		if trial and is_finite(balance.y):
-			h.label(813,584,"Extra shelf   •   Tower plan ≤ %.1fs"%balance.y,17,h.GOLD,true)
+			h.label(813,584,"Extra shelf   •   Dry plan ≤ %.1fs"%balance.y,17,h.GOLD,true)
 			if achievable: hint = "Drag a carrier to gold   •   Teal times can earn an extra shelf"
 			else: hint = "Finish this tower   •   Full staging opens on tower 7" if n==4 else "Finish this tower   •   Try for the extra shelf on the next one"
 		elif n<6 and b.get("rack",false):
@@ -748,7 +753,7 @@ func overlay(h) -> Array:
 			var input := B.starting_drive(s,tower,begin,preview)
 			h.label(813,624,"Start   %d N·m at screw   •   %.1f / %.1f at drive"%[B.weight(tower,begin)-B.ORE[preview],input.x,input.y],16,h.MINT)
 		elif not done and s.Rain.extra_fills(s)>0:
-			h.label(813,624,"Rainworks   •   +%d fills across ridges 3–6"%s.Rain.extra_fills(s),16,h.GOLD)
+			h.label(813,624,"Rainworks   •   +%d fills   •   First on tower %d"%[s.Rain.extra_fills(s),s.Rain.first_fill(s)],16,h.GOLD)
 		elif offer_pair: h.label(813,624,"Queue freight   •   Fit gears while it climbs",16,h.MINT)
 		else: h.label(813,624,"Each delivery   •   +%s brass / turn"%h.amount(s.North.trade_gain(s,.4)),16,h.MINT)
 	var hover_rack := rack_slot(g,h.mouse)
@@ -773,16 +778,20 @@ func overlay(h) -> Array:
 		if start.distance_to(g.north.pointer)>5: g.north.arrow(h,start,g.north.pointer,h.MINT)
 	var pour := B.can_fill(s)
 	var reserve := can_reserve(s)
-	if pour or reserve:
+	var primed := not live and B.free_water(s)>0 and n<5
+	if pour or reserve or primed:
 		var v := valve(g)
-		h.ring(v,35,h.MINT)
+		if primed:
+			if preview<0: hint = "Load ore first   •   Then drag water from the roof to the tray"
+		else: h.ring(v,35,h.MINT)
 		if pour: h.ring(p,34,h.MINT)
 		var y := maxf(106.,v.y-87)
 		var bonus: bool = s.Rain.supplies(s,n)
 		var tint = h.GOLD if bonus else h.MINT
 		var label := "Water   %d   •   −9 N·m"%B.free_water(s)
 		if maximum>B.RELIEF: label = "Water %d   •   up to %d N·m"%[B.free_water(s),maximum]
-		if bonus: label += "   •   " + ("Full terrace" if maximum>B.RELIEF else "Gold pair")
+		if bonus and n<5: label += "   •   Terrace %d"%(n+2)
+		elif bonus: label += "   •   " + ("Full terrace" if maximum>B.RELIEF else "Gold pair")
 		var width := 308 if bonus else 176
 		h.panel(v.x-width/2,y,width,36,h.INK,tint,10)
 		h.label(v.x-width/2,y+24,label,16,tint,true,width)
@@ -793,7 +802,7 @@ func overlay(h) -> Array:
 			if v.distance_to(dest)>4: g.north.arrow(h,v,dest,h.MINT)
 		if held==7 and reserve:
 			hint = "Drag to the gold tray now or a gold carrier for later" if pour else "Drag to a gold carrier to reserve water"
-		elif pour and (held==7 or (not can and not offer_pair)):
+		elif pour and (held==7 or (held<0 and n<5) or (not can and not offer_pair)):
 			hint = "Cistern → tray   •   Steady ~%.1f → %.1f rpm"%[B.dry_rpm(s),B.filled_rpm(s)]
 		if drop>=0: hint = "Release to reserve water   •   Tap the carrier to cancel"
 		elif held==7 and trip!=done: hint = "Delivery changed   •   Drag again for this trip"
