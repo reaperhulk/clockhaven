@@ -1525,6 +1525,7 @@ func tick(game, delta: float):
 	else:
 		coast.prior = -1
 		coast.trained_rank = -1
+	if fjord.inside or fjord.prior>=0: fjord.track_light(game,delta)
 	if fjord.inside:
 		fjord.compare(game.state,delta)
 		var n: int = game.state.Prism.count(game.state)

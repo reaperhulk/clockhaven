@@ -272,6 +272,81 @@ func transfer(t,i: int,k: int):
 	t.pull(p,Vector2(65,180))
 	assert(f==snapshot)
 
+func wire(t):
+	var g = t.game
+	var s = g.state
+	var b = t.map.fjord
+	var f: Dictionary = s.fleet.prism
+	assert(P.linking(s) and not f.has("links"))
+	await t.capture("links-earned")
+	for k in 3:
+		var start: Vector2 = b.lamp_point(g,k)
+		var end: Vector2 = b.tag_point(g,k)
+		t.wait_for_drive(t.decision)
+		t.click(start,true,false)
+		assert(b.held==60+k)
+		t.move_to(end)
+		assert(P.linked(s,k)==-1)
+		if k==0: await t.capture("link-aim")
+		t.click(end,false,false)
+		assert(P.linked(s,k)==k and not P.available(s,k))
+		if k==0:
+			t.pull(end,start)
+			assert(P.linked(s,k)==k)
+			t.pull(end,end)
+			assert(P.available(s,k))
+			t.pull(start,end)
+			assert(P.linked(s,k)==k)
+		record(t)
+	await t.capture("linked")
+	var a = s.simulation_copy()
+	a.brass = 1.e9
+	assert(P.place(a,0,0) and P.place(a,1,0))
+	a.advance(.1)
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(a.save_game()==OK)
+		a = s.get_script().new()
+		a.restore(0.)
+		assert(P.linked(a,0)==0 and s.save_game()==OK)
+	var halted = a.simulation_copy()
+	halted.couplings[4] = 0
+	halted.advance_offline(600.)
+	assert(P.treatment(halted,0)<0 and P.progress(halted,0)<.2)
+	var full = a.simulation_copy()
+	full.advance_offline(600.)
+	assert(P.treatment(full,0)==0 and P.treatment(full,1)==-1)
+	assert(not P.charged(full,0) and P.link(full,1,0) and P.linked(full,0)<0)
+	assert(not P.charged(full,0))
+	var first := P.turns(a,0,0)
+	var h: Dictionary = a.fleet.hive
+	var before: float = h.stop
+	assert(is_equal_approx(before-h.start,TAU*first*(.2-a.fleet.prism.cut[0])/P.ratio(a,0)))
+	for step in 1500:
+		if P.treatment(a,0)>=0 or P.progress(a,0)>=.21: break
+		a.advance(.1)
+		if P.progress(a,0)<.2: assert(P.treatment(a,0)<0)
+	assert(P.treatment(a,0)==0 and P.progress(a,0)<.21)
+	assert(is_equal_approx(h.start,before) and is_equal_approx(P.turns(a,0,0),first*.38))
+	a.advance(600.)
+	assert(a.fleet.prism.cut==full.fleet.prism.cut)
+	var mixed = s.simulation_copy()
+	mixed.brass = 1.e9
+	assert(P.place(mixed,0,1))
+	var load := P.dry_load(mixed,1,0)
+	mixed.advance_offline(600.)
+	assert(P.treatment(mixed,0)==1 and is_equal_approx(P.dry_load(mixed,1,0),load*.3))
+	var late = s.simulation_copy()
+	late.brass = 1.e9
+	assert(P.link(late,0,-1) and P.place(late,0,0))
+	for step in 100:
+		if P.progress(late,0)>.25: break
+		late.advance(1.)
+	var u := P.progress(late,0)
+	assert(u>.2 and u<1. and P.treatment(late,0)<0)
+	assert(P.link(late,0,3) and P.treatment(late,0)==3)
+	assert(is_equal_approx(u,P.progress(late,0)))
+	assert(P.place(late,0,1,true) and P.treatment(late,0)==3 and P.charged(late,1))
+
 func play(t):
 	var s = t.game.state
 	var g = t.game
@@ -280,6 +355,7 @@ func play(t):
 	var fast: bool = t.decision==1.
 	var check := fast and "prism" in OS.get_cmdline_user_args()
 	var route := check and "--route" in OS.get_cmdline_user_args()
+	var links := check and "--links" in OS.get_cmdline_user_args()
 	var routed := [0,0,0]
 	var matched := 0
 	var auto_cool := check and "--auto-cool" in OS.get_cmdline_user_args()
@@ -306,6 +382,8 @@ func play(t):
 	assert(not P.place(poor,0,0) and not P.active(poor))
 	last = t.elapsed
 	var pulses := 0
+	var automatic := 0
+	var flashed := false
 	var fitted := 0
 	var cooled := 0
 	var sampled := false
@@ -342,7 +420,12 @@ func play(t):
 			t.pull(pin,pin)
 			assert(f.pins==plan and not P.spare(s))
 			record(t)
-		if check and n==4: old_lens(s)
+		if links and n==6: await wire(t)
+		if links and n>6:
+			for k in 3: assert(P.linked(s,k)==k and P.charged(s,k))
+		if check and n==4:
+			assert(not P.link(s,0,0))
+			old_lens(s)
 		if check and n==8: crowded(s)
 		if check:
 			var powered := P.powered_bed(s)
@@ -358,6 +441,7 @@ func play(t):
 					assert(is_equal_approx(P.dry_load(s,powered,j),P.dry_load(legacy,powered,j)*(1. if same==powered else 1.35)))
 					if same!=powered:
 						assert(is_equal_approx(P.turns(legacy,powered,j),1.55*P.turns(legacy,same,j)))
+		var linked_hits := 0
 		for tick in 2000:
 			if f.lit>n: break
 			var assigned := false
@@ -423,6 +507,7 @@ func play(t):
 				for k in 3:
 					if not P.ready(s,k): continue
 					var piece: int = f.beds[k][0]
+					if links and not P.pulse(s): break
 					if check and f.get("light",{}).size()==n:
 						assert(not P.pulse(s))
 						break
@@ -490,7 +575,16 @@ func play(t):
 					t.wait_for_drive(.8)
 					if P.can_finish(s,k) and f.beds[k][0]==i: await sweep(t,k,mode)
 					break
+			if links and n>=6 and f.lit==n:
+				linked_hits = f.get("light",{}).values().filter(func(j):return j<3).size()
 			t.wait_for_drive(.45 if assigned else 2.)
+			if links and n>=6 and f.lit==n and not flashed and b.flashes:
+				for k in b.flashes:
+					if b.flashes[k].lamp!=P.linked(s,k): continue
+					flashed = true
+					t.wait_for_drive(.22)
+					await t.capture("auto-pulse")
+					break
 			if tick==6 and n in [0,2,5,10]:
 				if n==10 and OS.get_environment("PRISM_FILM"): await film(t,OS.get_environment("PRISM_FILM"))
 				if n==5 and not fast:
@@ -503,6 +597,7 @@ func play(t):
 				t.key(KEY_V)
 				t.settle()
 			if tick%20==0: motion(t)
+		automatic += linked_hits
 		assert(f.lit==n+1,str([n,f,s.brass,s.Honey.forecast(s,s.Honey.gear(s))]))
 		record(t)
 		print("Prism ",n+1," | ",snappedf(t.elapsed-start,.1)," | ",f.pins)
@@ -518,7 +613,11 @@ func play(t):
 	print("Finishing passes ",passes)
 	print("Prism timing | pulses ",pulses," | p95 gap ",gaps[int(gaps.size()*.95)]," | max gap ",gaps.back()," | over60 ",gaps.filter(func(x):return x>60).size())
 	assert(not P.place(s,0,0))
-	if route and auto_cool and not hands_off:
+	if links:
+		assert(not f.has("links"))
+		assert(flashed and automatic>=15 and pulses<38 and gaps.back()<35. and t.elapsed-start<1520.)
+		print("PASS: linked lights | ",pulses," manual | ",automatic," links")
+	elif route and auto_cool and not hands_off:
 		assert(routed.min()>0 and matched>=12 and routed[0]+routed[1]+routed[2]+matched==47)
 		assert(absf(t.elapsed-start-1482.75)<5.)
 		print("PASS: Prism powered beds ",routed," | matching ",matched)

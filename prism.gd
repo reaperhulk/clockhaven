@@ -50,8 +50,35 @@ static func location(s,i: int) -> int:
 static func treatment(s,i: int) -> int:
 	return s.fleet.prism.get("light",{}).get(i,-1)
 
-static func available(s,j: int) -> bool:
+const LINK_START := 6
+
+static func linking(s) -> bool:
+	return count(s)>=LINK_START and count(s)<TOTAL
+
+static func linked(s,k: int) -> int:
+	return s.fleet.prism.get("links",{}).get(k,-1)
+
+static func charged(s,j: int) -> bool:
 	return j>=0 and j<count(s) and count(s)<TOTAL and not s.fleet.prism.get("light",{}).values().has(j)
+
+static func available(s,j: int) -> bool:
+	return charged(s,j) and not s.fleet.prism.get("links",{}).values().has(j)
+
+# A link moves with its lamp. Changing the routing cannot recharge it.
+static func link(s,k: int,j: int) -> bool:
+	if not linking(s) or k not in range(3) or j < -1 or j>=count(s) or linked(s,k)==j: return false
+	var f: Dictionary = s.fleet.prism
+	if active(s): settle(s)
+	var links: Dictionary = f.get("links",{})
+	if j<0: links.erase(k)
+	else:
+		var old = links.find_key(j)
+		if old!=null: links.erase(old)
+		links[k] = j
+	if links: f.links = links
+	else: f.erase("links")
+	if active(s): plan(s)
+	return true
 
 static func ready(s,k: int) -> bool:
 	if not active(s) or k not in range(3): return false
@@ -165,8 +192,18 @@ static func plan(s):
 		var bed: Array = s.fleet.prism.beds[k]
 		if not bed: continue
 		var i: int = bed[0]
+		var f: Dictionary = s.fleet.prism
+		var j := linked(s,k)
+		var goal := 1.
+		# Split travel at the exact optical trip point, including offline.
+		# A transferred facet may already be beyond the mark.
+		if j>=0 and charged(s,j) and treatment(s,i)<0:
+			if f.cut[i]>=.2-1e-8:
+				if not f.has("light"): f.light = {}
+				f.light[i] = j
+			else: goal = .2
 		var arc := TAU*turns(s,k,i)/ratio(s,k)
-		h.stop = minf(h.stop,h.start+arc*(1.-s.fleet.prism.cut[i]))
+		h.stop = minf(h.stop,h.start+arc*(goal-f.cut[i]))
 	if not active(s): h.stop = h.start
 	if automatic(s): s.fleet.prism.water = heaviest(s)
 	s.Honey.tune(s)
@@ -281,6 +318,8 @@ static func advice(s,beam = null) -> Array:
 		return ["Fit a pin to Turns or Load","−9% turns or −11% polishing torque"]
 	if beam==null: beam = pulse(s)
 	if beam: return [beam.action,beam.effect]
+	if linking(s) and not f.has("links") and not active(s):
+		return ["Drag a beacon to a bed name","Link once to fire at 20% on each lens"]
 	if count(s)==0 and not active(s):
 		if f.cut.has(0): return ["Return amber to its bed","Keep the polish already earned"]
 		if s.brass<price(s,0): return ["Save 3M brass for amber","The first lens powers a beacon"]
@@ -333,6 +372,7 @@ static func finish(s):
 	if f.cut.size()==size(s) and f.cut.values().all(func(v): return v==1.):
 		if f.erase("chilled"): f.cooled = mini(3,cooled(s)+1)
 		f.lit += 1
+		if f.lit==TOTAL: f.erase("links")
 		# Old saves keep the original travel and torque until the lens clears.
 		if f.lit>=4: f.cross_grind = true
 		f.cut.clear()

@@ -725,6 +725,12 @@ After restoring the delta, follow the northern shafts with **L**. Three polishin
 - Append `--skip-finishing` to either industrial route to compare the same strategies without hand finishing. The active route takes 25m58s with a longest gap of 59 seconds. The slower route takes 48m49s with 17 gaps above one minute. Both inherit their delta shafts and brass from the same campaign.
 - Set `PRISM_FILM` to an empty output directory in a rendered active run of `tests/industrial_route.gd` for a six-second camera pass. Each frame checks the sixteen gear contacts and bed rotation across two drive shifts. The campaign also checks stationary geometry against the moving rims, unpaid orders, transfers, disconnected shafts, saved work and offline handoffs.
 
+### Linking beacons to beds
+
+At six lit beacons, drag a light to a bed name. Each bed holds one link. The beacon fires on that bed’s first untreated facet at 20% polish. An already polished fraction above the threshold triggers it immediately on placement. The link persists across lenses, and moving or disconnecting it preserves both the current treatment and the beacon’s spent state. The shared shaft simulation splits at the threshold before calculating new torque, speed, turns and automatic cooling. Offline progress and the comparison forecasts follow the same split.
+
+Run `godot --headless --script tests/focused_route.gd -- prism --route --auto-cool --links` to pair each bed with its own colour. Omit `--links` for the hand-aimed comparison. The linked replay took 24m48s, fired 17 automatic and 34 manual pulses and made 27 finishing passes. The manual replay took 24m43s with 51 aimed pulses and 17 passes. Both had a longest pointer gap of 28.25 s. The colour of the glass decides the effect. A different colour on the powered bed can make a same-bed link ease load instead of saving turns.
+
 ## Heliograph
 
 Press **H** after the twelfth beacon. The beam enters from the left. Drag the gold lamp’s light from mirror to mirror through one to three stars and into the teal receiver on the right. Each step offers only physically reachable reflections. A mirror used twice must keep its orientation. Backtrack to revise a choice or release away from the receiver to cancel. You can also tap individual mirrors. Each printed plate adds 0.26 to the trade multiplier inside the Northreach production formula. The hint finds a mirror along the current path that brings the nearest solution one turn closer.

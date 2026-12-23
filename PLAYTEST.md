@@ -140,6 +140,7 @@ Open **Display → Choose chapter**, select a card and choose **Start here**. Ea
 - When the screen crew collects brass before your casting drag, what does the highlighted slot cost? Can you keep the refund instead?
 - Light the first amber beacon. Which bed can you use it on, and how much does it help? After the next beacon, try previewing a pin transfer and cancelling.
 - In **Prism Fjord**, compare a busy matching bed with an idle one. What do you expect the timer to measure? Move a partly polished facet and check what you keep. Can you unlock automatic cooling, tell where the water goes and take control again?
+- After the sixth beacon, try linking a light to a bed. Which colour will benefit the next piece of glass? Can you tell when the link fires, move it and explain what will recharge it?
 - After the fourth beacon, find the powered bed. Try a different colour on it and compare the forecast with the matching bed. Which would you choose? When you light the next beacon, can you tell where the power went?
 - Follow the last beacon from the close-up view. Without using a hint, draw a beam through the first two mirrors. Can you undo a turn, cancel a path and tell what a finished print earns before spending brass?
 - In **Heliograph**, preview a reflection and cancel it. Compare copper with foil for a solved path. With both slots full, reserve foil and cancel it. Did you keep the solution and recover the brass? After eight prints, reserve again and watch the press. What changed?

@@ -5237,12 +5237,12 @@ func controls_menu():
 		elif game.north.fjord.inside:
 			advice = [
 				"After beacon four, another colour on the powered bed takes 25% fewer turns at 35% more load.",
-				"At 20%, drag a lit beacon to the glass. Match colours to save turns or use another to ease torque."]
+				"From beacon six, drag a light to a bed name for one pulse per lens. Tap the name to unlink."]
 			control_section(670,175,"Prism Fjord   [L]",[
 				["Drag glass","Compare times or move"],
 				["Tap bed","Route coolant to ease load"],
 				["Tap card","Lift without losing work"],
-				["Beam at 20%","Drag beacon to glass"],
+				["Beacon → glass","Match at 20% to save turns"],
 				["Rim at 45%","Clockwise for fewer turns"],
 				["Reverse","Ease torque instead"],
 				["Hold a pin bonus","Preview • slide off to cancel"]])

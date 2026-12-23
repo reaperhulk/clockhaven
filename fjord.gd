@@ -278,6 +278,57 @@ func light_at(game,p: Vector2) -> int:
 			which = j
 	return which
 
+func tag_point(game,k: int) -> Vector2:
+	return point(game,k)+Vector2([-111.,-101.,86.][k],78.)
+
+func tag_at(game,p: Vector2) -> int:
+	for k in 3:
+		var height := 77 if P.linked(game.state,k)>=0 else 53
+		if Rect2(tag_point(game,k)-Vector2(66,26),Vector2(132,height)).has_point(p): return k
+	return -1
+
+# Only flash new pulses while looking at the Fjord. A loaded save
+# or a camera return should never replay an old hit.
+var fired := 0
+var flashes := {}
+func track_light(game,dt: float):
+	var s = game.state
+	var n := P.count(s)
+	if not inside or n!=prior: flashes.clear()
+	for k in flashes.keys():
+		flashes[k].age += dt
+		if flashes[k].age>=.85: flashes.erase(k)
+	var mask := 0
+	if inside and n<P.TOTAL:
+		var f: Dictionary = s.fleet.prism
+		for j in f.get("light",{}).values(): mask |= 1<<j
+		if n==prior and mask!=fired:
+			for k in 3:
+				if not f.beds[k]: continue
+				var i: int = f.beds[k][0]
+				var j := P.treatment(s,i)
+				if j<0 or fired & (1<<j): continue
+				flashes[k] = {"lamp":j,"age":0.,"quick":j%3==P.kind(s,i)}
+				if j==P.linked(s,k): game.north.organ.sound(game,17,j%3,-13.)
+	fired = mask
+
+func show_light(h):
+	for k in flashes:
+		var ray: Dictionary = flashes[k]
+		var u: float = ray.age/.85
+		var a := lamp_point(h.game,ray.lamp)
+		var b := point(h.game,k)
+		var tint: Color = GLASS[ray.lamp%3]
+		var alpha := 1.-u
+		var end := a.lerp(b,minf(1.,u*5.))
+		h.draw_line(a,end,Color(tint,.32*alpha),10,true)
+		h.draw_line(a,end,Color(h.WHITE,alpha),2,true)
+		h.draw_circle(end,5,h.WHITE)
+		h.ring(b,39.+28.*u,tint,alpha)
+		if held<0:
+			h.panel(b.x-53,b.y-16,106,32,h.INK,tint,12)
+			h.label(b.x-53,b.y+6,"−62% turns" if ray.quick else "−70% load",16,tint,true,106)
+
 func guide(h,s,beam: Dictionary) -> String:
 	if not P.active(s) or not P.count(s): return ""
 	var g = h.game
@@ -285,19 +336,19 @@ func guide(h,s,beam: Dictionary) -> String:
 	for j in P.count(s):
 		if P.available(s,j): choices.append(j)
 	if not choices: return ""
-	if held in range(60,72):
+	if held in range(60,72) and not P.linking(s):
 		g.north.arrow(h,lamp_point(g,held-60),g.north.pointer,GLASS[(held-60)%3])
 	var offered := false
 	var early := false
 	for k in 3:
 		var bed: Array = s.fleet.prism.beds[k]
-		if bed and P.treatment(s,bed[0])<0: early = true
+		if bed and P.treatment(s,bed[0])<0 and not P.charged(s,P.linked(s,k)): early = true
 		if not P.ready(s,k): continue
 		offered = true
 		var p := point(g,k)
 		var ink: Color = GLASS[P.kind(s,bed[0])]
 		h.ring(p,43,ink)
-		if held in range(60,72):
+		if held in range(60,72) and P.available(s,held-60):
 			var quick := (held-60)%3==P.kind(s,bed[0])
 			h.panel(p.x-57,p.y-16,114,32,h.INK,ink,10)
 			h.label(p.x-57,p.y+6,"−62% turns" if quick else "−70% load",16,ink,false,114)
@@ -436,7 +487,12 @@ func press(game,p: Vector2) -> bool:
 			if pin(k).has_point(p): held = 20+k
 	for k in 4:
 		if game.north.organ.button(4+k).has_point(p): held = 30+k
-	if P.active(game.state):
+	if P.linking(game.state):
+		var tag := tag_at(game,p)
+		if tag>=0 and P.linked(game.state,tag)>=0:
+			held = 90+tag
+			return true
+	if P.active(game.state) or P.linking(game.state):
 		var j := light_at(game,p)
 		if j>=0:
 			held = 60+j
@@ -497,8 +553,21 @@ func release(game,p: Vector2):
 			return
 		else:
 			warn_player("Deep cut   •   38% fewer turns, 22% more load" if sweep>0. else "Light cut   •   38% less load")
+	elif a in range(90,93):
+		if tag_at(game,p)!=a-90 or not P.link(s,a-90,-1): return
+		warn_player("Unlinked   •   Drag a beacon to the glass for a single pulse")
 	elif a in range(60,72):
+		var tag := tag_at(game,p)
+		if P.linking(s) and tag>=0:
+			if not P.link(s,tag,a-60): return
+			game.play_sound(game.LATCH,-6.)
+			warn_player("Linked   •   Once per lens at 20%   •   Tap the bed name to unlink")
+			game.save()
+			return
 		if not P.available(s,a-60):
+			if P.charged(s,a-60):
+				warn_player("Already linked   •   Tap the bed name to free this beacon")
+				return
 			warn_player("This beacon recharges on the next lens")
 			return
 		if not P.focus(s,a-60,k):
@@ -659,6 +728,8 @@ func overlay(h) -> Array:
 	if f.lit==3: subtitle = "Next beacon powers a bed for faster cuts"
 	if powered>=0 and f.lit<P.TOTAL: subtitle = P.GLASS[powered]+" powered   •   Try a different colour here"
 	if comparing: subtitle = "Time to finish all assigned glass" if times else "Turns remaining on this facet"
+	if f.lit==5 and not comparing: subtitle = "Light beacon six to link lights to beds"
+	if P.linking(s) and not comparing and not f.has("links"): subtitle = "Auto pulse   •   Drag a beacon to a bed name"
 	var unlocked: bool = not comparing and f.lit<P.TOTAL and P.cooled(s)==3 and not f.has("auto_cool")
 	if unlocked: subtitle = "Auto cool unlocked   •   Follows the heaviest bed"
 	h.label(814,193,subtitle,16 if unlocked else 17,h.GOLD if unlocked else h.FAINT)
@@ -680,7 +751,7 @@ func overlay(h) -> Array:
 			if k==aim: h.ring(p,54,h.GOLD)
 		elif bed:
 			line = "%.1f N·m"%P.load_of(s,k,bed[0])
-		var tag := p+Vector2([-111.,-101.,86.][k],78.)
+		var tag := tag_point(game,k)
 		var boost: bool = k==powered and f.lit<P.TOTAL
 		h.panel(tag.x-66,tag.y-26,132,53,h.INK,h.GOLD if boost else (h.MINT if wet else h.EDGE),13)
 		if boost:
@@ -688,6 +759,25 @@ func overlay(h) -> Array:
 			h.label(tag.x-49,tag.y-32,"Powered",15,h.INK,true,98)
 		h.label(tag.x-66,tag.y-4,P.GLASS[k]+("   •   Cool" if wet else ""),16,tint,true,132)
 		h.label(tag.x-66,tag.y+18,line,16,h.WHITE,false,132)
+		var lamp := P.linked(s,k)
+		if P.linking(s) and held in range(60,72):
+			var aimed := tag_at(game,game.north.pointer)==k
+			h.panel(tag.x-66,tag.y-26,132,53,h.INK,h.GOLD if aimed else h.MINT,13)
+			h.label(tag.x-66,tag.y-4,P.GLASS[k],16,tint,true,132)
+			h.label(tag.x-66,tag.y+18,"Link here",16,h.GOLD if aimed else h.MINT,false,132)
+		elif lamp>=0:
+			var lit := P.charged(s,lamp)
+			var hue: Color = GLASS[lamp%3] if lit else h.FAINT
+			h.panel(tag.x-56,tag.y+26,112,24,h.INK,hue,8)
+			var status := "%s 20%%"%P.GLASS[lamp%3] if lit else "%s used"%P.GLASS[lamp%3]
+			if lit and bed and P.treatment(s,bed[0])<0:
+				status = "−62% turns" if P.kind(s,bed[0])==lamp%3 else "−70% load"
+			elif comparing and lit and P.treatment(s,held)<0 and not bed:
+				status = "−62% turns" if P.kind(s,held)==lamp%3 else "−70% load"
+			h.label(tag.x-56,tag.y+43,status,14,hue,true,112)
+			if held==90+k:
+				var end := lamp_point(game,lamp)
+				game.north.arrow(h,tag.move_toward(end,68.),end,hue)
 	for i in P.size(s):
 		var r := card(i)
 		var x := r.position.x
@@ -726,6 +816,7 @@ func overlay(h) -> Array:
 	if held<0 or held in range(60,72):
 		var prompt := guide(h,s,beam)
 		if prompt: tip = prompt
+	show_light(h)
 	var rim_tip := finishing_guide(h,s)
 	if rim_tip: tip = rim_tip
 	var info := ""
@@ -759,6 +850,28 @@ func overlay(h) -> Array:
 		var ink: Color = h.GOLD if on else h.WHITE
 		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.PANEL,ink if on else h.EDGE,11)
 		h.label(r.position.x,r.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,r.size.x)
+	if P.linking(s):
+		if held in range(60,72):
+			var j := held-60
+			var p := lamp_point(game,j)
+			var dst := tag_at(game,game.north.pointer)
+			var end: Vector2 = game.north.pointer
+			if dst>=0:
+				var center := tag_point(game,dst)
+				var toward := center.direction_to(p)
+				end = center+toward*(6.+1./maxf(absf(toward.x)/66.,absf(toward.y)/26.))
+			if p.distance_to(end)>12: game.north.arrow(h,p,end,GLASS[j%3])
+			if dst>=0:
+				title = "%s light → %s bed"%[P.GLASS[j%3],P.GLASS[dst]]
+				tip = "Release to link   •   Match glass for −62% turns or mix for −70% load"
+				if not P.charged(s,j): tip = "Recharges next lens   •   Release to link"
+			elif not P.available(s,j):
+				tip = "Drag to another bed name to move this link" if P.charged(s,j) else "Spent   •   Drop on a bed name to link next lens"
+			elif hit(game,game.north.pointer)<0:
+				tip = "Drop on a bed name to link   •   Drop on ready glass for one pulse"
+		elif held in range(90,93): tip = "Release on the bed name to unlink   •   Slide away to keep"
+		elif held<0 and not f.has("links") and not P.active(s):
+			for j in f.lit: h.ring(lamp_point(game,j),24,GLASS[j%3])
 	if comparing:
 		if game.north.pointer.x<767.:
 			game.north.arrow(h,Vector2(781,card(held).get_center().y),game.north.pointer,GLASS[P.kind(s,held)])
