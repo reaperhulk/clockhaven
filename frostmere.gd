@@ -213,6 +213,8 @@ func fracture(game,i: int) -> Vector2:
 	if p.y+offset.y<124 or p.y+offset.y>663: offset.y *= -1
 	return p+offset
 
+const VALVE := Rect2(987,478,231,43)
+
 func button(k: int) -> Rect2:
 	if k>=4: return Rect2(804+(k-4)*105,587,96,46)
 	return Rect2(1083+(k%2)*71,319+63*(k/2),61,46)
@@ -241,6 +243,9 @@ func press(game,p: Vector2) -> bool:
 		return true
 	if game.state.Locks.open(game.state) and (p.x<780 or p.y<576):
 		yard.press(self,game,p)
+		return true
+	if game.state.fleet.ice.has("valve") and VALVE.has_point(p):
+		held = 17
 		return true
 	for k in 8:
 		if button(k).has_point(p):
@@ -274,6 +279,11 @@ func release(game,p: Vector2):
 	var k := held
 	held = -1
 	var s = game.state
+	if k==17:
+		if VALVE.has_point(p) and F.toggle_valve(s):
+			game.play_sound(game.SHIFT,-6.)
+			game.save()
+		return
 	if k==16:
 		if F.prime(s,cutting,hit(game,p)):
 			game.play_sound(game.LATCH,-6.)
@@ -366,6 +376,9 @@ func overlay(h) -> Array:
 	if f.get("steam",false) and not tracing:
 		for i in F.SIZE:
 			if F.can_prime(s,current,i): outlets.append(i)
+	var savings := {}
+	if held==16 or hover in outlets:
+		for i in outlets: savings[i] = F.saving(s,i)
 	var from: int = source if tracing else f.get("next_source",-1)
 	if tracing: focus = path.back() if path else source
 	elif not n and not busy: focus = F.GATE
@@ -408,7 +421,9 @@ func overlay(h) -> Array:
 		elif not busy and not n: tip = "The first mill keeps the drive turning"
 		elif not busy and hover>=0 and hover not in f.order: tip = BENEFIT[F.TYPES[hover]]
 		if hover in outlets:
-			tip = "Preheat %s   •   Ice %d   •   −25%% turns"%[F.NAMES[F.TYPES[hover]],F.thickness(hover)]
+			var where := "This route" if hover in f.path else ("Queue" if hover in f.queue else "Solo")
+			tip = "%s   •   %s   •   Save %.2f turns"%[F.NAMES[F.TYPES[hover]],where,savings[hover]]
+			if savings[hover]<.01: tip = "Already covered by Auto steam"
 		elif outlets:
 			tip = "Steam available until this site thaws"
 		elif hover>=0 and hover in f.get("primed",{}):
@@ -426,6 +441,12 @@ func overlay(h) -> Array:
 					if k>=2 and f.lining+delta==0: change = "No lining"
 					var spare := F.spare(s)-delta
 					tip = "Preview   •   "+change+"   •   "+("−%d%% load"%(18*spare) if spare else "Full load")
+		if f.has("valve"):
+			var colour: Color = h.MINT if f.valve else h.GOLD if f.get("learned",false) else h.WHITE
+			h.panel(VALVE.position.x,VALVE.position.y,VALVE.size.x,VALVE.size.y,h.INK,colour,10)
+			h.label(VALVE.position.x,506,"Auto steam   •   "+("On" if f.valve else "Off"),17,colour,true,VALVE.size.x)
+			if not tracing and (VALVE.has_point(game.north.pointer) or f.get("learned",false)):
+				tip = "Auto sends steam when only one site fits"
 		h.label(797,463,tip,16,h.FAINT,false,435)
 	h.label(805,507,"Clutch",19,h.WHITE,true)
 	var load: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
@@ -521,8 +542,11 @@ func overlay(h) -> Array:
 			var dst := point(game,i)
 			h.draw_circle(dst,36,h.INK,false,7,true)
 			h.draw_circle(dst,36,STEAM,false,4,true)
-			if held==16 and hover==i:
-				h.draw_circle(dst,24,STEAM,false,3,true)
+			if held==16:
+				var y := dst.y+(35 if dst.y>src.y+45 and dst.y<624 else -35)
+				h.panel(dst.x-26,y-13,52,26,h.INK,STEAM,8)
+				h.label(dst.x-26,y+6,"%.2f"%savings[i] if savings[i]>.01 else "Auto",15,STEAM,true,52)
+				if hover==i: h.draw_circle(dst,24,STEAM,false,3,true)
 		if held==16 and cutting==current and game.north.pointer.distance_to(src)>18:
 			var end: Vector2 = game.north.pointer
 			if hover in outlets:
@@ -563,10 +587,13 @@ func overlay(h) -> Array:
 				help += "   •   Drag to split early or wait for steam" if can_save else "   •   Drag gold to teal to split earlier"
 		if outlets:
 			help = "Drag steam to an orange ring to cut its turns by 25%"
+			if held==16: help = "Orange numbers show turns saved   •   Unplanned sites assume a solo route"
 			if held==16 and hover in outlets:
 				help = "Release to preheat this site for a later route"
 				if hover in next: help = "Release to preheat the queued site   •   The order stays the same"
 				elif hover in route: help = "Release to preheat this stop on the current route"
+		if f.has("sent"): help = "Auto steam preheated the neighboring "+F.NAMES[F.TYPES[f.sent]].to_lower()
+		elif f.get("learned",false): help = "Auto steam unlocked   •   Switch it on to handle single destinations"
 		if load.z<=0.:
 			title = "Stalled   •   Engage 24 → 40"
 			help = "Press X for Torque and 1 for Reduction"

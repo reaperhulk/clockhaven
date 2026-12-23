@@ -95,6 +95,22 @@ static func outlet(s,origin: int,i: int) -> bool:
 	var f: Dictionary = s.fleet.ice
 	return adjacent(origin,i) and i not in f.order and i not in f.get("primed",{})
 
+# A valve can only choose when there is exactly one cold bearing left.
+# Use the same rule for the live release and projected routes.
+static func single(origin: int,closed: Dictionary) -> int:
+	var only := -1
+	for i in SIZE:
+		if i in closed or not adjacent(origin,i): continue
+		if only>=0: return -1
+		only = i
+	return only
+
+static func blocked(f: Dictionary) -> Dictionary:
+	var closed := {}
+	for i in f.order: closed[i] = true
+	for i in f.get("primed",{}): closed[i] = true
+	return closed
+
 static func can_prime(s,origin: int,i: int) -> bool:
 	return outlet(s,origin,i) and s.fleet.ice.get("steam",false)
 
@@ -106,7 +122,18 @@ static func prime(s,origin: int,i: int) -> bool:
 	if end<=start: return false
 	if not f.has("primed"): f.primed = {}
 	f.primed[i] = [start,end]
+	if not f.has("valve"):
+		f.valve = false
+		f.learned = true
 	f.erase("steam")
+	return true
+
+static func toggle_valve(s) -> bool:
+	if not open(s) or count(s)==SIZE or not s.fleet.has("ice"): return false
+	var f: Dictionary = s.fleet.ice
+	if not f.has("valve"): return false
+	f.valve = not f.valve
+	f.erase("learned")
 	return true
 
 static func warmth(f: Dictionary,i: int,turn: float) -> float:
@@ -115,9 +142,11 @@ static func warmth(f: Dictionary,i: int,turn: float) -> float:
 	return PREHEAT*smoothstep(span[0],span[1],turn)
 
 static func turns(s,i: int,chain: int,source := -1,kilns := 0) -> float:
+	return required(s,i,chain,source,kilns,i in s.fleet.ice.get("primed",{}))
+
+static func required(s,i: int,chain: int,source: int,kilns: int,primed: bool) -> float:
 	var f: Dictionary = s.fleet.ice
-	var cold := 1.-PREHEAT if i in f.get("primed",{}) else 1.
-	return cold*(6.+2.*thickness(i))*(1.-.14*f.lining)*(1.-.036*(f.built[0]+kilns))*(1.-.09*chain)*(.86 if kind(source)==0 else 1.)
+	return (1.-PREHEAT if primed else 1.)*(6.+2.*thickness(i))*(1.-.14*f.lining)*(1.-.036*(f.built[0]+kilns))*(1.-.09*chain)*(.86 if kind(source)==0 else 1.)
 
 static func heat(s,i: int,source: int,mills := 0) -> float:
 	return (7.+1.9*thickness(i))*(1.-.18*spare(s))*(1.-.032*(s.fleet.ice.built[1]+mills))*(.82 if kind(source)==1 else 1.)
@@ -131,21 +160,44 @@ static func retained(baths: int) -> float:
 # Include new production from earlier stops, including any active route
 # preceding this one. Assume no manual splits on the proposed path.
 static func budget(s,path: Array,source: int) -> Vector2:
+	var estimate := project(s,path,source)
+	return Vector2(estimate.x,estimate.y)
+
+# x and y describe the proposed route. z measures an optional target in
+# the active or proposed route, or a single stop after both routes.
+static func project(s,path: Array,source: int,target := -1,send := false) -> Vector3:
 	var f: Dictionary = s.fleet.ice
 	var extra := [0,0,0]
-	for i in f.path.slice(f.index): extra[TYPES[i]] += 1
-	var total := 0.
-	var peak := 0.
-	for j in path.size():
-		var i: int = path[j]
-		var work := turns(s,i,j,source,extra[0])
-		if kind(source)==2:
-			var baths: int = f.built[2]+extra[2]
-			work *= lerpf(retained(baths),1.,threshold(baths))
-		total += work
-		peak = maxf(peak,heat(s,i,source,extra[1]))
-		extra[TYPES[i]] += 1
-	return Vector2(total,peak)
+	var closed := blocked(f)
+	if send: closed[target] = true
+	var valve: bool = f.get("valve",false)
+	var result := Vector3.ZERO
+	for pass_id in 2:
+		var route: Array = f.path if not pass_id else path
+		var supplier: int = f.get("source",-1) if not pass_id else source
+		for j in range(f.index if not pass_id else 0,route.size()):
+			var i: int = route[j]
+			var work := required(s,i,j,supplier,extra[0],i in closed)
+			if kind(supplier)==2:
+				var baths: int = f.built[2]+extra[2]
+				work *= lerpf(retained(baths),1.,threshold(baths))
+				if valve and (pass_id or j!=f.index or not f.cut):
+					var only := single(i,closed)
+					if only>=0: closed[only] = true
+			if pass_id:
+				result.x += work
+				result.y = maxf(result.y,heat(s,i,supplier,extra[1]))
+			if target==i: result.z = work
+			closed[i] = true
+			extra[TYPES[i]] += 1
+	if target>=0 and target not in f.path and target not in path:
+		result.z = required(s,target,0,-1,extra[0],target in closed)
+	return result
+
+static func saving(s,target: int) -> float:
+	var f: Dictionary = s.fleet.ice
+	var source: int = f.get("next_source",-1)
+	return project(s,f.queue,source,target).z-project(s,f.queue,source,target,true).z
 
 static func torque(s) -> float:
 	if not active(s): return 0.
@@ -211,12 +263,20 @@ static func split(s,i: int) -> bool:
 # A hand split closes the valve early.
 static func auto_split(s):
 	if not active(s) or s.Honey.travel(s)<seam(s)-.000001: return
-	if split(s,current(s)): s.fleet.ice.steam = true
+	var origin := current(s)
+	if not split(s,origin): return
+	var f: Dictionary = s.fleet.ice
+	f.steam = true
+	if f.get("valve",false):
+		var only := single(origin,blocked(f))
+		if only>=0 and prime(s,origin,only): f.sent = only
 
 static func finish(s):
 	var f: Dictionary = s.fleet.ice
 	var i := current(s)
 	f.erase("steam")
+	f.erase("learned")
+	f.erase("sent")
 	if f.has("primed"):
 		f.primed.erase(i)
 		if not f.primed: f.erase("primed")

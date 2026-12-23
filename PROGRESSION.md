@@ -517,6 +517,8 @@ A timed bath split opens one steam outlet until the current site thaws. Choose a
 
 Append `--steam-recovery` to the heat replay to use six outlets on the same 16 routes. With four-second decisions and 0.4 seconds per transfer, the replay takes 11:52. Its longest gap between gestures is 25.25 seconds, down from 58. Add `--heat-log` to record site, source, seam state, queue and the time of the last input at each change.
 
+Use `--steam-valve` in place of `--steam-recovery` to switch on Auto steam after the first transfer. Five manual and two automatic transfers bring this route to 11:45. The longest gap between gestures grows to 46.75 seconds, so automation is opt-in. Both replays compare the displayed turns saved against simulated shaft travel with and without preheating.
+
 The faster simulation starts with three-site routes, queues a second route, trades one link for insulation after nine sites and splits every seam. It completes 15 routes in 11:35. The exploratory simulation keeps two keys spare and runs 30 single sites without splitting in 20:19. These are scripted times. Human playtime remains unmeasured.
 
 ## North Locks

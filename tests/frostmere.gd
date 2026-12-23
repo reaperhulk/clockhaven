@@ -50,7 +50,7 @@ func continuity(s):
 		a = s.get_script().new()
 		a.restore(0.)
 		assert(absf(F.fraction(a)-u)<.00001 and a.fleet.ice.cut==b.fleet.ice.cut)
-		for key in ["source","next_source","queue","path","primed","steam"]:
+		for key in ["source","next_source","queue","path","primed","steam","valve","sent","learned"]:
 			assert(a.fleet.ice.get(key)==b.fleet.ice.get(key))
 	a.advance_offline(250.)
 	for step in 1000: b.advance(.25)
@@ -168,8 +168,26 @@ func feed_route(t):
 	assert(absf((h.stop-tick)/TAU-predicted.x)<.0001,str([route,h.stop,tick,predicted]))
 	assert(is_equal_approx(peak,predicted.y))
 
-var recovery := "--steam-recovery" in OS.get_cmdline_user_args()
+var valve := "--steam-valve" in OS.get_cmdline_user_args()
+var recovery := valve or "--steam-recovery" in OS.get_cmdline_user_args()
 var recovered := []
+var routed := []
+
+# Measure just the selected site's turns, excluding idle shaft travel.
+func measured(s,target: int) -> float:
+	var run = s.simulation_copy()
+	var f: Dictionary = run.fleet.ice
+	var h: Dictionary = run.fleet.hive
+	var lane: Array = f.path.slice(f.index)+f.queue
+	run.advance_offline(360.)
+	assert(not F.active(run))
+	if target in lane:
+		var previous: int = lane[lane.find(target)-1]
+		return (f.axes[target]-f.axes[previous])/TAU
+	assert(F.launch(run,[target]))
+	var start: float = h.start
+	run.advance_offline(180.)
+	return (f.axes[target]-start)/TAU
 
 func recover(t):
 	var game = t.game
@@ -186,6 +204,9 @@ func recover(t):
 			break
 	if target<0: return
 	var src: Vector2 = b.point(game,origin)
+	var gain := F.saving(s,target)
+	assert(gain>=0. and not f.has("sent"))
+	var baseline := measured(s,target)
 	var dst: Vector2 = b.point(game,target)
 	var before := F.turns(s,target,0)
 	var job: Array = f.queue.duplicate()
@@ -204,11 +225,14 @@ func recover(t):
 		assert(target not in f.get("primed",{}))
 		return
 	if not recovered: await t.capture("steam-pull")
+	if origin==17: await t.capture("compare-steam")
 	if f.queue and target==f.queue.front(): await t.capture("steam-queue")
 	var stop: float = s.fleet.hive.stop
 	var at: float = s.Honey.travel(s)
 	t.click(dst,false,false)
 	assert(not F.prime(s,origin,target) and not f.get("steam",false))
+	assert(absf(baseline-measured(s,target)-gain)<.0001)
+	assert(f.valve==(valve and not recovered.is_empty()))
 	assert(f.queue==job and stop==s.fleet.hive.stop and s.Honey.travel(s)==at)
 	assert(is_equal_approx(F.turns(s,target,0),.75*before))
 	assert(F.warmth(f,target,at)==0. and is_equal_approx(F.warmth(f,target,stop),.25))
@@ -231,12 +255,22 @@ func recover(t):
 		assert(f.queue==job and f.next_source==source and target in f.primed)
 		continuity(s)
 	recovered.append(target)
-	print("Steam | %.1f | %d → %d | queue %s"%[t.elapsed,origin,target,job])
+	print("Steam | %.1f | %d → %d | queue %s | %.2f turns"%[t.elapsed,origin,target,job,gain])
 	advance(t,.25)
 	if recovered.size()==1:
 		var u: float = b.works[target].amount
 		assert(u>0. and u<F.PREHEAT)
 		await t.capture("steam-sent")
+		if valve:
+			advance(t,t.decision)
+			var button: Vector2 = b.VALVE.get_center()
+			t.pull(button,button)
+			assert(f.valve)
+			t.pull(button,button)
+			assert(not f.valve)
+			t.pull(button,button)
+			assert(f.valve)
+			continuity(s)
 
 func restore(t):
 	var s = t.game.state
@@ -291,6 +325,13 @@ func restore(t):
 				if f.cut:
 					assert(is_equal_approx(f.base,F.threshold(f.built[2])))
 					automatic += 1
+					if f.has("sent"):
+						assert(f.valve and not f.has("steam") and f.sent in f.primed)
+						routed.append(f.sent)
+						print("Valve | %.1f | %d → %d"%[t.elapsed,id,f.sent])
+						if routed.size()==1:
+							continuity(s)
+							await t.capture("valve")
 				continue
 		elif F.can_cut(s):
 			advance(t,t.decision)
@@ -307,6 +348,7 @@ func restore(t):
 		if recovery and f.get("steam",false) and t.elapsed-t.released>=t.decision:
 			await recover(t)
 		advance(t,.5)
+	assert(not F.toggle_valve(s))
 	print("Sources ",supplied," queued ",queued," automatic ",automatic)
 	assert(ready and saved and supplied==[6,4,5] and automatic==9 and queued==6)
 	assert(F.count(s)==F.SIZE and f.cuts==30 and f.runs==16)
@@ -330,7 +372,7 @@ func play(t):
 		t.visit(t.map.arcade.LINK.get_center())
 		t.visit(t.map.atlas.LINK.get_center())
 		t.visit(b.LINK.get_center())
-	assert(b.inside and F.open(s))
+	assert(b.inside and F.open(s) and not F.toggle_valve(s))
 	assert(not F.launch(s,[]) and not F.launch(s,[2]) and not F.launch(s,[1,1]) and not F.launch(s,[1,5]))
 	for i in F.SIZE:
 		var target: Vector2 = b.fracture(game,i)
@@ -432,9 +474,17 @@ func play(t):
 	if t.fieldwork: assert(f.cuts>0)
 	if recovery:
 		print("Recovered ",recovered)
-		assert(recovered==[13,23,22,19,25,26] and not f.has("primed") and not f.has("steam"))
-		assert(absf(finish-start-712.2)<5.)
-		assert(t.gaps.all(func(gap): return gap[0]<30.))
+		assert(not f.has("primed") and not f.has("steam"))
+		print("Valve targets ",routed)
+		assert(F.single(F.GATE,{})==-1 and F.single(F.GATE,F.blocked(f))==-1)
+		if valve:
+			assert(recovered==[13,23,19,25,26] and routed==[22,18] and f.valve)
+			assert(absf(finish-start-704.55)<5.)
+			assert(t.gaps.all(func(gap): return gap[0]<50.))
+		else:
+			assert(recovered==[13,23,22,19,25,26] and not routed and not f.valve)
+			assert(absf(finish-start-712.2)<5.)
+			assert(t.gaps.all(func(gap): return gap[0]<30.))
 	elif links: assert(absf(finish-start-748.8)<5.)
 	else: assert(absf(finish-start-(694.8 if fast else (813.4 if t.fieldwork else 1219.3)))<15.)
 	var low: float = s.North.trade(s)

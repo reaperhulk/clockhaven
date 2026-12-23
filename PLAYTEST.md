@@ -9,6 +9,7 @@ Open **Display → Start a fresh playtest**. Your regular save stays intact. The
 3. Use the baths to supply a route. Can you tell when the seam will split on its own? Try splitting one manually and queueing another route while the first heats.
 4. Let the baths split a seam while you have a route queued. Which sites can take the steam? Send it to one of them. Can you tell which site will thaw faster and whether the order changed?
 5. On the next bath route, choose between splitting early and waiting for steam. What influenced your choice?
+6. Hold the steam symbol and compare two orange rings. Which would you choose and why? Switch on Auto steam. When do you expect it to take over? Would you leave it on?
 
 ## Star Atlas
 
