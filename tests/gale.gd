@@ -714,6 +714,7 @@ func play(t):
 			var second: float = trial.Organ.SCORE[1][1]/o.rates[15]
 			assert(is_equal_approx((trial.fleet.hive.stop-trial.fleet.hive.start)/TAU,second))
 			print("PASS: Windglass handoff | %.2f + %.2f turns"%[first,second])
+			await organ.first_pin(t)
 	t.key(KEY_ESCAPE)
 	t.settle()
 	if early:

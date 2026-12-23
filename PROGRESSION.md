@@ -597,6 +597,10 @@ After Gale Reach, press **U** to route the eighteen towers into an organ. The fi
 - Start with two stops and gain a third after the first three chords. Earn a pin every three chords through chord fifteen. When all stops are released, drag gold pins between Relief, Stops and Returns. Fit up to three extra stops or three automatic returns per chord. Each return redirects one freed pump to an unfinished rank. A preview leaves the drive unchanged. Moving a pin cannot remove capacity reserved for the next chord. Every spare pin reduces pump load by 11 percentage points.
 - The active simulation queues eight handoffs, alternates automatic returns and extra stops, and tunes all 42 pipes. It makes 64 manual assignments plus 24 automatic returns in 12m55s. The longest gap between gestures fell from 73.4s to 32.4s. The exploratory route leaves pins spare, uses one stop per rank and makes 42 assignments in 21m51s. The routes also differ in installed tower ratios and decision time.
 
+### From the ridge to the first pin
+
+The `gale --explore --pipes` replay continues past the Hall entrance with Bass running and Reed queued. It drags a free stop onto Next Flute while Reed plays and tunes each of the three pipes. On this route the first pin and third stop unlock 69.75 seconds after entering the Hall. Moving the new pin from Relief to Returns lets one pump fill Bass and then Reed on chord four. The replay verifies that handoff offline and also tests the alternative of preparing two stops during Flute.
+
 ### Earned keyboard
 
 Each completed chord unlocks its numbered key in the side view (**V**). Each key plays all of its original notes. When a rank is receiving air, a matching note from the same rank tunes it for 18% less pumping torque. On chord 16, for example, key 12 plays D3, D4 and B4, matching all three ranks. A match on two or three ranks together opens the same halfway valve action as a sweep across the pipe mouths. Seating a valve raises the total reduction on its rank to 30%. Neither action changes the air delivered, the next shaft stop or a queued assignment.

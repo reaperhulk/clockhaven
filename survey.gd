@@ -297,6 +297,10 @@ func goal(s,site: int,route: int) -> Array:
 		if hint: return [hint.action,hint.effect]
 		var key: int = s.Organ.best_chord(s)
 		if key>=0: return ["Press V and play chord %d"%(key+1),"Tune matching ranks for 18% less load"]
+		for j in 3:
+			if s.Organ.audible(s,j): return ["Tap the gold "+s.Organ.RANK[j]+" wheel","Reduce pump load by 18%"]
+		for j in 3:
+			if s.Organ.upcoming(s,j): return ["Drag a free stop to Next "+s.Organ.RANK[j],"Queue the next chord"]
 		work = "Tap a gold wheel or pipe to ease the load"
 	if site==16:
 		var cue: Dictionary = s.Delta.cue(s)

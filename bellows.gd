@@ -241,6 +241,8 @@ static func suggest(s,j: int,cache := {}) -> Dictionary:
 # a wheel finishes, or when its extra load slows another wheel too much.
 static func guide(s,covered := false) -> Dictionary:
 	if not active(s) or (not covered and waiting(s)>=0): return {}
+	# Give the new Flute connection priority over optional crank advice.
+	if count(s)==1 and upcoming(s,2) and not tuned(s,1): return {}
 	var before := estimate(s,s.Honey.forecast(s,s.Honey.gear(s)).z)
 	if is_inf(before): return {}
 	var best := before-3.
@@ -388,6 +390,18 @@ static func can_queue(s,i: int,j: int) -> bool:
 	if o.to[i]>=0 or o.used[i]>0 or o.next[i]==j: return false
 	if j>=0 and (not SCORE[o.stage+1][j] or o.next[i]<0 and 18-o.next.count(-1)>=capacity(s)): return false
 	return true
+
+# Only offer a shortcut on a wheel that has no part in this chord.
+# Shared ranks stay available for live routing until the last note.
+static func upcoming(s,j: int) -> bool:
+	if j not in range(3) or not active(s) or count(s)>=SIZE-1: return false
+	var o: Dictionary = s.fleet.organ
+	return not SCORE[o.stage][j] and SCORE[o.stage+1][j]>0 and j not in o.next and 18-o.next.count(-1)<capacity(s) and waiting(s)<0
+
+static func direct(s,i: int,j: int) -> bool:
+	if not upcoming(s,j) or not can_queue(s,i,j): return false
+	var o: Dictionary = s.fleet.organ
+	return i not in o.rest and o.next[i]<0
 
 static func queue(s,i: int,j: int) -> bool:
 	if not can_queue(s,i,j): return false

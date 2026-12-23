@@ -344,7 +344,8 @@ func audition(game,delta: float):
 		refresh = 0.
 	if aim<0: return
 	refresh -= delta
-	if preparing==stage:
+	var future := preparing==stage or B.direct(s,held,j)
+	if future:
 		if not B.can_queue(s,held,j): return
 	else:
 		if refresh<=0.:
@@ -354,7 +355,7 @@ func audition(game,delta: float):
 		if not after_drop.valid: return
 	dwell += delta
 	if not heard and dwell>=.18:
-		sound(game,stage+int(preparing==stage),j,-6.)
+		sound(game,stage+int(future),j,-6.)
 		heard = true
 
 func confirm_note(game,n: int,j: int):
@@ -407,6 +408,21 @@ func draw_rack(h,s) -> String:
 			["Air from Gale Reach","Each stop draws air from one tower.","Its number is the air per turn."],
 			["Shared drive","More air takes more torque.","Hold over a wheel to compare times."],
 			["This chord earns your first pin","You’ll also gain a third stop.","Drag pins between rows to change perks."]][n]
+		var o: Dictionary = s.fleet.organ
+		if B.active(s) and preparing!=n:
+			var rank := n
+			var first: int = o.to.find(rank)
+			var supply := "Tower %d powers %s"%[first+1,B.RANK[rank]] if B.connected(s)==1 else "%d towers power %s"%[B.connected(s),B.RANK[rank]]
+			var action := "Tap %s when the wheel turns gold."%B.RANK[rank]
+			if B.audible(s,rank): action = "Tap gold to cut pump load by 18%."
+			if B.tuned(s,rank): action = "Tuned   •   Pump load reduced by 18%"
+			var next := "Finish three chords to earn a pin."
+			if n==2: next = "Finish for a third stop and your first pin."
+			elif B.upcoming(s,n+1): next = "Prepare "+B.RANK[n+1]+" while "+B.RANK[rank]+" plays."
+			elif n+1 in o.next: next = B.RANK[n+1]+" starts when "+B.RANK[n]+" fills."
+			lesson = [supply,action,next]
+		elif preparing==n:
+			lesson = ["Queue chord %d"%(n+2),"Drag a free stop to a lit wheel.","Tap a queued stop to release it."]
 		h.label(805,345,lesson[0],19,h.GOLD,true,417)
 		for j in 2: h.label(805,381+25*j,lesson[j+1],17,h.WHITE,false,417)
 		for j in 3: h.panel(812+j*136,429,129,7,h.GOLD if j<n else h.EDGE,h.EDGE,3)
@@ -440,6 +456,10 @@ func draw_rack(h,s) -> String:
 			h.draw_circle(p,4,h.INK)
 			h.draw_circle(p,2,color)
 	if dragging and not B.active(s) and dest<0: h.cog(h.game.north.pointer,11,h.GOLD)
+	if n==3 and not B.active(s) and not o.air.max():
+		if layout.x: return "Drag gold to Returns to let Bass feed Reed"
+		if layout.z: return "One stop can now fill both pipes in turn"
+		return "Use four stops at once for more flow"
 	if n<15 and not B.active(s): return "Drag pins to refit   •   Next pin at chord %d"%((B.pins(s)+1)*3)
 	return "Release all stops to move pins" if B.active(s) else "Drag a gold pin to another row to refit"
 
@@ -730,12 +750,15 @@ func release(game,p: Vector2):
 			if B.SCORE[k][j]: sound(game,k,j)
 		return
 	elif p.distance_to(key(game,k))<35:
-		if not B.route(s,k,-1): return
+		if s.fleet.organ.next[k]>=0:
+			if not B.queue(s,k,-1): return
+		elif not B.route(s,k,-1): return
 		game.play_sound(game.SEAT,-9.)
 	else:
 		var j := wheel_at(game,p)
-		if j>=0 and B.route(s,k,j):
-			confirm_note(game,stage,j)
+		var future := B.direct(s,k,j)
+		if j>=0 and (B.queue(s,k,j) if future else B.route(s,k,j)):
+			confirm_note(game,stage+int(future),j)
 			game.save()
 		return
 	game.save()
@@ -794,6 +817,8 @@ func overlay(h) -> Array:
 	if not busy and not complete:
 		title = "Chord %d / 18   •   +%s brass / turn"%[n+1,h.amount(s.North.trade_gain(s,.12))]
 		if n==1: title += "   •   Play key 1 [V]"
+		elif n==3 and o.air==[0.,0.,0.]:
+			title = "Third stop unlocked   •   First pin fitted"
 		elif n<15 and n%3==2: title += "   •   +1 pin"
 		elif n==17: title += "   •   Saltglass Delta"
 	if busy: help = "Drag a stop to reroute   •   Tap to release   •   V to inspect"
@@ -826,9 +851,14 @@ func overlay(h) -> Array:
 			var dot := fposmod(s.Honey.travel(s)*o.rates[i]/TAU,1.)
 			if not preview: h.draw_circle(elbow.lerp(p,dot),4,ink)
 		var lit := left>.0000001
+		var upcoming := not preview and B.upcoming(s,j)
+		var queued: bool = not preview and not lit and j in o.next
 		var ink: Color = COLORS[j].lightened(.36) if lit else h.FAINT
 		var name: String = B.RANK[j]
 		if lit: name += "  "+note(n+int(preview),j)
+		elif queued or upcoming:
+			ink = h.MINT
+			name += "  "+note(n+1,j)
 		elif complete and ringing[j]>0.: name += "  "+note(played[j],j)
 		h.label(807,y+11,name,17,ink,true)
 		var readout := "Ready" if not preview and (B.need(s,j)>0 or complete) else "Rest"
@@ -839,6 +869,15 @@ func overlay(h) -> Array:
 				readout = "%.1f left   •   Auto return"%left
 				ink = h.MINT
 		if lit and not preview and B.tuned(s,j): readout += "   −30%" if B.seated(s,j) else "   −18%"
+		elif queued:
+			var first: int = o.next.find(j)
+			readout = "Next   •   Tower %d   •   %.2f / turn"%[first+1,o.rates[first]] if o.next.count(j)==1 else "Next   •   %d towers"%o.next.count(j)
+		elif upcoming:
+			readout = "Chord %d   •   %d air needed"%[n+2,B.SCORE[n+1][j]]
+			h.draw_circle(p,44,h.INK,false,7,true)
+			h.draw_circle(p,44,h.MINT,false,3,true)
+			h.panel(p.x-38,p.y-15,76,30,h.INK,h.MINT,10)
+			h.label(p.x-38,p.y+5,"Next "+B.RANK[j],14,h.MINT,true,76)
 		h.label(925,y+11,readout,17,ink,false,298)
 		h.draw_rect(Rect2(807,y+21,414,5),h.EDGE)
 		if not preview and B.need(s,j)>0:
@@ -931,7 +970,10 @@ func overlay(h) -> Array:
 			ink = h.MINT
 		if j>=0 or i==held: h.draw_circle(p,26,ink,false,3,true)
 		var word := str(i+1) if complete else ("Rest" if idle else "%.2f"%o.rates[i])
-		if not preview and o.next[i]>=0: word = "Next"
+		if not preview and o.next[i]>=0:
+			ink = h.MINT
+			h.ring(p,25,ink)
+			word = B.RANK[o.next[i]]
 		h.label(p.x-32,p.y+6,word,16,ink,true,64)
 	if held in range(18) and not complete and stage==n:
 		var dest := wheel_at(game,game.north.pointer)
@@ -940,8 +982,18 @@ func overlay(h) -> Array:
 		title = "Gale tower %d   •   %.2f air / turn"%[held+1,o.rates[held]]
 		help = "Hold over a lit wheel to hear its note   •   Release away to cancel"
 		if unavailable(o,held):
-			help = "This tower is resting for one chord" if held in o.rest else ("Already working on this chord" if preview else "Reserved for the next chord")
+			help = "This tower is resting for one chord" if held in o.rest else ("Already working on this chord" if preview else "Queued for "+B.RANK[o.next[held]]+"   •   Tap to cancel")
 			tint = h.CORAL
+		elif not preview and B.upcoming(s,dest):
+			title += "   →   "+B.RANK[dest]+" "+note(n+1,dest)
+			var hit := target(game,dest)
+			end = hit.move_toward(key(game,held),53.)
+			if B.direct(s,held,dest):
+				help = "Queue for chord %d   •   %.2f turns with this stop alone"%[n+2,B.SCORE[n+1][dest]/o.rates[held]]
+			else:
+				tint = h.CORAL
+				help = "Choose an unused stop for the next chord"
+			h.ring(hit,52,tint)
 		elif dest>=0:
 			title += "   →   "+B.RANK[dest]+" "+note(n+int(preview),dest)
 			var hit := target(game,dest)
@@ -1016,6 +1068,8 @@ func overlay(h) -> Array:
 			help = "Move a stop to %s when a wheel finishes"%B.RANK[missing]
 		elif hint:
 			help = hint.action+"   •   "+hint.effect
+		elif n==1 and B.upcoming(s,2) and not can_tune:
+			help = "Drag an unused stop to Next Flute   •   Hold to hear the note"
 		elif busy and not can_tune:
 			help = "Tap a wheel when it turns gold   •   18% less pump load"
 			var tuned := true
@@ -1023,6 +1077,11 @@ func overlay(h) -> Array:
 				if o.flow[j]>0. and not B.tuned(s,j): tuned = false
 			if tuned:
 				help = "Prepare next chord   •   Queue unused stops while the pumps run" if n<B.SIZE-1 else "Final chord tuned   •   Finish pumping to open Saltglass Delta"
+				for j in 3:
+					if B.upcoming(s,j):
+						help = "Drag an unused stop to Next "+B.RANK[j]+"   •   Queue chord %d"%(n+2)
+						break
+				if planned and n<2: help = B.RANK[n+1]+" queued   •   Tap its reserved stop to cancel"
 	if not preview and held<0 and not hint and not can_tune and B.waiting(s)<0 and (int(o.get("harmony",0)) & ~int(o.get("seated",0))):
 		help = "At half air   •   Drag a teal wheel to its matching pipe"
 	if not preview and held<0 and matches and B.waiting(s)<0:

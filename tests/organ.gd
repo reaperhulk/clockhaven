@@ -678,6 +678,87 @@ func play_key(t,n: int) -> int:
 	assert(not b.side)
 	return refs.size()
 
+# Start with Bass playing and Reed reserved by the final Gale lifts.
+func first_pin(t):
+	var s = t.game.state
+	var b = t.map.organ
+	var o: Dictionary = s.fleet.organ
+	var start: float = t.elapsed
+	assert(o.stage==0 and o.to[12]==0 and o.next[15]==1)
+	assert(not B.upcoming(s,1) and not B.upcoming(s,2))
+	for n in 3:
+		assert(o.stage==n and B.active(s) and not B.pins(s))
+		if n==1:
+			await t.capture("idle-wheel")
+			assert(B.upcoming(s,2) and not B.direct(s,12,2) and not B.direct(s,15,2))
+			assert("Next Flute" in t.game.survey.goal(s,15,-1)[0])
+			var src: Vector2 = b.key(t.game,1)
+			var flute: Vector2 = b.target(t.game,2)
+			assert(B.direct(s,1,2))
+			t.wait_for_drive(t.decision)
+			t.click(src,true,false)
+			t.move_to(flute)
+			t.wait_for_drive(.25)
+			assert(b.heard and b.played[2]==2 and o.next[1]==-1)
+			await t.capture("queue-flute")
+			t.move_to(Vector2(35,175))
+			t.click(Vector2(35,175),false,false)
+			assert(o.next[1]==-1)
+			var angle: float = s.Honey.travel(s)
+			var load: float = o.load
+			t.pull(src,flute)
+			assert(o.next[1]==2 and not B.upcoming(s,2))
+			t.pull(src,src)
+			assert(o.next[1]==-1 and B.upcoming(s,2))
+			t.pull(src,flute)
+			assert(o.next[1]==2 and o.to[1]==-1 and o.to[15]==1 and o.load==load and s.Honey.travel(s)==angle)
+			continuity(s,2)
+			await t.capture("flute-ready")
+		if n==2:
+			assert(o.to[1]==2 and B.connected(s)==1)
+			var travel: float = (s.fleet.hive.stop-s.fleet.hive.start)/TAU
+			assert(is_equal_approx(travel,B.SCORE[n][n]/o.rates[1]))
+			assert(B.upcoming(s,0) and B.upcoming(s,1))
+			var pair = s.simulation_copy()
+			for j in 2:
+				assert(B.direct(pair,j+2,j) and B.queue(pair,j+2,j))
+				assert(not B.direct(pair,4,j))
+			pair.advance_offline(600.)
+			assert(B.count(pair)==4 and not B.active(pair))
+		for step in 600:
+			if B.audible(s,n): break
+			t.wait_for_drive(.25)
+		assert(B.audible(s,n))
+		t.wait_for_drive(t.decision)
+		var before: float = o.load
+		var wheel: Vector2 = b.target(t.game,n)
+		t.pull(wheel,wheel)
+		assert(B.tuned(s,n) and is_equal_approx(o.load,before*.82))
+		if n==2: await t.capture("flute-tuned")
+		for step in 600:
+			if o.stage!=n: break
+			t.wait_for_drive(.25)
+		assert(o.stage==n+1)
+		check(t)
+	assert(B.pins(s)==1 and B.spare(s)==1 and B.capacity(s)==3)
+	assert(not B.active(s))
+	await t.capture("pin-earned")
+	var earned: float = t.elapsed-start
+	t.wait_for_drive(t.decision)
+	t.pull(b.pin_head(0,0),b.rack_row(2).get_center())
+	assert(B.rack(s)==Vector3i(0,0,1))
+	await t.capture("pin-chosen")
+	var pick := B.suggest(s,0)
+	assert(pick.has("stop"))
+	t.wait_for_drive(t.decision)
+	t.pull(b.key(t.game,pick.stop),b.target(t.game,0))
+	assert(B.connected(s)==1 and B.suggest(s,1).get("automatic",false))
+	await t.capture("first-return")
+	var run = s.simulation_copy()
+	run.advance_offline(400.)
+	assert(B.count(run)==4 and run.fleet.organ.swaps==1)
+	print("PASS: first Windglass pin | %.2f seconds from landing"%earned)
+
 func play(t):
 	var s = t.game.state
 	var b = t.map.organ
