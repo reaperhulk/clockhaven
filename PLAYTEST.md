@@ -2,6 +2,12 @@
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
+## Lantern Arcade
+
+1. Light the first lamp. Can you tell what it unlocked and how to use it? Try to queue another recipe while the bee is flying.
+2. Find two possible routes for a lamp. Which takes fewer turns? Can you tell which flight a violet lamp will help before you release it?
+3. Reserve a flight, undo the choice, then try a different combination. Did the saved assist make you change which cells you used? Watch the next launch and point out when the relay takes over.
+
 ## Banner Looms
 
 1. Weave eight exact bands. Did you spot what you earned? Try an upward pull, compare two positions and cancel without changing your draft.

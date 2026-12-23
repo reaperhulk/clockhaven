@@ -2,6 +2,8 @@ extends "res://tests/industrial_route.gd"
 ## Run the campaign's actual gestures against one shipped chapter save.
 ## The opening view and the entry gesture are part of each test.
 const FOCUSED_SUITES := {
+	"apiary": preload("res://tests/apiary.gd"),
+	"arcade": preload("res://tests/arcade.gd"),
 	"skybells": preload("res://tests/skybells.gd"),
 	"post": preload("res://tests/post.gd"),
 	"score": preload("res://tests/score.gd"),
@@ -46,7 +48,7 @@ func run():
 			return
 		DirAccess.make_dir_recursive_absolute(output)
 	game = load("res://main.tscn").instantiate()
-	var fixture: String = {"silk":"atlas","organ":"delta","prism":"delta","heliograph":"orchard","rime":"orchard","skyway":"atlas","locks":"delta","fleet":"atlas","garden":"atlas","gale":"delta","loom":"orchard","ember":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
+	var fixture: String = {"apiary":"atlas","arcade":"atlas","silk":"atlas","organ":"delta","prism":"delta","heliograph":"orchard","rime":"orchard","skyway":"atlas","locks":"delta","fleet":"atlas","garden":"atlas","gale":"delta","loom":"orchard","ember":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
 	var carry := section=="highlift" and "--carry-water" in args
 	if carry: fixture = "rain"
 	var index: int = game.chapters.STARTS.find_custom(func(entry): return entry[1]==fixture)
@@ -66,6 +68,10 @@ func run():
 		assert(s.Locks.open(s) and not s.Locks.count(s))
 	if section in ["gale","organ"]:
 		assert(s.Wind.open(s))
+	if section in ["apiary","arcade"]:
+		s.fleet.erase("atlas")
+		s.fleet.erase("hive")
+		s.North.govern(s)
 	if section=="garden":
 		for subsystem in ["atlas","hive","water"]: s.fleet.erase(subsystem)
 		assert(s.Water.open(s))
@@ -121,7 +127,7 @@ func run():
 	if section=="rime": game.survey.visit(game,18)
 	if section=="heliograph": game.survey.visit(game,17)
 	if section=="ember": game.survey.visit(game,19)
-	if section=="garden": game.survey.visit(game,8)
+	if section in ["apiary","arcade","garden"]: game.survey.visit(game,8)
 	if section=="silk": game.survey.visit(game,5)
 	if section in ["fleet","skyway"]: game.survey.visit(game,6)
 	settle()
@@ -129,7 +135,7 @@ func run():
 	key(KEY_ESCAPE)
 	settle()
 	# Replay the prerequisite so ship roles and tower ratios match the policy.
-	var prerequisite := {"skyway":"fleet","organ":"gale","prism":"delta"}
+	var prerequisite := {"arcade":"apiary","skyway":"fleet","organ":"gale","prism":"delta"}
 	if carry:
 		prerequisite.highlift = "rain"
 		decision = 4.

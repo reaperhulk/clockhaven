@@ -899,7 +899,7 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 	if not atlas.inside: atlas.mask = 0
 	arcade.inside = extension==Extension.ARCADE
 	arcade.held = -1
-	if not arcade.inside: arcade.cards.clear()
+	if not arcade.inside: arcade.clear_recipe()
 	hive.inside = extension==Extension.HIVE
 	hive.held = -1
 	if not hive.inside:

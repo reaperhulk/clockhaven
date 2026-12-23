@@ -17,6 +17,32 @@ var inside := false
 var side := false
 var held := -1
 var cards := []
+var donor := -1
+var relay := -1
+var lamp_id := -1
+var routes := []
+
+func clear_recipe():
+	cards.clear()
+	donor = -1
+	relay = -1
+
+func choices(n: int) -> int:
+	if n!=lamp_id:
+		lamp_id = n
+		routes = H.recipes(n)
+	var mask := 0
+	for i in cards: mask |= 1<<i
+	var valid := 0
+	for route in routes:
+		if route & mask == mask: valid |= route
+	return valid & ~mask
+
+func remembered(s,i: int,valid: int) -> int:
+	if relay>=0 or i<0 or i>=H.lit(s): return 0
+	var mask := 0
+	for cell in s.fleet.hive.batches[i]: mask |= 1<<cell
+	return mask & valid
 
 func socket(i: int) -> Vector3:
 	return Vector3((i%6-4)*3.2,1.42,-22.4-3.2*(i/6))
@@ -159,10 +185,10 @@ func press(game,p: Vector2) -> bool:
 	if game.state.Stars.open(game.state) and game.north.atlas.LINK.has_point(p):
 		held = 51
 		return true
-	var charged := H.source(game.state)
-	if charged>=0 and lamp(game,charged).distance_to(p)<46:
-		held = 30+charged
-		return true
+	for i in H.lit(game.state):
+		if lamp(game,i).distance_to(p)<46:
+			held = 30+i
+			return true
 	held = hit(game,p)
 	return true
 
@@ -176,10 +202,10 @@ func release(game,p: Vector2):
 	if start==50:
 		game.north.view_arcade(game,false)
 		return
-	if start>=30:
-		if not H.running(s) or lamp(game,H.lit(s)).distance_to(p)>52 or not H.assist(s,start-30): return
+	if start>=30 and H.running(s) and lamp(game,H.lit(s)).distance_to(p)<=52:
+		if not H.assist(s,start-30): return
 		game.play_sound(game.LATCH,-5.)
-	elif start>=20:
+	elif start>=20 and start<30:
 		var i := start-20
 		if not control(i).has_point(p): return
 		if i<3:
@@ -188,13 +214,25 @@ func release(game,p: Vector2):
 		game.play_sound(game.SHIFT,-6.)
 	else:
 		var n := H.batch(s)
-		if n>=12 or n-H.lit(s)>H.buffer_size(s) or start!=hit(game,p): return
-		if start in cards: cards.erase(start)
-		elif H.fits(n,cards+[start]): cards.append(start)
+		if n>=12 or n-H.lit(s)>H.buffer_size(s): return
+		var cell := hit(game,p)
+		if cell<0: return
+		if start>=30:
+			if not (remembered(s,start-30,choices(n)) & (1<<cell)): return
+			donor = start-30
+			relay = cell
+			cards.append(cell)
+		elif start!=cell: return
+		elif cell in cards:
+			cards.erase(cell)
+			if cell==relay:
+				donor = -1
+				relay = -1
+		elif choices(n) & (1<<cell): cards.append(cell)
 		else: return
-		if H.program(s,cards):
+		if H.program(s,cards,donor,relay):
 			game.play_sound(game.LATCH,-4.)
-			cards.clear()
+			clear_recipe()
 		else: game.play_sound(game.SEAT,-10.)
 	game.save()
 
@@ -219,6 +257,8 @@ func overlay(h) -> Array:
 	h.label(807,152,"Lantern Arcade",25,h.WHITE,true)
 	h.label(1058,152,"%d / 12 lit"%lit,19,h.GOLD,false,162)
 	var info := "Ready for a flight" if lit<12 else "All twelve lanterns alight"
+	if not lit: info = "Light the first lamp to unlock Auto shift"
+	elif lit==1 and H.shifting(s): info = "Light another lamp to queue recipes"
 	if busy:
 		var index: int = s.fleet.hive.index
 		info = "Lamp %d   •   Flight %d of %d   •   %d queued"%[lit+1,index+1,H.slots(lit),n-lit-1]
@@ -230,13 +270,42 @@ func overlay(h) -> Array:
 	help = "V for a side view   •   F1 for controls"
 	var hover := hit(game,game.north.pointer)
 	var charged := H.source(s)
+	var violet := Color("ddacff")
+	var valid_cells := choices(n) if room else 0
+	var pulling := held>=30 and held<42
+	var focus := held-30 if pulling else -1
+	var available := 0
+	for i in lit:
+		var cells := remembered(s,i,valid_cells)
+		if not cells: continue
+		var point := lamp(game,i)
+		if not pulling and game.north.pointer.distance_to(point)<46: focus = i
+		available |= cells
+	if busy and H.current(s).has("donor"):
+		var src := lamp(game,H.current(s).donor)
+		var end := lamp(game,lit)
+		h.draw_line(src,end,h.INK,7,true)
+		h.draw_line(src,end,violet,3,true)
+		for point in [src,end]:
+			h.draw_circle(point,10,h.INK,true,-1,true)
+			h.draw_circle(point,6,violet,true,-1,true)
+	for i in lit:
+		var cells := remembered(s,i,valid_cells)
+		if not cells or (focus>=0 and i!=focus): continue
+		if hover>=0 and available & (1<<hover) and not cells & (1<<hover): continue
+		var point := lamp(game,i)
+		h.draw_circle(point,44,h.INK,false,9,true)
+		h.draw_circle(point,44,violet,false,4,true)
+	var match_cells := remembered(s,focus,valid_cells) if focus>=0 else available
+	if pulling and match_cells and lamp(game,focus).distance_to(game.north.pointer)>8:
+		game.north.arrow(h,lamp(game,focus),game.north.pointer,violet)
 	if charged>=0:
 		var a := lamp(game,charged)
 		var b := lamp(game,lit)
 		for p in [a,b]:
 			h.draw_circle(p,36,h.INK,false,10,true)
 			h.draw_circle(p,36,h.MINT if p==a else h.GOLD,false,5,true)
-		if held==30+charged and a.distance_to(game.north.pointer)>8: game.north.arrow(h,a,game.north.pointer)
+		if held==30+charged and not match_cells and a.distance_to(game.north.pointer)>8: game.north.arrow(h,a,game.north.pointer)
 		else: game.north.arrow(h,a,b,h.MINT)
 	if room:
 		var left := H.remaining(n,cards)
@@ -244,23 +313,35 @@ func overlay(h) -> Array:
 		for j in 3:
 			var color: Color = game.north.garden.TINT[j].lightened(.4)
 			h.label(800+140*j,283,"%s ×%d"%[s.Water.NAMES[j],left[j]],17,color,true,140)
-		var options := 0
+		var turns := 0.
+		for cell in cards: turns += H.turns(s.fleet.hive.orders[cell].path)
 		for i in 18:
 			var p: Vector2 = game.north.hive.cap(game,i)
 			var chosen := i in cards
-			var valid := H.fits(n,cards+[i])
-			if valid: options += 1
+			var valid := valid_cells & (1<<i) != 0
+			var linked := match_cells & (1<<i) != 0
 			h.draw_circle(p,25,h.INK)
-			h.ring(p,26,h.GOLD if chosen else (h.MINT if valid else h.EDGE))
+			h.ring(p,26,h.GOLD if chosen else (violet if linked else h.MINT if valid else h.EDGE))
+			if linked or i==relay: h.draw_arc(p,22,PI*.25,PI*.75,16,violet,4,true)
 			for j in 3:
 				var ink: Color = game.north.garden.TINT[j].lightened(.47) if valid or chosen else h.FAINT.darkened(.31)
 				h.label(p.x-22+15*j,p.y+6,str(H.NEED[i][j]),16,ink,true,15)
-		var details := "Hover over a cell to inspect its route"
-		if hover>=0:
+		var details := "Cell digits count poppies, lilies and irises"
+		if hover in cards: details = "Tap this cell to undo"
+		elif hover>=0 and valid_cells & (1<<hover):
 			var path: Array = s.fleet.hive.orders[hover].path
-			details = "%d flowers   •   %.2f turns   •   %s"%[path.size(),H.turns(path),"Gold" if H.gold(s)&(1<<hover) else "Copper"]
-		if options==0: details = "No match • Tap a gold cell to undo"
-		h.label(798,324,details,16,h.FAINT,false,430)
+			details = "%.2f turns + %.2f here   •   %d flowers"%[turns,H.turns(path),path.size()]
+		elif hover>=0: details = "No complete recipe uses this cell"
+		elif cards: details = "%.2f turns selected   •   Tap gold to undo"%turns
+		h.label(798,315,details,16,h.FAINT,false,430)
+		if relay>=0:
+			h.label(798,343,"Lamp %d linked   •   −32%% on flight %d"%[donor+1,cards.find(relay)+1],16,violet,true,430)
+		elif pulling and not match_cells:
+			h.label(798,343,"This lamp has no matching route",16,h.FAINT,false,430)
+		elif available:
+			var tip := "Drag a violet lamp to its cell for −32% load"
+			if pulling: tip = "Drop on a violet cell to assist its flight"
+			h.label(798,343,tip,16,violet,true,430)
 		title = "Match the recipe with honeycomb cells"
 		help = "Tap a cell to add or remove it   •   The last match starts the flights"
 	else:
@@ -269,7 +350,10 @@ func overlay(h) -> Array:
 			h.label(810,287,"Star Atlas   →",22,h.GOLD,true,410)
 		else:
 			h.label(797,258,"Queue full" if busy else "The arcade is complete",22,h.GOLD,true,433)
-			h.label(797,301,"Add queue slots to plan ahead" if n<12 else "V to inspect the lanterns",17,h.FAINT,false,433)
+			var tip := "V to inspect the lanterns"
+			if n<12 and H.buffer_size(s)<3:
+				tip = "Use Queue + to plan ahead" if free else "Each new lamp can hold a recipe"
+			h.label(797,301,tip,17,h.FAINT,false,433)
 	h.label(808,382,"Power from lit lamps",20,h.WHITE,true)
 	h.label(800,421,"%d on bearings   •   −%d%% flight load"%[free,4*free] if free else "Light a lamp to reduce load" if not lit else "All lamps assigned",17,h.MINT,false,428)
 	h.label(800,450,"Auto shift and each queue slot use one lamp",16,h.FAINT,false,428)
@@ -285,7 +369,8 @@ func overlay(h) -> Array:
 	if charged>=0:
 		help = "Drag from the teal ring to gold to cut this flight’s load by 32%"
 	elif busy and H.current(s).get("boost",false):
-		help = "Lamp assist engaged   •   −32% load until the bee returns"
+		var source: int = H.current(s).get("donor",-1)
+		help = ("Lamp %d relay"%[source+1] if source>=0 else "Lamp assist engaged")+"   •   −32% load until the bee returns"
 	if stall:
 		title = "Stalled   •   Engage 24 → 40 or Auto shift"
 		help = "Use X for Torque and 1 for Reduction"

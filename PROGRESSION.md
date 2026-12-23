@@ -460,7 +460,11 @@ The bee can replay the saved routes once all eighteen cells are filled. Each lam
 
 Each finished lantern provides one assignment. Auto shift chooses the fastest predicted flight ratio at landings. Reserving a lamp for the queue adds one full recipe of storage, up to three. Unassigned lamps reduce carriage load by four percentage points apiece. Reclaiming a slot requires it to be empty. Dragging the charged lamp to the growing one reduces that flight’s remaining load by 32%. These effects multiply the Apiary efficiency bonus.
 
-Both simulations use the same cell combinations and turn on automatic shifting after the first lamp. The fast route keeps one queue slot and assists 29 flights. The exploratory route sends one recipe at a time without assists. The timing difference includes their original Apiary paths, gear settings and decision times. Tests verify all 18 gear contacts, the glass seating at both ends of its stroke, save continuity, a stopped shaft, offline operation and rewind.
+The board highlights only cells that occur in a complete recipe with the current selection. A lit lamp remembers its cells. Dragging its violet ring to a matching cell reserves that flight’s 32% assist at dispatch, including after a save. One flight per recipe can carry this link. It uses the same load reduction as a manual assist and cannot stack with it. The original Apiary recordings are unchanged.
+
+Both baseline simulations use the same cell combinations and turn on automatic shifting after the first lamp. The fast route keeps one queue slot and assists 29 flights. The exploratory route sends one recipe at a time without assists. The timing difference includes their original Apiary paths, gear settings and decision times. Tests verify all 18 gear contacts, the glass seating at both ends of its stroke, save continuity, a stopped shaft, offline operation and rewind.
+
+Run `godot --headless --script tests/focused_route.gd -- arcade --explore` to replay the Apiary and the 12:46 baseline. Append `--lamp-relay` to prioritize a reusable route, then minimize total recorded turns among those combinations. With one queue slot, eight reserved flights and 17 manual assists, the same four-second decision budget gives 8:38 in the Arcade. The longest gap between gestures drops from 73 to 32.5 seconds. This measures the combined strategy. The choice of cells also changes travel distance and load.
 
 ## Star Atlas
 

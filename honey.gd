@@ -323,10 +323,28 @@ static func fits(n: int,cells: Array) -> bool:
 	var left := remaining(n,cells)
 	return left==[0,0,0] if cells.size()==slots(n) else left.min()>=0
 
-static func program(s,cells: Array) -> bool:
+# Enumerate unordered sets once per lamp. Flight order remains the player's.
+static func recipes(n: int, first := 0, cells := [], mask := 0) -> Array:
+	var options := []
+	for i in range(first,18):
+		var trial := cells+[i]
+		if not fits(n,trial): continue
+		var next := mask | (1<<i)
+		if trial.size()==slots(n): options.append(next)
+		else: options.append_array(recipes(n,i+1,trial,next))
+	return options
+
+static func remembers(s, donor: int, cell: int) -> bool:
+	return donor>=0 and donor<lit(s) and cell in s.fleet.hive.batches[donor]
+
+static func program(s,cells: Array, donor := -1, relay := -1) -> bool:
 	var n := batch(s)
 	if not ready(s) or n-lit(s)>buffer_size(s) or not fits(n,cells) or cells.size()!=slots(n): return false
 	var h: Dictionary = s.fleet.hive
+	if donor!=-1 or relay!=-1:
+		if relay not in cells or not remembers(s,donor,relay): return false
+		if not h.has("relays"): h.relays = {}
+		h.relays[n] = [donor,relay]
 	if not h.has("batches"):
 		h.batches = []
 		h.lit = 0
@@ -338,7 +356,13 @@ static func program(s,cells: Array) -> bool:
 static func dispatch(s):
 	var h: Dictionary = s.fleet.hive
 	var cell: int = h.batches[h.lit][h.index]
-	h.orders.append(h.orders[cell].duplicate(true))
+	var flight: Dictionary = h.orders[cell].duplicate(true)
+	var link: Array = h.get("relays",{}).get(h.lit,[])
+	if link and link[1]==cell and remembers(s,link[0],cell):
+		flight.boost = true
+		flight.donor = link[0]
+		h.relays.erase(h.lit)
+	h.orders.append(flight)
 	h.anchor = s.shafts[4]
 	plan(s)
 	tune(s)

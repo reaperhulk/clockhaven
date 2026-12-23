@@ -5309,7 +5309,7 @@ func controls_menu():
 			control_section(670,175,"Lantern Arcade",[
 				["Cell numbers","Poppies, lilies, irises"],
 				["Tap a cell","Add or remove its route"],
-				["Teal cell","Fits the remaining counts"],
+				["Violet → cell","Reuse a flight for −32%"],
 				["Final cell","Run the saved flights"],
 				["Teal → gold","Assist one flight"],
 				["V","Inspect the lanterns"]])
@@ -6009,7 +6009,7 @@ func controls_menu():
 			label(147,698,"Keys unlock after charts 3, 12 and 24. Tap a brake again between strokes to reclaim its key.",16,MINT,false,986)
 			return
 		if arcade:
-			label(147,673,"Combine different cells to match the three flower counts. Tap a selected cell to undo.",17,WHITE,false,986)
+			label(147,673,"Teal and violet cells keep a solution open. Tap gold to undo. Link one violet route per lamp.",17,WHITE,false,986)
 			label(147,698,"Auto shift uses one lamp. Each queue slot holds a whole recipe and uses one more lamp.",16,MINT,false,986)
 			return
 		if hive:
