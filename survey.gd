@@ -412,7 +412,12 @@ func goal(s,site: int,route: int) -> Array:
 	if site==25:
 		if s.Ballast.stalled(s): return ["Tap the gold reduction panel","Restart the shared drive"]
 		if s.Cross.open(s):
-			match s.Ballast.next_action(s):
+			var action: String = s.Ballast.next_action(s)
+			if s.Ballast.bay(s)>=12 and s.Ballast.free_water(s)>0 and action in ["Stage ore","Start tower","Resume lift"]:
+				var progress: int = s.Ballast.training(s)
+				if progress==5: return ["Drag ore to the cistern for water","Use the tray to save the fill for later"]
+				return ["Load ore and water a new carrier","Ridge crew %d/5   •   Unlock cistern loading"%progress]
+			match action:
 				"Start tower","Resume lift":
 					var target := "Tower %d   •   Start the next delivery"%(s.Ballast.bay(s)+1)
 					if not s.Cross.ready(s) and s.Cross.count(s)<s.Cross.SIZE:

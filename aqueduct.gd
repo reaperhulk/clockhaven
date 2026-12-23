@@ -657,10 +657,7 @@ func overlay(h) -> Array:
 	var gold := R.gold_mask(s,n)
 	var destination := ""
 	var fills := "+1 fill"
-	var earned := 0
-	if offer or gold:
-		for slot in 5:
-			if R.supplies(s,n/5*6+slot): earned += 1
+	var earned := R.ridge_gold(s,n/5) if offer or gold else 0
 	var completes := offer and earned==4
 	if offer:
 		var tower := n/5*6+n%5+1
@@ -718,7 +715,7 @@ func overlay(h) -> Array:
 	var pair_rpm := comparison(s,lower,kit,upper).z if paired else 0.
 	if n==R.SIZE:
 		h.label(812,191,"180 blooms   •   +%d Highlift fills"%R.extra_fills(s),18,h.GOLD,true)
-		tip = "Full terraces   •   Drag ore to a cistern for a wet load"
+		tip = "Gold pairs and different wet loads unlock cistern loading"
 	else:
 		var terrain: String = ["Marsh","Meadow","Ridge"][R.terrain(n)]
 		var subtitle := "%s   •   12M brass per bed"%terrain

@@ -519,7 +519,7 @@ func release(game,p: Vector2):
 		s.Honey.shift(s,0)
 		game.north.action(game,"reduction")
 	elif k<0: return
-	elif s.Rain.full_ridge(s,stage) and valve(game).distance_to(p)<=35:
+	elif B.direct_loading(s) and valve(game).distance_to(p)<=35:
 		if trip!=B.count(s) or not B.assign(s,k,true): return
 		k = 7
 	elif target(game).distance_to(p)>59 or not B.assign(s,k): return
@@ -527,6 +527,7 @@ func release(game,p: Vector2):
 	game.save()
 
 var plans := {}
+var lessons := {}
 var exchanges := {}
 var forward_times := {}
 var savings := {}
@@ -575,6 +576,7 @@ func overlay(h) -> Array:
 		if n<5:
 			if trial: balance = B.balance(s)
 			if can: plans = B.orders(s,false,not trial)
+		lessons.clear()
 		exchanges.clear()
 		rates.clear()
 		savings.clear()
@@ -644,7 +646,9 @@ func overlay(h) -> Array:
 	if preview>=0 and not future and not B.available(s,preview): preview = -1
 	var begin := 0 if future else next
 	var tower := n+int(future)
-	var full: bool = s.Rain.full_ridge(s,n)
+	var training := B.training(s)
+	var full := training==5
+	var learning := n>=12 and not full
 	var direct: bool = full and preview>=0 and not future and B.can_prime(s,preview)
 	var at_tank := direct and held==preview and valve(g).distance_to(g.north.pointer)<=35
 	var at_tray := direct and held==preview and p.distance_to(g.north.pointer)<=59
@@ -708,6 +712,10 @@ func overlay(h) -> Array:
 		h.panel(813,y,396,49,h.PANEL,ink if preview==k or k==held or saved or offer or ahead==k else h.EDGE,10)
 		var label := "Empty" if k==0 else "Ore   −%d N·m"%B.ORE[k]
 		h.label(828,y+31,label,18,ink,true)
+		if learning:
+			var dot := Vector2(961,y+25)
+			if b.get("trained",0)&(1<<k): h.draw_circle(dot,5,h.MINT)
+			else: h.ring(dot,5,h.GOLD)
 		var status := "Used" if b.picks.has(k) else "Waiting"
 		if b.queue.has(k):
 			status = "Staged"
@@ -799,13 +807,13 @@ func overlay(h) -> Array:
 	var pour := B.can_fill(s)
 	var reserve := can_reserve(s)
 	var primed: bool = not live and B.free_water(s)>0 and (n<5 or full)
-	if pour or reserve or primed or direct:
+	if pour or reserve or primed or direct or learning:
 		var v := valve(g)
 		if direct: h.ring(v,35,h.MINT)
 		elif primed:
-			if full: hint = "Full terrace   •   Drag ore to the roof for water or the tray for ore alone"
+			if full: hint = "Drag ore to the roof for water or the tray for ore alone"
 			elif preview<0: hint = "Load ore first   •   Then drag water from the roof to the tray"
-		else: h.ring(v,35,h.MINT)
+		elif pour or reserve: h.ring(v,35,h.MINT)
 		if pour: h.ring(p,34,h.MINT)
 		var y := maxf(106.,v.y-87)
 		var bonus: bool = s.Rain.supplies(s,n)
@@ -815,9 +823,20 @@ func overlay(h) -> Array:
 		if bonus and n<5: label += "   •   Terrace %d"%(n+2)
 		elif bonus: label += "   •   " + ("Full terrace" if maximum>B.RELIEF else "Gold pair")
 		if direct: label = "Water   •   −%d N·m   •   Load 18M"%B.relief(s,n,next,preview)
-		var width := 308 if bonus else 176
-		h.panel(v.x-width/2,y,width,36,h.INK,tint,10)
+		if full and not direct and maximum<=B.RELIEF: label = "Water %d   •   −9 N·m   •   Crew ready"%B.free_water(s)
+		var width := 332 if learning or full else 308 if bonus else 176
+		if future and learning:
+			label = "Tower %d   •   %d fills   •   up to %d N·m"%[tower+1,B.capacity(s,tower),B.limit(s,tower)]
+		elif learning and not B.free_water(s):
+			label = "All water reserved" if B.reserves(s)>0 else "Cistern empty"
+		if learning: y = maxf(105.,y-25)
+		h.panel(v.x-width/2,y,width,61 if learning else 36,h.INK,tint,10)
 		h.label(v.x-width/2,y+24,label,16,tint,true,width)
+		if learning:
+			var score: int = training if tower/6==n/6 else s.Rain.ridge_gold(s,tower/6)
+			h.label(v.x-width/2,y+48,"Ridge %d   •   Cistern loading %d/5"%[tower/6+1,score],16,h.GOLD,true,width)
+			if held<0 and preview<0 and not forward_times and not b.has("water") and (can or reserve or pour):
+				hint = "Train the crew   •   Add water to carriers marked with a gold ring"
 		if held==7:
 			var dest: Vector2 = g.north.pointer
 			if drop>=0 and over<0: dest = Vector2(811,card(drop).get_center().y)
@@ -867,6 +886,18 @@ func overlay(h) -> Array:
 		hint = "Gold goes first   •   Teal shows the remaining carriers in order"
 		if plans[preview].water: hint = "H₂O marks suggested fills   •   Tap a staged carrier or pour on the live tray"
 		if ahead==preview: hint = "Tap to recall   •   The next tower starts after this delivery run"
+	if learning and preview>=0 and not future:
+		if b.get("trained",0)&(1<<preview): hint = "Already counted   •   Water a carrier with a gold ring to train the crew"
+		elif B.weight(n,next)-B.ORE[preview]<=B.RELIEF: hint = "Too light for water   •   Leave more than 9 N·m on the screw"
+		elif B.free_water(s)>0: hint = "Load on the tray, then add water   •   +1 crew training on arrival"
+	if learning and preview>=0 and ahead!=preview:
+		if not lessons.has(preview): lessons[preview] = B.training_swap(s,route,future)
+		var lesson: Dictionary = lessons[preview]
+		if lesson:
+			var to := "Empty" if not lesson.train else "%d N·m"%B.ORE[lesson.train]
+			var skip := "Empty" if not lesson.skip else "%d N·m"%B.ORE[lesson.skip]
+			hint = "Train +1   •   Water %s instead of %s   •   +%.1fs"%[to,skip,lesson.seconds]
+			if future and held>=30: hint = "Send ahead   •   "+hint
 	if direct:
 		hint = "Ore to cistern for water   •   Ore to tray for a dry load"
 		if at_tank:

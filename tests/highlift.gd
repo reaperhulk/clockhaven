@@ -75,6 +75,7 @@ func continuity(s):
 		for field in ["done","picks","queue"]: assert(b.fleet.ballast[field]==s.fleet.ballast[field])
 		assert(b.fleet.ballast.get("ahead",-1)==s.fleet.ballast.get("ahead",-1))
 		assert(b.fleet.ballast.get("bookings",0)==s.fleet.ballast.get("bookings",0))
+		assert(b.fleet.ballast.get("trained",0)==s.fleet.ballast.get("trained",0))
 		assert(is_equal_approx(b.fleet.ballast.load,s.fleet.ballast.load))
 		assert(B.free_water(b)==B.free_water(s))
 		if s.fleet.ballast.has("water"): assert(B.current_relief(b)==B.current_relief(s))
@@ -306,6 +307,37 @@ func audit(t):
 		print("Highlift geometry | %s | %d calls | %d primitives"%[pose,calls,faces])
 	print("PASS: Highlift geometry")
 
+# The chapter can be completed with no gold. Train every carrier using
+# ordinary water and prove that a repeat, a reservation and a stall do
+# not award progress. Count delivery even during offline simulation.
+func check_unassisted(state):
+	var s = state.simulation_copy()
+	s.fleet.rain.erase("gilded")
+	var b: Dictionary = s.fleet.ballast
+	for k in 5:
+		if B.available(s,k): assert(B.assign(s,k))
+	s.advance_offline(300.)
+	assert(B.count(s)==65 and B.training(s)==0)
+	for pair in [[4,3],[3,2],[1,0]]:
+		var before := B.training(s)
+		assert(not B.assign(s,pair[0],true))
+		assert(B.assign(s,pair[0]) and B.fill(s))
+		assert(B.assign(s,pair[1]) and B.toggle_charge(s,pair[1]))
+		assert(B.training(s)==before)
+		var stall = s.simulation_copy()
+		stall.couplings[4] = 0
+		stall.advance_offline(300.)
+		assert(B.training(stall)==before and B.count(stall)==B.count(s))
+		for k in 5:
+			if B.available(s,k): assert(B.assign(s,k))
+		s.advance_offline(300.)
+		assert(B.training(s)=={4:2,3:3,1:5}[pair[0]])
+	assert(B.bay(s)==16 and B.direct_loading(s))
+	assert(B.capacity(s,16)==2 and B.limit(s,16)==9.)
+	assert(B.assign(s,0,true) and b.has("water") and not b.ports)
+	assert(B.free_water(s)==1)
+	print("PASS: Cistern training without gold")
+
 func check_cistern_routes(s,plans: Dictionary):
 	var checked := 0
 	var error := 0.
@@ -476,6 +508,8 @@ func play(t):
 	var direct := 0
 	var delayed := 0
 	var checked_routes := false
+	var taught := 0
+	var train := "--train-crew" in OS.get_cmdline_user_args()
 	var optimize: bool = fast and (t.hands_on or "--plan-water" in OS.get_cmdline_user_args())
 	for n in B.SIZE:
 		var plan := order(s,n) if fast else [4,3,2,1,0]
@@ -488,8 +522,15 @@ func play(t):
 			var best := best_plan(plans) if not b.queue else incoming
 			plan = best.order
 			wet = best.water
+			if train:
+				var change := B.training_swap(s,best)
+				if change:
+					print("Training trade | tower ",n+1," | ",change)
+					wet ^= (1<<change.skip)|(1<<change.train)
+					taught += 1
 		assert(B.count(s)==n*5)
 		if fast and n==7 and not b.queue: full_queue(s)
+		if n==12 and optimize and extra==52: check_unassisted(s)
 		if optimize and n==1:
 			assert(B.depth(s)==3 and b.get("rack",false))
 			await t.capture("earned")
@@ -523,7 +564,7 @@ func play(t):
 					t.move_to(pos)
 					await t.capture("balance")
 					t.click(pos,false)
-				elif optimize and charge and s.Rain.full_ridge(s,n):
+				elif optimize and charge and B.direct_loading(s):
 					var tank: Vector2 = view.valve(g)
 					assert(tank.distance_to(pos)>70. and Rect2(52,133,680,530).has_point(tank))
 					assert(B.can_prime(s,k))
@@ -688,6 +729,8 @@ func play(t):
 					t.move_to(view.dispatch(g))
 					if optimize and n==1: await t.capture("early-roof")
 					if optimize and n==7: await t.capture("next-water")
+					if train and B.training_swap(s,incoming,true):
+						await t.capture("crew-choice-%d"%(n+2))
 					t.wait_for_drive(t.decision)
 					assert(B.bay(s)==n)
 					t.click(view.dispatch(g),false,false)
@@ -761,11 +804,19 @@ func play(t):
 			t.key(KEY_B)
 			t.settle()
 		check(t)
+		if n>=11 and n<35:
+			if n%6==5: assert(not b.has("trained") and B.training(s)==s.Rain.ridge_gold(s,(n+1)/6))
+			if train:
+				print("Ridge crew ",n+2," total ",B.training(s)," mask ",b.get("trained",0))
+				if n in [11,12,18,30,31]: await t.capture("crew-%d"%(n+2))
+				if n==18: continuity(s)
+				if n%6==4: assert(B.direct_loading(s))
 		if n%6==5: print("Highlift row ",n/6+1," | ",t.elapsed-start," | ",s.brass)
 	if optimize:
 		print("Highlift water | ",extra," bonus | ",bookings+fills," used | ",sent_ahead," ahead")
 		print("Cistern loads ",direct," | delayed ",delayed)
 		assert(sent_ahead+delayed==34 and bookings+fills==61+extra)
+		if train: assert(taught>0 and direct>26)
 		if extra==52: assert(checked_routes and direct>=65 and sent_ahead>=32)
 	if fast:
 		assert(sent_ahead>=24)

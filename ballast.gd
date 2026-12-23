@@ -94,10 +94,22 @@ static func engage(s):
 		release_charge(s,carrier)
 		fill(s)
 
-# A complete terrace lets the player route a carrier through the cistern.
+# Each ridge has its own crew. Gold pairs count towards training but
+# only a full terrace changes tank capacity and pressure.
+static func training(s) -> int:
+	if count(s)<60 or count(s)>=SIZE*5: return 0
+	var points: int = s.Rain.ridge_gold(s,bay(s)/6)
+	var mask: int = s.fleet.ballast.get("trained",0)
+	for k in 5: points += (mask>>k)&1
+	return mini(5,points)
+
+static func direct_loading(s) -> bool:
+	return training(s)==5
+
+# Trained crews can route a carrier through the cistern.
 # Use the same reservation as a shelf tap, including for immediate starts.
 static func can_prime(s,k: int) -> bool:
-	if not available(s,k) or not s.Rain.full_ridge(s,bay(s)): return false
+	if not available(s,k) or not direct_loading(s): return false
 	if free_water(s)<=0 or s.brass<COST or s.Honey.pending(s): return false
 	var j: int = count(s)%5+s.fleet.ballast.queue.size()
 	return weight(bay(s),j)-ORE[k]>RELIEF and starting_drive(s,bay(s),j,k).z>0.
@@ -272,6 +284,39 @@ static func orders(s,ahead: bool,use_water := true,whole := false) -> Dictionary
 						plans[k] = fastest.merged({"tray":dry,"tank":option})
 	return plans
 
+# Keep the carrier order and the number of fills fixed. If the fastest
+# route repeats known carriers, price one change that teaches the crew.
+static func training_swap(s,plan: Dictionary,ahead := false) -> Dictionary:
+	var n := bay(s)+int(ahead)
+	if n<12 or n/6!=bay(s)/6 or not plan.water or not is_finite(plan.seconds): return {}
+	# Account for the wet loads that arrive before this route starts.
+	var b: Dictionary = s.fleet.ballast
+	var mask: int = b.get("trained",0) | b.get("bookings",0)
+	if b.has("water"): mask |= 1<<b.queue[0]
+	if plan.water & ~mask: return {}
+	var score: int = s.Rain.ridge_gold(s,n/6)
+	for k in 5: score += (mask>>k)&1
+	if score>=5: return {}
+	var skip := -1
+	var train := -1
+	var smallest := INF
+	var largest := 0.
+	var j: int = 5-plan.order.size()
+	var rates := {}
+	for k in plan.order:
+		if weight(n,j)-ORE[k]>RELIEF:
+			var saved := estimate(s,n,j,k,false,rates)-estimate(s,n,j,k,true,rates)
+			if plan.water & (1<<k):
+				if saved<smallest:
+					smallest = saved
+					skip = k
+			elif not (mask & (1<<k)) and saved>largest:
+				largest = saved
+				train = k
+		j += 1
+	if skip<0 or train<0: return {}
+	return {"skip":skip,"train":train,"seconds":smallest-largest}
+
 # Compare the assigned trips and the best dry order under the same
 # drive settings. Thinking time and pauses never count against the player.
 static func balance(s) -> Vector2:
@@ -382,6 +427,8 @@ static func meter(s):
 
 static func finish(s):
 	var b: Dictionary = s.fleet.ballast
+	if b.done>=60 and b.get("ports",0)==PORTS and not direct_loading(s):
+		b.trained = b.get("trained",0) | (1<<b.queue[0])
 	b.erase("water")
 	b.erase("ports")
 	b.erase("relief")
@@ -393,6 +440,7 @@ static func finish(s):
 	if b.done%5==0:
 		b.picks.clear()
 		b.erase("spent")
+		if b.done%30==0: b.erase("trained")
 		if b.has("ahead"):
 			b.queue.append(b.ahead)
 			b.erase("ahead")

@@ -74,6 +74,13 @@ static func supplies(s,tower: int) -> bool:
 		if not mask or (s.fleet.rain.beds[first+i]&mask)!=mask: return false
 	return true
 
+static func ridge_gold(s,ridge: int) -> int:
+	if ridge not in range(2,6): return 0
+	var earned := 0
+	for slot in 5:
+		if supplies(s,ridge*6+slot): earned += 1
+	return earned
+
 static func full_ridge(s,tower: int) -> bool:
 	return tower>=12 and tower<36 and supplies(s,tower/6*6+5)
 
