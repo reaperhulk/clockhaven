@@ -3939,6 +3939,7 @@ func _input(event):
 			overlay.reset_history()
 			display.select(1 if get_window().mode == Window.MODE_FULLSCREEN else display.SIZES.size())
 			return
+	if hud.production.input(self,event): return
 	if display.opened and north.browsing:
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 			var target = hud.target(event.position)

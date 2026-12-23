@@ -1812,3 +1812,18 @@ Double Watch opens alongside High Noon. The two challenges keep separate records
 A pair connects the same endpoints twice without sharing a pipe in either direction. The two runs use the same drive in sequence. Peak torque is the greater of their loads and total turns are the sum of their meeting times in drive revolutions. One of the twelve chapter crossings requires different pairs to optimize both. Another 24 medals pay up to 7,200 trade.
 
 The automated chapter replay took 26 launches and 274 simulated seconds with the solutions known and one second per action. Measure player planning time separately. Exclude this optional challenge from time to Daybreak.
+
+## Allocating the shaft
+
+The brass balance opens a live production panel after Gearmill 1. A single die prioritizes shaft travel. The twin press mints 75% more brass per output revolution and adds viscous drag of 0.14 × motor stall torque / free speed at the output. The selected pair still reflects that damping by its squared speed ratio. Switching dies preserves the current speed and every partial turn. The game saves the die choice. Older saves and new eras start on Single.
+
+The four settings compare brass per second and rpm at steady load. During city and Northreach lifts, the panel simulates the current work through payment, load changes and spring depletion to compare completion time and cash remaining. The next price is one available option. When idle in the central city, drag a workshop row right to reinvest in an existing workshop. The construction uses the ordinary lift and consumes time and brass. The quoted income gain excludes spring power.
+
+In the one-second simulation in `tests/campaign.gd`, a player who knows the following price can use Twin until it is funded, then switch to Single to finish lifting. All four runs use the same winding policy.
+
+| Route | Single throughout | Twin until funded |
+| --- | ---: | ---: |
+| Direct | 16m09s | 13m11s |
+| Trade | 15m23s | 13m55s |
+
+These timings omit search and decision time. The ordering reverses under the two policies. Extra investment helps the Single route, while a player who actively manages the press reaches the Sun sooner on the direct route. By Tideforge the fourth Gearmill costs less than one second of income in some setups. Its construction time is the larger commitment.

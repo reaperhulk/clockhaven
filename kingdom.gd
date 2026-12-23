@@ -1407,11 +1407,28 @@ func roller_region() -> int:
 		if id>=4 and roller_engaged(id-3): return id-3
 	return 0
 
+# A second die shares the output shaft. Its viscous load costs speed,
+# never static lifting torque. Only real shaft travel earns the extra batch.
+const TWIN_BATCH := 1.75
+const TWIN_LOAD := .14
+var twin_press := false
+
+func press_drag() -> float:
+	return TWIN_LOAD*stall_torque()/FREE_SPEED
+
+# Steady brass/s and output rpm for the four production settings.
+func press_forecast(twin: bool, fast: bool) -> Vector2:
+	var r := ratio(fast)
+	var load := drag()+(int(twin)-int(twin_press))*press_drag()
+	var omega := r*maxf(0.,motor_torque()-gravity()*r)/(stall_torque()/FREE_SPEED+load*r*r)
+	var batch := yield_per_turn()*(TWIN_BATCH if twin else 1.)/(TWIN_BATCH if twin_press else 1.)
+	return Vector2(batch*omega/TAU,60.*omega/TAU)
+
 func main_batch(after := 0) -> float:
 	var base := 0
 	for i in levels.size():
 		base += levels[i] * YIELDS[i]
-	return base*multiplier(after)*TAU/FREE_SPEED
+	return base*multiplier(after)*TAU/FREE_SPEED*(TWIN_BATCH if twin_press else 1.)
 
 const ROLLER_YIELD := 2.0/3.0
 func roller_batch() -> float:
@@ -1530,7 +1547,7 @@ func recovery(view: int) -> Recovery:
 	return plan
 
 func drag() -> float:
-	var extra := 0.0
+	var extra := press_drag() if twin_press else 0.0
 	if north[0]==3: extra += North.line_drag(self)*gearing(couplings[4])**2
 	if north_left>0: extra += North.lift_drag(self)*gearing(couplings[4])**2
 	for id in jobs:
@@ -2182,8 +2199,12 @@ func north_seconds(slot: int, fast: bool = drive, start_site := -1) -> float:
 	trial.shift(fast)
 	trial.couplings[4] = slot
 	if start_site>=0 and not North.start(trial,start_site): return INF
+	return trial.north_elapsed()
+
+# Advance a private forecast to the next Northreach stop.
+func north_elapsed() -> float:
 	var quote := StageQuote.new()
-	trial._integrate(28800.,WATCH_NORTH,quote)
+	_integrate(28800.,WATCH_NORTH,quote)
 	return quote.seconds
 
 func beacon_quote(site: int) -> StageQuote:
@@ -2935,6 +2956,7 @@ func next_guide(choice: int) -> int:
 
 func rewind(choice := -1) -> void:
 	if levels[3]:
+		twin_press = false
 		guide = next_guide(choice)
 		learned_charts = chart_choices()
 		rewinds += 1
@@ -2993,7 +3015,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["twin_press","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3028,6 +3050,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	return restore_config(cfg,now)
 
 func restore_config(cfg: ConfigFile,now: float) -> float:
+	twin_press = false
 	test_clutch(0)
 	finished_stamps.clear()
 	learned_charts = 0

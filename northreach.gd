@@ -2251,7 +2251,7 @@ func bench_hint(s) -> Array[String]:
 		elif s.can_push_roof(id): tip = "Select Workshops and turn the roof wheel faster than the shaft"
 		elif s.can_push_gold(id): tip = "Select Workshops and turn the gold wheel counterclockwise to 75%"
 		elif s.can_push_carriage(id): tip = "Select Workshops and push the lifting ring along the arrow"
-		elif s.accepts_wind(): tip = "Select Workshops and wind the spring to speed up the lift"
+		elif s.accepts_wind(): tip = "Press Space to wind the spring and speed up the lift"
 		return [status,tip]
 	if s.complete(2):
 		return [s.next_goal(),"Select Workshops and fit the drive gear to the Skyport" if s.levels[2]<3 else "Select Workshops and fit the drive gear to the Great Bell"]
@@ -2378,7 +2378,7 @@ func action(game, id):
 		"main":
 			if s.complete(5) or can_shift_lifts(s): game.act("shift")
 		"spring":
-			if s.complete(5): game.act("wind")
+			if not s.starting(): game.act("wind")
 		"cancel":
 			if s.latched_slot:
 				s.latched_slot = 0
@@ -2834,7 +2834,8 @@ func input(game, event):
 			KEY_K: action(game,"city")
 			KEY_R: action(game,"home")
 			KEY_ESCAPE: action(game,"wide" if detail else "city")
-			KEY_SPACE: action(game,"spring")
+			KEY_SPACE:
+				if not s.starting(): game.act("wind")
 			KEY_A: action(game,"auto")
 			KEY_M: game.act("mute")
 			KEY_X:
@@ -3510,8 +3511,10 @@ func overlay(h):
 		else:
 			h.label(578,48,lines[0],15,h.WHITE,false,306)
 			h.label(578,70,lines[1] if lines.size()==2 else "%d other lifts"%(lines.size()-1),15,h.FAINT,false,306)
-	h.label(435,49,h.balance(h.visible_brass(s))+" brass",19,h.GOLD,true)
-	h.label(435,71,"+"+h.amount(s.rate())+" / sec",15,h.MINT)
+	if not s.levels[0]:
+		h.label(435,49,h.balance(h.visible_brass(s))+" brass",19,h.GOLD,true)
+		h.label(435,71,"+"+h.amount(s.rate())+" / sec",15,h.MINT)
+	else: h.production.header(h,true)
 	h.panel(895,32,156,43,h.PANEL,h.EDGE,12,"wide")
 	h.label(895,60,"Kingdom [Esc]" if detail else "Inspect",17,h.WHITE,false,156)
 	h.panel(1063,32,93,43,h.PANEL,h.EDGE,12,"survey")

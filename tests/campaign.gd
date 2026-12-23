@@ -5,10 +5,12 @@ const State = preload("res://kingdom.gd")
 const DIRECT = [0,0,1,0,1,4,4,4,2,2,2,5,5,5,3,6,6,6,6,7,7,7,7,8,8,8,8]
 const TRADE = [0,0,1,0,1,0,1,0,1,1,4,4,4,2,2,2,2,2,5,5,5,3,7,7,7,7,6,6,6,6,8,8,8,8]
 
-static func campaign(route: Array, cadence: int, assist: bool, s = State.new()) -> int:
+static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), savings := false) -> int:
 	var elapsed := 0
 	var next_wind := 0
-	for task in route:
+	for step in route.size():
+		var task: int = route[step]
+		var budget := 0
 		var paid := false
 		while elapsed < 1800:
 			if elapsed >= next_wind and (not paid or assist):
@@ -16,6 +18,15 @@ static func campaign(route: Array, cadence: int, assist: bool, s = State.new()) 
 				next_wind = elapsed+(1 if elapsed<5 else cadence)
 			if not paid:
 				paid = s.buy(task) if task<4 else s.invest(task-3,s.projects[task-4])
+				if paid and savings and step+1<route.size():
+					var next: int = route[step+1]
+					if next>=4:
+						budget = s.PROJECT_COSTS[next-4][s.projects[next-4]+int(next==task)]
+					else:
+						var plan = s.simulation_copy()
+						if next==task: plan.levels[next] += 1
+						budget = plan.cost(next)
+			if savings and s.levels[0]: s.twin_press = not paid or s.brass<budget
 			s.advance(1.0)
 			elapsed += 1
 			if paid and s.jobs.is_empty(): break
@@ -589,10 +600,14 @@ func _initialize():
 	transmission()
 	var direct := campaign(DIRECT,5,false)
 	var trade := campaign(TRADE,5,false)
+	var mixed := campaign(DIRECT,5,false,State.new(),true)
+	var mixed_trade := campaign(TRADE,5,false,State.new(),true)
+	print("Twin until next order funded | direct ",mixed," | trade ",mixed_trade)
+	assert(mixed<direct and mixed_trade<trade and mixed>=720)
 	var idle := campaign(DIRECT,1800,false)
 	var active := campaign(DIRECT,3,true)
 	print("Campaign seconds | direct ",direct," | trade ",trade," | hands-off ",idle," | assisted ",active)
 	assert(direct in range(810,991) and trade in range(720,1000))
 	assert(active < direct and idle > direct and idle < 1100)
-	print("PASS: shaft load, concurrent construction, offline integration and four fresh campaigns")
+	print("PASS: shaft load, concurrent construction, offline integration and six fresh campaigns")
 	quit()

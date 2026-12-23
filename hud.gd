@@ -3475,6 +3475,7 @@ func starter_payout(s) -> float:
 
 # The marker tracks the rendered output arbor, including clutch shifts.
 # Brass accrues continuously along the arc, even for a partial revolution.
+var production = preload("res://production.gd").new()
 const BRASS_READOUT := Rect2(420,27,248,67)
 
 func brass_phase() -> float:
@@ -3502,7 +3503,7 @@ func brass_tip(s) -> Array[String]:
 
 func workshop_notice(s,id: int) -> String:
 	if id==0 and s.levels[0]==1:
-		return "Gearmill running   •   %s brass per turn"%amount(s.yield_per_turn())
+		return "%s brass per turn   •   Click Output to tune the drive"%amount(s.yield_per_turn())
 	if id==0 and s.levels[0]==2:
 		return "Gearmill 2   •   Brassworks unlocked"
 	return s.NAMES[id]+"  •  Level "+str(s.levels[id])
@@ -3561,29 +3562,22 @@ func world():
 			var fill := clampf(credit-i,0,1)
 			draw_rect(Rect2(x,72,pitch-4,5),EDGE)
 			draw_rect(Rect2(x,72,(pitch-4)*fill,5),MINT if fill==1 else GOLD)
-	else:
+	elif not s.levels[0]:
 		label(489,55,"%s brass" % balance(s.brass),22,WHITE,true)
-		var rolling: bool = s.roller_region()!=0
-		var rate_text := "+%s / sec" % amount(s.rate())
-		if s.levels[0] and not s.levels[1] and not rolling:
-			var detailed := "+%s/s   •   %s/turn"%[amount(s.rate()),amount(s.yield_per_turn())]
-			if ThemeDB.fallback_font.get_string_size(detailed,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x<192: rate_text = detailed
-		if roof_timer>0:
-			rate_text = "Copper  +%.1f brass"%roof_credit
-		label(489,80,rate_text,15,GOLD if rolling or roof_timer>0 else MINT)
-	var winding_text: String = "+%s per 60°" % amount(s.starter_value()) if starter else "Wind spring"
-	if s.starting() and not s.accepts_wind(): winding_text = "Mill funded"
-	elif s.starting() and starter_payout(s)<s.starter_value(): winding_text = "+%s last click" % amount(starter_payout(s))
-	if game.island.taps_pending(): winding_text = "Winding…"
-	if s.queued_winds>0: winding_text = "Winding…"
-	if s.reserve>0: winding_text = "%.2f rev" % (ceilf(s.reserve*s.CHARGE_ANGLE/TAU*100)/100)
-	if priming and s.reserve==0 and not s.queued_winds: winding_text = "Wind spring"
-	if not starter or priming:
-		if s.reserve>0: label(763,55,"+%d%% torque" % roundi((s.spring_multiplier()-1)*100),14,MINT)
-		draw_rect(Rect2(691,61,137,3),EDGE)
-		draw_rect(Rect2(691,61,137*game.island.spring.charge,3),GOLD)
-		draw_rect(Rect2(691,61,137*s.reserve/s.CAPACITY,3),MINT)
-	label(691,55,winding_text,16,GOLD)
+	if starter or not s.levels[0]:
+		var winding_text: String = "+%s per 60°" % amount(s.starter_value()) if starter else "Wind spring"
+		if s.starting() and not s.accepts_wind(): winding_text = "Mill funded"
+		elif s.starting() and starter_payout(s)<s.starter_value(): winding_text = "+%s last click" % amount(starter_payout(s))
+		if game.island.taps_pending(): winding_text = "Winding…"
+		if s.queued_winds>0: winding_text = "Winding…"
+		if s.reserve>0: winding_text = "%.2f rev" % (ceilf(s.reserve*s.CHARGE_ANGLE/TAU*100)/100)
+		if priming and s.reserve==0 and not s.queued_winds: winding_text = "Wind spring"
+		if not starter or priming:
+			if s.reserve>0: label(763,55,"+%d%% torque" % roundi((s.spring_multiplier()-1)*100),14,MINT)
+			draw_rect(Rect2(691,61,137,3),EDGE)
+			draw_rect(Rect2(691,61,137*game.island.spring.charge,3),GOLD)
+			draw_rect(Rect2(691,61,137*s.reserve/s.CAPACITY,3),MINT)
+		label(691,55,winding_text,16,GOLD)
 	var gear_text := "Speed  2:1" if s.drive else "Torque  1:1"
 	if game.fit_shift: gear_text = "Fit → Torque 1:1" if s.drive else "Fit → Speed 2:1"
 	elif starter and not game.inspecting and not game.placing and (s.accepts_wind() or game.island.taps_pending()):
@@ -3593,6 +3587,7 @@ func world():
 		gear_text = "Turn   %d° / %d°" % [floori(turned*degrees+.0001),roundi(total*degrees)]
 	elif not starter: gear_text += "   ·   X"
 	label(691,80,gear_text,15,FAINT)
+	if not starter and s.levels[0]: production.header(self,false)
 	for i in 5:
 		var x: int = [874,946,1005,1094,1182][i]
 		var width: int = [67,54,84,83,75][i]
@@ -6150,7 +6145,8 @@ func controls_menu():
 		["R   /   Overview","Return to the whole city"]])
 	control_section(670,175,"Wind and build",[
 		["Crank clockwise","Wind the spring"],
-		["Space","Wind one click"],
+		["Space","Wind here or on the map"],
+		["Brass readout","Tune production and invest"],
 		["Drag a loose gear","Fit it into a socket"],
 		["Drag from the drive","Build or upgrade a workshop"],
 		["Drag a mint grip","Follow the arrow or gold ring"],
@@ -6430,6 +6426,7 @@ func _draw():
 		return
 	if game.north.browsing:
 		game.north.overlay(self)
+		production.draw(self)
 		game.survey.preview(self)
 		if game.display.opened:
 			display_menu()
@@ -6556,6 +6553,7 @@ func _draw():
 	if aiming_pivot(): cursor = Input.CURSOR_CROSS
 	if game.panning: cursor = Input.CURSOR_MOVE if game.moved else Input.CURSOR_CROSS
 	Input.set_default_cursor_shape(cursor)
+	production.draw(self)
 
 func book(s):
 	if game.inspecting or game.zoom < 13.0:

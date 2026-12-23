@@ -761,3 +761,10 @@ On chord five, try tuning Reed and Flute together. Can you tell what to do when 
 1. After lighting the Sun, open Goals with **9** and press **Enter**. Connect Dawn Gate, then check Goals again. Can you tell whether the order needs brass, torque or help turning a gear?
 2. Light Dawn Gate. Before choosing Forge or Mint, predict how each would change production. Which did you choose and why?
 3. With all ten beacons lit, use Goals to prepare a pair. Drag one gear to its partner. Before reopening Goals, predict which one you will send to the Crown. Note any place where Enter leaves you unable to perform the suggested action.
+
+## Brass or building speed
+
+1. When the first mill starts, click the brass balance. Compare two settings and predict which makes more brass and which will lift a workshop faster.
+2. With Gearmill 2 and 39 brass, choose whether to save 38 for Brassworks or drag the Gearmill row right to spend 27 on more torque. During the lift, compare the projected cash left against the next price. What made you switch settings or stay put?
+3. Open the kingdom map before lighting the Sun. Pick a lift to watch. Try Space, the Wind control and Fill spring in the brass panel. Does the effect on that lift make sense without leaving the map?
+4. At the Bell, compare a workshop investment with opening Tideforge or Cloudspire. Did you have a reason to delay a district? Which decision would you change on a second run?
