@@ -480,6 +480,8 @@ Add 1.5 N·m of shared drag to the engaged loads. Each spare key takes 22 percen
 
 In a direct orbit pull, the lead moon can travel 1, 2, 4 or 8 turns up to its target. Selected shorter arms limit the available stops until a brake or a timed join can protect them. After chart five an unbraked arm needing fewer turns waits to engage. For example, a two-turn moon joins a four-turn pull after two turns. A fitted brake instead carries the arm for the first two turns. An unselected arm can still join mid-stroke. The sun control allows overshoot and manual catches.
 
+After eight completed charts the sun can hold one more stroke. Only moving arms with more turns left than the drive has remaining can continue. At the handoff the clutch recalculates load, brake stops and late joins. A pull can replace the plan and tapping the sun clears it. Neither operation spends turns or changes the current stopping angle. The plan survives a save and expires with the chart.
+
 The preview recalculates the gear ratio and reflected load at each scheduled engagement and brake. It displays the smallest torque margin as a required/available pair. Estimated time assumes steady speed between changes and no further intervention.
 
 Run `godot --headless --script tests/focused_route.gd -- atlas` with the following options. Times include navigating from the chapter fixture. The direct route allows another 0.6 seconds for each drag.
@@ -488,7 +490,10 @@ Run `godot --headless --script tests/focused_route.gd -- atlas` with the followi
 | --- | --- | --- | ---: | ---: | ---: |
 | Single moon, spare keys | `--explore` | 4 s | 122 | 368 | 27:58 |
 | Direct pulls, 36 scheduled joins | `--explore --orbit` | 4 s | 55 | 213 | 17:27 |
+| Direct pulls, 28 strokes queued | `--explore --atlas-carry` | 4 s | 55 | 213 | 15:03 |
 | Sun, brakes, 31 mid-stroke joins and five catches | Default | 1 s | 55 | 213 | 14:09 |
+
+The queue replay begins planning halfway through a stroke at the earliest, with four seconds between decisions and 0.6 seconds per drag. Its 95th percentile gap between gestures is 22.7 seconds, down from 30.2 for the direct route. The longest remaining gap is 35.7 seconds during chart eight, before the queue unlocks.
 
 These focused runs use the same starting equipment. The cumulative campaign table above records historical playthroughs.
 

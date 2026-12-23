@@ -133,7 +133,7 @@ func run():
 	if section=="silk": game.survey.visit(game,5)
 	if section in ["fleet","skyway"]: game.survey.visit(game,6)
 	settle()
-	decision = 4. if "--explore" in args or (section=="atlas" and "--orbit" in args) else 1.
+	decision = 4. if "--explore" in args or (section=="atlas" and ("--orbit" in args or "--atlas-carry" in args)) else 1.
 	key(KEY_ESCAPE)
 	settle()
 	# Replay the prerequisite so ship roles and tower ratios match the policy.

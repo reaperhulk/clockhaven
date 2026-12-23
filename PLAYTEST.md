@@ -8,6 +8,8 @@ Start at the Star Atlas chapter. Can you chart the first star without opening Co
 
 On chart six, tap Ember and drag Iris to four. When does Ember move? Try again with a brake assigned to Ember. Did the preview explain the difference well enough to decide where to put the key?
 
+After chart eight, set Iris moving for eight turns. Can you tell which moons need a second stroke? Queue two turns, change it to one, then cancel. Did the first stroke keep moving as expected? On the next chart, watch the handoff without touching anything.
+
 ## Lantern Arcade
 
 1. Light the first lamp. Can you tell what it unlocked and how to use it? Try to queue another recipe while the bee is flying.

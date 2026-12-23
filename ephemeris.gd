@@ -138,22 +138,49 @@ static func late_mask(s,mask: int,stroke: int) -> int:
 			late |= bit
 	return late
 
+# Only arms that will still be travelling toward this chart's target
+# after the current stroke can carry on. A late join ends on its target.
+const FOLLOW_AT := 8
+
+static func carry(s) -> Array:
+	var left := [0,0,0]
+	if not active(s) or count(s)<FOLLOW_AT: return left
+	var a: Dictionary = s.fleet.atlas
+	for j in 3:
+		if a.mask & (1<<j): left[j] = maxi(0,gap(s,j)-a.remaining)
+	return left
+
+static func schedule(s,stroke: int) -> bool:
+	if not active(s): return false
+	var a: Dictionary = s.fleet.atlas
+	if stroke==0: return a.erase("follow")
+	var left := carry(s)
+	if stroke not in STEPS or stroke>left.max(): return false
+	var mask := 0
+	for j in 3:
+		if left[j]>0: mask |= 1<<j
+	a.follow = [mask,stroke,left.find(left.max())]
+	return true
+
 # Estimate steady-state travel across each clutch change. Return the
 # tightest load / capacity pair and total seconds, or INF on a stall.
-static func preview(s,engaged: int,late: int,stroke: int) -> Vector3:
+static func preview(s,engaged: int,late: int,stroke: int,left := []) -> Vector3:
 	if not s.couplings[4]: return Vector3(0.,0.,INF)
+	# Honey.forecast adds its current load. Replace it for the next stroke.
+	var current: float = s.Honey.torque(s) if active(s) else 0.
 	var last := -1
 	var seconds := 0.
 	var result := Vector3(0.,INF,0.)
 	for turn in stroke:
 		for j in 3:
 			var bit := 1<<j
-			if late & bit and turn==stroke-gap(s,j): engaged |= bit
-			if s.fleet.atlas.brakes & bit and turn==gap(s,j): engaged &= ~bit
+			var distance_left: int = left[j] if left else gap(s,j)
+			if late & bit and turn==stroke-distance_left: engaged |= bit
+			if s.fleet.atlas.brakes & bit and turn==distance_left: engaged &= ~bit
 		if not engaged: break
 		if engaged!=last:
 			last = engaged
-			var load := effort(s,engaged)
+			var load := effort(s,engaged)-current
 			var k: int = s.Honey.best_gear(s,load) if s.Honey.shifting(s) else s.Honey.gear(s)
 			var f: Vector3 = s.Honey.forecast(s,k,load)
 			if f.z<=0.: return Vector3(f.x,f.y,INF)
@@ -163,6 +190,15 @@ static func preview(s,engaged: int,late: int,stroke: int) -> Vector3:
 			seconds = 60./f.z
 		result.z += seconds
 	return result
+
+static func next_preview(s,left: Array,stroke: int) -> Vector3:
+	var engaged := 0
+	var late := 0
+	for j in 3:
+		if not left[j]: continue
+		if left[j]<stroke and not (s.fleet.atlas.brakes & (1<<j)): late |= 1<<j
+		else: engaged |= 1<<j
+	return preview(s,engaged,late,stroke,left)
 
 static func start(s,mask: int,stroke: int,lead := -1) -> bool:
 	if not open(s) or active(s) or s.Honey.pending(s) or count(s)>=SKY.size(): return false
@@ -202,7 +238,11 @@ static func finish(s):
 		return
 	a.mask = 0
 	a.remaining = 0
+	var follow: Array = a.get("follow",[])
+	a.erase("follow")
 	if a.phase==a.goal:
 		a.chart += 1
 		if a.chart<SKY.size():
 			for j in 3: a.goal[j] = (a.phase[j]+SKY[a.chart][j])%PERIOD[j]
+	elif follow:
+		start(s,follow[0],follow[1],follow[2])

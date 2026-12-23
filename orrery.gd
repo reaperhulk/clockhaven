@@ -22,6 +22,8 @@ var stars := []
 var inside := false
 var side := false
 var held := -1
+var plan_left := []
+var plan_serial := -1
 var mask := 0
 
 func radial(t: float) -> Vector3:
@@ -216,6 +218,12 @@ func press(game,p: Vector2) -> bool:
 			held = i+10
 			return true
 	if E.active(s):
+		if center(game).distance_to(p)<42:
+			plan_left = E.carry(s)
+			if plan_left.max()>0:
+				plan_serial = s.fleet.atlas.strokes
+				held = 7
+				return true
 		for j in 3:
 			var at := moon(game,j)
 			if at.distance_to(p)>=38 and (E.join_in(s,j)<=1e-6 or badge(game,at).distance_to(p)>14): continue
@@ -245,6 +253,23 @@ func release(game,p: Vector2):
 	if i==20:
 		game.north.view_atlas(game,false)
 		return
+	if i==7:
+		if plan_serial!=s.fleet.atlas.strokes: return
+		var k := detent(game,p)
+		if k<0:
+			if center(game).distance_to(p)>=42 or not E.schedule(s,0): return
+		elif E.STEPS[k]>plan_left.max(): return
+		elif E.active(s):
+			if not E.schedule(s,E.STEPS[k]): return
+		else:
+			# The drive can finish while the player is holding the sun.
+			var linked := 0
+			for j in 3:
+				if plan_left[j]: linked |= 1<<j
+			if not E.start(s,linked,E.STEPS[k],plan_left.find(plan_left.max())): return
+		game.play_sound(game.LATCH,-6.)
+		game.save()
+		return
 	if i>=10:
 		var k := i-10
 		if not cog(k).has_point(p): return
@@ -273,6 +298,17 @@ func release(game,p: Vector2):
 	game.play_sound(game.SHIFT,-6.)
 	game.save()
 
+func draw_notches(h,game,limit: int,preview: int):
+	var c := center(game)
+	if c.distance_to(game.north.pointer)>8: game.north.arrow(h,c,game.north.pointer)
+	for k in 4:
+		if E.STEPS[k]>limit: break
+		var p := notch(game,k)
+		h.draw_line(c.direction_to(p)*35+c,p,h.GOLD,2,true)
+		h.draw_circle(p,21,h.INK)
+		h.ring(p,21,h.MINT if preview==k else h.GOLD)
+		h.label(p.x-22,p.y+6,str(E.STEPS[k]),18,h.WHITE,true,44)
+
 func overlay(h) -> Array:
 	var game = h.game
 	var s = game.state
@@ -284,6 +320,11 @@ func overlay(h) -> Array:
 	var offer := false
 	var queued := false
 	var selected: int = a.mask if busy else mask
+	var planning: bool = held==7 and plan_serial==a.strokes
+	var carry: Array = plan_left if planning else E.carry(s)
+	var follow: int = a.follow[1] if a.has("follow") else 0
+	var next := detent(game,game.north.pointer) if planning else -1
+	if next>=0 and E.STEPS[next]>carry.max(): next = -1
 	var orbit := held in range(3) and not busy
 	var preview := detent(game,game.north.pointer) if held==3 else -1
 	var late := 0
@@ -297,7 +338,7 @@ func overlay(h) -> Array:
 	h.label(802,159,"Star Atlas",28,h.WHITE,true)
 	h.label(965,158,"%d / 24 charted"%a.chart,19,h.GOLD,false,246)
 	h.label(800,205,"Moon",17,h.FAINT)
-	h.label(935,205,"Turns left",16,h.FAINT,false,145)
+	h.label(935,205,"Next stroke" if planning else "Turns left",16,h.FAINT,false,145)
 	h.label(1102,205,"Brake",16,h.FAINT,false,113)
 	for j in 3:
 		var r := brake(j)
@@ -348,6 +389,14 @@ func overlay(h) -> Array:
 				var dest := point(game,j,E.angle(s,j)+TAU*d/E.PERIOD[j])
 				h.draw_circle(dest,14,h.MINT if posmod(left-d,E.PERIOD[j])==0 else h.GOLD)
 				label = "%d → %d"%[left,posmod(left-d,E.PERIOD[j])]
+		if planning and not carry[j]:
+			label = "Rest"
+		elif planning:
+			var after: int = maxi(0,carry[j]-E.STEPS[next]) if next>=0 else carry[j]
+			label = "%d → %d"%[carry[j],after] if next>=0 else "%d left"%after
+			var landing := point(game,j,(a.goal[j]-after)*TAU/E.PERIOD[j])
+			h.draw_circle(landing,13,h.INK)
+			h.draw_circle(landing,10,h.MINT)
 		h.label(801,y,NAMES[j],20,tint,true)
 		h.label(939,y,label,18,h.MINT if checked or not left else h.WHITE,false,137)
 		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,h.GOLD if lock else h.EDGE,10)
@@ -356,6 +405,15 @@ func overlay(h) -> Array:
 		h.panel(802,407,418,88,h.INK,h.GOLD,14)
 		h.label(802,448,"Frostmere   →",22,h.GOLD,true,418)
 		h.label(802,476,"Take all three keys north",16,h.MINT,false,418)
+	elif planning:
+		h.label(795,453,"Plan the next stroke",18,h.MINT,false,427)
+		h.label(792,485,"Only moons short of their targets continue",16,h.WHITE,false,430)
+	elif follow and not offer:
+		var riders := PackedStringArray()
+		for j in 3:
+			if a.follow[0] & (1<<j): riders.append(NAMES[j])
+		h.label(795,453,"Queued   •   "+", ".join(riders),18,h.MINT,false,427)
+		h.label(792,485,"Pull the sun again to change the turn count",16,h.WHITE,false,430)
 	elif late:
 		h.label(795,453,"Release to schedule a late join",18,h.MINT,false,427)
 		h.label(792,485,"Waiting moons align at the end of this stroke",16,h.WHITE,false,430)
@@ -370,7 +428,9 @@ func overlay(h) -> Array:
 		h.label(795,453,keys,18,h.WHITE,false,427)
 		var reward := "A brake stops its moon at the target"
 		if a.chart in [3,4]: reward = "Chart 5 unlocks timed joins"
-		elif a.chart in [5,6,7]: reward = "Timed joins unlocked   •   Tap a short orbit first"
+		elif a.chart in [5,6]: reward = "Timed joins unlocked   •   Tap a short orbit first"
+		elif a.chart==7: reward = "Chart 8 unlocks a second stroke"
+		elif a.chart>=8 and a.chart<12: reward = "Pull the sun mid-stroke to queue the next turn"
 		elif a.chart>=12: reward = "Chart 24 opens Frostmere"
 		h.label(792,485,reward,16,h.FAINT,false,430)
 	var forecast: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
@@ -409,14 +469,7 @@ func overlay(h) -> Array:
 			h.label(stop.x-21,stop.y+6,str(E.STEPS[k]),18,h.INK if k==preview else tint,true,42)
 	elif mask:
 		status = "Pull the sun to a turn count"
-		var c := center(game)
-		for k in 4:
-			var p := notch(game,k)
-			h.draw_line(c.direction_to(p)*35+c,p,h.GOLD,2,true)
-			h.draw_circle(p,21,h.INK)
-			h.ring(p,21,h.MINT if preview==k else h.GOLD)
-			h.label(p.x-22,p.y+6,str(E.STEPS[k]),18,h.WHITE,true,44)
-		if held==3 and c.distance_to(game.north.pointer)>8: game.north.arrow(h,c,game.north.pointer)
+		draw_notches(h,game,8,preview)
 		help = "Hold to preview   •   Release between numbers to cancel"
 	if not busy and a.chart<24:
 		title = status
@@ -437,9 +490,24 @@ func overlay(h) -> Array:
 					var goal := point(game,0,TAU/6)
 					game.north.arrow(h,origin.lerp(goal,.25),origin.lerp(goal,.73),h.MINT,false)
 				if a.chart>=5: help = "Tap a short orbit, then drag a longer one to time their finish"
+	if carry.max()>0 and (busy or planning):
+		var hub := center(game)
+		h.draw_circle(hub,35,h.INK,false,9,true)
+		h.draw_circle(hub,35,h.MINT if follow else h.GOLD,false,4,true)
+		if planning:
+			draw_notches(h,game,carry.max(),next)
+			title = "Pull to a number for the next stroke"
+			if next>=0:
+				title = "Release to "+("queue" if busy else "start")+" %d turn%s"%[E.STEPS[next],"" if not next else "s"]
+			help = "Release between numbers to cancel this pull"
+		elif forecast.z>0.:
+			if follow:
+				help = "Next stroke   •   %d turn%s   •   Tap the sun to cancel"%[follow,"" if follow==1 else "s"]
+			elif not E.window(s,0) and not E.window(s,1) and not E.window(s,2):
+				help = "Pull the sun to queue another stroke for unfinished moons"
 	var ink: Color = h.MINT
-	if preview>=0:
-		var estimate := E.preview(s,selected,late,E.STEPS[preview])
+	if preview>=0 or next>=0:
+		var estimate := E.next_preview(s,carry,E.STEPS[next]) if next>=0 else E.preview(s,selected,late,E.STEPS[preview])
 		var eta := "≈ %.1f s"%estimate.z
 		if is_inf(estimate.z):
 			eta = "Stall"

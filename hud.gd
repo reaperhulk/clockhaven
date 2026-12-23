@@ -6006,7 +6006,7 @@ func controls_menu():
 			return
 		if atlas:
 			label(147,673,"After chart 5, tap a short orbit and drag a longer one. The shorter moon can wait to join.",17,WHITE,false,986)
-			label(147,698,"Keys unlock after charts 3, 12 and 24. Tap a brake again between strokes to reclaim its key.",16,MINT,false,986)
+			label(147,698,"After chart 8, pull the sun mid-stroke to queue more turns. Tap the sun to cancel them.",16,MINT,false,986)
 			return
 		if arcade:
 			label(147,673,"Teal and violet cells keep a solution open. Tap gold to undo. Link one violet route per lamp.",17,WHITE,false,986)

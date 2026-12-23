@@ -44,6 +44,7 @@ func continuity(t):
 		a = s.get_script().new()
 		a.restore(0.)
 		assert(E.active(a) and absf(E.motion(a)-E.motion(b))<.00001)
+		assert(a.fleet.atlas.get("follow",[])==b.fleet.atlas.get("follow",[]))
 	a.advance_offline(180.)
 	for i in 720: b.advance(.25)
 	assert(not E.active(a) and not E.active(b))
@@ -56,12 +57,93 @@ func tap(t,p):
 	t.wait_for_drive(t.decision)
 	t.pull(p,p)
 
+var plans := 0
+var error := 0.
+
+func plan_chart(t):
+	var b = t.map.atlas
+	var game = t.game
+	var s = game.state
+	var a: Dictionary = s.fleet.atlas
+	var start: int = a.turns
+	var chart: int = a.chart
+	var longest: int = E.SKY[chart].max()
+	var lead: int = E.SKY[chart].find(longest)
+	for j in 3:
+		if j!=lead: tap(t,b.moon(game,j))
+	t.wait_for_drive(t.decision)
+	var k := 3
+	while E.STEPS[k]>longest: k -= 1
+	var src: Vector2 = b.moon(game,lead)
+	t.click(src,true,false)
+	t.wait_for_drive(.6)
+	t.click(b.stop_point(game,lead,k),false,false)
+	assert(E.active(s))
+	var predicted := 0.
+	var scheduled := 0.
+	var launch: float = t.elapsed
+	var initial: int = a.strokes
+	var last := initial
+	for frame in 300:
+		var left := E.carry(s)
+		if left.max() and not a.has("follow") and t.elapsed-t.released>=t.decision and a.stroke-a.remaining+E.motion(s)>=a.stroke*.5:
+			var hub: Vector2 = b.center(game)
+			var pick := 0
+			while pick<3 and E.STEPS[pick+1]<=left.max(): pick += 1
+			var end: Vector2 = b.notch(game,pick)
+			var before := E.angle(s,lead)
+			if not plans:
+				assert(not E.schedule(s,8) and not E.schedule(s,3))
+				t.pull(hub,hub+Vector2(54,54))
+				assert(not a.has("follow"))
+				t.pull(hub,b.notch(game,0))
+				assert(a.follow[1]==1)
+				t.pull(hub,end)
+				assert(a.follow[1]==2)
+				t.pull(hub,hub)
+				assert(not a.has("follow") and E.angle(s,lead)==before)
+			t.click(hub,true,false)
+			assert(b.held==7)
+			t.move_to(end)
+			if not plans: await t.capture("next-preview")
+			if left.count(0)<2: await t.capture("next-pair")
+			scheduled = E.next_preview(s,left,E.STEPS[pick]).z
+			advance(t,.6)
+			assert(a.strokes==last)
+			var stop: float = s.fleet.hive.stop
+			var travel: float = s.Honey.travel(s)
+			t.click(end,false,false)
+			assert(s.fleet.hive.stop==stop and s.Honey.travel(s)==travel)
+			assert(a.follow[1]==E.STEPS[pick])
+			if not plans:
+				await t.capture("next-queued")
+				continuity(t)
+			plans += 1
+		# Across a handoff no sleeve can reverse, jump ahead of its gear,
+		# or lose angle while driving through both strokes.
+		var driver: float = s.Honey.travel(s)
+		var poses := [E.angle(s,0),E.angle(s,1),E.angle(s,2)]
+		advance(t,.25)
+		var delta: float = s.Honey.travel(s)-driver
+		for j in 3:
+			var sweep: float = angle_difference(poses[j],E.angle(s,j))*E.PERIOD[j]
+			assert(sweep>=-.00001 and sweep<=delta+.00001)
+			if j==lead: assert(absf(sweep-delta)<.00001)
+		if a.strokes!=last or not E.active(s):
+			if last!=initial: error = maxf(error,absf(t.elapsed-launch-predicted))
+			predicted = scheduled
+			launch = t.elapsed
+			last = a.strokes
+		if not E.active(s): break
+	assert(a.chart==chart+1 and a.turns==start+longest and not a.has("follow"),str(a))
+
 func play(t):
 	var b = t.map.atlas
 	var game = t.game
 	var s = game.state
 	var fast: bool = t.decision==1.
-	var orbit := "--orbit" in OS.get_cmdline_user_args()
+	var carry := "--atlas-carry" in OS.get_cmdline_user_args()
+	var orbit := carry or "--orbit" in OS.get_cmdline_user_args()
 	var start: float = t.elapsed
 	t.visit(t.map.lathe.MAP.get_center())
 	t.visit(t.map.garden.LINK.get_center())
@@ -87,6 +169,9 @@ func play(t):
 			print("Chart ",a.chart," | ",snappedf(t.elapsed-start,.01))
 			prior = a.chart
 		if a.chart==24: break
+		if carry and a.chart>=8:
+			await plan_chart(t)
+			continue
 		if fast and a.chart>=7 and a.chart<17 and not a.brakes&1:
 			tap(t,b.brake(0).get_center())
 			assert(a.brakes==1 and not E.brake(s,1))
@@ -168,6 +253,7 @@ func play(t):
 		t.click(to,false,false)
 		assert(E.active(s) and a.mask==mask and not b.mask)
 		assert(not E.start(s,mask,1) and not E.brake(s,0))
+		if a.chart<E.FOLLOW_AT: assert(not E.schedule(s,1))
 		var angle: float = s.Honey.travel(s)
 		var phase: Array = a.phase.duplicate()
 		var delays := {}
@@ -249,7 +335,14 @@ func play(t):
 	if fast:
 		assert(catches>=4 and joins==31)
 		assert(t.gaps.all(func(gap):return gap[0]<38.))
-	if orbit:
+	if carry:
+		print("Queued strokes ",plans," | ETA error ",error)
+		assert(plans==28 and error<.5 and a.strokes==55 and a.turns==213)
+		assert(absf(t.elapsed-start-903.26)<5.)
+		var gaps: Array = t.gaps.map(func(gap): return gap[0])
+		gaps.sort()
+		assert(gaps[ceili(.95*gaps.size())-1]<25. and gaps.back()<37.)
+	elif orbit:
 		print("Maximum ETA error ",worst)
 		assert(worst<.6)
 		assert(joins==36 and a.strokes==55 and a.turns==213)
