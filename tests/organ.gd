@@ -685,6 +685,10 @@ func first_pin(t):
 	var o: Dictionary = s.fleet.organ
 	var start: float = t.elapsed
 	assert(o.stage==0 and o.to[12]==0 and o.next[15]==1)
+	t.key(KEY_F1)
+	await t.capture("tower-controls")
+	t.check_controls("Windglass Hall")
+	t.key(KEY_ESCAPE)
 	assert(not B.upcoming(s,1) and not B.upcoming(s,2))
 	for n in 3:
 		assert(o.stage==n and B.active(s) and not B.pins(s))
