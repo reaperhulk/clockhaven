@@ -161,6 +161,59 @@ func forecasts(s):
 	assert(W.angle(off,0)==0.)
 	print("Starloom forecasts ",checked," | stalls ",stalled," | sweeps ",paired," | blocked ",12-paired)
 
+# Miss the third inlay while watching the cloth finish. On cloth two,
+# let the motor pass the seam with the offcut still in the player's hand.
+func mend(t,n: int):
+	var s = t.game.state
+	var b = t.map.loom
+	var w: Dictionary = s.fleet.weaving
+	var dye: int = W.spool(s,1)[2]
+	var crossing := n==1
+	assert(W.inlay_progress(s,2)==1.)
+	assert(W.missing(s)<0 and not W.mend(s,n,dye))
+	if crossing:
+		t.click(b.point(t.game,n,1),true,false)
+		t.move_to(b.eye(t.game,n))
+		assert(b.offcut==2)
+	var start: float = t.elapsed
+	while W.count(s)==n:
+		assert(t.elapsed-start<30.)
+		motion(t,.25)
+	print("Last inlay window ",n," | ",t.elapsed-start)
+	var target: Vector2 = b.seal_point(t.game,n+1)
+	var prior := W.reward(s)
+	var cash: float = s.brass
+	var phase: float = s.Honey.travel(s)
+	assert(not W.card_available(s) and W.missing(s)==dye)
+	assert(not W.mend(s,n-1,dye) and not W.mend(s,n,3))
+	assert("rosette" in t.game.survey.goal(s,22,-1)[0])
+	if crossing:
+		await t.capture("across-seam")
+		t.click(target,false,false)
+	else:
+		continuity(s)
+		var duplicate = s.simulation_copy()
+		duplicate.fleet.weaving.inlays[n][1] = w.inlays[n][0]
+		assert(W.missing(duplicate)<0)
+		var skip = s.simulation_copy()
+		assert(W.thread(skip,0,0) and not W.mend(skip,n,dye) and W.missing(skip)<0)
+		await t.capture("unfinished%d"%n)
+		var origin: Vector2 = b.card(dye).get_center()
+		t.pull(b.card((dye+1)%3).get_center(),target)
+		t.pull(origin,Vector2(710,120))
+		assert(s.brass==cash and W.missing(s)==dye)
+		t.click(origin,true,false)
+		t.move_to(target)
+		await t.capture("repair%d"%n)
+		t.click(target,false,false)
+	assert(s.brass==cash and W.reward(s)==prior and s.Honey.travel(s)==phase)
+	assert(W.card_available(s) and W.missing(s)<0 and not W.mend(s,n,dye))
+	assert(W.pattern_source(s)==n and W.pattern(s)==w.threads[n*2+1])
+	t.wait_for_drive(0.)
+	for j in 2: assert(b.stations[n*2+j].cloth.material_override.get_shader_parameter("tricolour"))
+	await t.capture("repaired%d"%n)
+	continuity(s)
+
 func play(t):
 	var start: float = t.elapsed
 	var g = t.game
@@ -199,6 +252,8 @@ func play(t):
 	# The focused manual run earns the same pattern two tapestries early.
 	var earn_at := 9 if cards and "--bank-card" in OS.get_cmdline_user_args() else 11
 	var first_card := cards and "--first-card" in OS.get_cmdline_user_args()
+	var repairs := "--mend" in OS.get_cmdline_user_args()
+	var mended := 0
 	if first_card: earn_at = 0
 	var test_early := cards and not first_card and "--check-drives" in OS.get_cmdline_user_args()
 	var early := false
@@ -263,6 +318,10 @@ func play(t):
 			t.click(b.card(W.spool(s,1)[2]).get_center(),true,false)
 			early = true
 		var slot := W.inlay_slot(s)
+		if repairs and slot==2 and n in [0,1,5]:
+			await mend(t,n)
+			mended += 1
+			continue
 		if decorating and slot>=0:
 			var target: Vector2 = b.eye(g,n)
 			assert(Rect2(38,135,712,538).has_point(target) and b.hit(g,target)<0,str([n,target]))
@@ -323,6 +382,14 @@ func play(t):
 				t.wait_for_drive(0.)
 				await t.capture("inlaid")
 				continuity(s)
+			if repairs and n==0 and slot==1:
+				assert(W.inlay_progress(s,2)<1.)
+				var parked = s.simulation_copy()
+				parked.couplings[4] = 0
+				var mark := W.inlay_progress(parked,2)
+				parked.advance_offline(600.)
+				assert(W.inlay_progress(parked,2)==mark)
+				await t.capture("missing-colour")
 			inlaid += 1
 		if cards and n>earn_at and n<12 and not W.spool(s,0) and not W.spool(s,1):
 			assert(W.pattern(s)==w.inlays[n-1 if first_card else earn_at] and W.card_available(s))
@@ -506,9 +573,13 @@ func play(t):
 		assert(sweeps==(4 if cards else 12))
 	assert(not fast or (braked and refunded and copies==(0 if first_card else (8 if cards else 40)+(6 if W.copy_at(s)==2 else 0))))
 	if decorating:
-		assert(linked==36 and stitched==72 and inlaid==(36 if auto_inlay else 108))
+		assert(linked==36 and stitched==72 and inlaid+mended==(36 if auto_inlay else 108))
 		var premiums := (97 if auto_inlay else 25 if cards else 72)+(11 if first_card else 0)
+		premiums -= mended
 		assert(w.premiums==premiums and w.relief==0)
+		if repairs:
+			assert(mended==3 and inlaid==33)
+			print("PASS: Starloom repairs ",mended)
 		if cards:
 			assert(loaded==(35 if first_card else 24) and not W.card_available(s) and (not test_early or early))
 			print("Pattern cards ",loaded," | manual inlays ",inlaid)

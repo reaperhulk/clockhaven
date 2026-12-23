@@ -226,6 +226,15 @@ func wind(s,n: int,j: int,unit: Dictionary):
 		unit.cloth.material_override.set_shader_parameter("selvedge",float(trim))
 	var details := int(bool(w.stitches[0] & (1<<n)))+int(bool(w.stitches[1] & (1<<n)))
 	unit.cloth.material_override.set_shader_parameter("stitches",float(details))
+	mark_inlays(w,n,unit)
+	unit.bar.position = unit.start+unit.path*fill/3.
+	unit.cloth.visible = fill>0.
+	unit.cloth.material_override.set_shader_parameter("woven",fill)
+	var angle := W.angle(s,j) if not finished else TAU*(W.turns(s,n,0)+W.turns(s,n,1)+W.turns(s,n,2))
+	unit.spin.rotation.y = fmod(angle*(-1 if n%2==0 else 1),TAU)
+	unit.seated = finished
+
+func mark_inlays(w: Dictionary,n: int,unit: Dictionary):
 	var accents: Array = w.get("inlays",{}).get(n,[])
 	if unit.get("inlaid",0)!=accents.size():
 		unit.inlaid = accents.size()
@@ -233,12 +242,6 @@ func wind(s,n: int,j: int,unit: Dictionary):
 		var pattern := Vector3.ZERO
 		for k in accents.size(): pattern[k] = 1+accents[k]
 		unit.cloth.material_override.set_shader_parameter("inlays",pattern)
-	unit.bar.position = unit.start+unit.path*fill/3.
-	unit.cloth.visible = fill>0.
-	unit.cloth.material_override.set_shader_parameter("woven",fill)
-	var angle := W.angle(s,j) if not finished else TAU*(W.turns(s,n,0)+W.turns(s,n,1)+W.turns(s,n,2))
-	unit.spin.rotation.y = fmod(angle*(-1 if n%2==0 else 1),TAU)
-	unit.seated = finished
 
 func ungroup():
 	for batch in batches:
@@ -275,6 +278,8 @@ func sync(map,s):
 			unit.phase = phi
 			source = teeth
 			if n<=done and not unit.seated: wind(s,n,j,unit)
+			elif n==done-1 and unit.get("inlaid",0)==2:
+				mark_inlays(s.fleet.weaving,n,unit)
 			elif unit.tint==-2:
 				unit.cloth.hide()
 				unit.spool.mesh = drum(-1)
@@ -358,6 +363,20 @@ func warn(message: String):
 	notice = message
 	until = Time.get_ticks_msec()+2500
 
+# At a bay change the previous cloth has moved out of view. Carry its
+# unfinished seal to the centre of the first loom in the new bay.
+func seal_point(g,n: int) -> Vector2:
+	return eye(g,n-1 if n%6 else n)
+
+func draw_seal(h,center: Vector2,dyes: Array,missing := -1,preview := false):
+	h.draw_circle(center,27,h.INK)
+	h.ring(center,26,h.MINT if preview else h.GOLD)
+	for i in 3:
+		var pos := center+Vector2.UP.rotated(i*TAU/3.)*12.
+		if i<dyes.size(): h.draw_circle(pos,7,TEXT[dyes[i]])
+		elif preview: h.draw_circle(pos,7,TEXT[missing])
+		else: h.ring(pos,7,TEXT[missing])
+
 func release(g,p: Vector2):
 	var s = g.state
 	var k := held
@@ -368,7 +387,22 @@ func release(g,p: Vector2):
 	if k==51:
 		g.north.view_loom(g)
 		return
-	if k<0 or not inside or stage!=W.count(s): return
+	if k<0 or not inside: return
+	var n := W.count(s)
+	var missing := W.missing(s)
+	if missing>=0 and p.distance_to(seal_point(g,n))<36:
+		var dye := -1
+		if k in range(10,13) and stage in [n,n-1]: dye = k-10
+		elif k==1 and offcut==2 and stage==n-1: dye = s.fleet.weaving.threads[stage*2+1][2]
+		if dye>=0:
+			if not W.mend(s,n-1,dye):
+				warn("Use %s to complete the rosette"%W.YARN[missing])
+				return
+			notice = ""
+			g.play_sound(g.LATCH,-6.,p.x)
+			g.save()
+			return
+	if stage!=n: return
 	var j := hit(g,p)
 	notice = ""
 	if k==52:
@@ -477,7 +511,7 @@ func overlay(h) -> Array:
 	var s = g.state
 	var w: Dictionary = s.fleet.weaving
 	var n := W.count(s)
-	var title := "Starloom   •   Bay %d / 6   •   %d tapestries"%[bay(s)+1,n]
+	var title := "Starloom   •   Bay %d / 6   •   %d %s"%[bay(s)+1,n,"tapestry" if n==1 else "tapestries"]
 	if wide: return [title,"V or tap to return to the looms"]
 	var tip := "Drag yarn onto either gold bobbin   •   Use each colour once per side"
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
@@ -497,12 +531,14 @@ func overlay(h) -> Array:
 	elif w.get("relief",0): sub = "%d slots   •   Inlay load −%d%%"%[W.capacity(s),W.contrast(s)*w.relief]
 	var slot := W.inlay_slot(s)
 	var card_ready := W.card_available(s)
+	var missing := W.missing(s)
 	var source := W.pattern_source(s) if card_ready else -1
 	var rosette := source>=0 and source/6==n/6
 	var reading := card_ready and held==52
 	var card_order := W.pattern(s) if reading else []
 	if reading and hit(g,g.north.pointer)==1: card_order.reverse()
-	var sweeping := held in range(10,13) and caught>=0 and stage==n and n<W.SIZE
+	var over_seal := missing>=0 and seal_point(g,n).distance_to(g.north.pointer)<36.
+	var sweeping := held in range(10,13) and caught>=0 and stage==n and n<W.SIZE and not over_seal
 	var opening: bool = links!=null and links.identity[0]==n and not card_ready and W.can_sweep(s,0) and W.spool(s,0).is_empty()
 	var across := sweeping and hit(g,g.north.pointer)==1-caught
 	var forecast := W.sweep_preview(s,held-10) if across else Vector4.ZERO
@@ -511,6 +547,11 @@ func overlay(h) -> Array:
 		var price: int = W.PRICE[dye]/1000000
 		h.panel(810,167,398,34,h.PANEL,TEXT[dye],9)
 		h.label(821,190,"%s   •   One %dM   •   Both %dM brass"%[W.YARN[dye],price,2*price],17,TEXT[dye],true)
+	elif missing>=0:
+		h.panel(810,167,398,34,h.PANEL,h.GOLD,9)
+		h.label(823,190,"Finish card   •   Add "+W.YARN[missing],17,TEXT[missing],true)
+		for i in 2: h.draw_circle(Vector2(1115+i*33,184),10,TEXT[w.inlays[n-1][i]])
+		h.ring(Vector2(1181,184),10,TEXT[missing])
 	elif card_ready:
 		var dyes := card_order if reading else W.pattern(s)
 		h.panel(810,167,398,34,h.PANEL,h.MINT,9)
@@ -527,17 +568,23 @@ func overlay(h) -> Array:
 			var center := Vector2(1115+i*33,184)
 			h.draw_circle(center,10,TEXT[W.spool(s,1)[i]] if i<punched else h.EDGE)
 			if i==punched: h.ring(center,12,h.MINT)
-	elif slot>=0:
+	elif n<W.SIZE and w.joined & (1<<n) and w.get("inlays",{}).get(n,[]).size()<3:
 		var accents: Array = w.get("inlays",{}).get(n,[])
 		var goal := "3 colours → 2× next cloth" if W.pattern(s).is_empty() else "3 colours → new pattern"
 		if n<W.AUTO_AT and W.paired(s,n): goal = "3 colours renew your card"
 		if n==W.SIZE-1: goal = "Last inlays   •   Trade or speed"
 		elif slot==2 and accents[0]==accents[1]: goal = "Repeat   •   No new card"
+		var placed := accents.size()
+		var progress := W.inlay_progress(s,placed)
+		if slot<0:
+			goal = "Inlay %d   •   %d%% ready"%[placed+1,int(100.*progress)]
+			if placed==2 and accents[0]!=accents[1] and n<W.SIZE-1:
+				goal = "Inlay 3   •   %s for card"%W.YARN[3-accents[0]-accents[1]]
 		h.label(812,191,goal,16,h.GOLD,true)
 		for i in 3:
 			var center := Vector2(1115+i*33,184)
-			h.draw_circle(center,10,TEXT[accents[i]] if i<slot else h.EDGE)
-			if i==slot: h.ring(center,12,h.MINT)
+			h.draw_circle(center,10,TEXT[accents[i]] if i<placed else h.EDGE)
+			if i==placed and progress>0.: h.draw_arc(center,12,-PI/2,TAU*progress-PI/2,32,h.MINT,3,true)
 	elif n<W.SIZE-1 and W.tricolour(w.get("inlays",{}).get(n,[])):
 		h.label(812,191,"Pattern woven   •   Double rows next cloth",17,h.MINT,true)
 	elif W.paired(s,n) and n<W.AUTO_AT:
@@ -556,10 +603,12 @@ func overlay(h) -> Array:
 			var result := card_result(s,k)
 			h.label(1003,y+32,result,15,h.FAINT if result in ["No card","Keep card"] else h.WHITE,true)
 		else:
-			h.label(824,y+22,"%s   •   %dM each"%[W.YARN[k],W.PRICE[k]/1000000],17,TEXT[k],true)
+			var price := "%dM each"%(W.PRICE[k]/1000000)
+			if k==missing and (held<0 or over_seal): price = "Free repair"
+			h.label(824,y+22,"%s   •   %s"%[W.YARN[k],price],17,TEXT[k],true)
 			var silk := O.dyes(s,n)
 			var finish := "Twist −⅓ turns" if silk.x==k else ("Wax −40% load" if silk.y==k else "")
-			if opening:
+			if opening and missing<0:
 				var eta := "Link %.1f s"%links.times[k] if links.times.has(k) else ("Need %dM"%(2*W.PRICE[k]/1000000) if s.brass<2*W.PRICE[k] else "Stall")
 				h.label(1002,y+22,eta,16,h.MINT if k==links.best else h.WHITE,true,121)
 			var stats := "%.1f turns   •   %.1f N·m"%[W.turns(s,mini(n,35),k),W.yarn_load(s,mini(n,35),k)]
@@ -620,12 +669,7 @@ func overlay(h) -> Array:
 	if n<W.SIZE:
 		if rosette:
 			var center := eye(g,source)
-			var dyes := W.pattern(s)
-			h.draw_circle(center,27,h.INK)
-			h.ring(center,26,h.GOLD)
-			for k in 3:
-				var pos := center+Vector2.UP.rotated(k*TAU/3.)*12.
-				h.draw_circle(pos,7,TEXT[dyes[k]])
+			draw_seal(h,center,W.pattern(s))
 			if held<0 and n<W.AUTO_AT:
 				var end := point(g,n,0)
 				g.north.arrow(h,center.move_toward(end,30.),end.move_toward(center,39.),h.GOLD)
@@ -668,7 +712,9 @@ func overlay(h) -> Array:
 			var end: Vector2 = g.north.pointer
 			if held==1 and offcut==slot and slot>=0 and eye(g,n).distance_to(end)<36:
 				end = eye(g,n).move_toward(point(g,n,held),25.)
-			g.north.arrow(h,point(g,n,held),end,tint)
+			if held==1 and stage==n-1 and offcut==2 and missing>=0:
+				tint = TEXT[w.threads[2*n-1][2]]
+			g.north.arrow(h,point(g,stage,held),end,tint)
 		elif held in range(10,13):
 			var origin := card(held-10).get_center()-Vector2(198,0)
 			var tint: Color = TEXT[held-10]
@@ -761,7 +807,7 @@ func overlay(h) -> Array:
 		tip = "%s   •   %s   •   %s"%[W.YARN[match_dye],bonus,card_result(s,match_dye)]
 	if card_ready:
 		if held<0 and n<W.AUTO_AT:
-			tip = "Drag the %s to either bobbin   •   Double rows for 36M"%("rosette" if rosette else "card")
+			tip = "Drag the %s to either bobbin   •   Half the turns for 36M"%("rosette" if rosette else "card")
 		elif held<0: tip = "Drag card to diamond for auto inlays or a bobbin for manual"
 		elif held==52:
 			var start := eye(g,pickup) if pickup>=0 else Vector2(811,184)
@@ -796,7 +842,7 @@ func overlay(h) -> Array:
 			if opening: info = treatment(s,n,held-10) if links.savings.has(held-10) else "Matching colours   •   24% less load"
 			if hit(g,g.north.pointer)<0: tip = action+"   •   Release away to cancel"
 			elif opening and s.brass>=price: tip = action+"   •   Release here for one band"
-	elif n<W.SIZE and held<0 and slot<0 and not W.ready(s) and not W.active(s) and not card_ready and n<W.copy_at(s):
+	elif n<W.SIZE and held<0 and slot<0 and not W.ready(s) and not W.active(s) and not card_ready and missing<0 and n<W.copy_at(s):
 		var dye := links.best if opening else W.suggested_yarn(s)
 		if dye>=0:
 			tip = "Drag %s across both gold rings   •   %dM brass"%[W.YARN[dye],2*W.PRICE[dye]/1000000]
@@ -810,6 +856,20 @@ func overlay(h) -> Array:
 		elif not s.couplings[4]: tip = "Drive disconnected   •   Press 1 to engage"
 		elif s.brass<2*W.PRICE[0] and not W.spool(s,0): tip = "Thread one bobbin for 4M or both for 8M"
 		elif opening: tip = "Pair would stall   •   Use 24 → 40 and press 1 or thread one bobbin"
+	if missing>=0 and not sweeping:
+		var center := seal_point(g,n)
+		var previous: Array = w.inlays[n-1]
+		var dragging := held in range(10,13) or (held==1 and offcut==2 and stage==n-1)
+		var correct: bool = held==10+missing or (held==1 and w.threads[2*n-1][2]==missing)
+		draw_seal(h,center,previous,missing,over_seal and dragging and correct)
+		if held<0:
+			var start := Vector2(811,card(missing).get_center().y)
+			g.north.arrow(h,start,center.move_toward(start,32.),TEXT[missing])
+			tip = "Drag %s to the unfinished rosette   •   Earn double rows"%W.YARN[missing]
+			info = "Repair before threading   •   No trade bonus"
+		elif dragging and over_seal:
+			tip = "Release to finish the card   •   No brass spent" if correct else "The missing colour is "+W.YARN[missing]
+			info = "Free repair   •   Double rows on this tapestry"
 	if n==W.SIZE:
 		h.panel(812,521,395,52,h.PANEL,h.GOLD,11)
 		h.label(812,553,"Set the stars   •   Astrolabes [Q]",18,h.GOLD,true,395)

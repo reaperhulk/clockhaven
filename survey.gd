@@ -359,6 +359,9 @@ func goal(s,site: int,route: int) -> Array:
 			return ["Drag the faster drive to gold","%d / 3 fast stars to link both drives"%s.Dial.practice(s)]
 		return ["Drag the faster drive to gold","Fine motion runs automatically"]
 	if site==22 and s.fleet.has("weaving") and s.Weave.count(s)<s.Weave.SIZE:
+		var missing: int = s.Weave.missing(s)
+		if missing>=0:
+			return ["Drag %s to the unfinished rosette"%s.Weave.YARN[missing],"Finish the card before threading   •   Double rows"]
 		if s.Weave.card_available(s) and s.Weave.count(s)<s.Weave.AUTO_AT:
 			return ["Drag the card onto either bobbin","Double rows now   •   Auto inlays in bay 3"]
 		if s.Weave.card_available(s): return ["Drag the card to the diamond","Auto inlays   •   Bobbins keep manual control"]

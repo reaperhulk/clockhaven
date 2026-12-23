@@ -44,6 +44,8 @@ Before touching the loom, which yarn would let you link first? What does the tim
 
 Start with Dawn. Pause over one bobbin and then the other without releasing. How much would each drop cost? Try cancelling, then thread both in one pass. Can you tell what matching does and what linking the teal rings will unlock?
 
+Let the first tapestry finish with two different inlays. Without starting the next one, can you complete the card? What did the repair cost, what did you earn and why would you still try to place the last inlay while the loom is turning?
+
 1. Try to earn a pattern on the first tapestry. Can you find three free matches without using the yarn cards? When the cloth finishes, where would you pick up its pattern?
 2. Carry that pattern to the next loom. Hold it over each bobbin before dropping it. Can you predict the thread order and tell how to earn another card?
 3. In bay three, try the diamond instead. Can you tell when the first inlay will land and what still needs your hand? Brake a bobbin and resume it. Is the next reward easy to spot?

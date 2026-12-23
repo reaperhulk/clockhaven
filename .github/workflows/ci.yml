@@ -226,6 +226,11 @@ jobs:
           xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect 'PASS: cam' godot --resolution 1280x800 --audio-driver Dummy --script tests/choices.gd -- --cam
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_roller.py "$ROLLER_FILM"
 
+      - name: Recover unfinished Starloom cards across cloth and bay changes
+        if: matrix.suite == 'mechanics'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/loom-repair-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/loom-repair" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Starloom repairs" godot --audio-driver Dummy --script tests/focused_route.gd -- loom --check-drives --mixed --pattern-card --auto-inlays --first-card --mend
+
       - name: Compare 80 Sunburst plans and inspect the restored halo
         if: matrix.suite == 'mechanics'
         run: |

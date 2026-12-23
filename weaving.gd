@@ -229,6 +229,22 @@ static func pattern(s) -> Array:
 static func card_available(s) -> bool:
 	return count(s)>0 and count(s)<SIZE and not spool(s,0) and not spool(s,1) and pattern_source(s)>=0
 
+# The last offcut can outlive the last revolution. Only a two-colour
+# seal on the immediately preceding cloth can be finished at rest.
+static func missing(s) -> int:
+	var n := count(s)
+	if not n or n>=SIZE or spool(s,0) or spool(s,1): return -1
+	var dyes: Array = s.fleet.weaving.get("inlays",{}).get(n-1,[])
+	if dyes.size()!=2 or dyes[0]==dyes[1] or pattern_source(s)>=0: return -1
+	return 3-dyes[0]-dyes[1]
+
+static func mend(s,cloth: int,dye: int) -> bool:
+	if cloth!=count(s)-1 or dye not in range(3) or missing(s)!=dye: return false
+	# A stationary repair earns just the pattern. Do not apply a live
+	# tension reduction or a matching trade premium to the next cloth.
+	s.fleet.weaving.inlays[cloth].append(dye)
+	return true
+
 static func card_preview(s,j: int) -> Vector4:
 	if j not in [0,1] or not card_available(s): return Vector4.ZERO
 	var dye: int = pattern(s)[2*j]
@@ -372,6 +388,12 @@ static func next_punch(s) -> float:
 		k += 1
 	return INF
 
+# Progress between successive inlay marks, governed by the slower side.
+static func inlay_progress(s,k: int) -> float:
+	var marks := INLAY_AT if count(s)<6 else EARLY_INLAY
+	var start: float = marks[k-1] if k else link_at(count(s))
+	return clampf(inverse_lerp(start,marks[k],minf(progress(s,0),progress(s,1))),0.,1.)
+
 static func inlay_slot(s) -> int:
 	# A completed band leaves its offcut behind even if both queues
 	# have run dry. The next cloth clears the old sockets.
@@ -379,7 +401,7 @@ static func inlay_slot(s) -> int:
 	var w: Dictionary = s.fleet.weaving
 	if not (w.joined & (1<<w.done)): return -1
 	var k: int = w.get("inlays",{}).get(w.done,[]).size()
-	if k>=3 or minf(progress(s,0),progress(s,1))<(INLAY_AT if w.done<6 else EARLY_INLAY)[k]: return -1
+	if k>=3 or inlay_progress(s,k)<1.: return -1
 	return k
 
 # Prefer the free trade match unless it would repeat an inlay.
