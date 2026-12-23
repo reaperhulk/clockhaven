@@ -100,6 +100,7 @@ func offline(s):
 		a.restore(0.)
 		var saved: Dictionary = a.fleet.wind
 		var live: Dictionary = s.fleet.wind
+		assert(saved.get("stops",[])==live.get("stops",[]))
 		assert(saved.get("sails",[])==live.get("sails",[]))
 		assert(saved.orders==live.orders and saved.draft==live.draft and saved.trim==live.trim)
 		assert(saved.built.size()==live.built.size() and absf(saved.drag-live.drag)<1e-12)
@@ -387,6 +388,60 @@ func set_sail(t,id: int):
 	assert(not W.rigged(s) and is_equal_approx(W.work(s),load*.35))
 	if id==0: await t.capture("rig-caught")
 
+func feed(t,rank: int):
+	var b = t.map.gale
+	var s = t.game.state
+	var w: Dictionary = s.fleet.wind
+	var tower := W.count(s)-(2 if rank else 4)
+	var pos: Vector2 = b.cap(t.game,tower)
+	var dst: Vector2 = b.pipe_center(t.game,rank)
+	var angle: float = s.fleet.hive.stop
+	var load := W.work(s)
+	assert(not s.Organ.open(s) and not s.Organ.active(s))
+	assert(not W.prepare(s,W.count(s),rank))
+	assert(not b.pipe_box(t.game).has_point(pos))
+	if not rank:
+		t.key(KEY_F1)
+		await t.capture("feed-help")
+		if t.output: t.check_controls("Gale Reach")
+		t.key(KEY_ESCAPE)
+		await t.capture("feed-start")
+		t.pull(pos,b.pipe_center(t.game,1))
+		assert(not w.has("stops"))
+		t.pull(pos,Vector2(650,650))
+		assert(not w.has("stops"))
+	t.click(pos,true,false)
+	assert(b.held==b.FEED)
+	t.move_to(dst)
+	t.wait_for_drive(.45)
+	await t.capture("feed-reed" if rank else "feed-bass")
+	t.click(dst,false,false)
+	assert(w.stops[rank]==tower and t.map.organ.played[rank]==rank)
+	assert(not W.prepare(s,tower,rank))
+	assert(s.fleet.hive.stop==angle and W.work(s)==load and not s.Organ.active(s))
+	if rank:
+		assert(not W.prepare(s,-1,0))
+		t.pull(dst,dst)
+		assert(w.stops==[12])
+		t.pull(pos,dst)
+		assert(w.stops==[12,15])
+		await t.capture("feed-ready")
+		offline(s)
+		var run = s.simulation_copy()
+		run.advance_offline(400.)
+		assert(run.Organ.count(run)==2 and not run.Organ.active(run))
+	else:
+		t.pull(dst,dst)
+		assert(not w.has("stops"))
+		var other := W.count(s)-2
+		t.pull(b.cap(t.game,other),dst)
+		assert(w.stops==[other])
+		var solo = s.simulation_copy()
+		solo.advance_offline(400.)
+		assert(solo.Organ.count(solo)==1 and not solo.Organ.active(solo))
+		t.pull(pos,dst)
+		assert(w.stops==[12])
+
 func play(t):
 	var b = t.map.gale
 	var game = t.game
@@ -394,7 +449,8 @@ func play(t):
 	var fast: bool = t.decision==1.
 	var halfway: bool = t.fieldwork
 	var watched := false
-	var early := "--rig" in OS.get_cmdline_user_args()
+	var pipes := "--pipes" in OS.get_cmdline_user_args()
+	var early := pipes or "--rig" in OS.get_cmdline_user_args()
 	var bench := early or "--winch" in OS.get_cmdline_user_args()
 	var shifts := 0
 	var trims := 0
@@ -497,11 +553,21 @@ func play(t):
 			if i==W.SIZE-1:
 				assert(b.wide and b.watching==W.count(s))
 				await t.capture("rig-follow")
+			var seen := -1
+			var age := 0.
 			for step in 300:
 				if not W.active(s) or (w.orders.size()<3 and i<W.SIZE-1): break
 				t.wait_for_drive(.5)
 				if i==W.SIZE-1 and W.active(s):
 					assert(b.watching==W.count(s))
+					if pipes:
+						if W.count(s)!=seen:
+							seen = W.count(s)
+							age = 0.
+							t.settle()
+						age += .5
+						if age==6. and seen>=16:
+							await feed(t,seen-16)
 					if W.count(s)==i and not W.high(s) and W.progress(s)>=.4 and W.progress(s)<.45 and not watched:
 						watched = true
 						await t.capture("rig-flight")
@@ -610,7 +676,17 @@ func play(t):
 	if not b.wide: t.key(KEY_V)
 	t.settle()
 	var finish: float = t.elapsed
+	if pipes:
+		assert(not w.has("stops") and s.Organ.active(s))
+		var o: Dictionary = s.fleet.organ
+		assert(o.to[12]==0 and o.next[15]==1 and o.stage==0)
+		assert(is_equal_approx(o.load,o.rates[12]*s.Organ.LOAD[0]))
+		print("Preset flow ",o.rates[12]," / ",o.rates[15])
 	var check = s.simulation_copy()
+	# Trade is measured with unloaded pumps, as on a direct lift.
+	if pipes:
+		check.advance_offline(400.)
+		assert(check.Organ.count(check)==2 and not check.Organ.active(check))
 	var baseline: float = check.North.trade(check)
 	assert(check.Honey.shift(check,2) and check.North.trade(check)>baseline)
 	await t.capture("gale-complete")
@@ -622,6 +698,22 @@ func play(t):
 		t.visit(link)
 		assert(t.map.organ.inside)
 		await t.capture("organ-landing")
+		if pipes:
+			var organ = preload("res://tests/organ.gd").new()
+			organ.check(t)
+			organ.continuity(s,2)
+			var first: float = s.Organ.SCORE[0][0]/s.fleet.organ.rates[12]
+			assert(is_equal_approx((s.fleet.hive.stop-s.fleet.hive.start)/TAU,first))
+			var trial = s.simulation_copy()
+			for step in 400:
+				trial.advance(.1)
+				if trial.Organ.count(trial)>0: break
+			var o: Dictionary = trial.fleet.organ
+			assert(o.stage==1 and o.to[15]==1 and o.to[12]==-1 and 12 in o.rest)
+			assert(is_equal_approx(o.load,o.rates[15]*trial.Organ.LOAD[1]))
+			var second: float = trial.Organ.SCORE[1][1]/o.rates[15]
+			assert(is_equal_approx((trial.fleet.hive.stop-trial.fleet.hive.start)/TAU,second))
+			print("PASS: Windglass handoff | %.2f + %.2f turns"%[first,second])
 	t.key(KEY_ESCAPE)
 	t.settle()
 	if early:
@@ -629,7 +721,8 @@ func play(t):
 		for i in range(W.CAM_UNLOCK,W.SIZE-1):
 			var turns: float = (w.built[i+1].start-w.built[i].start)*W.ratio(w.built[i].path)/TAU
 			assert(is_equal_approx(turns,(5.+i/4)*(.5+.5*W.SHIFT_AT)))
-		assert(absf(finish-start-495.91)<5. and t.gaps.all(func(g): return g[0]<56.))
+		assert(absf(finish-start-495.91)<5.)
+		assert(t.gaps.all(func(g): return g[0]<(34. if pipes else 56.)))
 		print("PASS: 11 preset sails")
 		print("PASS: Gale Reach | %.2f seconds | %.2f cumulative"%[finish-start,t.crown+finish])
 		return

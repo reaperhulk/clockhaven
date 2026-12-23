@@ -5268,6 +5268,10 @@ func controls_menu():
 			advice = [
 				"Check each intermediate shaft. Two equal pairs can overload it even at the correct final speed.",
 				"Try 48 → 24 followed by 24 → 48. The faster middle shaft carries half the torque."]
+			if game.state.Wind.preparing(game.state):
+				advice = [
+					"Press V to follow the lift. Drag a rotor to Bass and another to Reed. Tap the last stop to undo.",
+					"The number is air per turn. Faster pumps need more torque. Bass starts when tower 18 is up."]
 			control_section(670,175,"Gale Reach",[
 				["Drag to a number","Fit from tray • swap from slot"],
 				["Tap a fitted number","Flip driver and driven gears"],

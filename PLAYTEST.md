@@ -715,6 +715,8 @@ At Tower 3, fit 24 → 48 followed by 48 → 24. Can you keep the speed and brin
 
 After the sixth lift, find the new part. Fit it, trim the next sail and keep working on a different train. Can you set the next sail before its lift starts? Compare tapping a finished rotor with dragging along its arrow. What changes at 45%? Can you tell which drum is running and how many seconds you save? Pull back to 1× and check whether the machine respects your decision.
 
+As the last towers rise, try setting up Windglass without opening the guide. What do the numbers on the rotors tell you? Try replacing a connection. Which pump do you expect to run first, and when? On entering the hall, can you tell what your earlier choices did?
+
 ### Windglass Hall
 
 Look for the suggested stop on the first Bass wheel. What do you think its number means? Compare a slow and a fast tower. When the suggestion is below the highest available flow, can you tell why? Can you hear the note without connecting a stop? Try adding a second tower and predict how much sooner the chord will sound. While it plays, prepare the next chord and check that auditioning a Reed leaves the Bass running. On chord four, keep the pin spare and see if you can tell which pipe will need attention next.

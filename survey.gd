@@ -277,7 +277,11 @@ func goal(s,site: int,route: int) -> Array:
 			if times.y>0 and (times.x<0 or times.y<times.x):
 				return ["Pull the gold grip "+("down to 1×" if s.Wind.high(s) else "up to 2×"),
 					"Restart the lift" if times.x<0 else "Finish in about %ds instead of %ds"%[times.y,times.x]]
-		if s.Wind.next(s)==s.Wind.SIZE: return ["Watch the last lift with V","Open Windglass Hall"]
+		if s.Wind.preparing(s):
+			var stops: Array = s.fleet.wind.get("stops",[])
+			if stops.size()<2:
+				return ["Press V and drag a rotor to "+("Reed" if stops else "Bass"),"Prepare Windglass Hall while the towers rise"]
+			return ["Bass and Reed ready","The final lift starts the first pump"]
 		if s.fleet.wind.orders.size()>=3: return ["Three lifts engaged","Prepare pairs for the next tower"]
 		work = "Fit the next train while the sail rises"
 	if site==15 and s.fleet.has("organ") and s.Organ.count(s)<s.Organ.SIZE:

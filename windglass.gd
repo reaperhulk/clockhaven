@@ -368,7 +368,8 @@ func listen(game,delta: float):
 		audition(game,delta)
 	var n := B.count(game.state)
 	if previous!=n: echo_left = 0.
-	if inside and previous>=0 and n==previous+1:
+	var ridge: bool = game.north.gale.inside and n<=2
+	if (inside or ridge) and previous>=0 and n==previous+1:
 		for j in 3:
 			if B.SCORE[previous][j]: sound(game,previous,j)
 	previous = n

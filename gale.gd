@@ -381,6 +381,89 @@ func draw_cam(h):
 		h.ring(target,35,h.GOLD)
 		h.cog(game.north.pointer,15,h.GOLD)
 
+const FEED := 19
+const REMOVE := 20
+
+func pipe_box(game) -> Rect2:
+	return Rect2(cam_rect(game).position.x,192,350,148)
+
+func pipe_center(game,rank: int) -> Vector2:
+	return pipe_box(game).position+Vector2(91+168*rank,88)
+
+func pipe_at(game,p: Vector2) -> int:
+	for rank in 2:
+		if p.distance_to(pipe_center(game,rank))<=44: return rank
+	return -1
+
+func feed_hit(game,p: Vector2) -> bool:
+	var s = game.state
+	if not wide or not W.preparing(s): return false
+	var stops: Array = s.fleet.wind.get("stops",[])
+	if pipe_box(game).has_point(p):
+		source = pipe_at(game,p)
+		if source>=0 and source==stops.size()-1: held = REMOVE
+		return true
+	for tower in [W.count(s)-2,W.count(s)-4]:
+		if p.distance_to(cap(game,tower))<=39:
+			if tower not in stops:
+				held = FEED
+				source = tower
+			return true
+	return false
+
+func draw_feeds(h) -> String:
+	var game = h.game
+	var s = game.state
+	var w: Dictionary = s.fleet.wind
+	var stops: Array = w.get("stops",[])
+	var r := pipe_box(game)
+	var p: Vector2 = game.north.pointer
+	var dest := pipe_at(game,p)
+	var help := "Drag a rotor to Bass   •   Numbers show air per turn"
+	if stops: help = "Reed follows Bass   •   Tap Bass to undo"
+	if stops.size()==2: help = "Bass and Reed set   •   Tap Reed to undo"
+	var caption := "Windglass   •   Drag a rotor to Bass"
+	if stops: caption = "Drag a second rotor to Reed"
+	if stops.size()==2: caption = "Windglass   •   Starts after tower 18"
+	if held==REMOVE and dest==source: caption = "Tap to remove "+s.Organ.RANK[dest]
+	if held==FEED:
+		var rate := W.ratio(w.built[source].path)
+		var rank := dest if dest>=0 else mini(stops.size(),1)
+		caption = "%.2f air / turn   •   %.2f N·m at pump"%[rate,rate*s.Organ.LOAD[rank]]
+		help = "Drag to Bass first" if not stops else "Choose Bass or Reed   •   Release away to cancel"
+		if dest>=0 and dest<=stops.size():
+			help = "Release to %s %s   •   %.1f turns to fill"%["replace" if dest<stops.size() else "set",s.Organ.RANK[dest],s.Organ.SCORE[dest][dest]/rate]
+	h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,h.EDGE,15)
+	h.label(r.position.x,r.position.y+25,caption,16,h.WHITE,true,r.size.x)
+	if held==FEED:
+		var a := cap(game,source)
+		if a.distance_to(p)>45:
+			var end := p
+			if dest>=0:
+				var c := pipe_center(game,dest)
+				end = c+c.direction_to(a)*45
+			game.north.arrow(h,a+a.direction_to(end)*36,end,h.GOLD,false)
+	for rank in 2:
+		var c := pipe_center(game,rank)
+		var filled := rank<stops.size()
+		var tint: Color = h.GOLD if filled else h.MINT if rank<=stops.size() else h.FAINT
+		var hover := dest==rank and held==FEED and rank<=stops.size()
+		h.draw_circle(c,44,h.PANEL)
+		h.draw_circle(c,44,tint,false,5 if hover else 2,true)
+		var label: String = s.Organ.RANK[rank]
+		if filled: label += " %d"%(stops[rank]+1)
+		h.label(c.x-40,c.y-4,label,16,tint,true,80)
+		var value: String = "%.2f"%W.ratio(w.built[stops[rank]].path) if filled else game.north.organ.note(rank,rank)
+		h.label(c.x-40,c.y+19,value,17,tint,true,80)
+	for tower in [W.count(s)-2,W.count(s)-4]:
+		var a := cap(game,tower)
+		var picked: bool = tower in stops
+		var tint: Color = h.GOLD if picked else h.MINT
+		h.draw_circle(a,34,h.INK)
+		h.draw_circle(a,34,tint,false,3,true)
+		h.label(a.x-35,a.y+6,s.Organ.RANK[stops.find(tower)] if picked else "%.2f"%W.ratio(w.built[tower].path),17,tint,true,70)
+	return help
+
 func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	held = -1
@@ -388,6 +471,7 @@ func press(game,p: Vector2) -> bool:
 	reversing = false
 	socket = -1
 	preview = []
+	if feed_hit(game,p): return true
 	if W.unlocked(game.state) and cam_rect(game).has_point(p):
 		held = 17
 		trimming = W.count(game.state)
@@ -452,6 +536,14 @@ func release(game,p: Vector2):
 	var i := index(s)
 	var k := held
 	held = -1
+	if k in [FEED,REMOVE]:
+		var rank := pipe_at(game,p)
+		if k==REMOVE and rank!=source: return
+		if W.prepare(s,source if k==FEED else -1,rank):
+			if k==FEED: game.north.organ.sound(game,rank,rank,-5.)
+			else: game.play_sound(game.SHIFT,-8.)
+			game.save()
+		return
 	if k==18:
 		if s.Organ.open(s) and game.north.RIDGE_LINK.has_point(p): game.north.view_organ(game,false)
 		return
@@ -536,8 +628,17 @@ func overlay(h) -> Array:
 	var title := "Gale Reach   •   %d / 18 towers"%done
 	var help := "Press V to inspect the ridge"
 	if wide:
-		if done==W.SIZE: game.north.ridge_link(h,"Windglass Hall   [U]","Use the towers’ air to play chords")
+		if done==W.SIZE:
+			var cue := "Use the towers’ air to play chords"
+			if s.Organ.active(s) and s.Organ.count(s)<2:
+				var rank: int = s.Organ.count(s)
+				cue = "%s   •   %.1f air left"%[s.Organ.RANK[rank],s.Organ.remaining(s,rank)]
+				if s.fleet.organ.next.has(1): cue += "   •   Reed next"
+			elif s.Organ.count(s)==2 and not s.Organ.active(s):
+				cue = "Bass and Reed voiced   •   Add Flute"
+			game.north.ridge_link(h,"Windglass Hall   [U]",cue)
 		draw_cam(h)
+		if done==W.SIZE and s.Organ.active(s): return [title,"Open Windglass Hall to follow the pumps   •   U"]
 		if not W.active(s): return [title,"Click or press V to return to the gear train"]
 		var center := vane(game,done)
 		var direction := Vector2.from_angle(W.bearing(done))
@@ -597,6 +698,11 @@ func overlay(h) -> Array:
 				var tip: Vector2 = center+(game.north.pointer-center).limit_length(95)
 				h.draw_line(center,tip,h.GOLD,5,true)
 				h.draw_circle(tip,9,h.GOLD)
+		if W.preparing(s):
+			var instruction := draw_feeds(h)
+			var safe: bool = s.couplings[4] and s.Honey.forecast(s,s.Honey.gear(s)).z>0.
+			var needs_pull := W.can_rig(s) or (W.can_shift(s) and not W.high(s))
+			if held==FEED or (held<0 and safe and not needs_pull): help = instruction
 		return [title,help]
 	h.panel(781,111,467,552,h.PANEL,h.EDGE,20)
 	var speed: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
@@ -717,7 +823,7 @@ func overlay(h) -> Array:
 			h.cog(p+Vector2.RIGHT*(72-W.TEETH[held])*.7,(72-W.TEETH[held])*.7,h.GOLD)
 	else:
 		h.label(800,316,"The ridge is turning" if done==W.SIZE else "All trains fitted",22,h.GOLD,true,429)
-		h.label(800,365,"Press V for the panorama" if done==W.SIZE else "Press V to follow the lift",17,h.WHITE,false,429)
+		h.label(800,365,"Press V for the panorama" if done==W.SIZE else "Press V to prepare Windglass Hall",17,h.WHITE,false,429)
 		if done==W.SIZE:
 			h.panel(804,411,417,95,h.INK,h.GOLD,15)
 			h.label(804,468,"Windglass Hall   [U]",23,h.GOLD,true,417)

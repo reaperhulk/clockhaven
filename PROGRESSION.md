@@ -583,6 +583,8 @@ Run the same replay with `--rig` in place of `--winch` to set the first seven sa
 
 The sequential prototype with early rigging and the cam took 11:27. Overlapping gear fitting with the previous lift brought that to 8:16. The longest gap between gestures was 54.08 seconds while the final queue ran. When all remaining sails are prepared, the camera follows those lifts into the Windglass Hall handoff. Tapping a rotor keeps manual trimming available.
 
+Run `--explore --pipes` on the same Gale Reach fixture to prepare the first two Windglass stops. Six seconds into each of the last two lifts, the replay rigs Bass from tower 13 (2.00 air per turn, 5.60 N·m) and Reed from tower 16 (1.40 air per turn, 4.76 N·m). The longest pointer gap drops from 54.08 to 32 seconds. Both routes take about 8:16 to raise the ridge. The first pump takes 4.5 turns after the last lift and the second takes about 7.86 turns after the first. The replay checks the active and queued pipes, individual pump loads, single-stop and two-stop offline completion, save restoration, disconnection, replacement and cancellation.
+
 To inspect the completed gears at 30 fps, run `GALE_FILM=/tmp/gale godot --audio-driver Dummy -s tests/industrial_route.gd` in a test profile. The last eight seconds produce 240 JPEGs while the test checks gear contacts, shaft velocities and rotor travel every frame.
 
 ## Windglass Hall

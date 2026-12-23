@@ -263,6 +263,26 @@ static func progress(s) -> float:
 	var h: Dictionary = s.fleet.hive
 	return clampf(inverse_lerp(h.start,h.stop,s.Honey.travel(s)),0.,1.)
 
+# The last three lifts expose the two earlier rotors on the same bank.
+# Store only their tower indices. Air and torque begin at the handoff.
+static func preparing(s) -> bool:
+	return active(s) and next(s)==SIZE
+
+static func prepare(s,tower: int,rank: int) -> bool:
+	if not preparing(s) or rank not in [0,1]: return false
+	var w: Dictionary = s.fleet.wind
+	var stops: Array = w.get("stops",[])
+	if tower==-1:
+		if rank!=stops.size()-1: return false
+		stops.pop_back()
+		if not stops: w.erase("stops")
+		return true
+	if count(s)-tower not in [2,4] or rank>stops.size() or tower in stops: return false
+	if rank==stops.size(): stops.append(tower)
+	else: stops[rank] = tower
+	w.stops = stops
+	return true
+
 static func finish(s):
 	var w: Dictionary = s.fleet.wind
 	var path: Array = w.orders.pop_front()
@@ -271,4 +291,11 @@ static func finish(s):
 	w.erase("high")
 	w.drag += .11*ratio(path)
 	if w.orders: start(s)
+	elif w.has("stops"):
+		# Wind and organ share the same input. Hand it over only after
+		# the last drum releases and all eighteen ratios are final.
+		var stops: Array = w.stops
+		w.erase("stops")
+		if not s.Organ.route(s,stops[0],0): s.Honey.tune(s)
+		elif stops.size()==2: s.Organ.queue(s,stops[1],1)
 	else: s.Honey.tune(s)
