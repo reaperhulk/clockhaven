@@ -32,6 +32,8 @@ Once the catalogue is full, graft several trees at once. Hold a ripe opal over t
 
 When the catalogue names a future opal destination, try dragging a different donor over the growing tree. Can you tell what you risk losing? Try sending the opal first and changing pollen afterwards. Does the queued bonus stay visible?
 
+Watch a matching tree start growing. Which press changed? Try to earn Auto for that colour in another row. With Auto on, compare waiting for the press with dragging the growing gear to a matching ring early. Can you spot which ring got the larger bonus? Would you take that extra step regularly?
+
 ## Starloom in Northreach
 
 Start with Dawn. Pause over one bobbin and then the other without releasing. How much would each drop cost? Try cancelling, then thread both in one pass. Can you tell what matching does and what linking the teal rings will unlock?

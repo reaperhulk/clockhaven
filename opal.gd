@@ -24,12 +24,18 @@ var inside := false
 var wide := false
 var held := -1
 const EXTEND := 104
+const PRESS := 105
+const CUT := 108
+
+func dial(k: int) -> Rect2:
+	return Rect2(149+203*k,113,192,55)
 var origin := -1
 var limit := 0
 var preview_wheels := []
 var preview_count := 0
 var focus := -1
 var heard := -1
+var heard_delivery := -1
 var wheels := []
 var batches := []
 var starts := []
@@ -263,26 +269,29 @@ func build(map,n: int,k: int):
 
 # The counterweight belongs to the wheel, independent of the growing
 # crown. Fit or remove it without replacing the gear or resetting phase.
-func fit_ring(w: Dictionary,weight: int):
-	if w.weight==weight: return
+func fit_ring(w: Dictionary,weight: int,polished: bool):
+	if w.weight==weight and w.get("polished",false)==polished: return
+	w.polished = polished
 	if w.has("ring"):
 		w.gear.remove_child(w.ring)
 		w.ring.free()
 		w.erase("ring")
 	w.weight = weight
 	if weight<0: return
-	if not counterweights.has(weight):
+	var key := weight+3*int(polished)
+	if not counterweights.has(key):
 		var cap := M.new(true)
 		cap.ring(RING_BORE,.63,SEAT+.012,.024,GOLD,RING_SIDES,M.SEATED)
 		# Low cabochons clear the lowest fir leaves at every growth stage.
-		for i in 4:
+		var jewels := 8 if polished else 4
+		for i in jewels:
 			var start := cap.vertices.size()
-			jewel(cap,Z.rotated(U,i*PI*.5)*.54,.084,PALETTE[weight])
+			jewel(cap,Z.rotated(U,i*TAU/jewels)*.54,.084,PALETTE[weight] if i%2==0 or not polished else Color("fff7cc"))
 			for j in range(start,cap.vertices.size()):
 				cap.vertices[j].y = SEAT+.024+.022*(1.+cap.vertices[j].y/.084)
-		counterweights[weight] = cap.bake()
+		counterweights[key] = cap.bake()
 	var ring := MeshInstance3D.new()
-	ring.mesh = counterweights[weight]
+	ring.mesh = counterweights[key]
 	ring.material_override = glass
 	w.gear.add_child(ring)
 	w.ring = ring
@@ -318,7 +327,7 @@ func arrange(map,s):
 		var w: Dictionary = wheels[n]
 		# A long offline step may have completed several queued trees.
 		if n<prior: w.tree.scale = Vector3.ONE
-		fit_ring(w,O.weight(s,n))
+		fit_ring(w,O.weight(s,n),O.saving(s,n)==O.POLISHED)
 		var picked := O.picked(s,n)
 		if w.get("picked",false)!=picked: w.pollen = -2
 		w.picked = picked
@@ -427,6 +436,10 @@ func listen(g):
 		heard = -1
 		return
 	var n := O.count(g.state)
+	var delivery: int = g.state.fleet.orchard.get("delivery",-1)
+	if delivery>=0 and heard==n and heard_delivery!=delivery:
+		g.play_sound(MATCHED,-10.,point(g,delivery).x,1.12 if O.saving(g.state,delivery)==50 else 1.)
+	heard_delivery = delivery
 	if heard>=0 and n>heard:
 		if n/6>heard/6:
 			g.play_sound(g.BELL,-9.)
@@ -462,6 +475,11 @@ func press(g,p: Vector2) -> bool:
 	if wide:
 		held = 102
 		return true
+	if O.varieties(s)==9 and O.count(s)<O.SIZE:
+		for k in 3:
+			if dial(k).has_point(p):
+				held = PRESS+k
+				return true
 	if O.fits(s):
 		var first: int = s.fleet.orchard.trees.size()
 		if (first%6==0 or first>O.count(s)) and not O.ripe(s) and outlet(g,first).distance_to(p)<35:
@@ -486,6 +504,9 @@ func press(g,p: Vector2) -> bool:
 				held = donor
 				return true
 	if id>=0 and id<O.count(s): held = id
+	elif O.early(s) and (id==n or tip_point(g,n).distance_to(p)<26.):
+		held = CUT
+		picked_at = n
 	elif O.ripe(s) and (id==O.count(s) or tip_point(g,O.count(s)).distance_to(p)<32.):
 		held = 103
 		picked_at = O.count(s)
@@ -509,6 +530,21 @@ func release(g,p: Vector2):
 	if k<0 or not inside: return
 	var o: Dictionary = s.fleet.orchard
 	notice = ""
+	if k==CUT:
+		var dest := hit(g,p)
+		if not O.reserve(s,picked_at,dest): return
+		g.play_sound(g.LATCH,-7.,p.x)
+		g.save()
+		return
+	if k in range(PRESS,PRESS+3):
+		var color := k-PRESS
+		if not dial(color).has_point(p): return
+		if not O.toggle(s,color):
+			warn("Start matching grafts in two rows to unlock Auto")
+			return
+		g.play_sound(g.LATCH,-7.,p.x)
+		g.save()
+		return
 	if k==EXTEND:
 		if not length: return
 		var price := O.cost(origin,length)
@@ -610,6 +646,9 @@ func overlay(h) -> Array:
 	var pick := gesture.x if gesture.y>=n else -1
 	var guide := O.guide(s) if free and held<0 and pick<0 else 0
 	var planned := O.planned_pair(s) if not ripe and pick<0 else -1
+	var early := O.early(s)
+	var reserved: int = o.get("reserved",-1)
+	if reserved>=0: planned = reserved
 	var length := span_length(g,g.north.pointer)
 	var first_pair := n==0 and next==2
 	if first_pair and not ripe:
@@ -717,7 +756,14 @@ func overlay(h) -> Array:
 				h.draw_circle(p,14,h.INK)
 				h.label(p.x-14,p.y+6,str(id%6+1),17,ink,true,28)
 			h.panel(p.x-38,y,76,26,h.INK,ink,8)
-			h.label(p.x-38,y+18,"−%d%% turns"%O.BLOOM,14,ink,true,76)
+			h.label(p.x-38,y+18,"−%d%% turns"%O.saving(s,id),14,ink,true,76)
+		elif early and (id==planned or held==CUT) and O.waiting(s,id) and O.paired(s,id,O.fruit(s,n)):
+			var tint_cut: Color = h.MINT if id==reserved else h.GOLD
+			h.ring(p,33,tint_cut)
+			h.draw_circle(p,14,h.INK)
+			h.label(p.x-14,p.y+6,str(id%6+1),16,tint_cut,true,28)
+			h.panel(p.x-38,p.y-78,76,28,h.INK,tint_cut,9)
+			h.label(p.x-38,p.y-58,"Set 50%" if id==reserved else "Polish",15,tint_cut,true,76)
 		elif id==planned and held<0:
 			h.ring(p,32,h.MINT)
 			h.panel(p.x-42,p.y-78,84,27,h.INK,h.MINT,9)
@@ -737,6 +783,15 @@ func overlay(h) -> Array:
 			if Geometry2D.get_closest_point_to_segment(label,a,b).distance_to(label)<40.: continue
 		h.panel(p.x-34,p.y+42,68,30,h.INK,tint,9)
 		h.label(p.x-34,p.y+63,text,15,tint,true,68)
+	if early and (held==CUT or (held<0 and planned>=0 and not guide)):
+		var start := point(g,n)
+		h.ring(start,31,h.MINT)
+		var end: Vector2 = g.north.pointer if held==CUT else point(g,planned)
+		if start.distance_to(end)>70.:
+			g.north.arrow(h,start.move_toward(end,33.),end.move_toward(start,35.),h.MINT,false)
+		tip = "Drag the growing gear to %d before 60%%   •   Polish for 50%% fewer turns"%(planned%6+1) if planned>=0 else "Drag to a matching graft before 60%"
+		if held==CUT: tip = "Release on a gold ring   •   Repeat on a set ring to cancel"
+		elif reserved>=0: tip = "Opal set for %d   •   Delivers at 60%%   •   Repeat the drag to cancel"%(reserved%6+1)
 	if ripe:
 		var opal := tip_point(g,n)
 		var color: Color = colors[O.fruit(s,n)]
@@ -843,6 +898,25 @@ func overlay(h) -> Array:
 	h.label(812,155,"Opal Orchard",25,h.WHITE,true)
 	if total==9:
 		h.label(994,154,"Copy after 2 tapestries",16,h.GOLD,true,216)
+		if n<O.SIZE:
+			for k in 3:
+				var box := dial(k)
+				var stage := O.stamp(s,k)
+				var desc := "Match to unlock Polish"
+				if stage>0: desc = "Polish   •   1 / 2 rows"
+				if stage<0: desc = "Auto on   •   Tap to stop" if O.automatic(s,k) else "Tap for Auto"
+				h.panel(box.position.x,113,192,55,h.INK,colors[k],12)
+				h.label(box.position.x,135,O.TREE[k]+" press",17,colors[k],true,192)
+				h.label(box.position.x,157,desc,15,h.MINT if O.automatic(s,k) else h.WHITE,true,192)
+			var info := "Grow matching grafts in two rows to automate that colour"
+			if o.has("delivery"):
+				var dest: int = o.delivery
+				info = "%s → %d   •   %d%% fewer turns"%["Polished opal" if O.saving(s,dest)==50 else "Auto delivery",dest%6+1,O.saving(s,dest)]
+			elif reserved>=0: info = "Polish set   •   Opal moves to socket %d at 60%%"%(reserved%6+1)
+			elif early and planned>=0:
+				info = "Polish before 60% for half the turns"
+				if O.automatic(s,O.fruit(s,n)): info = "Auto → %d at 60%%   •   Drag early to polish instead"%(planned%6+1)
+			h.label(149,194,info,16,h.WHITE,true,598)
 	else:
 		h.label(1010,154,"%d planting slots"%O.capacity(s),16,h.MINT,true,200)
 	var caption := "All twelve rows planted" if n==72 else "Growing   •   %d / %d slots in use"%[next-n,O.capacity(s)]
@@ -859,7 +933,7 @@ func overlay(h) -> Array:
 		if guide: caption = "Pull to %d   •   Plant %d for %dM brass"%[next%6+guide,guide,O.cost(next,guide)/1000000]
 		if length: caption = "Plant %d   •   Each needs 21%% fewer turns"%length
 	elif O.blooming(s) and assist<0:
-		caption = "Matched graft   •   %d%% fewer turns"%O.BLOOM
+		caption = "Matched graft   •   %d%% fewer turns"%O.saving(s,n)
 	h.label(812,193,caption,17,h.GOLD)
 	if first_pair:
 		# The donor cards are empty until the first tree matures.
@@ -914,14 +988,16 @@ func overlay(h) -> Array:
 			reward = "Match opals for −35% turns"
 		elif lost_match>=0:
 			goal = "Change pollen now?"
-			reward = "Socket %d loses 35%% bonus"%lost_match
+			reward = "Socket %d loses %d%% bonus"%[lost_match,50 if reserved>=0 else 35]
 		elif planned>=0 or bloom_target>=0:
 			var socket := maxi(planned,bloom_target)%6+1
 			goal = "%s opal → %d"%[O.TREE[O.fruit(s,n)],socket]
 			reward = "Send now for −35% turns" if ripe else "At 60% save 35% of turns"
+			if reserved>=0: reward = "Polished   •   −50% turns"
+			elif early: reward = "Auto 35%   •   Polish 50%" if O.automatic(s,O.fruit(s,n)) else "Polish early for −50% turns"
 		elif O.blooming(s):
 			goal = "Matched opal active"
-			reward = "Growing in 35% fewer turns"
+			reward = "Growing in %d%% fewer turns"%O.saving(s,n)
 	elif preview>=0 and not o.book & (1<<preview):
 		reward = "%s → %s"%[O.TREE[preview%3],O.TREE[preview/3]]
 	h.label(814,473,goal,16,h.MINT)

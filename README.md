@@ -228,6 +228,10 @@ Use **Prepare next chord** to program unused stops while the current chord finis
 
 **Keep a useful pollen colour.** When a queued graft matches the colour of the next opal, the catalogue names its socket. Drag a different donor over the growing tree to compare the load change with the bonus at risk. You can send the opal first at 60% growth and then change the graft. A delivered opal keeps its colour.
 
+**Unlock the three presses.** A queued tree starts growing with an opal that matches its graft. That earns Polish for the opal’s colour. The next time you have a matching ring waiting, drag the growing gear to that ring before 60% growth. The press delivers at 60% and the recipient needs half as many turns. Repeat the drag to cancel. Changing the donor or refunding the destination also cancels the order.
+
+Grow matches of the same colour in two different rows to unlock its Auto switch. When enabled, that press sends matching opals at 60%, preferring a climate match for extra load relief. These deliveries save 35% of turns. You can still polish by hand to get the full 50%. Polished rings have eight gems. Ordinary rings have four.
+
 **Pair an opal with a graft.** After grafting a line, look for the gold numbers when the opal ripens. Drop it on a numbered tree to match its graft and save 35% of its turns. You can also match the climate on the same tree for 40% less load. The number of turns locks in when growth starts. Changing pollen later still affects torque and the colour of the next opal.
 
 **Balance the growing tree.** From row three, drag the opal back to a mature tree with an empty ring in the same row. This reduces the load for the rest of the current growth cycle. Drag over a ring to compare torque before releasing. Each jewel fits one ring, so check whether a waiting tree could use it more.

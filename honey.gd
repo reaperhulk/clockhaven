@@ -85,6 +85,7 @@ static func limit(s) -> float:
 	if s.Ballast.active(s): stop = minf(stop,s.Ballast.next_port(s))
 	if s.Rime.active(s): stop = minf(stop,s.Rime.trip(s))
 	if s.Ember.active(s): stop = minf(stop,s.Ember.trip(s))
+	if s.Orchard.active(s): stop = minf(stop,s.Orchard.trip(s))
 	if s.Wind.active(s): stop = minf(stop,s.Wind.trip(s))
 	if s.Delta.active(s): stop = minf(stop,minf(s.Delta.gate_stop(s),s.Delta.screen_stop(s)))
 	return h.anchor+(stop-h.travel)/ratio(h.gear)
@@ -175,6 +176,11 @@ static func submit(s,cell: int,path: Array) -> bool:
 static func finish(s):
 	if s.shafts[4]<limit(s)-1e-8: return
 	var h: Dictionary = s.fleet.hive
+	if s.Orchard.active(s) and s.Orchard.trip(s)<h.stop:
+		h.travel = s.Orchard.trip(s)
+		h.anchor = s.shafts[4]
+		s.Orchard.harvest(s)
+		return
 	if s.Ember.active(s) and s.Ember.trip(s)<h.stop:
 		h.travel = s.Ember.trip(s)
 		h.anchor = s.shafts[4]

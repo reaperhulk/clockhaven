@@ -330,6 +330,10 @@ func goal(s,site: int,route: int) -> Array:
 			if gesture.y>n: return ["Drag "+kind+" to socket %d"%(gesture.y%6+1),"Graft several trees at once"]
 			return ["Drag "+kind+" to the sprout","Every three new varieties add a queue slot"]
 		var planned: int = s.Orchard.planned_pair(s)
+		if planned>=0 and s.Orchard.early(s):
+			var dest: int = s.fleet.orchard.get("reserved",-1)
+			if dest>=0: return ["Polished opal set for %d"%(dest%6+1),"Delivery at 60% saves half the turns"]
+			return ["Drag the growing gear to %d"%(planned%6+1),"Polish before 60% to save half the turns"]
 		if planned>=0: return ["Keep this pollen until 60%","Send the opal to %d for 35%% fewer turns"%(planned%6+1)]
 		if s.Orchard.fits(s): return ["Queue the next tree","Match its climate for 21% fewer turns"]
 		if s.Orchard.varieties(s)<9 and s.Orchard.missing_pair(s).x>=0:

@@ -88,7 +88,7 @@ static func returning(s,i: int) -> bool:
 
 static func ripe(s) -> bool:
 	var n := count(s)
-	if not active(s) or progress(s)<.6 or picked(s,n): return false
+	if not active(s) or progress(s)<RIPEN-1.e-8 or picked(s,n): return false
 	for i in range(n/6*6,s.fleet.orchard.trees.size()):
 		if waiting(s,i) or returning(s,i): return true
 	return false
@@ -98,6 +98,7 @@ static func send(s,n: int,i: int) -> bool:
 	var o: Dictionary = s.fleet.orchard
 	if not o.has("weights"): o.weights = {}
 	o.weights[i] = Vector2i(n,fruit(s,n))
+	o.erase("reserved")
 	if i<n: s.Honey.tune(s)
 	return true
 
@@ -116,6 +117,59 @@ static func forecast(s,n: int,k: int) -> Vector3:
 # Set the growth cam once at handoff. Changing a live graft can alter
 # torque and fruit colour, never the travel already assigned to the shaft.
 const BLOOM := 35
+const POLISHED := 50
+const RIPEN := .6
+
+# Award a colour when a paired mould actually engages, never while a
+# refundable tree is waiting. A positive stamp identifies its first row.
+static func stamp(s,k: int) -> int:
+	return s.fleet.orchard.get("stamps",{}).get(k,0)
+
+static func automatic(s,k: int) -> bool:
+	return bool(s.fleet.orchard.get("auto",0)&(1<<k))
+
+static func toggle(s,k: int) -> bool:
+	if k not in range(3) or stamp(s,k)!=-1 or count(s)>=SIZE: return false
+	var o: Dictionary = s.fleet.orchard
+	o.auto = o.get("auto",0)^(1<<k)
+	if progress(s)>=RIPEN-1.e-8: o.passed = true
+	return true
+
+static func early(s) -> bool:
+	if not active(s) or progress(s)>=RIPEN-1.e-8: return false
+	return stamp(s,fruit(s,count(s)))!=0 and planned_pair(s)>=0
+
+static func reserve(s,source: int,dest: int) -> bool:
+	if count(s)!=source or not early(s) or not waiting(s,dest): return false
+	if not paired(s,dest,fruit(s,source)): return false
+	var o: Dictionary = s.fleet.orchard
+	if o.get("reserved",-1)==dest: o.erase("reserved")
+	else: o.reserved = dest
+	return true
+
+static func trip(s) -> float:
+	if not active(s): return INF
+	var o: Dictionary = s.fleet.orchard
+	# The same stop must be visible both before and after the motor
+	# step. Pass the cam even when no matching ring is available.
+	if o.has("passed") or (not o.has("reserved") and not o.get("auto",0)): return INF
+	var h: Dictionary = s.fleet.hive
+	return lerpf(h.start,h.stop,RIPEN)
+
+static func harvest(s):
+	var o: Dictionary = s.fleet.orchard
+	o.passed = true
+	var cut := o.has("reserved")
+	if not cut and not automatic(s,fruit(s,o.done)): return
+	var dest: int = o.get("reserved",planned_pair(s))
+	if not send(s,o.done,dest): return
+	o.delivery = dest
+	if cut:
+		if not o.has("polished"): o.polished = {}
+		o.polished[dest] = true
+
+static func saving(s,i: int) -> int:
+	return POLISHED if s.fleet.orchard.get("polished",{}).has(i) else BLOOM
 
 static func paired(s,i: int,opal: int) -> bool:
 	return opal>=0 and i>=0 and i<s.fleet.orchard.grafts.size() and s.fleet.orchard.grafts[i]==opal
@@ -153,7 +207,7 @@ static func blooming(s) -> bool:
 	var n := count(s)
 	var k: int = s.fleet.orchard.trees[n]
 	var h: Dictionary = s.fleet.hive
-	return is_equal_approx((h.stop-h.start)*speed(s,k),TAU*turns(n,k)*(1.-.01*BLOOM))
+	return is_equal_approx((h.stop-h.start)*speed(s,k),TAU*turns(n,k)*(1.-.01*saving(s,n)))
 
 static func plan(s):
 	var h: Dictionary = s.fleet.hive
@@ -162,7 +216,15 @@ static func plan(s):
 	h.travel = s.Honey.travel(s)
 	h.anchor = s.shafts[4]
 	h.start = h.travel
-	var cam := 1.-.01*BLOOM if paired(s,n,weight(s,n)) else 1.
+	var cam := 1.
+	var color := weight(s,n)
+	if paired(s,n,color):
+		cam -= .01*saving(s,n)
+		var o: Dictionary = s.fleet.orchard
+		if not o.has("stamps"): o.stamps = {}
+		var first := stamp(s,color)
+		if first==0: o.stamps[color] = n/6+1
+		elif first!=n/6+1: o.stamps[color] = -1
 	h.stop = h.start+TAU*turns(n,k)*cam/speed(s,k)
 	s.Honey.tune(s)
 
@@ -219,6 +281,9 @@ static func undo(s) -> bool:
 	s.brass += PRICE[o.trees.pop_back()]
 	o.grafts.pop_back()
 	if o.has("weights"): o.weights.erase(o.trees.size())
+	if o.has("polished"): o.polished.erase(o.trees.size())
+	if o.get("reserved",-1)==o.trees.size(): o.erase("reserved")
+	if o.get("delivery",-1)==o.trees.size(): o.erase("delivery")
 	return true
 
 static func progress(s) -> float:
@@ -311,6 +376,7 @@ static func graft_hint(s) -> Vector2i:
 		var o: Dictionary = s.fleet.orchard
 		# Keep a useful fruit colour until delivery. The grower can still
 		# match the climate afterwards without recolouring the picked opal.
+		if o.has("reserved"): return none
 		if o.grafts[o.done]>=0 and planned_pair(s)>=0 and s.Honey.forecast(s,s.Honey.gear(s)).z>0.:
 			var replace := false
 			for i in range(o.done+1,o.trees.size()):
@@ -327,10 +393,15 @@ static func graft(s,a: int,b: int) -> bool:
 	var k: int = o.trees[a]
 	o.grafts[b] = k
 	o.book |= 1<<(o.trees[b]*3+k)
-	if b==o.done: s.Honey.tune(s)
+	if b==o.done:
+		o.erase("reserved")
+		s.Honey.tune(s)
 	return true
 
 static func finish(s):
+	s.fleet.orchard.erase("reserved")
+	s.fleet.orchard.erase("passed")
+	s.fleet.orchard.erase("delivery")
 	s.fleet.orchard.done += 1
 	if active(s): plan(s)
 	else: s.Honey.tune(s)

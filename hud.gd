@@ -5185,7 +5185,7 @@ func controls_menu():
 		elif game.north.opal.inside:
 			advice = [
 				"Graft from the row below for the first tree in a new row. Use the same row for the next five.",
-				"Match the opal to climate for 40% less load or to a queued graft for 35% fewer turns. You can do both."]
+				"Match an opal to a graft for 35% fewer turns. Grow matches in two rows to automate that colour."]
 			control_section(670,175,"Opal Orchard   [O]",[
 				["Card → socket","Plant two of each tree"],
 				["Pull shaft → ring","Match a row of trees"],
@@ -5193,8 +5193,8 @@ func controls_menu():
 				["All 9 crosses","Graft a line at 10%"],
 				["Opal → queue","Drag at 60% growth"],
 				["Opal → mature","Help now from row 3"],
-				["Every 3 crosses","One more queue slot"],
-				["Full catalogue","Starloom Copy after 2"]])
+				["First match","Unlock Polish for its colour"],
+				["Gear → graft","Before 60% for half the turns"]])
 		elif game.north.foundry.inside:
 			advice = [
 				"Each machine drives the next. A 20 → 40 pair halves speed and doubles ideal output torque.",

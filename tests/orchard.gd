@@ -266,6 +266,12 @@ func play(t):
 	var guided := "--guided" in OS.get_cmdline_user_args()
 	var discoveries := 0
 	var holds := {}
+	var presses := "--presses" in OS.get_cmdline_user_args()
+	var hand_cut := "--hand-cut" in OS.get_cmdline_user_args()
+	var enabled := {}
+	var orders := {}
+	var delivered := {}
+	var auto_sent := {}
 	var singles := "--single-grafts" in OS.get_cmdline_user_args()
 	var planting_only := "--plant-only" in OS.get_cmdline_user_args()
 	var pulls := 0
@@ -279,12 +285,51 @@ func play(t):
 			var k: int = o.trees[n]
 			var scale: float = (h.stop-h.start)*O.speed(s,k)/(TAU*O.turns(n,k))
 			var paired := O.paired(s,n,O.weight(s,n))
-			assert(is_equal_approx(scale,.65 if paired else 1.) and O.blooming(s)==paired)
+			var polished: bool = o.get("polished",{}).has(n)
+			assert(is_equal_approx(scale,(.50 if polished else .65) if paired else 1.) and O.blooming(s)==paired)
+			if presses and paired:
+				var color := O.weight(s,n)
+				assert(O.stamp(s,color)!=0)
+				if O.stamp(s,color)<0 and not enabled.has(color):
+					var button: Vector2 = b.dial(color).get_center()
+					t.pull(button,Vector2(790,100))
+					assert(not O.automatic(s,color))
+					t.pull(button,button)
+					assert(O.automatic(s,color))
+					enabled[color] = n
+					await t.capture("press-%d"%color)
 			if paired and blooms==1: await t.capture("bloom-active")
 		if n<6: first_max = maxf(first_max,t.elapsed-t.released)
 		if guided:
 			var length := O.guide(s)
 			var gesture := Vector2i(O.donor(s),n) if singles else O.graft_hint(s)
+			if presses and O.active(s) and O.picked(s,n) and not delivered.has(n):
+				var dest := O.destination(s,n)
+				if orders.has(n):
+					assert(dest==orders[n] and O.saving(s,dest)==50)
+					delivered[n] = dest
+					if delivered.size()==1:
+						b.sync(t.map,s)
+						assert(b.wheels[dest].polished)
+						check_seat(b,b.wheels[dest])
+						var undo = s.simulation_copy()
+						while undo.fleet.orchard.trees.size()>dest: assert(O.undo(undo))
+						assert(O.saving(undo,dest)==35 and not undo.fleet.orchard.has("delivery"))
+						assert(not O.reserve(s,n,dest))
+						await t.capture("polished")
+						continuity(s)
+				elif O.automatic(s,O.fruit(s,n)) and dest>n and O.paired(s,dest,O.weight(s,dest)):
+					assert(O.saving(s,dest)==35)
+					if not auto_sent:
+						assert(o.delivery==dest)
+						var late = s.simulation_copy()
+						var color := O.fruit(s,n)
+						var old: float = late.Honey.travel(late)
+						assert(O.toggle(late,color) and O.toggle(late,color))
+						assert(late.Honey.travel(late)==old and O.trip(late)==INF)
+						await t.capture("automatic")
+						continuity(s)
+					auto_sent[n] = dest
 			if not singles and not planting_only and gesture.x<0 and O.donor(s)>=0 and not O.ripe(s):
 				assert(O.planned_pair(s)>n)
 				if not holds:
@@ -303,6 +348,37 @@ func play(t):
 				await move_opal(t,b,s)
 				assert(O.picked(s,n))
 				if holds.has(n): assert(O.destination(s,n)==holds[n])
+			elif presses and gesture.x<0 and not length and O.early(s) and not orders.has(n) and (hand_cut or not O.automatic(s,O.fruit(s,n))):
+				var dest := O.planned_pair(s)
+				var a: Vector2 = b.point(g,n)
+				var z: Vector2 = b.point(g,dest)
+				var phase: float = s.Honey.travel(s)
+				if not orders:
+					assert(not O.reserve(s,n-1,dest) and not O.reserve(s,n,n))
+					var color := O.fruit(s,n)
+					assert(O.stamp(s,color)==n/6+1 and not O.toggle(s,color))
+					await t.capture("polish")
+					t.pull(a,Vector2(790,100))
+					assert(not o.has("reserved"))
+					t.pull(a,z)
+					assert(o.reserved==dest and not O.picked(s,n))
+					var copy = s.simulation_copy()
+					while copy.fleet.orchard.trees.size()>dest: assert(O.undo(copy))
+					assert(not copy.fleet.orchard.has("reserved"))
+					t.pull(a,z)
+					assert(not o.has("reserved"))
+				t.pull(a,z)
+				assert(o.reserved==dest and not O.picked(s,n) and s.Honey.travel(s)==phase)
+				assert(is_equal_approx(O.trip(s),lerpf(s.fleet.hive.start,s.fleet.hive.stop,.6)))
+				for donor in range(O.donor_start(n),n):
+					if not O.can_graft(s,donor,n): continue
+					var alt = s.simulation_copy()
+					assert(O.graft(alt,donor,n) and not alt.fleet.orchard.has("reserved"))
+					break
+				if not orders:
+					await t.capture("polish-set")
+					continuity(s)
+				orders[n] = dest
 			elif not planting_only and gesture.x>=0:
 				var mature := gesture.y<n
 				var size := O.varieties(s)
@@ -518,7 +594,18 @@ func play(t):
 			assert(deliveries==0 and crossed==0)
 		else:
 			print("Guide details | lines ",groups," saved ",saved," discoveries ",discoveries," paired ",blooms," returns ",returns," elapsed ",t.elapsed-start)
-			if singles:
+			if presses:
+				print("Presses ",enabled," | orders ",orders.size()," | delivered ",delivered.size()," | automatic ",auto_sent.size())
+				assert(orders==delivered and enabled.size()==3)
+				assert(not o.has("reserved") and not o.has("delivery") and not o.has("passed"))
+				if hand_cut:
+					assert(orders.size()==32 and auto_sent.size()==1)
+					assert(absf(t.elapsed-start-1422.)<3. and t.gaps.all(func(gap): return gap[0]<35.))
+				else:
+					assert(orders.size()==9 and auto_sent.size()==24)
+					assert(absf(t.elapsed-start-1513.)<3. and t.gaps.all(func(gap): return gap[0]<53.))
+				print("PASS: Orchard presses ",orders.size()," polished, ",auto_sent.size()," automatic")
+			elif singles:
 				assert(planted==72 and pulls==29 and deliveries==52 and returns==17 and crossed==72)
 				assert(t.gaps.all(func(gap): return gap[0]<23.))
 			else:
