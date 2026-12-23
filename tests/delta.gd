@@ -68,7 +68,8 @@ func check(t):
 		var job: Dictionary = d.links.get(i,{})
 		if not job: job = d.queue.front()
 		var e: Dictionary = b.edges[i]
-		assert(e.pipes.size()==job.help.size())
+		var lines: Array = [job.pipe] if job.has("pipe") and not job.help else job.help
+		assert(e.pipes.size()==lines.size())
 		assert(e.has("rod")==bool(job.help.size()))
 		if e.has("rod"):
 			var pin: Vector3 = e.crank.to_global(Vector3(0.,1.065,b.Pump.radius(e.teeth)))
@@ -83,9 +84,9 @@ func check(t):
 			assert(is_equal_approx(e.valve.position.y,position))
 		for k in e.pipes.size():
 			var slide: Vector3 = e.pipes[k].transform.affine_inverse()*e.gates[k].position
-			var expected := .31 if job.get("outlet",-1)==job.help[k] else 0.
+			var expected := .31 if job.get("outlet",-1)==lines[k] else 0.
 			assert(slide.distance_to(Vector3(expected,0,-1.16))<.00001)
-			var inlet: Vector3 = b.site(job.help[k])
+			var inlet: Vector3 = b.site(lines[k])
 			assert(e.pipes[k].position.is_equal_approx((inlet+b.site(i))*.5))
 		var parent = prev if job.parent==D.GATE else b.edges[job.parent].drive
 		mesh(parent,e.lower,32,e.teeth)
@@ -319,7 +320,7 @@ func follow(t):
 			var points: PackedVector2Array = b.cue_points(g,fresh)
 			var kind: String = fresh.kind
 			if not moves.has(kind): await t.capture("guide-"+kind)
-			if not moves and kind=="Divert":
+			if not moves and kind in ["Pipe","Divert"]:
 				var queue: Array = d.queue.duplicate(true)
 				t.pull(points[0],Vector2(730,112))
 				assert(d.queue==queue and D.cue(s)==fresh)
@@ -336,6 +337,7 @@ func follow(t):
 					t.move_to(points[0].lerp(points[1],(step+1)/6.))
 					t.wait_for_drive(.1)
 			if not moves.has(kind) and kind=="Divert": await t.capture("guide-drag")
+			if not moves.has(kind) and kind=="Pipe": await t.capture("pipe-drag")
 			if kind=="Cast" and owner.has("grip") and D.salvage(s)>0:
 				caught += 1
 				var cancelled = s.simulation_copy()
@@ -377,6 +379,7 @@ func follow(t):
 				moves.Reinvest = moves.get("Reinvest",0)+1
 			moves[kind] = moves.get(kind,0)+1
 			match kind:
+				"Pipe": assert(owner.pipe==fresh.dst)
 				"Pump": assert(D.doubled(s))
 				"Drain": assert(owner.outlet==fresh.dst)
 				"Recover":
@@ -443,7 +446,7 @@ func follow(t):
 		t.wait_for_drive(.5)
 	print("Followed ",moves," | expired ",late," | seconds ",t.elapsed-start)
 	assert(D.count(s)==D.SIZE)
-	assert(D.gates(s) and D.automatic(s))
+	assert(D.gates(s) and D.automatic(s) and moves.Pipe==3)
 	if routing:
 		print("Guild route ",d.levels," | ",d.order)
 		await t.capture("restored")
@@ -466,12 +469,55 @@ func follow(t):
 	assert(moves.Gate==1 and moves.Crew==1 and moves.Cast>=6 and moves.Queue>=24)
 	assert(d.links.values().filter(func(job):return job.has("cast")).size()==moves.Cast)
 	print("Castings across screen fill ",caught)
-	assert(caught>0 and late==0 and moves.Reinvest==2 and absf(t.elapsed-start-1309.7)<12.)
+	assert(caught>0 and late==0 and moves.Reinvest==3 and absf(t.elapsed-start-1303.4)<12.)
 	for gap in t.gaps: assert(gap[0]<50.)
 	assert(t.elapsed-t.released<50.)
 	t.key(KEY_ESCAPE)
 	t.settle()
 	print("PASS: Saltglass | guided")
+
+func prepare_pipe(t):
+	var s = t.game.state
+	var b = t.map.coast
+	var job: Dictionary = s.fleet.delta.queue[0]
+	var n := D.count(s)
+	var from: Vector2 = b.point(t.game,job.site)
+	var to: Vector2 = b.point(t.game,job.parent)
+	if n==0:
+		assert(D.cue(s).kind=="Pipe")
+		await t.capture("pipe-offer")
+		t.pull(from,Vector2(730,112))
+		assert(not job.has("pipe") and not D.lay_pipe(s,job.site,job.site))
+	t.wait_for_drive(t.decision)
+	var before := D.load_at(s)
+	var u := D.progress(s)
+	assert(u<.55)
+	t.pull(from,to)
+	assert(job.pipe==job.parent and D.progress(s)==u)
+	assert(not D.lay_pipe(s,job.site,job.parent))
+	if u<.15: assert(D.load_at(s)==before and not job.help)
+	else: assert(D.load_at(s)<before and job.help==[job.parent])
+	t.wait_for_drive(0.)
+	check(t)
+	if n==1:
+		assert(u<.15)
+		var rate: float = s.Honey.forecast(s,s.Honey.gear(s)).z
+		var eta := D.flow_time(s,rate)
+		assert(eta<D.time_left(s) and is_inf(D.flow_time(s,0.)))
+		var forecast = s.simulation_copy()
+		forecast.advance_offline(eta-1.)
+		assert(D.active(forecast) and D.progress(forecast)>.95)
+		forecast.advance_offline(2.)
+		assert(not D.active(forecast))
+
+		continuity(s)
+		await t.capture("pipe-laid")
+		for step in 120:
+			if D.progress(s)>=.15: break
+			t.wait_for_drive(.2)
+			check(t)
+		assert(job.help==[job.parent] and not job.has("outlet"))
+		await t.capture("pipe-running")
 
 func play(t):
 	var g = t.game
@@ -481,6 +527,7 @@ func play(t):
 	var fast: bool = t.decision==1.
 	var focused := "delta" in OS.get_cmdline_user_args() or "prism" in OS.get_cmdline_user_args()
 	var chapter := fast and focused
+	var pipes := "--delta-pipes" in OS.get_cmdline_user_args()
 	var casting := "--delta-cast" in OS.get_cmdline_user_args()
 	var planning := casting or "--delta-queue" in OS.get_cmdline_user_args()
 	var pours := 0
@@ -771,6 +818,7 @@ func play(t):
 				continuity(s)
 				sampled = true
 			t.wait_for_drive(.7)
+			if pipes: await prepare_pipe(t)
 			continue
 		t.wait_for_drive(1.)
 		if tick%41==0: motion(t)
@@ -789,7 +837,7 @@ func play(t):
 	if OS.get_environment("DELTA_FILM"): await film(t,OS.get_environment("DELTA_FILM"))
 	t.key(KEY_ESCAPE)
 	t.settle()
-	print("Drained ",drains," | Delta seconds ",t.elapsed-start)
+	print("Manual drains ",drains," | Delta seconds ",t.elapsed-start)
 	assert(drains==(3 if gates else 36 if assist else 0))
 	print("Auxiliary pumps ",engaged)
 	if pumps: assert(engaged==36)
@@ -842,11 +890,17 @@ func play(t):
 			assert(screens==36)
 			for gap in t.gaps: assert(gap[0]<25.)
 			print("PASS: 36 brass screens")
-	if t.hands_on:
+	if pipes:
+		assert(not D.gates(s) and not aids and not drains)
+		for j in d.links.values(): assert(j.outlet==j.pipe and j.help==[j.pipe])
+		assert(absf(t.elapsed-start-1878.88)<12.)
+		assert(t.gaps.all(func(gap):return gap[0]<80.))
+		print("PASS: 36 return pipes")
+	elif t.hands_on:
 		print("Crew collections ",d.links.values().filter(func(j): return j.has("automatic")).size()," | manual ",screens)
 		assert(screens==3 and absf(t.elapsed-start-1341.5)<12.)
 	else: assert(absf(t.elapsed-start-expected_seconds)<12.)
-	print("PASS: Saltglass | %.2f seconds | %.2f cumulative | %d diversions"%[t.elapsed-start,t.crown+t.elapsed,aids])
+	print("PASS: Saltglass | %.2f seconds | %.2f cumulative | %d manual diversions"%[t.elapsed-start,t.crown+t.elapsed,aids])
 
 func film(t,folder: String):
 	var game = t.game

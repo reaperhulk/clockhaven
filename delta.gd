@@ -258,17 +258,30 @@ static func drains(s) -> int:
 static func gates(s) -> bool:
 	return s.fleet.delta.get("gates",false)
 
-static func gate_stop(s) -> float:
-	if not gates(s) or not active(s): return INF
+# A return pipe is a local commitment. Its two stops follow terrace
+# travel even if the player later switches off the network cam.
+static func lay_pipe(s,site: int,inlet: int) -> bool:
+	if not active(s) or gates(s) or progress(s)>=.55: return false
 	var job: Dictionary = s.fleet.delta.queue.front()
-	if job.has("outlet"): return INF
+	if site!=job.site or job.has("pipe") or job.has("outlet"): return false
+	if job.help.is_empty():
+		if not can_help(s,inlet): return false
+		if progress(s)>=.15: divert(s,inlet)
+	elif inlet not in job.help: return false
+	job.pipe = inlet
+	return true
+
+static func gate_stop(s) -> float:
+	if not active(s): return INF
+	var job: Dictionary = s.fleet.delta.queue.front()
+	if job.has("outlet") or (not gates(s) and not job.has("pipe")): return INF
 	var h: Dictionary = s.fleet.hive
 	return lerpf(h.start,h.stop,.15 if job.help.is_empty() else .55)
 
 static func trip(s):
 	var job: Dictionary = s.fleet.delta.queue.front()
-	if job.help.is_empty(): divert(s,job.parent)
-	else: drain(s,job.site,job.help[0])
+	if job.help.is_empty(): divert(s,job.get("pipe",job.parent))
+	else: drain(s,job.site,job.get("pipe",job.help[0]))
 
 static func toggle_gates(s) -> bool:
 	if not s.fleet.has("delta") or count(s)==SIZE or drains(s)<3: return false
@@ -520,7 +533,10 @@ static func salvage(s) -> int:
 static func latch(s,site: int,outlet: int) -> bool:
 	if not doubled(s) or trained(s)>=3: return false
 	var j: Dictionary = s.fleet.delta.queue.front()
-	if j.site!=site or j.get("outlet",-1)!=outlet or screen_ready(j)>=1. or salvage(s): return false
+	if j.site!=site or outlet<0 or salvage(s): return false
+	if j.has("outlet"):
+		if j.outlet!=outlet or screen_ready(j)>=1.: return false
+	elif j.get("pipe",-1)!=outlet: return false
 	if not j.erase("reserve"): j.reserve = true
 	return true
 
@@ -547,6 +563,41 @@ static func divert(s,a: int) -> bool:
 	s.Honey.tune(s)
 	return true
 
+# Integrate the remaining stroke between known valve positions. Future
+# player inputs and unreserved brass collections stay out of the quote.
+static func flow_time(s,rpm: float,change := false) -> float:
+	if rpm<=0.: return INF
+	var job: Dictionary = s.fleet.delta.queue[0]
+	var h: Dictionary = s.fleet.hive
+	var twin := doubled(s)
+	var length: float = (h.stop-h.start)/TAU*(2. if twin else 1.)
+	if change: twin = not twin
+	var at := progress(s)
+	var elapsed := 0.
+	var discount := relief(job)
+	var gated := (job.has("pipe") or gates(s)) and not job.has("outlet")
+	var payout := maxf(.75,job.get("screen_at",.55)+.15) if twin and job.has("reserve") else INF
+	while at<1.:
+		var stop := minf(payout,1.)
+		if gated: stop = .15 if not discount else .55
+		elapsed += maxf(0.,stop-at)*length*60./rpm/(2. if twin else 1.)
+		if stop>=1.: break
+		at = stop
+		if gated and not discount: discount = 23
+		elif gated:
+			discount += 17
+			gated = false
+		else:
+			twin = false
+			payout = INF
+		var load := effort(s,job.site,job.rank)*(1.-discount*.01)*(2. if twin else 1.)
+		var extra := load-load_at(s)
+		var k: int = s.Honey.gear(s)
+		if s.Honey.shifting(s) and s.couplings[4]: k = s.Honey.best_gear(s,extra)
+		rpm = s.Honey.forecast(s,k,extra).z
+		if rpm<=0.: return INF
+	return elapsed
+
 static func time_left(s) -> float:
 	var rpm: float = s.Honey.forecast(s,s.Honey.gear(s)).z
 	if rpm<=0.: return INF
@@ -559,10 +610,14 @@ static func cue(s) -> Dictionary:
 	var d: Dictionary = s.fleet.delta
 	if active(s):
 		var j: Dictionary = d.queue[0]
+		if j.help.is_empty() and not j.has("pipe") and not d.has("gates") and drains(s)<3 and progress(s)<.55:
+			return {"kind":"Pipe","src":j.site,"dst":j.parent,"action":"Drag gold back to teal","effect":"Lay a pipe for 40% less pump load"}
 		if draining(s):
 			var benefit := "Drain • 17% less base load"
 			if doubled(s) and progress(s)<.85: benefit = "Drain to fill the brass screen"
 			return {"kind":"Drain","src":j.site,"dst":j.help[0],"action":"Drag gold back to the inlet","effect":benefit}
+		if j.has("pipe") and not j.has("outlet") and doubled(s) and trained(s)<3 and not j.has("reserve"):
+			return {"kind":"Recover","src":j.site,"dst":j.pipe,"action":"Drag back along the pipe","effect":"Reserve 20% brass when the ring fills"}
 		# Allow a four-second decision and the drag before the handoff.
 		# The outlet itself stays usable until the station finishes.
 		if doubled(s) and screen_ready(j)<1. and not j.has("reserve") and not j.has("passed") and time_left(s)>5.:
@@ -579,8 +634,7 @@ static func cue(s) -> Dictionary:
 			var now: float = s.Honey.forecast(s,s.Honey.gear(s)).z
 			var twin := preview(s).z*2.
 			if twin>now and now>0.:
-				var distance: float = (s.fleet.hive.stop-s.Honey.travel(s))*60./TAU
-				var saved := ceili(distance/now)-ceili(distance/twin)
+				var saved := ceili(flow_time(s,now))-ceili(flow_time(s,twin*.5,true))
 				if saved>0:
 					return {"kind":"Pump","action":"Tap 2× on the connecting shaft","effect":"Save about %d s at this load"%saved}
 		var late := recast_site(s)

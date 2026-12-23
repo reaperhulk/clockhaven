@@ -5253,7 +5253,7 @@ func controls_menu():
 				["Fit a pair","Tap or drag onto site"],
 				["Tap 2× or 1×","Engage or bypass pump"],
 				["Teal → gold","Divert water after 15%"],
-				["Gold drain","Drag back after 55%"],
+				["Gold → teal","Lay pipe for 15% and 55%"],
 				["Crew loan","Drag between guilds at 9"]])
 		elif game.north.organ.inside:
 			control_section(670,175,"Windglass Hall",[

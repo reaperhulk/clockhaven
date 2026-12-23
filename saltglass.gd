@@ -479,8 +479,9 @@ func sync(map,s):
 		if job.help and not edge.has("rod"):
 			Pump.build(self,map.city,edge)
 			dirty = true
-		while edge.pipes.size()<job.help.size():
-			var helper := site(job.help[edge.pipes.size()])
+		var dry: bool = job.help.is_empty() and job.has("pipe")
+		while edge.pipes.size()<(1 if dry else job.help.size()):
+			var helper := site(job.pipe if dry else job.help[edge.pipes.size()])
 			var axis := site(i)-helper
 			var pipe := part(map.city,edge.root,40,conduit)
 			pipe.position = helper+axis*.5
@@ -496,7 +497,7 @@ func sync(map,s):
 				var slide := .31 if edge.outlet==job.help[k] else 0.
 				edge.gates[k].transform = edge.pipes[k].transform.translated_local(X*slide-Z*1.16)
 		if working:
-			for k in edge.pipes.size():
+			for k in job.help.size():
 				var pipe: MeshInstance3D = edge.pipes[k]
 				for pulse in (2 if job.get("boost",false) else 1):
 					var marker: MeshInstance3D = markers[k+pulse*2]
@@ -564,10 +565,8 @@ func inspection(h,s) -> Array:
 	return [title,action+"   •   V to return"]
 
 func estimate(s,quote: Vector3,change: bool) -> String:
-	if quote.z<=0.: return "stall"
-	var turns: float = (s.fleet.hive.stop-s.Honey.travel(s))/TAU
-	if change: turns *= 2. if D.doubled(s) else .5
-	return "%d s"%ceili(60.*turns/quote.z)
+	var seconds := D.flow_time(s,quote.z,change)
+	return "%d s"%ceili(seconds) if is_finite(seconds) else "stall"
 
 func lever(g,job: Dictionary) -> Vector2:
 	# Project the layshaft, keeping its drop zone clear of both hubs.
@@ -755,7 +754,7 @@ func release(game,p: Vector2):
 		game.play_sound(game.SHIFT,-7.)
 	elif target<0 and D.latch(s,a,i):
 		game.play_sound(game.LATCH,-6.)
-	elif D.drain(s,a,i):
+	elif D.drain(s,a,i) or (target<0 and D.lay_pipe(s,a,i)):
 		game.play_sound(game.LATCH,-6.)
 	elif i>=0 and D.active(s) and i==d.queue.front().site and D.divert(s,a):
 		focus = i
@@ -801,6 +800,10 @@ func board(h,s,d):
 						h.ring(p,26,h.GOLD,.48)
 						h.draw_arc(p,27,-PI/2,TAU*clampf(fill,0.,1.)-PI/2,40,h.GOLD,4,true)
 		else:
+			if job.has("pipe") and job.help.is_empty():
+				var stub := point(g,job.pipe)
+				h.draw_dashed_line(stub,p,h.MINT,3.,7.,true,true)
+				h.ring(stub,24,h.MINT)
 			for a in job.help:
 				var inlet := point(g,a)
 				var axis := inlet.direction_to(p)
@@ -813,7 +816,7 @@ func board(h,s,d):
 				if open and D.screen_ready(job)<1.:
 					var fill := inverse_lerp(job.screen_at,D.screen_ready(job),D.progress(s))
 					h.draw_arc(inlet,26,-PI/2,TAU*clampf(fill,0.,1.)-PI/2,40,h.GOLD,4,true)
-				if open and job.has("reserve"):
+				if job.has("reserve") and job.get("outlet",job.get("pipe",-1))==a:
 					h.draw_circle(inlet,19,h.INK)
 					h.label(inlet.x-23,inlet.y+5,"+20%",14,h.GOLD,true,46)
 				if D.draining(s) or (open and D.salvage(s)>0):
@@ -1030,9 +1033,7 @@ func overlay(h) -> Array:
 	if d.queue:
 		var j: Dictionary = d.queue.front()
 		state = "%s   •   %d%%   •   %d / %d queued"%[D.WORKS[j.rank],D.progress(s)*100.,d.queue.size()-1,D.capacity(s)-1]
-		if v.z>0:
-			var turns: float = (s.fleet.hive.stop-s.Honey.travel(s))/TAU
-			state += "   •   ~%d s"%ceili(turns*60/v.z)
+		if v.z>0: state += "   •   ~"+estimate(s,v,false)
 		var second := false
 		if target<0:
 			if D.progress(s)>=.15 and j.help.size()<2: help = "Drag a teal neighbour to the gold hub to divert water"
@@ -1052,6 +1053,9 @@ func overlay(h) -> Array:
 			if D.draining(s):
 				help = "Gold hub → arrow   •   Fill a %s brass screen"%h.amount(D.price(j.site)/5) if D.doubled(s) else "Drag from the pump to a gold arrow to open the drain"
 			if n>=9 and d.loans and D.progress(s)<.15 and D.gates(s): help = "Loan   •   "+D.WORKS[d.loans[0].x]+" to "+D.WORKS[d.loans[0].y]+"   •   Drag back to return"
+			if j.has("pipe") and not j.has("outlet"):
+				help = "Pipe laid   •   Inlet opens at 15%   •   Drain opens at 55%"
+				if j.help: help = "Inlet open   •   Drain opens at 55% for 17% less base load"
 		if j.has("recovered") and target<0:
 			var action := "Crew recovered" if j.has("automatic") else "Recovered"
 			help = "%s %s brass   •   Finish at 1×"%[action,h.amount(j.recovered)]
@@ -1069,7 +1073,7 @@ func overlay(h) -> Array:
 				var ink: Color = h.CORAL if output.z<=0 else (h.MINT if change else h.GOLD)
 				var text := "%d× %s"%[slot+1,estimate(s,output,change)]
 				h.label(1009+slot*103,158,text,16,ink,true,103)
-			if D.gates(s) and D.doubled(s) and not j.has("outlet") and held<0:
+			if (D.gates(s) or j.has("pipe")) and D.doubled(s) and not j.has("outlet") and held<0:
 				hint = "Auto drain at 55%   •   Twin pumps fill the screen"
 			if held!=VALVE and D.automatic(s) and D.screen_ready(j)<1.:
 				hint = "Delta funded   •   Keep both pumps" if D.unfunded(s)==0. else "Crew will collect at %d%%"%ceili(D.screen_ready(j)*100.)

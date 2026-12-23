@@ -301,7 +301,7 @@ func goal(s,site: int,route: int) -> Array:
 		var hint: Array = s.Delta.cast_guide(s)
 		if hint: return hint
 		if s.Delta.progress(s)<.15:
-			if s.Delta.gates(s): return ["Watch the gate on the inlet shaft","It diverts at 15% and drains at 55%"]
+			if s.Delta.gates(s) or s.fleet.delta.queue[0].has("pipe"): return ["Watch the gate on the inlet shaft","It diverts at 15% and drains at 55%"]
 			return ["At 15% drag a teal hub to gold","Finish three drained sites to earn auto gates"]
 		if s.Delta.salvage(s)>0: return ["Drag the gold hub to the full ring","Recover 20% and finish at half flow"]
 	if site==20 and s.Ember.visitable(s) and s.Ember.count(s)<s.Ember.TOTAL: return s.Ember.advice(s)
