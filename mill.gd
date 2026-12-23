@@ -33,6 +33,7 @@ var last_finish := -2.
 var coupling: Node3D
 var parts := []
 var holding := 0
+var seated := false
 var threaded := 0
 var pattern := -1
 var previous := Vector2.ZERO
@@ -45,14 +46,21 @@ func spool(game,spindle: int) -> Vector2:
 	return game.screen_point(rolls[spindle].to_global(Vector3(0,2.99,0)))
 
 func draw_thread(game,p: Vector2):
-	if holding not in [5,6]: return
+	if holding not in [4,5,6]: return
+	if holding==4 and not seated:
+		var seat := center(game,0)
+		if seat.distance_to(Geometry2D.get_closest_point_to_segment(seat,previous,p))>46:
+			previous = p
+			return
+		seated = true
+		previous = seat
 	var s = game.state
-	if (holding==5 and pattern!=S.count(s)) or (holding==6 and pattern!=s.silk.size()):
+	if (holding==5 and pattern!=S.count(s)) or (holding in [4,6] and pattern!=s.silk.size()):
 		holding = 0
 		return
 	# Consume crossings in order even when one mouse event spans both pins.
 	while threaded<3:
-		var pin := eye(game,threaded) if holding==5 else center(game,threaded)
+		var pin := eye(game,threaded) if holding!=6 else center(game,threaded)
 		var hit := Geometry2D.get_closest_point_to_segment(pin,previous,p)
 		if pin.distance_to(hit)>33: break
 		previous = hit
@@ -62,17 +70,24 @@ func draw_thread(game,p: Vector2):
 
 func lace_marks(h):
 	var game = h.game
-	if holding not in [5,6]: pattern = S.count(game.state)
+	if holding not in [4,5,6]: pattern = S.count(game.state)
+	if holding==4:
+		var hub := center(game,0)
+		var first := eye(game,0)
+		var u := hub.direction_to(first)
+		h.draw_line(hub+19*u,first-18*u,h.GOLD if threaded else h.MINT,3,true)
+		h.draw_line(clutch(game),hub+hub.direction_to(clutch(game))*19,h.GOLD,3,true)
 	for j in 3:
 		var p := eye(game,j)
-		var on := holding==5 and threaded>j
+		var on := holding in [4,5] and threaded>j
 		var tint: Color = h.GOLD if j==0 and not on else h.MINT
 		if on and j>0: h.draw_line(eye(game,j-1),p,h.GOLD,4,true)
 		h.draw_circle(p,16,tint if on else h.INK)
 		h.ring(p,17,tint)
 		h.label(p.x-16,p.y+6,str(j+1),16,h.INK if on else tint,true,32)
-	if holding==5:
-		h.draw_line(eye(game,threaded-1),game.north.pointer,h.GOLD,3,true)
+	if holding in [4,5]:
+		var start := eye(game,threaded-1) if threaded else center(game,0)
+		h.draw_line(start,game.north.pointer,h.GOLD,3,true)
 
 static func origin() -> Vector3:
 	return N.center(6)+X.rotated(UP,TURN)*12.8
@@ -282,7 +297,7 @@ func sync(map,s):
 	for i in 3:
 		guides[i].visible = open
 		var order := i if n%2==0 else 2-i
-		strands[i].visible = job and (job.laced or (holding==5 and threaded>order))
+		strands[i].visible = job and (job.laced or job.has("anchor") or (holding==5 and threaded>order))
 		weights[i].visible = job and job.get("keeper",-1)==i
 	if open: wind(s,map.city,n,fraction)
 	elif weave>=0:
@@ -362,7 +377,12 @@ func press(game,p: Vector2):
 			return true
 		for i in range(1,4):
 			if tray(i).has_point(p): holding = i
-		if S.open(s) and clutch(game).distance_to(p)<52: holding = 4
+		if S.open(s) and clutch(game).distance_to(p)<52:
+			holding = 4
+			seated = false
+			previous = p
+			pattern = s.silk.size()
+			threaded = 0
 	return true
 
 func release(game,p: Vector2):
@@ -389,6 +409,8 @@ func release(game,p: Vector2):
 				changed = true
 	elif pair==4:
 		if slot==0: changed = S.engage(s)
+		elif seated and threaded==3 and eye(game,2).distance_to(p)<=44:
+			changed = S.engage(s,true)
 	elif slot>=0: changed = S.set_pair(s,slot,pair)
 	if changed:
 		game.play_sound(game.LATCH if pair==7 else game.SEAT,-8.,p.x)
@@ -399,7 +421,7 @@ func can_trace(s) -> bool:
 	var card := S.card(page,s.shuttle[0])
 	return card!=s.shuttle and not S.fault(page,S.speed(card))
 
-func preview(h,s,page: int):
+func preview(h,s,page: int) -> int:
 	h.panel(44,169,305,155,h.INK,h.EDGE,12)
 	h.label(57,198,"Pair 1",16,h.WHITE,true)
 	h.label(122,198,"N·m",15,h.WHITE,false,53)
@@ -422,6 +444,8 @@ func preview(h,s,page: int):
 			if best: h.draw_rect(Rect2(x+11,y+5,56,2),h.MINT)
 			var label := "%.1f s"%seconds if is_finite(seconds) else ("—" if k else "Stalled")
 			h.label(x,y,label,16,h.MINT if best else h.WHITE,best,78)
+
+	return table.best[1]
 
 func overlay(h) -> Array:
 	var game = h.game
@@ -485,7 +509,8 @@ func overlay(h) -> Array:
 		h.label(x,554,PAIRS[plan[i]],17,color,true,114)
 		h.label(x,580,("×%s"%String.num(rates[i],3)) if rates[i] else "—",17,h.WHITE,false,114)
 	if enabled:
-		preview(h,s,page)
+		var suggested := preview(h,s,page)
+		if plan[0]: suggested = 0
 		if n and plan[0] and can_trace(s):
 			title = "Drag from shaft 1 through 2 to 3 to fit the pattern"
 			help = "Keep the first pair to set the speed   •   Release on 3"
@@ -500,10 +525,14 @@ func overlay(h) -> Array:
 			title = "Choose a first pair, then trace 1 → 2 → 3"
 		elif n and S.speed(S.card(page,plan[0])).max()>2.:
 			title = "Above double speed   •   Slow the first pair"
+		if suggested:
+			help = "Start with %s on shaft 1 for the quickest threaded weave"%RATIO[suggested]
 		for i in range(1,4):
 			var box := tray(i)
 			var tint: Color = h.GOLD if holding==i or box.has_point(h.mouse) else h.MINT
 			h.panel(box.position.x,606,212,70,h.INK,tint,12)
+			if i==suggested:
+				h.draw_rect(Rect2(box.position.x+24,606,164,4),h.MINT)
 			var x := box.position.x
 			var r := float(S.TEETH[i-1])*.67
 			h.cog(Vector2(x+35,641),r,h.GOLD)
@@ -513,10 +542,14 @@ func overlay(h) -> Array:
 		var p := clutch(game)
 		if ready:
 			h.ring(p,44,h.GOLD)
-			h.panel(p.x-71,p.y-86,142,35,h.INK,h.GOLD,11)
-			h.label(p.x-71,p.y-62,"Clutch → 1",17,h.GOLD,true,142)
+			if holding!=4 or not seated:
+				h.panel(p.x-71,p.y-86,142,35,h.INK,h.GOLD,11)
+				h.label(p.x-71,p.y-62,"Clutch → 1",17,h.GOLD,true,142)
 		if holding in [1,2,3,4]:
-			map.arrow(h,p if holding==4 else tray(holding).get_center(),map.pointer)
+			if holding==4 and seated and ready:
+				lace_marks(h)
+			else:
+				map.arrow(h,p if holding==4 else tray(holding).get_center(),map.pointer)
 		if not rates.has(0.) and holding!=6:
 			title = "Load %.1f / %.1f N·m   •   %.0f shaft turns   •   %dk brass"%[load,best.x,S.turns(selected,rates),S.price(selected)/1000]
 			if fault: help = fault
@@ -524,14 +557,20 @@ func overlay(h) -> Array:
 			elif s.brass<S.price(selected): help = "Waiting for brass"
 			else:
 				var seconds := S.estimate(s,selected,rates,load)
-				help = "Drag the clutch to 1 to "+("queue" if current else "weave")
+				help = "Clutch → shaft 1 → reels 1–3"
 				if is_finite(seconds):
-					help += "   •   %.1f s if threaded"%S.threaded_time(s,selected,rates,load,seconds)
+					help += "   •   %.1f s threaded"%S.threaded_time(s,selected,rates,load,seconds)
 				else: help += "   •   Press 1 to carry this load"
+				if holding==4 and seated:
+					title = "Release on shaft 1 or continue through the reels"
+					help = "Trace 1 → 2 → 3 for 60% less tension after one wrap"
+					if threaded==3:
+						title = "Release on reel 3 to "+("queue" if current else "start")+" threaded"
+						help = "Release away from the reels and shaft 1 to cancel"
 	else:
 		if page>n+1:
 			title = S.TITLES[selected]+" queued   •   Automatic handoff"
-			help = "The shaft will engage the next set when the silk is wound"
+			help = "Thread set   •   Tension falls after its first wrap" if job.has("anchor") else "The shaft will engage the next set when the silk is wound"
 		else:
 			title = "Weaving the final silk"
 			help = "Finish Aurora to open the Silk fleet"
@@ -546,13 +585,17 @@ func overlay(h) -> Array:
 		else:
 			var wrap: float = (s.shafts[4]-current.start)*S.speed(current.parts).max()/TAU
 			h.panel(44,y,305,60,h.INK,h.EDGE,12)
-			h.label(44,y+25,"Thread after one wrap",15,h.WHITE,false,305)
+			var tip := "Thread set   •   −60% after one wrap" if current.has("anchor") else "Thread after one wrap"
+			h.label(44,y+25,tip,15,h.WHITE,false,305)
 			h.draw_rect(Rect2(69,y+40,255,5),h.EDGE)
 			h.draw_rect(Rect2(69,y+40,255*maxf(0.,wrap),5),h.MINT)
 	if current and current.has("keeper"):
 		h.ring(spool(game,current.keeper),22,h.GOLD)
 	elif S.can_balance(s) and holding in [0,7]:
 		balance_marks(h,s)
+		if not enabled and not holding:
+			title = "Drag the weight to a reel to ease the load"
+			help = "The weight halves that reel’s tension for the rest of this silk"
 	if current and N.required_shift(s,N.cam_load(s))!=N.Shift.NONE:
 		help = "Drive overloaded   •   "+N.ACTIONS[N.required_shift(s,N.cam_load(s))]
 	return [title,help]
@@ -589,7 +632,10 @@ func balance_marks(h,s):
 	var p: Vector2 = game.north.pointer
 	var target := spool_at(game,p) if holding==7 else -1
 	var tip := "Pull the weight to a reel"
-	var detail := "Faster reels save more torque"
+	var rates := S.speed(S.current(s).parts)
+	var detail := "Any reel saves the same torque"
+	if rates.max()!=rates.min():
+		detail = "Best saving   •   %.1f N·m"%S.relief(s,rates.find(rates.max()))
 	if holding==7:
 		if from.distance_to(p)>28: game.north.arrow(h,from,p,h.GOLD,false)
 		if target>=0:

@@ -86,6 +86,7 @@ func choices(s,n: int) -> Array:
 var laces := 0
 var weights := 0
 var flags := OS.get_cmdline_user_args()
+var draw := "--silk-draw" in flags
 var guided := "--silk-guide" in flags
 var cards := "--silk-cards" in flags
 var threading := guided or cards or "--silk-thread" in flags
@@ -95,8 +96,11 @@ var compare := queue or "--silk-gears" in flags
 func help_weave(t):
 	var m = t.map.mill
 	var s = t.game.state
-	if t.decision==1. and S.can_balance(s):
+	if (t.decision==1. or "--silk-weight" in flags) and S.can_balance(s):
 		var index := S.count(s)
+		if t.decision>1.:
+			t.wait_for_drive(t.decision)
+			if S.count(s)!=index: return
 		var job := S.current(s)
 		var rates := S.speed(job.parts)
 		var reel := rates.find(rates.max())
@@ -175,6 +179,44 @@ func help_weave(t):
 	for strand in m.strands: assert(strand.visible)
 	if not laces and "--check-threads" in flags: await t.capture("threaded")
 	laces += 1
+
+func draw_order(t,n: int):
+	var m = t.map.mill
+	var s = t.game.state
+	var price: float = s.brass
+	var parts: Array = s.shuttle.duplicate()
+	if n==0:
+		t.pull(m.clutch(t.game),m.spool(t.game,2))
+		assert(not s.silk and s.shuttle==parts)
+		t.click(m.clutch(t.game),true,false)
+		t.move_to(m.center(t.game,0))
+		t.move_to(m.eye(t.game,0))
+		t.click(Vector2.ZERO,false,false)
+		assert(not s.silk and s.shuttle==parts and s.brass==price)
+	t.click(m.clutch(t.game),true,false)
+	assert(m.holding==4 and not m.seated)
+	t.move_to(m.center(t.game,0))
+	assert(m.seated and m.threaded==0)
+	if n==0: await t.capture("through")
+	t.move_to(m.eye(t.game,0))
+	t.move_to(m.eye(t.game,2))
+	assert(m.threaded==3 and s.silk.size()==n)
+	if n==1: await t.capture("return")
+	t.click(m.eye(t.game,2),false,false)
+	var job: Dictionary = s.silk[n]
+	var rates := S.speed(parts)
+	assert(not job.laced and is_equal_approx(job.load,S.load_for(n,rates)))
+	assert(is_equal_approx((job.anchor-job.start)*rates.max(),TAU))
+	if not n:
+		var probe = s.simulation_copy()
+		var live: Dictionary = probe.silk[0]
+		probe.shafts[4] = live.anchor-.001
+		S.take_up(probe)
+		assert(not live.laced)
+		probe.shafts[4] = live.anchor
+		S.take_up(probe)
+		S.take_up(probe)
+		assert(live.laced and is_equal_approx(live.load,job.load*.4))
 
 func play(t):
 	var game = t.game
@@ -270,7 +312,8 @@ func play(t):
 		t.wait_for_drive(t.decision)
 		if n in [0,7,9,11]: await t.capture("drive%d"%n)
 		var price: float = s.brass
-		t.pull(m.clutch(game),m.center(game,0))
+		if draw: await draw_order(t,n)
+		else: t.pull(m.clutch(game),m.center(game,0))
 		assert(s.silk.size()==n+1,str([n,parts,s.shuttle,s.brass]))
 		assert(is_equal_approx(s.brass,price-S.price(n)))
 		if s.silk.size()-S.count(s)==2:
@@ -278,6 +321,7 @@ func play(t):
 			parallel += 1
 		t.wait_for_drive(.3)
 		if guided and n==7: await t.capture("wrapping")
+		if draw and n==0: await t.capture("anchoring")
 		print(S.TITLES[n]," ",parts," | ",s.silk[n].load," Nm | ",snappedf(t.crown+t.elapsed,.1))
 		check(t)
 		if n==5:
@@ -288,6 +332,7 @@ func play(t):
 				off.silk.clear()
 				off.restore(0.)
 				assert(off.silk.size()==6)
+				if draw: assert(is_equal_approx(off.silk[5].anchor,s.silk[5].anchor))
 			var copy = s.simulation_copy()
 			var idle = s.simulation_copy()
 			idle.couplings[4] = 0
@@ -296,6 +341,7 @@ func play(t):
 			off.advance_offline(300.)
 			for tick in 600: copy.advance(.5)
 			assert(S.count(off)==6 and S.count(copy)==6)
+			if draw: assert(off.silk[5].laced and copy.silk[5].laced)
 			assert(is_equal_approx(copy.shafts[4],off.shafts[4]) and is_equal_approx(copy.brass,off.brass))
 	for tick in 4000:
 		if S.count(s)==12: break
@@ -304,9 +350,20 @@ func play(t):
 		await help_weave(t)
 	assert(S.count(s)==12 and not S.engage(s))
 	assert(parallel>=6 if fast or queue else parallel==0)
-	assert(laces>=7 if fast or threading else laces==0)
+	if draw:
+		for i in 12:
+			var job: Dictionary = s.silk[i]
+			assert(job.laced and not job.has("anchor"))
+			var rates := S.speed(job.parts)
+			var saved: float = .2*S.DRAG[i]*rates.max() if job.has("keeper") else 0.
+			assert(is_equal_approx(job.load,.4*S.load_for(i,rates)-saved))
+		laces = 12
+		if "--silk-weight" in flags:
+			assert(weights==6 and t.elapsed-t.released<50.)
+			assert(t.gaps.all(func(gap): return gap[0]<50.))
+	assert(laces>=7 if fast or threading or draw else laces==0)
 	print("Threaded ",laces," | Weights ",weights)
-	if guided:
+	if guided and not draw:
 		assert(laces==12 and weights==0 and parallel==0)
 		assert(t.gaps.all(func(gap):return gap[0]<45.) and t.elapsed-t.released<45.)
 		assert(absf(t.elapsed-first-539.6)<6.)

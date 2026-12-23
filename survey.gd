@@ -229,8 +229,12 @@ func goal(s,site: int,route: int) -> Array:
 			work = "Pair a gold press with a teal table"
 			next = "Freight relays"
 		else: work = "Fit the freight relays"
+	if site==5 and s.Silk.can_balance(s):
+		return ["Drag the weight to the fastest reel","Halve its tension until handoff"]
 	if site==5 and s.Silk.can_lace(s):
 		return ["Drag through reels 1, 2 and 3","Release on 3 to take 60% off the current load"]
+	if site==5 and s.Silk.open(s) and s.Silk.editable(s) and not s.Silk.fault(s.silk.size(),s.Silk.speed(s.shuttle)):
+		return ["Clutch → shaft 1 → reels 1–3","Cut tension by 60% after one wrap"]
 	if site==6:
 		if not s.Air.automatic(s) and s.Air.auto_unlocked(s):
 			for dock in 3:

@@ -288,6 +288,10 @@ The following industrial replay options each include the preceding choices. Run 
 
 A separate replay follows the mint underline in the Threaded column, fits every pair by hand, runs single orders and takes four seconds to react to each threading prompt. It finishes in 9:00 with a longest input gap of 39.6 seconds. Run `godot --headless --script tests/focused_route.gd -- silk --explore --silk-guide` to check that route. The table assumes a full new order and threading at the first opportunity. The live prompt uses the remaining shaft angle at steady speed, so it reflects the cost of delaying the gesture and excludes the next order.
 
+The clutch can also carry thread through shaft 1 to all three reels. Release on reel 3 to commit a prepared order. Each order stores the Harbor angle for the first full turn of its fastest reel, measured from its own start. The motor stops integration at that angle, applies the threading relief once and lets the governor re-evaluate the transmission. An idle shaft cannot trigger it. Saving during a queued order preserves the angle.
+
+Use `--explore --silk-draw` to repeat the single-order, lowest-load comparison with this gesture. It takes 11:15 with a longest gap of 87.7 seconds. Adding `--silk-guide` follows the suggested starting pair and takes 8:27 with a longest gap of 47.3 seconds. Adding `--silk-queue` overlaps setup and weaving, taking 5:53 with 65.9 seconds between the final commitment and completion. Add `--silk-weight` to follow the keeper prompts with a four-second reaction time. All six weights seat, the longest interval falls to 40.6 seconds and the twelve silks take 5:41.
+
 The long gap with queueing alone spans both final orders. Threading gives the player a reason to return to each live set of reels. Card tracing saves setup time without changing shaft travel, brass, or torque.
 
 To record a 24 fps inspection of the seventh silk, use the six-silk checkpoint left by the industrial test. Use a separate save directory for testing.

@@ -2636,7 +2636,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			if windows: cam_stop = minf(cam_stop,Glass.limit(self))
 			if silk:
 				var fabric := Silk.current(self)
-				if fabric: cam_stop = minf(cam_stop,fabric.finish)
+				if fabric: cam_stop = minf(cam_stop,Silk.limit(fabric))
 			if fleet:
 				cam_stop = minf(cam_stop,minf(Air.limit(self),Skyway.limit(self)))
 				cam_stop = minf(cam_stop,minf(Rose.limit(self),Water.limit(self)))
@@ -2740,6 +2740,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				shafts[i] += angle/r*path.speeds[Train.DRUM]
 		if shafts[4]>=cam_stop-1e-8:
 			if index_cuts and not cam_orders: North.Index.service(self)
+			if silk and silk.back().finish>shafts[4]: Silk.take_up(self)
 			Rounds.finish(self)
 			North.Relay.dispatch(self)
 			if fleet: Water.finish(self)

@@ -111,7 +111,7 @@ static func time_left(s,job: Dictionary,load: float) -> float:
 	var fraction: float = (job.finish-s.shafts[4])/(job.finish-job.start)
 	return fraction*estimate(s,n,rates,load)
 
-static func engage(s) -> bool:
+static func engage(s,threaded := false) -> bool:
 	if not open(s) or not editable(s): return false
 	var n: int = s.silk.size()
 	var rates := speed(s.shuttle)
@@ -120,14 +120,26 @@ static func engage(s) -> bool:
 	if load>=N.forecast(s,1).x: return false
 	var start: float = s.shafts[4] if not n else maxf(s.shafts[4],s.silk.back().finish)
 	s.silk.append({"parts":s.shuttle.duplicate(),"start":start,"finish":start+turns(n,rates)*TAU,"laced":false,"load":load})
+	# Store the absolute angle on this job, including any wait in the queue.
+	if threaded: s.silk.back().anchor = start+TAU/rates.max()
 	s.brass -= price(n)
 	s.shuttle.fill(0)
 	N.govern(s)
 	return true
 
+static func limit(job: Dictionary) -> float:
+	return job.get("anchor",job.finish)
+
+static func take_up(s):
+	var job := current(s)
+	if not job.has("anchor") or s.shafts[4]<job.anchor-1e-8: return
+	job.erase("anchor")
+	job.laced = true
+	job.load *= .40
+
 static func can_lace(s) -> bool:
 	var job := current(s)
-	if not job or job.laced: return false
+	if not job or job.laced or job.has("anchor"): return false
 	# A full wrap on the fastest spool anchors the free end.
 	return (s.shafts[4]-job.start)*speed(job.parts).max()>=TAU
 
