@@ -29,6 +29,56 @@ const CUT := 108
 const REEL := 109
 var cloth := -1
 
+class PressTimes:
+	var state: Array
+	var gains := {}
+	func forecast(trial):
+		var baseline: float = trial.orchard_time()
+		if not is_finite(baseline): return
+		var n := O.count(trial)
+		for dest in range(n+1,trial.fleet.orchard.trees.size()):
+			if not O.waiting(trial,dest) or not O.paired(trial,dest,O.fruit(trial,n)): continue
+			var manual: float = trial.orchard_time(dest)
+			if is_finite(manual): gains[dest] = baseline-manual
+
+var comparison := []
+var gains := {}
+var request := -1
+var pending: PressTimes
+var refresh := 0.
+
+func finish_request():
+	if request<0: return
+	WorkerThreadPool.wait_for_task_completion(request)
+	request = -1
+	if pending.state==comparison: gains = pending.gains
+	pending = null
+
+func compare(s,dt: float):
+	if request>=0 and WorkerThreadPool.is_task_completed(request): finish_request()
+	var n := O.count(s)
+	if wide or not O.early(s) or not O.automatic(s,O.fruit(s,n)) or not s.couplings[4]:
+		comparison = []
+		gains = {}
+		return
+	var o: Dictionary = s.fleet.orchard
+	var current := [n,o.trees.slice(n),o.grafts.slice(n),o.auto,o.get("weights",{}).duplicate(),
+		o.get("polished",{}).duplicate(),s.drive,s.governor,s.Honey.gear(s),s.Honey.shifting(s),s.reserve>0.,s.queued_winds]
+	if current!=comparison:
+		comparison = current
+		gains = {}
+		refresh = 0.
+	refresh -= dt
+	if request>=0 or refresh>0.: return
+	refresh = .5
+	pending = PressTimes.new()
+	pending.state = current
+	request = WorkerThreadPool.add_task(pending.forecast.bind(s.simulation_copy()),false,"Orchard queue")
+
+func advantage(n: int,dest: int) -> float:
+	return gains.get(dest,NAN) if comparison and comparison[0]==n else NAN
+
+
 func reel(j: int) -> Rect2:
 	return Rect2(149+304*j,206,294,54)
 
@@ -550,7 +600,10 @@ func release(g,p: Vector2):
 		return
 	if k==CUT:
 		var dest := hit(g,p)
-		if not O.reserve(s,picked_at,dest): return
+		if not O.reserve(s,picked_at,dest):
+			if picked_at!=O.count(s) or O.progress(s)>=O.RIPEN:
+				warn("Polish closed at 60%   •   The press has already delivered" if picked_at==O.count(s) and O.picked(s,picked_at) else "Polish closed at 60%")
+			return
 		g.play_sound(g.LATCH,-7.,p.x)
 		g.save()
 		return
@@ -782,6 +835,17 @@ func overlay(h) -> Array:
 		for donor in range(n-6,n):
 			var tint: Color = colors[o.trees[donor]]
 			h.ring(point(g,donor),30,tint)
+	# Keep socket numbers readable along a long drag.
+	var hovered := hit(g,g.north.pointer) if held==CUT else -1
+	var show_polish := held<0 and planned>=0 and not guide
+	if early and reserved<0 and O.automatic(s,O.fruit(s,n)) and O.silk_hint(s).x>=0: show_polish = false
+	if early and (held==CUT or show_polish):
+		var start := point(g,n)
+		h.ring(start,31,h.MINT)
+		var end: Vector2 = g.north.pointer if held==CUT else point(g,planned)
+		if hovered>n and O.waiting(s,hovered) and O.paired(s,hovered,O.fruit(s,n)): end = point(g,hovered)
+		if start.distance_to(end)>70.:
+			g.north.arrow(h,start.move_toward(end,33.),end.move_toward(start,35.),h.MINT,false)
 	for id in range(row*6,row*6+6):
 		var p := point(g,id)
 		var tint: Color = h.GOLD if id==next and free else (h.MINT if id<next else h.FAINT)
@@ -811,6 +875,9 @@ func overlay(h) -> Array:
 		elif id==n:
 			var u := O.progress(s)
 			h.draw_arc(p,35,-PI/2,TAU*u-PI/2,48,h.GOLD,4,true)
+			if early:
+				var mark := Vector2.UP.rotated(TAU*O.RIPEN)
+				h.draw_line(p+mark*30.,p+mark*40.,h.MINT,4.,true)
 			if O.ready(s): h.ring(p,31,h.MINT)
 			text = "%d%%"%(u*100)
 		else:
@@ -834,11 +901,17 @@ func overlay(h) -> Array:
 			h.label(p.x-38,y+18,"−%d%% turns"%O.saving(s,id),14,ink,true,76)
 		elif early and (id==planned or held==CUT) and O.waiting(s,id) and O.paired(s,id,O.fruit(s,n)):
 			var tint_cut: Color = h.MINT if id==reserved else h.GOLD
+			var gain := advantage(n,id)
+			if is_finite(gain) and gain<-.05 and id!=reserved: tint_cut = colors[0]
 			h.ring(p,33,tint_cut)
+			if id==hovered: h.ring(p,37,h.WHITE)
 			h.draw_circle(p,14,h.INK)
 			h.label(p.x-14,p.y+6,str(id%6+1),16,tint_cut,true,28)
 			h.panel(p.x-38,p.y-78,76,28,h.INK,tint_cut,9)
-			h.label(p.x-38,p.y-58,"Set 50%" if id==reserved else "Polish",15,tint_cut,true,76)
+			var caption := "Polish"
+			if is_finite(gain): caption = "%+.1f s"%(-gain) if absf(gain)>=.05 else "Even"
+			if id==reserved: caption = "Set 50%"
+			h.label(p.x-38,p.y-58,caption,15,tint_cut,true,76)
 		elif id==planned and held<0:
 			h.ring(p,32,h.MINT)
 			h.panel(p.x-42,p.y-78,84,27,h.INK,h.MINT,9)
@@ -858,16 +931,18 @@ func overlay(h) -> Array:
 			if Geometry2D.get_closest_point_to_segment(label,a,b).distance_to(label)<40.: continue
 		h.panel(p.x-34,p.y+42,68,30,h.INK,tint,9)
 		h.label(p.x-34,p.y+63,text,15,tint,true,68)
-	var show_polish := held<0 and planned>=0 and not guide
-	if early and reserved<0 and O.automatic(s,O.fruit(s,n)) and O.silk_hint(s).x>=0: show_polish = false
 	if early and (held==CUT or show_polish):
-		var start := point(g,n)
-		h.ring(start,31,h.MINT)
-		var end: Vector2 = g.north.pointer if held==CUT else point(g,planned)
-		if start.distance_to(end)>70.:
-			g.north.arrow(h,start.move_toward(end,33.),end.move_toward(start,35.),h.MINT,false)
 		tip = "Drag the growing gear to %d before 60%%   •   Polish for 50%% fewer turns"%(planned%6+1) if planned>=0 else "Drag to a matching graft before 60%"
-		if held==CUT: tip = "Release on a gold ring   •   Repeat on a set ring to cancel"
+		var gain := advantage(n,planned)
+		if gain>=.05 and is_finite(gain):
+			tip = "Drag to %d before 60%%   •   Save %.1f s over Auto on this queue"%[planned%6+1,gain]
+		if held==CUT:
+			tip = "Release on a ring   •   Repeat on a set ring to cancel"
+			if gains and is_finite(gain): tip = "Release on a ring   •   Red adds time compared with Auto"
+			var delta := advantage(n,hovered)
+			if hovered==reserved and reserved>=0: tip = "Release to cancel the polish on %d"%(reserved%6+1)
+			elif is_finite(delta) and absf(delta)>=.05:
+				tip = "Polish %d   •   Queue finishes %.1f s %s than Auto"%[hovered%6+1,absf(delta),"earlier" if delta>0. else "later"]
 		elif reserved>=0: tip = "Opal set for %d   •   Delivers at 60%%   •   Repeat the drag to cancel"%(reserved%6+1)
 	if ripe:
 		var opal := tip_point(g,n)
@@ -992,7 +1067,9 @@ func overlay(h) -> Array:
 			elif reserved>=0: info = "Polish set   •   Opal moves to socket %d at 60%%"%(reserved%6+1)
 			elif early and planned>=0:
 				info = "Polish before 60% for half the turns"
-				if O.automatic(s,O.fruit(s,n)): info = "Auto → %d at 60%%   •   Drag early to polish instead"%(planned%6+1)
+				if O.automatic(s,O.fruit(s,n)):
+					info = "Auto → %d at 60%%   •   Drag early to polish instead"%(planned%6+1)
+					if is_finite(advantage(n,planned)): info = "Auto → %d at 60%%   •   Hold the growing gear to compare times"%(planned%6+1)
 			h.label(149,194,info,16,h.WHITE,true,598)
 	else:
 		h.label(1010,154,"%d planting slots"%O.capacity(s),16,h.MINT,true,200)

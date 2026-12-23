@@ -34,6 +34,8 @@ When the catalogue names a future opal destination, try dragging a different don
 
 Watch a matching tree start growing. Which press changed? Try to earn Auto for that colour in another row. With Auto on, compare waiting for the press with dragging the growing gear to a matching ring early. Can you spot which ring got the larger bonus? Would you take that extra step regularly?
 
+With Auto on and two matching sockets, hold the growing gear over each one. Which will finish the whole queue sooner? Can you explain why polishing a ring might slow the queue down? Let the press handle the next delivery. Did it feel safe to leave it alone?
+
 In Orchard row 7, try Twist on a citron and Wax on a fir. Swap the finishes and watch the preview. Which arrangement would you keep? When you enter Starloom, can you tell which yarn needs fewer turns and which needs less torque?
 
 ## Starloom in Northreach

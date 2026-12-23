@@ -232,6 +232,8 @@ Use **Prepare next chord** to program unused stops while the current chord finis
 
 Grow matches of the same colour in two different rows to unlock its Auto switch. When enabled, that press sends matching opals at 60%, preferring a climate match for extra load relief. These deliveries save 35% of turns. You can still polish by hand to get the full 50%. Polished rings have eight gems. Ordinary rings have four.
 
+With Auto on, the mint tick on the growing gear marks the 60% cutoff. Hold the gear before that tick to compare matching sockets. A negative time means the planted queue finishes sooner than Auto. A positive time means it takes longer. Hover over a socket to see the difference in words. Sending an opal farther ahead can leave the next tree without a match. Release away from the rings to leave Auto in charge.
+
 **Pair an opal with a graft.** After grafting a line, look for the gold numbers when the opal ripens. Drop it on a numbered tree to match its graft and save 35% of its turns. You can also match the climate on the same tree for 40% less load. The number of turns locks in when growth starts. Changing pollen later still affects torque and the colour of the next opal.
 
 **Balance the growing tree.** From row three, drag the opal back to a mature tree with an empty ring in the same row. This reduces the load for the rest of the current growth cycle. Drag over a ring to compare torque before releasing. Each jewel fits one ring, so check whether a waiting tree could use it more.

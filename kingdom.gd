@@ -1743,6 +1743,19 @@ const WATCH_HELIO := -8
 const WATCH_RIME := -9
 const WATCH_EMBER := -10
 const WATCH_LOCK := -11
+const WATCH_ORCHARD := -12
+
+# Compare the same planted queue through the last tree, including later
+# automatic deliveries that might compete for the chosen socket.
+func orchard_time(dest := -1) -> float:
+	if not couplings[4] or not Orchard.early(self): return INF
+	var trial = simulation_copy()
+	trial.fleet.orchard.erase("reserved")
+	if dest>=0 and not Orchard.reserve(trial,Orchard.count(trial),dest): return INF
+	var quote := StageQuote.new()
+	trial._integrate(28800.,WATCH_ORCHARD,quote)
+	return quote.seconds
+
 
 # Stop at the handoff even if the next gate is already queued.
 # Future cam trips, shifts and motor acceleration use the live solver.
@@ -2790,6 +2803,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			if not reached: (estimate as CraneQuote).sample(self)
 		if watch==WATCH_HELIO: reached = not Helio.active(self)
 		if watch==WATCH_PRISM: reached = not Prism.active(self)
+		if watch==WATCH_ORCHARD: reached = not Orchard.active(self)
 		if watch==WATCH_LOCK: reached = Locks.count(self)>estimate.parts
 		if watch==WATCH_DOCK: reached = Air.total(self)>estimate.parts
 		if watch==WATCH_CHORD: reached = Organ.count(self)>estimate.parts or not Organ.active(self)

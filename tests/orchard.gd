@@ -268,6 +268,9 @@ func play(t):
 	var holds := {}
 	var yarn := "--orchard-yarn" in OS.get_cmdline_user_args()
 	var finishes := 0
+	var inspected := {}
+	var selective := "--selective" in OS.get_cmdline_user_args()
+	var compared := {}
 	var presses := "--presses" in OS.get_cmdline_user_args()
 	var hand_cut := "--hand-cut" in OS.get_cmdline_user_args()
 	var enabled := {}
@@ -303,6 +306,32 @@ func play(t):
 			if paired and blooms==1: await t.capture("bloom-active")
 		if n<6: first_max = maxf(first_max,t.elapsed-t.released)
 		if guided:
+			if selective and not compared.has(n) and t.elapsed-t.released>=12. and O.early(s) and O.automatic(s,O.fruit(s,n)) and not orders.has(n):
+				b.finish_request()
+				b.compare(s,.5)
+				b.finish_request()
+				var target := O.planned_pair(s)
+				var gain: float = b.advantage(n,target)
+				print("Queue ",n," | savings ",b.gains)
+				assert(is_finite(gain))
+				compared[n] = gain
+				for dest in [-1]+b.gains.keys():
+					var trial = s.simulation_copy()
+					var seconds: float = trial.orchard_time()
+					if dest>=0:
+						assert(O.reserve(trial,n,dest))
+						seconds -= b.advantage(n,dest)
+					trial.advance_offline(seconds-.05)
+					assert(O.active(trial))
+					trial.advance(.1)
+					assert(not O.active(trial))
+				if compared.size()==1 or n>=67: await t.capture("compare%d"%n)
+			if "--inspect-pauses" in OS.get_cmdline_user_args():
+				var idle: int = int((t.elapsed-t.released)/10.)
+				if idle>0 and not inspected.has(Vector2i(n,idle)):
+					inspected[Vector2i(n,idle)] = true
+					print("Idle ",n," +",idle*10," | progress ",snappedf(O.progress(s),.01)," | early ",O.early(s)," | planned ",O.planned_pair(s)," | ripe ",O.ripe(s)," | graft ",O.graft_hint(s)," | picked ",O.picked(s,n))
+					if n>=67: await t.capture("pause%d-%d"%[n,idle])
 			var length := O.guide(s)
 			var gesture := Vector2i(O.donor(s),n) if singles else O.graft_hint(s)
 			if presses and O.active(s) and O.picked(s,n) and not delivered.has(n):
@@ -380,7 +409,7 @@ func play(t):
 					assert(O.prepare(copy,index,1-hint.x,hint.y) and O.dyes(copy,index)[1-hint.x]<0)
 					continuity(s)
 					await t.capture("both-yarns")
-			elif presses and gesture.x<0 and not length and O.early(s) and not orders.has(n) and (hand_cut or not O.automatic(s,O.fruit(s,n))):
+			elif presses and gesture.x<0 and not length and O.early(s) and not orders.has(n) and (hand_cut or compared.get(n,0.)>=2. or not O.automatic(s,O.fruit(s,n))):
 				var dest := O.planned_pair(s)
 				var a: Vector2 = b.point(g,n)
 				var z: Vector2 = b.point(g,dest)
@@ -399,7 +428,19 @@ func play(t):
 					assert(not copy.fleet.orchard.has("reserved"))
 					t.pull(a,z)
 					assert(not o.has("reserved"))
-				t.pull(a,z)
+				if selective and n==67:
+					t.click(a,true,false)
+					assert(b.held==b.CUT)
+					t.move_to(b.point(g,69))
+					b.finish_request()
+					b.compare(s,.5)
+					b.finish_request()
+					assert(b.advantage(n,69)<-9. and b.advantage(n,dest)>4.)
+					await t.capture("later")
+					t.move_to(z)
+					await t.capture("earlier")
+					t.click(z,false)
+				else: t.pull(a,z)
 				assert(o.reserved==dest and not O.picked(s,n) and s.Honey.travel(s)==phase)
 				assert(is_equal_approx(O.trip(s),lerpf(s.fleet.hive.start,s.fleet.hive.stop,.6)))
 				for donor in range(O.donor_start(n),n):
@@ -632,6 +673,10 @@ func play(t):
 				assert(not o.has("reserved") and not o.has("delivery") and not o.has("passed"))
 				if yarn:
 					print("Prepared yarn ",finishes," | ",o.silk," | ",t.elapsed-start)
+					if selective:
+						assert(compared.size()==16 and auto_sent.size()==8 and orders.size()==25)
+						assert(absf(t.elapsed-start-1446.)<2. and t.gaps.all(func(gap): return gap[0]<=29.))
+						print("PASS: Selective polish ",compared.size()," comparisons")
 					assert(finishes==12 and not O.prepare(s,5,0,70))
 					assert(t.gaps.all(func(gap): return gap[0]<=45.) and t.elapsed-t.released<=45.)
 					for i in 6:

@@ -1612,6 +1612,7 @@ func tick(game, delta: float):
 	if opal.inside:
 		if opal.focus!=game.state.Orchard.row(game.state): view_opal(game,opal.wide)
 	opal.listen(game)
+	if opal.inside: opal.compare(game.state,delta)
 	if foundry.inside:
 		foundry.compare(game.state,delta)
 		if foundry.focus!=foundry.row(game.state): view_ember(game,foundry.wide)
