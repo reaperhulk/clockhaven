@@ -15,6 +15,7 @@ const PAINT := [Color("18747c"),Color("a3442c"),Color("434780")]
 const HEIGHT := [.28,.76,1.83,2.44,3.53,4.41]
 const LINK := Rect2(814,360,391,46)
 const RIG := Rect2(1003,128,202,43)
+const PREPARE := Rect2(814,204,392,63)
 const BRAKE := Rect2(814,522,392,46)
 var root: Node3D
 var line := []
@@ -516,7 +517,7 @@ func overlay(h) -> Array:
 	var n := R.count(s)
 	var title := "Rimeworks   •   %d / 60 lifts"%n
 	if side:
-		if n==R.TOTAL: g.north.ridge_link(h,"Emberfall   [E]","Fit gear pairs to power the furnaces")
+		if s.Ember.visitable(s): g.north.ridge_link(h,"Emberfall   [E]","Fit gear pairs to power the furnaces")
 		return [title,"V or tap to return to the crane"]
 	if n<R.TOTAL:
 		title = "%d / 60 lifts   •   +%s brass / turn per lift"%[n,h.amount(s.North.trade_gain(s,.12))]
@@ -611,7 +612,15 @@ func overlay(h) -> Array:
 		desc = "Pier %d   •   %s   •   %.1fM brass"%[chosen+1,R.LEVELS[level],R.cost(chosen,level)/1000000.]
 	elif n==60: desc = "All twelve lanterns lit"
 	h.label(814,193,desc,18,h.WHITE)
+	var staging: bool = n<R.TOTAL and s.Ember.visitable(s)
+	if staging:
+		h.panel(814,204,392,63,h.PANEL,h.GOLD,12)
+		h.label(814,230,"Emberfall   [E]",19,h.GOLD,true,392)
+		var detail := "Fit five gear pairs while the crane works"
+		if s.Ember.booked(s): detail = "First street   •   %d / 5 pairs fitted"%s.fleet.ember.parts.size()
+		h.label(814,253,detail,16,h.WHITE,false,392)
 	for k in 2:
+		if staging: break
 		var value: String = ["2/7   •   Counterclockwise, stronger","−2/5   •   Clockwise, faster"][k]
 		if chosen>=0:
 			var job := R.route(s,chosen,k)
@@ -662,6 +671,8 @@ func overlay(h) -> Array:
 		if chosen>=0: hint = "Tap pier %d again to plan its lantern"%(chosen+1)
 		if destination>=0: hint = "Tap pier %d to clear the plan"%(destination+1)
 		h.label(814,552,hint,17,h.FAINT)
+	if staging and not assist and not lighting and s.Ember.preparing(s):
+		help = "E to fit the first Emberfall street   •   The crane keeps working"
 	if n==60:
 		h.panel(814,521,392,48,h.PANEL,h.GOLD,11)
 		h.label(814,552,"Emberfall   [E]",18,h.GOLD,true,392)

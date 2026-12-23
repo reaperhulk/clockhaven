@@ -42,6 +42,7 @@ var heat := []
 var ghosts := []
 var pair := -1
 var draft := -1
+const SWAP := 300
 
 # Preview both wheels on the very shafts they will occupy. Keep them
 # outside the installed train and reuse the five wheel meshes.
@@ -101,13 +102,13 @@ func finish_request():
 
 func compare(s,dt: float):
 	if request>=0 and WorkerThreadPool.is_task_completed(request): finish_request()
-	if wide or not E.fits(s) or s.brass<E.COST or installed!=s.fleet.ember.parts:
+	if wide or picks.size()!=5 or not E.fits(s) or s.brass<E.COST or installed!=s.fleet.ember.parts:
 		key = []
 		quotes = []
 		return
 	var f: Dictionary = s.fleet.ember
 	var current := [f.done,installed,f.cold,f.get("steam",{}).duplicate(),E.automatic(s),
-		s.drive,s.governor,s.couplings[4],s.Honey.gear(s),s.Honey.shifting(s),s.reserve>0.,s.queued_winds]
+		s.drive,s.governor,s.couplings[4],s.Honey.gear(s),s.Honey.shifting(s),s.reserve>0.,s.queued_winds,s.Rime.count(s),s.fleet.rime.jobs.duplicate(true)]
 	if current!=key:
 		key = current
 		quotes = []
@@ -287,7 +288,9 @@ func rebuild(map,s):
 	while common<mini(visible_count,shops.size()) and installed[common]==f.parts[common]: common += 1
 	while shops.size()>common:
 		var old: Dictionary = shops.pop_back()
-		for key in ["a","b","ram","tower"]: old[key].queue_free()
+		for key in ["a","b","ram","tower"]:
+			old[key].hide()
+			old[key].queue_free()
 	for i in range(common,visible_count): shops.append(casting(map,i,f.parts[i]))
 	# Once installed, the Orchard overview owns visibility while it
 	# groups these towers. Never reshow individual meshes on each tick.
@@ -330,7 +333,7 @@ func mould_heat(s):
 		heat[j].position = kiln(id)+U*(.073+height*.5)
 
 func sync(map,s):
-	if not E.open(s):
+	if not E.open(s) and not (inside and s.fleet.has("ember")) and not E.booked(s):
 		if root: root.hide()
 		return
 	E.init(s)
@@ -361,6 +364,7 @@ func sync(map,s):
 		unit.phase = phi
 		unit.ram.position.z = unit.at.z+THROW*cos(phi)
 		if n>f.done: continue
+		if n==f.done: unit.tower.visible = E.active(s)
 		var u := 1. if n<f.done else E.progress(s)
 		unit.tower.scale.y = .002+.998*smoothstep(0.,1.,u)
 
@@ -375,19 +379,21 @@ func target(game,n: int) -> Vector2:
 func hearth(game,n: int) -> Vector2:
 	return game.screen_point(root.global_position+kiln(n)+U*1.05)
 
+var entrance: Rect2
+
 func press(game,p: Vector2) -> bool:
 	held = -1
 	var s = game.state
 	if not inside:
-		var entrance: Rect2 = game.north.RIDGE_LINK if game.north.ridge.side else LINK
-		if game.north.ridge.inside and E.open(s) and entrance.has_point(p):
+		entrance = game.north.RIDGE_LINK if game.north.ridge.side else (LINK if E.open(s) else game.north.ridge.PREPARE)
+		if game.north.ridge.inside and E.visitable(s) and entrance.has_point(p):
 			held = 50
 			return true
 		return false
 	if wide:
 		held = 51
 		return true
-	if E.count(s)<E.TOTAL and VALVE.has_point(p):
+	if E.open(s) and E.count(s)<E.TOTAL and VALVE.has_point(p):
 		held = 21
 		return true
 	for k in 5:
@@ -403,7 +409,17 @@ func press(game,p: Vector2) -> bool:
 		held = 200+E.count(s)
 	elif E.ready(s) and target(game,E.count(s)).distance_to(p)<43:
 		held = 100+E.count(s)
+	elif held<0:
+		var from := loose_at(game,p)
+		if from>=0: held = SWAP+from
 	return true
+
+func loose_at(game,p: Vector2) -> int:
+	var s = game.state
+	if E.adjustable(s):
+		for j in range(E.first_loose(s),s.fleet.ember.parts.size()):
+			if target(game,j).distance_to(p)<43: return j
+	return -1
 
 func outlet_open(s) -> bool:
 	if not E.pressure(s): return false
@@ -426,8 +442,7 @@ func release(game,p: Vector2):
 	held = -1
 	if pair>=0: show_pair(game.north,game.state)
 	if k==50:
-		var entrance: Rect2 = game.north.RIDGE_LINK if game.north.ridge.side else LINK
-		if entrance.has_point(p): game.north.view_ember(game)
+		if E.visitable(game.state) and entrance.has_point(p): game.north.view_ember(game)
 		return
 	if k==51:
 		game.north.view_ember(game)
@@ -435,7 +450,15 @@ func release(game,p: Vector2):
 	if k<0 or not inside: return
 	var s = game.state
 	var f: Dictionary = s.fleet.ember
-	if k>=200:
+	if k>=SWAP:
+		var to := loose_at(game,p)
+		if not E.swap_pairs(s,k-SWAP,to):
+			if to>=0 and to!=k-SWAP: warn("Swap cancelled   •   Keep every machine in range")
+			return
+		# Install and phase the new train before the next shaft stroke.
+		sync(game.north,s)
+		notice = ""
+	elif k>=200:
 		var to := receiver(game,p)
 		var boost := E.top_up(s,to)
 		if not E.divert(s,k-200,to): return
@@ -517,6 +540,31 @@ func steam_guide(h,n: int) -> String:
 	if s.fleet.ember.parts.size()==n+1: return "Drag Steam back to the gold crank to cut its load by 42%"
 	return "Drag Steam to a gold crank   •   Assist now or store for a queued casting"
 
+func compare_swap(h) -> Array:
+	var g = h.game
+	var s = g.state
+	var a := held-SWAP
+	if not E.adjustable(s) or a<E.first_loose(s):
+		return ["Casting started","The active pair is locked   •   Release to cancel"]
+	var p: Vector2 = g.north.pointer
+	var b := loose_at(g,p)
+	var current := E.envelope(s,s.fleet.ember.parts)
+	var actual := "Waiting pairs   •   %.1f inlet turns   •   %.1f N·m peak"%[current.x,current.y]
+	var available := false
+	h.ring(target(g,a),41,h.GOLD)
+	for j in range(E.first_loose(s),s.fleet.ember.parts.size()):
+		if E.exchange(s,a,j):
+			h.ring(target(g,j),40,h.MINT)
+			available = true
+	if p.distance_to(target(g,a))>12: g.north.arrow(h,target(g,a),p,h.GOLD)
+	if not available: return [actual,"No legal swap for this pair   •   Try another"]
+	if b<0 or a==b: return [actual,"Drag to a teal pair to compare   •   Release away to cancel"]
+	var order := E.exchange(s,a,b)
+	if not order: return [actual,"Outside the speed range   •   Choose a teal pair"]
+	var after := E.envelope(s,order)
+	return ["%.1f → %.1f inlet turns   •   %.1f → %.1f N·m peak"%[current.x,after.x,current.y,after.y],
+		"Release to swap pairs %d and %d   •   Waiting machines only"%[a%5+1,b%5+1]]
+
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -526,6 +574,8 @@ func overlay(h) -> Array:
 	var next: int = f.parts.size()
 	var title := "Emberfall   •   Street %d / 12   •   %d furnaces"%[i+1,n]
 	if wide: return [title,"V or tap to return to the gear train"]
+	if n<E.TOTAL:
+		title = "Street %d / 12   •   +%s brass / turn per furnace"%[i+1,h.amount(s.North.trade_gain(s,.22))]
 	var tip := "Drag a gear pair to the gold socket   •   Each pair fits once per street"
 	var free := E.fits(s)
 	var can := E.ready(s)
@@ -553,7 +603,7 @@ func overlay(h) -> Array:
 				h.label(p.x-23,p.y+6,str(j+1),18,tint,true,46)
 			var label: String = E.MARK[E.kind(id)]
 			if id<next:
-				label = "%d%%"%(100*E.progress(s)) if id==n else "Queued"
+				label = "Fitted" if not E.open(s) else ("%d%%"%(100*E.progress(s)) if id==n else "Queued")
 			if f.get("steam",{}).has(id):
 				h.ring(p,32,h.MINT)
 				if id>n: label = "Charged"
@@ -563,7 +613,10 @@ func overlay(h) -> Array:
 	if held>=100 and n==held-100: g.north.arrow(h,target(g,n),g.north.pointer,h.MINT)
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(812,155,"Emberfall",26,h.WHITE,true)
-	if n<E.TOTAL:
+	var staging := not E.open(s)
+	if staging:
+		h.label(986,155,"%d / 60 lifts landed"%s.Rime.count(s),17,h.MINT,true,222)
+	elif n<E.TOTAL:
 		var learned := E.trained(s)
 		var ink: Color = h.MINT if E.automatic(s) else (h.GOLD if learned==E.TRAINING else h.FAINT)
 		var text := "Quench   %d / %d"%[learned,E.TRAINING] if learned<E.TRAINING else ("Auto quench   On" if E.automatic(s) else "Auto quench   Off")
@@ -572,12 +625,25 @@ func overlay(h) -> Array:
 	var quoted: bool = free and quotes.size()==5 and key and key[0]==n and key[1]==f.parts and key[2]==cold and key[3]==f.get("steam",{}) and key[4]==E.automatic(s)
 	var info := "All twelve streets restored" if n==60 else "Casting   •   %d / %d slots in use"%[next-n,E.capacity(s)]
 	var caption := "Machine           Gears              Output           State"
+	var proposed := E.exchange(s,held-SWAP,loose_at(g,g.north.pointer)) if held>=SWAP else []
 	if free:
 		var m := E.kind(next)
 		info = "%s   •   %.2f–%.2f × inlet speed"%[E.MARK[m],E.LOW[m],E.HIGH[m]]
 		caption = "Teeth             Output        Start load / limit      Finish"
 	elif n<60: tip = "Waiting for a socket   •   V for district view"
 	else: tip = "All sixty furnaces lit   •   V for district view"
+	if staging:
+		title = "First street   •   %d / 5 pairs fitted"%next
+		tip = "Drag a teal pair to gold   •   Casting starts after lift 60"
+		if not E.preparing(s):
+			info = "Waiting for the remaining lifts"
+			tip = "Press N to rebook the remaining lifts in Rimeworks"
+		elif not free:
+			info = "Waiting for the crane"
+			tip = "The gears are turning   •   The crane releases the press at 60 lifts"
+	if proposed:
+		info = "Swap preview   •   Output speed"
+		caption = "Machine           New pair            Now           After"
 	h.label(812,192,info,19,h.GOLD,true)
 	h.label(812,226,caption,16,h.FAINT)
 	for k in 5:
@@ -586,16 +652,22 @@ func overlay(h) -> Array:
 		if not free:
 			var id := i*5+k
 			var tint: Color = h.MINT if id<n else (h.GOLD if id==n else h.FAINT)
+			if proposed and proposed[id]!=f.parts[id]: tint = h.MINT
 			h.panel(812,y,394,45,h.PANEL,h.GOLD if id==n else h.EDGE,10)
 			h.label(824,y+28,E.MARK[E.kind(id)],16,tint,true)
 			if id<next:
-				var a: int = E.TEETH[f.parts[id]]
+				var a: int = E.TEETH[proposed[id] if proposed else f.parts[id]]
 				h.label(930,y+28,"%d → %d"%[a,60-a],16,tint)
 				h.label(1038,y+28,"%.2f×"%(E.relative(f.parts,id)*E.gain(f.parts[id])),16,tint)
 				var status := "Running" if id<n else ("%d%%"%(E.progress(s)*100) if id==n else "Queued")
+				if staging: status = "Fitted"
 				if id>n and f.get("steam",{}).has(id):
 					status = "Charged"
 					tint = h.MINT
+				if proposed:
+					var output := E.relative(proposed,id)*E.gain(proposed[id])
+					status = "%.2f×"%output
+					if not is_equal_approx(output,E.relative(f.parts,id)*E.gain(f.parts[id])): tint = h.MINT
 				h.label(1121,y+28,status,16,tint)
 			else: h.label(930,y+28,"Open when slot clears",16,h.FAINT)
 			continue
@@ -619,17 +691,20 @@ func overlay(h) -> Array:
 			h.label(990,y+28,desc,15,color,false,212)
 		else: h.label(961,y+28,"In use",16,color)
 	var booking := "V to see the entire district" if n==60 else "1.5M per pair   •   %d / %d booked"%[next-n,E.capacity(s)]
+	if proposed: booking = "Speed relative to inlet   •   No brass cost"
+	elif staging and not free: booking = "Casting starts after all 60 lifts land"
+	elif f.has("rack") and not free: booking = "Five slots for this street   •   Two on street 2"
 	if free:
-		booking = "1.5M brass   •   Finish includes queued casts"
+		booking = "1.5M brass   •   Finish includes remaining lifts" if staging else "1.5M brass   •   Finish includes queued casts"
 		if held in range(5) and picks[held]>0:
 			var paths: int = picks[held]
 			booking = "%d viable route%s   •   Release away to cancel"%[paths,"s" if paths!=1 else ""]
 			if next%5==4: booking = "Street complete at 1×   •   Release away to cancel"
 	if held not in range(5):
-		if E.preheated(s,n): booking = "Preheated   •   Casts 1 and 2 take 18% fewer turns"
+		if not proposed and E.preheated(s,n): booking = "Preheated   •   Casts 1 and 2 take 18% fewer turns"
 		elif n%5==4 and E.preheated(s,n+1): booking = "Next street preheated   •   Two warm moulds"
 	h.label(813,521,booking,16,FIRE if f.has("preheat") and held not in range(5) else h.FAINT)
-	if next-n>1:
+	if next-n>1 or (staging and next>0):
 		h.panel(814,532,392,42,h.PANEL,h.EDGE,10)
 		var charged: bool = f.get("steam",{}).has(next-1)
 		h.label(814,559,"Refund last pair and vent steam" if charged else "Refund last pair",17,h.WHITE,false,392)
@@ -646,6 +721,10 @@ func overlay(h) -> Array:
 		var ink: Color = h.GOLD if on else h.WHITE
 		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,ink if on else h.EDGE,11)
 		h.label(box.position.x,box.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,box.size.x)
+	if held>=SWAP: return compare_swap(h)
+	if E.adjustable(s) and held<0:
+		tip = "Drag between waiting gears to compare turns and torque"
+		if staging: tip = "Swap gears before the last lift   •   Drag between pairs"
 	if can and held not in range(5): tip = "Drag the teal crank to the hot furnace to quench it"
 	if n>=5 and cold and E.progress(s)<.6 and held<0:
 		var source := hearth(g,n)

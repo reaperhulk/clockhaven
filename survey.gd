@@ -74,7 +74,7 @@ func access(s) -> Array:
 		s.Rose.open(s),s.Water.open(s),s.Honey.open(s),s.Honey.count(s)==18,
 		s.Stars.open(s),s.Ice.open(s),s.Wind.open(s),s.Organ.open(s),
 		s.Delta.open(s),s.Prism.open(s),s.Helio.open(s),s.Rime.open(s),
-		s.Ember.open(s),s.Orchard.open(s),s.Weave.open(s),s.Dial.open(s),
+		s.Ember.visitable(s),s.Orchard.open(s),s.Weave.open(s),s.Dial.open(s),
 		s.Rain.open(s),s.Ballast.open(s),s.Cross.open(s),s.Optics.open(s),
 		s.Sync.open(s),s.Peal.open(s),s.Etch.open(s),s.Road.open(s),s.Weir.open(s),
 		s.Hours.open(s),s.Chorus.open(s),s.Rail.open(s),s.Rail.count(s)==s.Rail.SIZE,
@@ -290,7 +290,7 @@ func goal(s,site: int,route: int) -> Array:
 			if s.Delta.gates(s): return ["Watch the gate on the inlet shaft","It diverts at 15% and drains at 55%"]
 			return ["At 15% drag a teal hub to gold","Finish three drained sites to earn auto gates"]
 		if s.Delta.salvage(s)>0: return ["Drag the gold hub to the full ring","Recover 20% and finish at half flow"]
-	if site==20 and s.Ember.open(s) and s.Ember.count(s)<s.Ember.TOTAL: return s.Ember.advice(s)
+	if site==20 and s.Ember.visitable(s) and s.Ember.count(s)<s.Ember.TOTAL: return s.Ember.advice(s)
 	if site==19 and s.Rime.open(s) and s.Rime.count(s)<s.Rime.TOTAL: return s.Rime.advice(s)
 	if site==18 and s.Helio.open(s) and s.Helio.count(s)<s.Helio.TOTAL: return s.Helio.advice(s)
 	if site==17 and s.Prism.open(s) and s.Prism.count(s)<s.Prism.TOTAL:

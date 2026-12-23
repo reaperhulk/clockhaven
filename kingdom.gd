@@ -1760,7 +1760,7 @@ func pressure_time(step: int) -> float:
 class FurnaceQuote extends StageQuote:
 	var drive := Vector3.ZERO
 	func sample(s):
-		if drive==Vector3.ZERO and s.fleet.ember.parts.size()==Ember.count(s)+1:
+		if drive==Vector3.ZERO and Ember.active(s) and s.fleet.ember.parts.size()==Ember.count(s)+1:
 			drive = Honey.forecast(s,Honey.gear(s))
 
 # Follow queued casts and valve trips without assuming any manual steam.
@@ -2783,7 +2783,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		# Another lift can change cam or finish on the same stroke.
 		var reached := watch==WATCH_NORTH and north_site<0
 		if watch==WATCH_EMBER:
-			reached = not Ember.active(self)
+			reached = not Ember.booked(self)
 			if not reached: (estimate as FurnaceQuote).sample(self)
 		if watch==WATCH_RIME:
 			reached = not Rime.active(self)

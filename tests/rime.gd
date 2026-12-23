@@ -1,4 +1,5 @@
 extends RefCounted
+const E = preload("res://ember.gd")
 const R = preload("res://rime.gd")
 var gauge = preload("res://tests/delta.gd").new()
 
@@ -178,6 +179,135 @@ func follow(t,b,s) -> Vector2i:
 	predictions += 2
 	return Vector2i(b.site,int(b.quotes[1].seconds<b.quotes[0].seconds))
 
+var foundry = preload("res://tests/ember.gd").new()
+
+func swap_test(t,s,forge):
+	var g = t.game
+	var f: Dictionary = s.fleet.ember
+	var old := f.duplicate(true)
+	var cash: float = s.brass
+	var from: Vector2 = forge.target(g,0)
+	var dst: Vector2 = forge.target(g,4)
+	var peak := E.envelope(s,f.parts)
+	t.pull(from,forge.target(g,1))
+	assert(old==f)
+	t.pull(from,Vector2(45,170))
+	assert(old==f and s.brass==cash)
+	t.click(from,true,false)
+	assert(forge.held==forge.SWAP)
+	t.move_to(dst)
+	await t.capture("exchange")
+	assert(f==old)
+	t.click(dst,false,false)
+	assert(f.parts==[2,3,0,4,1] and s.brass==cash)
+	var after := E.envelope(s,f.parts)
+	assert(after.x<peak.x and after.y>peak.y)
+	foundry.motion(t,.25)
+	foundry.check(t)
+	assert(not forge.shops[0].tower.visible)
+	var locked = s.simulation_copy()
+	locked.couplings[4] = 0
+	var at := R.angles(locked)
+	locked.advance_offline(300.)
+	assert(at==R.angles(locked) and E.preparing(locked) and not E.active(locked))
+	foundry.check_save(s)
+	var trial = s.simulation_copy()
+	var orders := []
+	foundry.paths(0,[],orders)
+	assert(orders.size()==48)
+	for order in orders:
+		trial.fleet.ember.parts = order
+		for a in 5:
+			for b in a:
+				var result: Array = order.duplicate()
+				result[a] = order[b]
+				result[b] = order[a]
+				assert((result in orders)==(E.exchange(trial,a,b)==result))
+	# Repeat across later streets, locking the active first socket.
+	trial.fleet.rime.order.resize(60)
+	var tested := 480
+	var prefix: Array = orders[0].duplicate()
+	for street in range(1,12):
+		orders = []
+		foundry.paths(street,[],orders)
+		trial.fleet.ember.done = street*5
+		for order in orders:
+			trial.fleet.ember.parts = prefix+order
+			for a in 5:
+				for b in a:
+					var result: Array = order.duplicate()
+					result[a] = order[b]
+					result[b] = order[a]
+					var actual := E.exchange(trial,street*5+a,street*5+b)
+					assert((not actual.is_empty())==(b>0 and result in orders))
+					if actual: assert(actual==prefix+result)
+					tested += 1
+		prefix.append_array(orders[0])
+	print("PASS: Gear exchanges ",tested,"   •   ",peak," to ",after)
+
+func stage(t,b,s):
+	var g = t.game
+	var forge = t.map.foundry
+	if not forge.inside:
+		assert(not E.open(s) and E.visitable(s))
+		await t.capture("early-access")
+		t.visit(b.PREPARE.get_center())
+		assert(forge.inside and E.preparing(s))
+	var f: Dictionary = s.fleet.ember
+	var id: int = f.parts.size()
+	foundry.check(t)
+	assert(not E.active(s) and E.progress(s)==0. and not E.ready(s))
+	if id==5: return
+	var k: int = [1,3,0,4,2][id]
+	var cash: float = s.brass
+	var load := R.load_at(s)
+	var angle := R.angles(s)
+	var cycle := R.progress(s)
+	var h: Dictionary = s.fleet.hive
+	var stop: float = h.stop
+	var src: Vector2 = forge.card(k).get_center()
+	var dst: Vector2 = forge.target(g,id)
+	forge.finish_request()
+	forge.compare(s,0.)
+	forge.finish_request()
+	if id==0:
+		assert(not E.fit(s,4))
+		var q = forge.quotes[k]
+		assert(is_finite(q.seconds) and q.drive.y>0.)
+		var trial = s.simulation_copy()
+		assert(E.fit(trial,k))
+		trial.advance_offline(q.seconds-.08)
+		assert(E.active(trial) and E.count(trial)==0)
+		trial.advance(.16)
+		assert(E.count(trial)==1)
+		await t.capture("first-street")
+	if id==2:
+		t.click(src,true,false)
+		t.move_to(dst)
+		await t.capture("early-preview")
+		t.click(dst,false,false)
+	else: t.pull(src,dst)
+	if id==0:
+		t.pull(forge.UNDO.get_center(),forge.UNDO.get_center())
+		assert(s.brass==cash and not E.booked(s))
+		t.pull(src,dst)
+		var trial = s.simulation_copy()
+		assert(R.refund(trial) and not E.preparing(trial))
+		assert(E.visitable(trial) and not E.fit(trial,3))
+		trial.advance_offline(600.)
+		assert(not E.active(trial) and E.count(trial)==0)
+		assert(E.refund(trial) and not E.booked(trial))
+	assert(f.parts.size()==id+1 and is_equal_approx(s.brass,cash-E.COST))
+	assert(h.stop==stop and R.progress(s)==cycle and R.angles(s)==angle and R.load_at(s)==load)
+	assert(not E.active(s))
+	foundry.motion(t,.25)
+	foundry.check(t)
+	if id==4:
+		assert(not E.fits(s) and not E.fit(s,0))
+		foundry.check_save(s)
+		await t.capture("staged")
+		await swap_test(t,s,forge)
+
 func play(t):
 	var start: float = t.elapsed
 	var g = t.game
@@ -194,6 +324,7 @@ func play(t):
 	clearances(b)
 	var r: Dictionary = s.fleet.rime
 	await t.capture("rime")
+	var stage_early := "--stage" in OS.get_cmdline_user_args()
 	var guided := "--lanterns" in OS.get_cmdline_user_args()
 	if guided:
 		var remote: Vector2 = b.point(g,2)
@@ -275,6 +406,7 @@ func play(t):
 				check_save(s)
 				await t.capture("lit-winch")
 			heated += 1
+		if stage_early and E.preparing(s): await stage(t,b,s)
 		var booked: int = R.count(s)+r.jobs.size()
 		if booked<60 and r.jobs.size()<(R.capacity(s) if fast else 1):
 			t.wait_for_drive(t.decision)
@@ -346,6 +478,21 @@ func play(t):
 	elif auto: assert(absf(duration-683.30)<6.)
 	elif fast: assert(duration>640. and duration<760.)
 	else: assert(duration>1100. and duration<1350.)
+	if stage_early:
+		assert(E.active(s) and E.count(s)==0 and E.progress(s)<.2 and s.fleet.ember.parts.size()==5)
+		foundry.check(t)
+		assert(not E.swap_pairs(s,0,4) and t.map.foundry.shops[0].tower.visible)
+		var charge := E.load_at(s)
+		var u := E.progress(s)
+		var phase: float = t.map.foundry.shops[0].phase
+		t.pull(t.map.foundry.target(g,1),t.map.foundry.target(g,2))
+		assert(s.fleet.ember.parts==[2,0,3,4,1])
+		assert(E.progress(s)==u and E.load_at(s)==charge and t.map.foundry.shops[0].phase==phase)
+		foundry.check(t)
+		await t.capture("handoff")
+		print("PASS: First street staged ",E.progress(s))
+		t.key(KEY_N)
+		t.settle()
 	await t.capture("lanterns")
 	if guided:
 		t.key(KEY_V)

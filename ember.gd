@@ -17,15 +17,27 @@ const QUENCH := .3
 static func open(s) -> bool:
 	return s.Rime.count(s)==60
 
+# The Rimeworks sun drives the gears as soon as they are mounted.
+# The die clutch stays open until the crane releases the common shaft.
+static func preparing(s) -> bool:
+	return s.Rime.active(s) and s.Rime.count(s)+s.fleet.rime.jobs.size()==s.Rime.TOTAL
+
+static func visitable(s) -> bool:
+	# If a lift is refunded, keep access to already paid gear pairs.
+	return open(s) or preparing(s) or (s.fleet.has("ember") and not s.fleet.ember.parts.is_empty())
+
 static func init(s):
-	if open(s) and not s.fleet.has("ember"):
+	if visitable(s) and not s.fleet.has("ember"):
 		s.fleet.ember = {"done":0,"parts":[],"cold":false}
 
 static func count(s) -> int:
 	return s.fleet.ember.done if s.fleet.has("ember") else 0
 
-static func active(s) -> bool:
+static func booked(s) -> bool:
 	return s.fleet.has("ember") and s.fleet.ember.parts.size()>count(s)
+
+static func active(s) -> bool:
+	return booked(s) and open(s)
 
 static func kind(n: int) -> int:
 	return int(STREET[n/5][n%5])
@@ -67,9 +79,12 @@ static func options(parts: Array) -> Array:
 	return choices
 
 static func capacity(s) -> int:
+	# Finish the prepared street even if the last lift lands mid-drag.
+	if preparing(s) or (count(s)<5 and s.fleet.get("ember",{}).get("rack",false)): return 5
 	return 2+int(count(s)>=10)+int(count(s)>=25)+int(count(s)>=40)
 
 static func fits(s) -> bool:
+	if not open(s) and not preparing(s): return false
 	var n := count(s)
 	return n<TOTAL and s.fleet.ember.parts.size()<mini(n+capacity(s),n-n%5+5)
 
@@ -112,19 +127,61 @@ static func plan(s):
 	if automatic(s) and ready(s): quench(s,n)
 
 static func fit(s,k: int) -> bool:
-	if not open(s) or k not in range(5) or s.Honey.pending(s) or s.brass<COST: return false
+	if (not open(s) and not preparing(s)) or k not in range(5) or s.Honey.pending(s) or s.brass<COST: return false
 	init(s)
 	var f: Dictionary = s.fleet.ember
 	if not fits(s) or options(f.parts)[k]<=0: return false
 	s.brass -= COST
 	f.parts.append(k)
-	if f.parts.size()==f.done+1: plan(s)
+	if preparing(s): f.rack = true
+	elif f.parts.size()==f.done+1: plan(s)
 	return true
 
+# The active die and everything upstream of it are locked. Pairs
+# downstream can trade places while their rams run without a load.
+static func first_loose(s) -> int:
+	return count(s)+int(active(s))
+
+static func adjustable(s) -> bool:
+	if not booked(s): return false
+	var end: int = s.fleet.ember.parts.size()
+	return end%5==0 and end-first_loose(s)>=2
+
+static func exchange(s,a: int,b: int) -> Array:
+	if not adjustable(s) or a==b: return []
+	var parts: Array = s.fleet.ember.parts
+	if mini(a,b)<first_loose(s) or maxi(a,b)>=parts.size(): return []
+	var order := parts.duplicate()
+	order[a] = parts[b]
+	order[b] = parts[a]
+	# Downstream of the second swapped pair the product is unchanged.
+	for j in range(mini(a,b),maxi(a,b)):
+		if not allowed(j,relative(order,j)*gain(order[j])): return []
+	return order
+
+static func swap_pairs(s,a: int,b: int) -> bool:
+	var order := exchange(s,a,b)
+	if not order: return false
+	s.fleet.ember.parts = order
+	return true
+
+# Total unloaded queue work in inlet turns and the highest torque
+# reflected to that same inlet, before any future manual quenching.
+static func envelope(s,order: Array) -> Vector2:
+	var turns_left := 0.
+	var peak := 0.
+	var steam: Dictionary = s.fleet.ember.get("steam",{})
+	for j in range(first_loose(s),order.size()):
+		var r := relative(order,j)*gain(order[j])
+		turns_left += work(s,j)/r
+		peak = maxf(peak,demand(s,j,r)*steam.get(j,1.)/speed(s,1.))
+	return Vector2(turns_left,peak)
+
 static func refund(s) -> bool:
-	if not active(s) or s.fleet.ember.parts.size()<=count(s)+1: return false
+	if not booked(s) or (open(s) and s.fleet.ember.parts.size()==count(s)+1): return false
 	var f: Dictionary = s.fleet.ember
 	f.parts.pop_back()
+	if not f.parts: f.erase("rack")
 	# Removing a charged cassette vents its accumulator.
 	clear_charge(f,f.parts.size())
 	s.brass += COST
@@ -153,6 +210,10 @@ static func trip(s) -> float:
 	return lerpf(h.start,h.stop,QUENCH)
 
 static func advice(s) -> Array:
+	if not open(s):
+		if not preparing(s): return ["Return to Rimeworks","Rebook the last lifts to continue"]
+		if booked(s) and not fits(s): return ["First street fitted","Casting starts after the crane stops"]
+		return ["Fit the first street early","Drag gear pairs to the gold sockets"]
 	if not s.fleet.has("ember"): return ["Drag a teal pair to the gold socket","Keep the output inside the speed range"]
 	var f: Dictionary = s.fleet.ember
 	if ready(s): return ["Drag the teal crank to its furnace","Quenching cuts load by 38%"]
@@ -226,6 +287,7 @@ static func finish(s):
 	f.erase("vented")
 	clear_charge(f,f.done)
 	f.done += 1
+	if f.done==5: f.erase("rack")
 	if f.done%5==2: f.erase("preheat")
 	f.cold = false
 	if active(s): plan(s)

@@ -271,6 +271,7 @@ static func advice(s) -> Array:
 	if i>=0 and not automatic(s) and can_brace(s):
 		return ["Drag pier %d to %d"%[i+1,r.jobs[0].site+1],"Brace the crane to save 32% torque"]
 	if spare(s): return ["Spend a lift pin","Add a slot or cut load or winch turns"]
+	if s.Ember.preparing(s): return ["Emberfall is ready for fitting","Press E to build while the crane works"]
 	if not count(s) and not active(s): return ["Tap pier 9 or 10","Drag a gear handle to the pier"]
 	if r.jobs.size()>=capacity(s): return ["Crane queue full","Tap a pier to plan the next lift"]
 	return ["Tap a numbered pier","Compare routes, then drag a handle"]
@@ -291,4 +292,5 @@ static func finish(s):
 	r.order.append(job.site)
 	r.tiers[job.site] += 1
 	if r.jobs: plan(s)
+	elif s.Ember.active(s): s.Ember.plan(s)
 	else: s.Honey.tune(s)

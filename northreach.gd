@@ -2807,7 +2807,7 @@ func input(game, event):
 			KEY_O:
 				if s.Orchard.open(s): view_opal(game)
 			KEY_E:
-				if s.Ember.open(s): view_ember(game)
+				if s.Ember.visitable(s): view_ember(game)
 			KEY_N:
 				if s.Rime.open(s): view_rime(game)
 			KEY_H:

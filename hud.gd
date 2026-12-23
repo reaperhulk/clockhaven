@@ -5202,7 +5202,7 @@ func controls_menu():
 			control_section(670,175,"Emberfall   [E]",[
 				["Pair → socket","Fit in street order"],
 				["Output","Speed relative to inlet"],
-				["Hold a pair","Preview a viable route"],
+				["Drag waiting gears","Compare swaps on a full street"],
 				["Crank → furnace","Quench at 30%"],
 				["Steam at 60%","Send to a gold crank"],
 				["Refund","Vents any stored steam"],
@@ -5210,7 +5210,7 @@ func controls_menu():
 		elif game.north.ridge.inside:
 			advice = [
 				"Tap a pier for finish times including the queue. Drag either handle to book the lift.",
-				"Five braces unlock Auto brace. Warm three nearby lifts at 40% to teach the crew automatic heat."]
+				"Warm three lifts to teach automatic heat. Once all lifts are booked, press E to fit the first street early."]
 			control_section(670,175,"Rimeworks   [N]",[
 				["Tap pier","Compare both routes"],
 				["Plan lantern","Tap a dark pier or tap twice"],
