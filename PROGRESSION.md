@@ -507,6 +507,12 @@ Choose how to use three Atlas keys between routes. Each link adds one site to a 
 - Mills reduce heating torque by 3.2 percentage points each.
 - Split the seam from 18% to just under 92% thawed. This preserves progress, cuts heating torque by 36% and removes 28% of the remaining turns plus 2.5 percentage points per restored Baths.
 
+Every restored site bordering unheated ice can also feed an adjacent route, including a queued one. The supplier does not consume a route slot. This is an extra multiplicative benefit on top of the valley upgrades. Kilns multiply input turns by 0.86 and mills multiply heating load by 0.82. Baths split each seam automatically at 50% progress for the first Baths, then 3.5 percentage points earlier per additional Baths down to a 20% floor. The split happens at the corresponding shaft angle, including offline. A manual split supersedes it.
+
+While tracing, the preview includes new kilns, mills and baths from preceding stops and from any route already heating. Peak heating load is the maximum demand of the heater before the clutch ratio. The live clutch reading also includes the running works and gearing. The preview assumes no intervention, so a manual split can save extra turns.
+
+Run `godot --headless --script tests/focused_route.gd -- frostmere --explore --heat` to follow the Atlas handoff, use the default keys, and test six kiln routes, four mill routes, five Baths routes and the initial unassisted route. Six routes enter the queue. Nine seams open automatically, 21 by hand. This takes 12:29 with four-second decisions. The replay compares each turn and load preview with a simulation and checks the disconnected drive, handoff, automatic splits, cancellation and offline progress.
+
 The faster simulation starts with three-site routes, queues a second route, trades one link for insulation after nine sites and splits every seam. It completes 15 routes in 11:35. The exploratory simulation keeps two keys spare and runs 30 single sites without splitting in 20:19. These are scripted times. Human playtime remains unmeasured.
 
 ## North Locks

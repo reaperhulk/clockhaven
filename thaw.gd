@@ -54,10 +54,23 @@ static func key(s,slot: int,delta: int) -> bool:
 	f[name] += delta
 	return true
 
-static func valid(s,path: Array) -> bool:
+# A working building can feed a route through one adjacent gear.
+# Its contribution does not occupy a route slot or add another stop.
+static func feeds(s,source: int,i: int) -> bool:
+	return source in range(SIZE) and source in s.fleet.ice.order and i in range(SIZE) and adjacent(source,i)
+
+static func available(s,source: int) -> bool:
+	var f: Dictionary = s.fleet.ice
+	if f.queue or source not in f.order or s.Honey.pending(s): return false
+	for i in SIZE:
+		if i not in f.order and i not in f.path and adjacent(source,i): return true
+	return false
+
+static func valid(s,path: Array,source := -1) -> bool:
 	if not open(s) or s.Honey.pending(s) or not path: return false
 	init(s)
 	var f: Dictionary = s.fleet.ice
+	if source!=-1 and not feeds(s,source,path[0]): return false
 	if f.queue or path.size()>1+f.links or not edge(s,path[0]): return false
 	var mask := 0
 	for j in path.size():
@@ -70,14 +83,51 @@ static func valid(s,path: Array) -> bool:
 static func thickness(i: int) -> int:
 	return 1+address(i).y+(BANK[i]*7+i*3)%4
 
-static func turns(s,i: int,chain: int) -> float:
+static func kind(source: int) -> int:
+	return TYPES[source] if source in range(SIZE) else -1
+
+static func turns(s,i: int,chain: int,source := -1,kilns := 0) -> float:
 	var f: Dictionary = s.fleet.ice
-	return (6.+2.*thickness(i))*(1.-.14*f.lining)*(1.-.036*f.built[0])*(1.-.09*chain)
+	return (6.+2.*thickness(i))*(1.-.14*f.lining)*(1.-.036*(f.built[0]+kilns))*(1.-.09*chain)*(.86 if kind(source)==0 else 1.)
+
+static func heat(s,i: int,source: int,mills := 0) -> float:
+	return (7.+1.9*thickness(i))*(1.-.18*spare(s))*(1.-.032*(s.fleet.ice.built[1]+mills))*(.82 if kind(source)==1 else 1.)
+
+static func threshold(baths: int) -> float:
+	return maxf(.2,.5-.035*maxi(0,baths-1))
+
+static func retained(baths: int) -> float:
+	return .72-.025*baths
+
+# Include new production from earlier stops, including any active route
+# preceding this one. Assume no manual splits on the proposed path.
+static func budget(s,path: Array,source: int) -> Vector2:
+	var f: Dictionary = s.fleet.ice
+	var extra := [0,0,0]
+	for i in f.path.slice(f.index): extra[TYPES[i]] += 1
+	var total := 0.
+	var peak := 0.
+	for j in path.size():
+		var i: int = path[j]
+		var work := turns(s,i,j,source,extra[0])
+		if kind(source)==2:
+			var baths: int = f.built[2]+extra[2]
+			work *= lerpf(retained(baths),1.,threshold(baths))
+		total += work
+		peak = maxf(peak,heat(s,i,source,extra[1]))
+		extra[TYPES[i]] += 1
+	return Vector2(total,peak)
 
 static func torque(s) -> float:
 	if not active(s): return 0.
 	var f: Dictionary = s.fleet.ice
-	return (7.+1.9*thickness(current(s)))*(1.-.18*spare(s))*(1.-.032*f.built[1])*(.64 if f.cut else 1.)
+	return heat(s,current(s),f.get("source",-1))*(.64 if f.cut else 1.)
+
+static func seam(s) -> float:
+	var f: Dictionary = s.fleet.ice
+	if f.cut or kind(f.get("source",-1))!=2: return INF
+	var h: Dictionary = s.fleet.hive
+	return lerpf(h.start,h.stop,threshold(f.built[2]))
 
 static func plan(s):
 	var h: Dictionary = s.fleet.hive
@@ -86,17 +136,19 @@ static func plan(s):
 	h.start = h.travel
 	f.cut = false
 	f.base = 0.
-	h.stop = h.start+TAU*turns(s,current(s),f.index)
+	h.stop = h.start+TAU*turns(s,current(s),f.index,f.get("source",-1))
 	s.Honey.tune(s)
 
-static func launch(s,path: Array) -> bool:
-	if not valid(s,path): return false
+static func launch(s,path: Array,source := -1) -> bool:
+	if not valid(s,path,source): return false
 	var f: Dictionary = s.fleet.ice
 	if active(s):
 		f.queue = path.duplicate()
+		f.next_source = source
 		return true
 	s.fleet.hive.travel = s.Honey.travel(s)
 	f.path = path.duplicate()
+	f.source = source
 	f.index = 0
 	f.runs += 1
 	plan(s)
@@ -120,7 +172,7 @@ static func split(s,i: int) -> bool:
 	h.travel = s.Honey.travel(s)
 	h.anchor = s.shafts[4]
 	h.start = h.travel
-	h.stop = lerpf(h.start,h.stop,.72-.025*f.built[2])
+	h.stop = lerpf(h.start,h.stop,retained(f.built[2]))
 	f.cut = true
 	f.cuts += 1
 	s.Honey.tune(s)
@@ -135,9 +187,12 @@ static func finish(s):
 	f.index += 1
 	if f.index==f.path.size():
 		f.path.clear()
+		f.erase("source")
 		f.index = 0
 		if f.queue:
 			f.path = f.queue
+			f.source = f.get("next_source",-1)
+			f.erase("next_source")
 			f.queue = []
 			f.runs += 1
 			plan(s)

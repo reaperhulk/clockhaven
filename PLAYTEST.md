@@ -2,6 +2,12 @@
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
+## Frostmere
+
+1. Follow the link from the final star chart. Can you tell which site can start the drive and which neighboring building would be useful next?
+2. Thaw a mill and a kiln. Start a route from each small ring and compare the preview. What would make you choose fewer turns over a lighter load?
+3. Use the baths to supply a route. Can you tell when the seam will split on its own? Try splitting one manually and queueing another route while the first heats.
+
 ## Star Atlas
 
 Start at the Star Atlas chapter. Can you chart the first star without opening Controls? Try a shared stroke on chart three. What do you expect the two torque numbers to mean?

@@ -21,6 +21,9 @@ var side := false
 var path := []
 var held := -1
 var cutting := -1
+var source := -1
+const FEED := ["Kiln   •   −14% route turns","Mill   •   −18% route load","Baths   •   Automatic splits"]
+const BENEFIT := ["Kiln   •   −3.6% turns across the valley","Mill   •   −3.2% heating load across the valley","Baths   •   Splits remove 2.5% more ice"]
 var yard := preload("res://lockyard.gd").new()
 
 func site(i: int) -> Vector3:
@@ -89,7 +92,7 @@ func tower(c,i: int):
 	for j in 7:
 		var a := j*TAU/7.+i
 		var v := Vector3(sin(a),0.,cos(a))
-		var h := y*(.43+.21*((j*5+i)%5))
+		var h := y*(.43+.21*((j*3+i)%5))
 		var gem := M.new()
 		var blue := Color("469ebd") if j%2 else Color("7ddaea")
 		gem.shell([[.06,0.,NAVY],[.246,.05,blue],[.232,h*.28,Color("367ea5")],
@@ -221,9 +224,10 @@ func trace(game,p: Vector2):
 		return
 	if held!=8: return
 	var i := hit(game,p)
-	if i<0 or path.back()==i: return
-	if path.size()>1 and path[-2]==i: path.pop_back()
-	elif F.valid(game.state,path+[i]):
+	if i<0 or (path and path.back()==i): return
+	if path.size()==1 and i==source: path.clear()
+	elif path.size()>1 and path[-2]==i: path.pop_back()
+	elif F.valid(game.state,path+[i],source):
 		path.append(i)
 		game.play_sound(game.SEAT,-10.)
 
@@ -249,8 +253,13 @@ func press(game,p: Vector2) -> bool:
 	elif F.can_cut(s) and F.current(s)==i:
 		held = 9
 		cutting = i
+	elif F.available(s,i):
+		held = 8
+		source = i
+		path = []
 	elif F.valid(s,[i]):
 		held = 8
+		source = -1
 		path = [i]
 		game.play_sound(game.SEAT,-9.)
 	return true
@@ -276,12 +285,13 @@ func release(game,p: Vector2):
 	if k==11:
 		if not s.fleet.ice.queue or s.fleet.ice.queue[0]!=cutting or hit(game,p)!=cutting: return
 		s.fleet.ice.queue = []
+		s.fleet.ice.erase("next_source")
 		game.play_sound(game.SEAT,-8.)
 	elif k==9:
 		if p.distance_to(fracture(game,cutting))>30 or not F.split(s,cutting): return
 		game.play_sound(game.LATCH,-6.)
 	elif k==8:
-		if hit(game,p)!=path.back() or not F.launch(s,path): return
+		if not path or hit(game,p)!=path.back() or not F.launch(s,path,source): return
 		game.play_sound(game.LATCH,-6.)
 	else:
 		if k<0 or k==12 or not button(k).has_point(p): return
@@ -294,6 +304,25 @@ func release(game,p: Vector2):
 			s.Honey.shift(s,k-4)
 		game.play_sound(game.SHIFT,-7.)
 	game.save()
+
+func emblem(h,p: Vector2,kind: int,filled: bool):
+	var ink: Color = PAINT[kind].lightened(.36)
+	h.draw_circle(p,15,h.INK,true,-1,true)
+	if filled: h.draw_circle(p,15,ink,false,2,true)
+	match kind:
+		0:
+			h.draw_colored_polygon(PackedVector2Array([p+Vector2(0,-11),p+Vector2(8,2),p+Vector2(4,8),p+Vector2(-4,8),p+Vector2(-8,2)]),ink)
+			h.draw_circle(p+Vector2(0,4),3,h.INK,true,-1,true)
+		1:
+			for j in 4:
+				var v := Vector2.UP.rotated(PI*j*.5)
+				h.draw_line(p,p+v*10,ink,2,true)
+				h.draw_line(p+v*5,p+v*9+v.orthogonal()*4,ink,4,true)
+		2:
+			for j in [-3,3]:
+				var line := PackedVector2Array()
+				for x in 17: line.append(p+Vector2(x-8,j+sin(x*PI/8.)*2))
+				h.draw_polyline(line,ink,2,true)
 
 func overlay(h) -> Array:
 	var game = h.game
@@ -315,7 +344,10 @@ func overlay(h) -> Array:
 	var help := "Drag from a teal ring to a neighbor   •   F1 for controls"
 	var hover := hit(game,game.north.pointer)
 	var focus := current if busy else hover
-	if held==8: focus = path.back()
+	var tracing := held==8
+	var from: int = source if tracing else f.get("next_source",-1)
+	if tracing: focus = path.back() if path else source
+	elif not n and not busy: focus = F.GATE
 	h.panel(781,111,467,552,h.PANEL,h.EDGE,20)
 	var locks := []
 	if n==F.SIZE: locks = yard.overlay(self,h)
@@ -327,7 +359,10 @@ func overlay(h) -> Array:
 			info = "%s   •   Ice %d"%[F.NAMES[F.TYPES[focus]],F.thickness(focus)]
 			if busy and held!=8: info += "   •   %d / %d"%[f.index+1,f.path.size()]
 			elif focus in f.order: info = F.NAMES[F.TYPES[focus]]+"   •   Restored"
-			else: info += "   •   %.1f turns"%F.turns(s,focus,maxi(0,path.size()-1) if held==8 else 0)
+			elif tracing and path:
+				var cost := F.budget(s,path,source)
+				info = "%.1f turns   •   %.1f N·m peak heating load"%[cost.x,cost.y]
+			else: info += "   •   %.1f turns"%F.turns(s,focus,0)
 		elif n==F.SIZE: info = "The valley is warm"
 		h.label(793,193,info,18,h.MINT,false,442)
 		if busy:
@@ -335,7 +370,8 @@ func overlay(h) -> Array:
 			h.draw_rect(Rect2(806,209,415*F.fraction(s),6),h.GOLD)
 		for j in 3:
 			var ink: Color = PAINT[j].lightened(.43)
-			h.label(795+146*j,248,"%s ×%d"%[F.NAMES[j],f.built[j]],17,ink,true,144)
+			emblem(h,Vector2(821+146*j,242),j,false)
+			h.label(839+146*j,248,"%s ×%d"%[F.NAMES[j],f.built[j]],17,ink,true,97)
 		h.label(804,298,"Atlas keys",20,h.WHITE,true)
 		h.label(965,298,"%d spare   •   −%d%% load"%[F.spare(s),18*F.spare(s)] if F.spare(s) else "All three keys in use",16,h.MINT,false,259)
 		h.label(805,348,"Route   •   %d sites"%(1+f.links) if f.links else "Route   •   1 site",17,h.WHITE)
@@ -343,10 +379,30 @@ func overlay(h) -> Array:
 		var tip := "Reassign keys between routes" if n<F.SIZE else "Choose a ratio to tune trade income"
 		if busy: tip = "Trace the next route while heating"
 		if f.queue: tip = "Tap Q1 to cancel the queued route"
+		if tracing:
+			if path: tip = "Earn   •   "+BENEFIT[F.TYPES[path.back()]]
+			else: tip = "Drag to a neighboring teal ring"
+		elif hover>=0 and F.available(s,hover): tip = FEED[F.TYPES[hover]]
+		elif busy and not f.queue and f.get("source",-1)>=0: tip = FEED[F.TYPES[f.source]]
+		elif not busy and not n: tip = "The first mill keeps the drive turning"
+		elif not busy and hover>=0 and hover not in f.order: tip = BENEFIT[F.TYPES[hover]]
+		if not busy and not tracing:
+			for k in 4:
+				if not button(k).has_point(game.north.pointer): continue
+				var delta := 1 if k%2 else -1
+				if delta>0 and not F.spare(s):
+					tip = "Free a key with − before adding another"
+				elif delta<0 and not (f.links if k<2 else f.lining):
+					tip = "No key assigned here"
+				else:
+					var change := "Route length %d"%[1+f.links+delta] if k<2 else "−%d%% turns"%[14*(f.lining+delta)]
+					if k>=2 and f.lining+delta==0: change = "No lining"
+					var spare := F.spare(s)-delta
+					tip = "Preview   •   "+change+"   •   "+("−%d%% load"%(18*spare) if spare else "Full load")
 		h.label(797,463,tip,16,h.FAINT,false,435)
 	h.label(805,507,"Clutch",19,h.WHITE,true)
 	var load: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
-	var speed := "%.1f / %.1f N·m   •   %.1f rpm"%[load.x,load.y,load.z] if busy or n else "Parked"
+	var speed := "Using %.1f of %.1f N·m   •   %.1f rpm"%[load.x,load.y,load.z] if busy or n else "Parked"
 	h.label(797,555,speed,18,h.CORAL if busy and load.z<=0. else h.MINT,false,435)
 	for k in range(4 if locks else 0,8):
 		var r := button(k)
@@ -362,6 +418,18 @@ func overlay(h) -> Array:
 		return locks
 	var route: Array = f.path.slice(f.index)
 	var next: Array = path if held==8 else f.queue
+	var supplier: int = f.get("source",-1)
+	if busy and supplier>=0:
+		var start := point(game,supplier)
+		var ink: Color = PAINT[F.TYPES[supplier]].lightened(.35)
+		h.draw_circle(start,22,h.INK,false,7,true)
+		h.draw_circle(start,22,ink,false,3,true)
+		for ix in f.index+1:
+			var end := point(game,f.path[ix])
+			var v := start.direction_to(end)
+			h.draw_line(start+v*23,end-v*30,h.INK,7,true)
+			h.draw_line(start+v*23,end-v*30,ink,3,true)
+			start = end
 	for i in F.SIZE:
 		var p := point(game,i)
 		if i in route:
@@ -387,9 +455,24 @@ func overlay(h) -> Array:
 			h.draw_circle(p,31,h.MINT,false,3,true)
 			h.draw_circle(p,18,h.INK)
 			h.label(p.x-20,p.y+6,("Q" if busy else "")+str(ix+1),15,h.MINT,true,40)
-		elif not f.queue and F.valid(s,next+[i]):
+		elif i==from or (not tracing and F.available(s,i)):
+			var tint: Color = PAINT[F.TYPES[i]].lightened(.36)
+			if i==from:
+				h.draw_circle(p,30,h.INK,false,7,true)
+				h.draw_circle(p,30,tint,false,3,true)
+				if next:
+					var q := point(game,next[0])
+					var v := p.direction_to(q)
+					game.north.arrow(h,p+v*30,q-v*36,tint,false)
+			emblem(h,p,F.TYPES[i],true)
+		elif not f.queue and F.valid(s,next+[i],from):
 			h.draw_circle(p,31,h.INK,false,8,true)
 			h.draw_circle(p,31,h.MINT,false,3,true)
+			emblem(h,p,F.TYPES[i],false)
+	if not busy and not n:
+		title = "Start at the teal ring on the first mill"
+	elif not busy and n<F.SIZE:
+		help = "Drag a small ring to a teal site to lend power   •   F1 for controls"
 	if n==F.SIZE:
 		help = "Press V to inspect the valley"
 	elif s.Honey.pending(s):
@@ -405,10 +488,19 @@ func overlay(h) -> Array:
 			h.draw_circle(q,14,h.INK)
 			h.ring(q,14,h.MINT)
 			if held==9: h.draw_circle(game.north.pointer,8,h.GOLD)
+		if F.kind(supplier)==2 and not f.cut:
+			var threshold := F.threshold(f.built[2])
+			var at := Vector2(806+415*threshold,212)
+			h.draw_line(at-Vector2(0,6),at+Vector2(0,6),PAINT[2].lightened(.5),3,true)
+			help = "Baths split at %.1f%%"%[100.*threshold]
+			if F.can_cut(s): help += "   •   Drag gold to teal to split earlier"
 		if load.z<=0.:
 			title = "Stalled   •   Engage 24 → 40"
 			help = "Press X for Torque and 1 for Reduction"
 	if held==8:
 		title = ("Queue   •   " if busy else "Route   •   ")+"%d / %d works"%[path.size(),1+f.links]
 		help = "Retrace to undo   •   Release outside the route to cancel"
+		if source>=0:
+			title = FEED[F.TYPES[source]]+"   •   %d / %d sites"%[path.size(),1+f.links]
+			if not path: help = "The starting building uses no route slot"
 	return [title,help]

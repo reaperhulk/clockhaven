@@ -6001,8 +6001,8 @@ func controls_menu():
 			label(147,698,"Drag the gold gear toward Load or Turns. Tap Raising to work the lift, then Resume to continue your pipe.",16,MINT,false,986)
 			return
 		if ice:
-			label(147,673,"Assign three Atlas keys between routes. Each extra stop on a route saves 9% more heat.",17,WHITE,false,986)
-			label(147,698,"Restored works keep turning and trading. Auto shifts to reduction when the route finishes.",16,MINT,false,986)
+			label(147,673,"Drag from a small ring on a restored building to a teal neighbor. The starting site uses no slot.",17,WHITE,false,986)
+			label(147,698,"Kilns cut route turns by 14%. Mills cut load by 18%. Baths split ice automatically.",16,MINT,false,986)
 			return
 		if atlas:
 			label(147,673,"After chart 5, tap a short orbit and drag a longer one. The shorter moon can wait to join.",17,WHITE,false,986)

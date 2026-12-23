@@ -49,7 +49,9 @@ func continuity(s):
 		assert(s.save_game()==OK)
 		a = s.get_script().new()
 		a.restore(0.)
-		assert(absf(F.fraction(a)-u)<.00001 and a.fleet.ice.cut)
+		assert(absf(F.fraction(a)-u)<.00001 and a.fleet.ice.cut==b.fleet.ice.cut)
+		for key in ["source","next_source","queue","path"]:
+			assert(a.fleet.ice.get(key)==b.fleet.ice.get(key))
 	a.advance_offline(250.)
 	for step in 1000: b.advance(.25)
 	assert(not F.active(a) and a.fleet.ice.order==b.fleet.ice.order)
@@ -79,10 +81,162 @@ func tap(t,k: int):
 	var p: Vector2 = t.map.ice.button(k).get_center()
 	t.pull(p,p)
 
+var supplied := [0,0,0]
+var queued := 0
+var automatic := 0
+
+func feed_route(t):
+	var b = t.map.ice
+	var game = t.game
+	var s = game.state
+	var f: Dictionary = s.fleet.ice
+	advance(t,t.decision)
+	var start := -1
+	var donor := -1
+	var best := INF
+	for j in F.SIZE:
+		if not F.valid(s,[j]): continue
+		if start<0: start = j
+		for i in f.order:
+			if not F.feeds(s,i,j): continue
+			var value: float = 10*supplied[F.TYPES[i]]+F.thickness(j)
+			if value<best:
+				best = value
+				donor = i
+				start = j
+	assert(start>=0)
+	var route := [start]
+	for j in F.SIZE:
+		if F.valid(s,[start,j],donor):
+			route.append(j)
+			break
+	var p: Vector2 = b.point(game,start)
+	if donor>=0:
+		var src: Vector2 = b.point(game,donor)
+		assert(F.available(s,donor) and not F.launch(s,route,start))
+		if not supplied.max():
+			var before: Array = f.path.duplicate()
+			t.click(src,true,false)
+			t.move_to(p)
+			assert(b.path==[start])
+			t.move_to(src)
+			assert(b.path.is_empty())
+			t.click(src,false,false)
+			assert(f.path==before and not f.queue)
+		t.click(src,true,false)
+		assert(b.held==8 and b.source==donor)
+		supplied[F.TYPES[donor]] += 1
+	else: t.click(p,true,false)
+	for i in route:
+		p = b.point(game,i)
+		t.move_to(p)
+		advance(t,.4)
+	assert(b.path==route)
+	if not F.count(s): await t.capture("gate")
+	if donor>=0 and supplied[F.TYPES[donor]]==1:
+		await t.capture("supply-"+str(F.TYPES[donor]))
+	var predicted := F.budget(s,route,donor)
+	var plain := F.budget(s,route,-1)
+	match F.kind(donor):
+		0: assert(is_equal_approx(predicted.x,.86*plain.x) and predicted.y==plain.y)
+		1: assert(is_equal_approx(predicted.y,.82*plain.y) and predicted.x==plain.x)
+		2: assert(predicted.x<plain.x and predicted.y==plain.y)
+	var active := F.active(s)
+	var at: float = s.Honey.travel(s)
+	t.click(p,false,false)
+	assert(is_equal_approx(s.Honey.travel(s),at))
+	if active:
+		assert(f.queue==route and f.next_source==donor)
+		queued += 1
+	else: assert(f.path==route and f.source==donor)
+	var check = s.simulation_copy()
+	var h: Dictionary = check.fleet.hive
+	var tick: float = h.start
+	if active:
+		for step in 1000:
+			if check.fleet.ice.path==route: break
+			assert(F.active(check))
+			check.advance(.25)
+		assert(check.fleet.ice.path==route)
+		tick = h.start
+	var peak := 0.
+	for k in 1200:
+		if not F.active(check): break
+		peak = maxf(peak,F.torque(check))
+		check.advance(.25)
+	assert(not F.active(check))
+	assert(absf((h.stop-tick)/TAU-predicted.x)<.0001,str([route,h.stop,tick,predicted]))
+	assert(is_equal_approx(peak,predicted.y))
+
+func restore(t):
+	var s = t.game.state
+	var f: Dictionary = s.fleet.ice
+	var saved := false
+	var ready := false
+	for frame in 3000:
+		if F.count(s)==F.SIZE: break
+		if not F.active(s):
+			await feed_route(t)
+			continue
+		var id := F.current(s)
+		if F.kind(f.source)==2:
+			if not saved:
+				var restored = s.simulation_copy()
+				var at: float = restored.Honey.travel(restored)
+				if OS.get_environment("NORTH_SAVE_TEST")=="1":
+					assert(s.save_game()==OK)
+					restored.restore(0.)
+					assert(restored.fleet.ice.source==f.source)
+				var stopped = restored.simulation_copy()
+				stopped.couplings[4] = 0
+				stopped.advance_offline(120.)
+				assert(stopped.Honey.travel(stopped)==at and not stopped.fleet.ice.cut)
+				var early = restored.simulation_copy()
+				for step in 500:
+					if F.can_cut(early): break
+					early.advance(.1)
+				assert(F.split(early,id) and is_inf(F.seam(early)))
+				var live = restored.simulation_copy()
+				for step in 1200: live.advance(.25)
+				restored.advance_offline(300.)
+				assert(live.fleet.ice.order==restored.fleet.ice.order)
+				assert(live.fleet.ice.cuts==restored.fleet.ice.cuts)
+				assert(is_equal_approx(live.shafts[4],restored.shafts[4]))
+				assert(restored.fleet.ice.cuts>f.cuts)
+				saved = true
+				await t.capture("bath")
+			if not f.cut:
+				advance(t,.5)
+				if F.can_cut(s) and automatic==0 and not t.has_meta("bath_window"):
+					t.set_meta("bath_window",true)
+					await t.capture("early-split")
+				if f.cut:
+					assert(is_equal_approx(f.base,F.threshold(f.built[2])))
+					automatic += 1
+				continue
+		elif F.can_cut(s):
+			advance(t,t.decision)
+			if F.current(s)==id and F.can_cut(s):
+				var b = t.map.ice
+				t.pull(b.point(t.game,id),b.fracture(t.game,id))
+				assert(f.cut)
+			continue
+		if f.cut and not f.queue and F.count(s)+f.path.size()-f.index<F.SIZE and (not ready or F.kind(f.source)==2):
+			await feed_route(t)
+			if f.queue and not ready:
+				continuity(s)
+				ready = true
+		advance(t,.5)
+	print("Sources ",supplied," queued ",queued," automatic ",automatic)
+	assert(ready and saved and supplied==[6,4,5] and automatic==9 and queued==6)
+	assert(F.count(s)==F.SIZE and f.cuts==30 and f.runs==16)
+	assert(t.gaps.all(func(gap): return gap[0]<60.))
+
 func play(t):
 	var b = t.map.ice
 	var game = t.game
 	var s = game.state
+	var links := "--heat" in OS.get_cmdline_user_args()
 	var fast: bool = t.decision==1.
 	var start: float = t.elapsed
 	if fast:
@@ -108,7 +262,11 @@ func play(t):
 	await t.capture("frost-help")
 	t.key(KEY_ESCAPE)
 	var f: Dictionary = s.fleet.ice
-	if fast:
+	if links:
+		t.move_to(b.button(3).get_center())
+		await t.capture("key-preview")
+		await restore(t)
+	elif fast:
 		tap(t,1)
 		assert(f.links==2 and F.spare(s)==0 and not F.key(s,1,1))
 	else:
@@ -192,7 +350,8 @@ func play(t):
 	if fast: assert(staged and checked and f.cuts==30)
 	var finish: float = t.elapsed
 	if t.fieldwork: assert(f.cuts>0)
-	assert(absf(finish-start-(694.8 if fast else (813.4 if t.fieldwork else 1219.3)))<15.)
+	if links: assert(absf(finish-start-748.8)<5.)
+	else: assert(absf(finish-start-(694.8 if fast else (813.4 if t.fieldwork else 1219.3)))<15.)
 	var low: float = s.North.trade(s)
 	var index: float = s.Honey.travel(s)
 	tap(t,6)
