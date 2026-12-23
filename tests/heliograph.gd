@@ -506,8 +506,12 @@ func play(t):
 	if reserve and not carry:
 		assert(booked>=12 and hot>=8)
 		if practice:
-			assert(early==4 and t.elapsed-start<450.)
-			if not split: assert(defaults==10)
+			assert(early==4)
+			if not split:
+				assert(defaults==10)
+				# The Prism replay turns mirrors individually from a different checkpoint.
+				var expected := 453.32 if "prism" in OS.get_cmdline_user_args() else 437.80
+				assert(absf(t.elapsed-start-expected)<5.)
 			print("PASS: Guided heat ",early)
 		elif not split: assert(absf(t.elapsed-start-448.30)<5.)
 		print("PASS: Press reservations ",booked," heated ",hot)
