@@ -291,7 +291,8 @@ func follow(t):
 	var moves := {}
 	var caught := 0
 	var late := 0
-	var routing := "--delta-route" in OS.get_cmdline_user_args()
+	var crews := "--guilds" in OS.get_cmdline_user_args()
+	var routing := crews or "--delta-route" in OS.get_cmdline_user_args()
 	if routing:
 		var poor = s.simulation_copy()
 		poor.brass = 0
@@ -302,6 +303,7 @@ func follow(t):
 			t.pull(p,p)
 			var link: Dictionary = g.survey.delta_link(s)
 			assert(link.rank==guild and link.pair==guild and link.src==D.GATE)
+			assert(not D.crew_sites(s,guild,{}))
 			if guild==0: await t.capture("sluice")
 			t.pull(p,p)
 			assert(g.survey.delta_guild==-1)
@@ -412,11 +414,47 @@ func follow(t):
 				if idx in [0,2,9,25,35]: await t.capture("route%d"%idx)
 				t.wait_for_drive(t.decision)
 				var dest: Vector2 = b.point(g,link.dst)
-				t.pull(b.point(g,link.src),dest)
-				assert(b.target==link.dst,str([link,b.target]))
-				if idx in [0,2,9,25,35]: await t.capture("pair%d"%idx)
-				t.wait_for_drive(t.decision)
-				t.pull(b.card(link.pair).get_center(),dest)
+				if crews and D.level(s,link.rank)>0:
+					var home: Vector2 = b.card(link.rank).get_center()
+					var choices := D.crew_sites(s,link.rank,b.crew_cache)
+					assert(choices.has(link.dst))
+					var budget: float = s.brass
+					var order: Array = d.queue.duplicate(true)
+					if not moves.has("Fit"):
+						assert(t.map.organ.played==[15,15,15])
+						var poor = s.simulation_copy()
+						poor.brass = 0
+						assert(not D.crew_sites(poor,link.rank,b.crew_cache))
+						var full = s.simulation_copy()
+						assert(D.submit(full,link.src,link.dst,link.pair))
+						assert(full.fleet.delta.queue.size()==D.capacity(full))
+						assert(not D.crew_sites(full,link.rank,b.crew_cache))
+						assert(D.refund(full) and full.brass==s.brass)
+						assert(D.crew_sites(s,link.rank,b.crew_cache)==choices)
+						t.pull(home,b.point(g,D.GATE))
+						assert(s.brass==budget and d.queue==order)
+					if idx==10:
+						var loan = s.simulation_copy()
+						assert(D.count(loan)>=9 and D.level(loan,link.rank)==1)
+						var other: int = (link.rank+1)%3
+						assert(D.lend(loan,link.rank,other))
+						assert(not D.crew_sites(loan,link.rank,b.crew_cache))
+						assert(D.lend(loan,other,link.rank))
+						assert(D.crew_sites(loan,link.rank,b.crew_cache)==choices)
+					t.click(home,true,false)
+					t.move_to(dest)
+					assert(s.brass==budget and d.queue==order)
+					if idx in [9,12,25,35]: await t.capture("crew%d"%idx)
+					t.click(dest,false,false)
+					assert(s.brass==budget-D.price(link.dst))
+					assert(d.queue.back().parent==choices[link.dst].src and d.queue.back().pair==choices[link.dst].pair)
+					moves.Fit = moves.get("Fit",0)+1
+				else:
+					t.pull(b.point(g,link.src),dest)
+					assert(b.target==link.dst,str([link,b.target]))
+					if idx in [0,2,9,25,35]: await t.capture("pair%d"%idx)
+					t.wait_for_drive(t.decision)
+					t.pull(b.card(link.pair).get_center(),dest)
 				assert(d.queue.back().site==link.dst and d.queue.back().rank==link.rank)
 				moves.Link = moves.get("Link",0)+1
 				t.wait_for_drive(.7)
@@ -450,7 +488,12 @@ func follow(t):
 	if routing:
 		print("Guild route ",d.levels," | ",d.order)
 		await t.capture("restored")
-		assert(moves.Link==D.SIZE and moves.Latch>=1 and moves.Cast>=11 and moves.Reinvest==1)
+		assert(moves.Link==D.SIZE and moves.Latch>=1 and moves.Cast>=11)
+		if crews:
+			assert(moves.Fit==27 and t.elapsed-start<1240.)
+			assert(t.map.organ.played==[17,17,17])
+			print("PASS: guild fittings | ",moves.Fit," by crew")
+		else: assert(moves.Reinvest==1)
 		assert(d.levels.min()>=9 and late==0)
 		assert(t.elapsed-start<1300. and t.gaps.all(func(gap):return gap[0]<36.))
 		assert(d.links.values().filter(func(job):return job.has("cast")).size()==moves.Cast)
@@ -557,7 +600,7 @@ func play(t):
 	t.check_controls("Brass screen")
 	t.key(KEY_ESCAPE)
 	await t.capture("delta")
-	if focused and not fast and ("--delta-guide" in OS.get_cmdline_user_args() or "--delta-route" in OS.get_cmdline_user_args()):
+	if focused and not fast and ("--delta-guide" in OS.get_cmdline_user_args() or "--delta-route" in OS.get_cmdline_user_args() or "--guilds" in OS.get_cmdline_user_args()):
 		await follow(t)
 		return
 	assert(not D.lend(s,1,0))

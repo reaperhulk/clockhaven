@@ -1520,8 +1520,7 @@ func tick(game, delta: float):
 	if coast.inside:
 		var n: int = game.state.Delta.count(game.state)
 		if coast.prior>=0 and n>coast.prior:
-			game.play_sound(game.BELL,-8.)
-			coast.station_finished(game.state)
+			coast.station_finished(game)
 		coast.prior = n
 	else:
 		coast.prior = -1

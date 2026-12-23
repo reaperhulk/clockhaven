@@ -1095,6 +1095,8 @@ func overlay(h) -> Array:
 		var rest := "Final chord" if is_finite(arrangement.seconds) else "Drive stalled"
 		if arrangement.rest: rest = "Towers with gold dots rest next chord"
 		h.label(797,537,rest,17,h.WHITE,true,437)
+	elif complete and not s.Delta.count(s) and not s.Delta.active(s):
+		h.label(797,537,"Follow the organ shaft to the first pump",17,h.WHITE,true,437)
 	else:
 		h.label(797,537,"Pumps   %.2f N·m   •   %.1f rpm now"%[o.load,s.Honey.rpm(s)],17,h.WHITE,true,437)
 	h.label(797,573,"Clutch   %.1f / %.1f N·m   •   %.1f rpm steady"%[v.x,v.y,v.z],16,h.MINT if v.z>0 else h.CORAL,false,437)

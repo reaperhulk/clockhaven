@@ -28,6 +28,7 @@ var focus := 0
 const VALVE := 58
 const GATES := Rect2(1004,170,204,39)
 const VALVE_RADIUS := 17.
+var crew_cache := {}
 var valve_site := -1
 var valve_on := false
 var held := -1
@@ -709,6 +710,16 @@ func release(game,p: Vector2):
 			game.survey.delta_guild = -1 if game.survey.delta_guild==a-53 else a-53
 			game.play_sound(game.LATCH,-7.)
 			return
+		if i in range(D.SIZE):
+			var sites := D.crew_sites(s,a-53,crew_cache)
+			if not sites.has(i): return
+			var link: Dictionary = sites[i]
+			if D.submit(s,link.src,i,link.pair):
+				focus = i
+				source = -1
+				game.play_sound(game.SEAT,-6.)
+				game.save()
+			return
 		if D.count(s)<9: return
 		for k in 3:
 			if not card(k).has_point(p) or k==a-53: continue
@@ -861,13 +872,19 @@ func board(h,s,d):
 			if D.mould(s,id): end = point(g,id).move_toward(point(g,held),28.)
 		g.north.arrow(h,point(g,held),end,h.MINT)
 
-func station_finished(s):
+func station_finished(game):
+	var s = game.state
 	var d: Dictionary = s.fleet.delta
 	var rank: int = d.links[d.order.back()].rank
 	var count: int = d.levels[rank]
 	if D.level(s,rank)>D.staffed(d,rank,count-1):
 		trained_rank = rank
 		trained_until = Time.get_ticks_msec()+4000
+		# Three Windglass voices mark the promotion. Put this guild's
+		# pipe in front, and resolve the last crew to the Hall finale.
+		var chord := 14+D.level(s,rank)
+		for j in 3: game.north.organ.sound(game,chord,j,-6. if j==rank else -12.)
+	else: game.play_sound(game.BELL,-8.)
 
 func reward(rank: int,q: Dictionary) -> String:
 	if q.before>=3: return "Fully staffed"
@@ -892,6 +909,11 @@ func show_cue(h,cue: Dictionary):
 	var b := points[1]
 	var phase := fposmod(float(g.island.time)*.85,1.)
 	if cue.kind=="Link":
+		if D.level(g.state,cue.rank)>0:
+			var r := card(cue.rank).grow(3)
+			h.panel(r.position.x,r.position.y,r.size.x,r.size.y,Color.TRANSPARENT,h.MINT,16)
+			mark_site(h,b,phase)
+			return
 		var start := a.move_toward(b,24.)
 		var end := b.move_toward(a,27.)
 		h.ring(a,29,h.MINT)
@@ -934,6 +956,46 @@ func show_cue(h,cue: Dictionary):
 		var ink: Color = h.GOLD if (k==1)==(cue.kind=="Divert") else h.MINT
 		h.panel(p.x-width*.5,p.y-14,width,28,h.INK,ink,13)
 		h.label(p.x-width*.5,p.y+5,label,15,ink,true,width)
+
+func mark_site(h,p: Vector2,phase: float,label := "Fit"):
+	h.draw_circle(p,28,h.INK)
+	h.draw_circle(p,27,h.GOLD,false,4,true)
+	h.draw_arc(p,33,phase*TAU,phase*TAU+1.6,24,h.GOLD,3,true)
+	h.label(p.x-26,p.y+6,label,17,h.GOLD,true,52)
+
+func crew_drag(h,rank: int) -> Array:
+	var g = h.game
+	var s = g.state
+	var name: String = D.WORKS[rank]
+	var pointer: Vector2 = g.north.pointer
+	var dst := hit(g,pointer)
+	var sites := D.crew_sites(s,rank,crew_cache)
+	for i in sites: h.ring(point(g,i),30,h.MINT)
+	var home := card(rank).get_center()
+	if pointer.x>=791:
+		if home.distance_to(pointer)>16: g.north.arrow(h,home,pointer,h.MINT)
+		var tip := "Tap to plan   •   Drag to teal to fit gears"
+		if D.count(s)>=9: tip += "   •   Drag to another guild to lend"
+		return [name+" crew",tip]
+	if not sites.has(dst):
+		var reason := "Aim at a teal site   •   Release here to cancel"
+		if s.fleet.delta.queue.size()>=D.capacity(s): reason = "Queue full   •   Wait for a pump or refund the last pair"
+		elif dst in range(D.SIZE) and D.rank_at(s,dst)<0:
+			reason = "No compatible neighbour   •   Try another guild"
+			if D.price(dst)>s.brass: reason = "Need %s more brass"%h.amount(ceili(D.price(dst)-s.brass))
+		return [name+" crew",reason]
+	var link: Dictionary = sites[dst]
+	var a := point(g,link.src)
+	var b := point(g,dst)
+	h.ring(a,26,h.MINT)
+	mark_site(h,b,0.,str([7,14,22][D.SOIL[dst]]))
+	g.north.arrow(h,a.move_toward(b,26),b.move_toward(a,30),h.GOLD,false)
+	var q := D.prospect(s,dst,rank)
+	var teeth: int = D.TEETH[link.pair]
+	var eta := "~%.0f s at 1×"%q.seconds if q.rpm>0. else "Stall"
+	var title := "%s   •   %d → %d   •   %.1f N·m   •   %s"%[name,teeth,64-teeth,q.load,eta]
+	var action := "queue" if D.active(s) else "build"
+	return [title,"Release to %s for %dM brass   •   %s"%[action,D.price(dst)/1000000,reward(rank,q)]]
 
 func overlay(h) -> Array:
 	var g = h.game
@@ -998,6 +1060,8 @@ func overlay(h) -> Array:
 			var level := D.level(s,k)
 			h.label(833,y+26,D.WORKS[k]+"   •   %d built"%d.levels[k],19,color,true)
 			var perks := ["−%d%% pumping torque"%(11*level) if level else "Train for lighter loads","−%d%% turns needed"%(level*10) if level else "Train for shorter cuts","1 queued job" if not level else "%d queued jobs"%(1+level)]
+			if level and n<D.SIZE:
+				perks[k] = ["−%d%% load"%(11*level),"−%d%% turns"%(level*10),"%d slots"%(1+level)][k]+"   •   Drag to fit"
 			h.label(833,y+52,perks[k],17,h.WHITE)
 			for j in 3:
 				h.draw_circle(Vector2(1114+32*j,y+23),8,color if j<level else h.EDGE)
@@ -1146,7 +1210,10 @@ func overlay(h) -> Array:
 		var ink: Color = h.GOLD if on else h.WHITE
 		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.PANEL,ink if on else h.EDGE,11)
 		h.label(r.position.x,r.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,r.size.x)
-	if held in range(53,56): g.north.arrow(h,card(held-53).get_center(),g.north.pointer,h.MINT)
+	if held in range(53,56):
+		if n<D.SIZE and D.level(s,held-53)>0: return crew_drag(h,held-53)
+		if card(held-53).get_center().distance_to(g.north.pointer)>16:
+			g.north.arrow(h,card(held-53).get_center(),g.north.pointer,h.MINT)
 	if held in range(40,43) and g.north.pointer.x<769:
 		g.north.arrow(h,Vector2(805,card(held-40).get_center().y),g.north.pointer,h.GOLD)
 	if target<0 and held<=D.GATE:

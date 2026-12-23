@@ -417,6 +417,17 @@ static func branch(s,preferred: int,cache: Dictionary) -> Dictionary:
 		if price(option.dst)<=s.brass: return option
 	return {}
 
+# A stationed crew can fit its guild's ratio in one gesture. Use the
+# planner's parent ordering, including its preference for equal gears.
+static func crew_sites(s,rank: int,cache: Dictionary) -> Dictionary:
+	var sites := {}
+	if rank not in range(3) or not s.fleet.has("delta") or level(s,rank)<=0: return sites
+	if not branch(s,rank,cache): return sites
+	for option in cache.options:
+		if option.rank==rank and not sites.has(option.dst) and price(option.dst)<=s.brass:
+			sites[option.dst] = option
+	return sites
+
 static func preferred_slot(q: Array) -> int:
 	var slot := -1
 	for k in range(1,q.size()):

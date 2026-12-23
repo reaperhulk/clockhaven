@@ -200,6 +200,8 @@ func link_advice(s,link: Dictionary) -> Array:
 	var perk: String = ["−11% pump load","−10% turns","+1 queue slot"][rank]
 	var reward := "%d/3 for %s"%[link.step,perk] if link.level<3 else "Guild fully staffed"
 	if link.step==3 and link.level<3: reward = "Train crew for "+perk
+	if s.Delta.level(s,rank)>0:
+		return ["Drag the "+s.Delta.WORKS[rank]+" card to gold",reward]
 	return ["Drag teal to gold for a "+s.Delta.WORKS[rank],reward]
 
 func goal(s,site: int,route: int) -> Array:

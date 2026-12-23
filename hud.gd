@@ -5248,7 +5248,7 @@ func controls_menu():
 				["Hold a pin bonus","Preview • slide off to cancel"]])
 		elif game.north.coast.inside:
 			control_section(670,175,"Saltglass Delta   [D]",[
-				["Tap a guild","Plan a route • tap to clear"],
+				["Guild card","Tap to plan • drag crew to fit"],
 				["Drag hub","Link to a numbered site"],
 				["Fit a pair","Tap or drag onto site"],
 				["Tap 2× or 1×","Engage or bypass pump"],
