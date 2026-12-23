@@ -133,6 +133,7 @@ func map_weights():
 	print("Map counterweights | 8 purchases, 8 shortfalls and 8 cancelled drags")
 
 func run():
+	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
@@ -254,6 +255,7 @@ func run():
 		assert(s.north[i]==2)
 	await check_lens_controls(s)
 	await check_lens_weights(s)
+	await check_mint_lens(s)
 	print("PASS: brass counterweights")
 	quit()
 
@@ -382,3 +384,31 @@ func record_lift(s):
 	await process_frame
 	await create_timer(0.4).timeout
 	quit()
+
+func check_mint_lens(s):
+	s.north = [3,3,3,0,2,0,0,0,0,0]
+	s.north_weights = 0
+	s.primed = 3
+	s.burnished[2] = 63
+	s.drive = true
+	s.couplings[4] = 2
+	s.brass = 1000000
+	assert(N.cut_die(s,1))
+	s.advance_offline(120)
+	map.selected = 4
+	map.hint_age = 0
+	map.frame(game,true)
+	settle()
+	await capture("mint-choice")
+	var pin: Vector2 = map.grip_point(game,4)
+	var expected: float = s.lift_quote(4,true).seconds
+	pull(pin,pin-Vector2(118,0))
+	assert(N.minted(s,4))
+	settle()
+	var site = map.sites[4]
+	assert(site.weight.mesh!=site.plain)
+	game._process(expected*.8)
+	assert(N.force(s,4)==4 and site.weight.is_visible_in_tree())
+	await capture("mint-weight")
+	game._process(expected*.2+.1)
+	assert(s.north[4]==3)

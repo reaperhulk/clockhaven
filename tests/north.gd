@@ -265,6 +265,8 @@ func check_latches():
 	print("Latch routes ",checked," complete, ",stalls," blocked")
 
 func _initialize():
+	check_mint_weights()
+	check_mint_weights(true)
 	check_foundry_choice()
 	check_latches()
 	check_planned_towers()
@@ -514,3 +516,47 @@ func check_foundry_choice():
 		times.append(elapsed)
 	assert(times[2]<times[1] and times[1]<times[0])
 	print("Foundry link and tower | Forge, Mint, Mint then Forge ",times)
+
+func check_mint_weights(fast := false):
+	var source := State.new()
+	source.levels = [3,2,3,1]
+	source.projects = [3,3,4,4,4]
+	source.couplings = [1,1,1,1,1]
+	source.north = [3,3,3,1,2,0,0,0,0,0]
+	source.brass = 1000000
+	source.primed = 3
+	source.burnished[2] = 63
+	for i in [3,4]:
+		var times := []
+		var plain := []
+		for cutter in [1,2]:
+			var s = source.simulation_copy()
+			assert(N.cut_die(s,cutter))
+			s.shift(fast)
+			s.couplings[4] = 2 if fast else 1
+			assert(not N.tooled(s,2))
+			s.advance_offline(120)
+			assert(N.tooled(s,3-cutter))
+			plain.append(s.lift_quote(i,false).seconds)
+			var quoted: float = s.lift_quote(i,true).seconds
+			assert(N.start(s,i,true))
+			assert(N.minted(s,i)==(cutter==1))
+			if i==3: assert(N.force(s,i)==(2. if cutter==1 else 5.))
+			else: assert(N.pickup_load(s,i)==(4. if cutter==1 else 9.))
+			var saved := ConfigFile.new()
+			for field in s.SAVE_KEYS: saved.set_value("town",field,s.get(field))
+			var loaded := State.new()
+			loaded.restore_config(saved,0.)
+			assert(loaded.minted_weights==s.minted_weights)
+			var elapsed := loaded.north_elapsed()
+			assert(is_equal_approx(elapsed,quoted))
+			times.append(elapsed)
+			assert(N.cut_die(loaded,3-cutter))
+			loaded.advance_offline(120)
+			assert(N.minted(loaded,i)==(cutter==1))
+			loaded.rewind()
+			assert(loaded.minted_weights==0)
+		assert(times[0]<times[1])
+		if not fast: assert(plain[1]<plain[0])
+		print("Standard ",N.NAMES[i]," with Mint dies / Forge seats ",plain)
+		print("Weighted ",N.NAMES[i]," with Mint dies / Forge seats ",times)

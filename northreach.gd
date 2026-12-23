@@ -32,7 +32,7 @@ const FACETS := 24
 # depth samples. Allow running clearance on every guide face.
 const SLIDE_GAP := 0.003
 
-func cast_collar(rail: float) -> ArrayMesh:
+func cast_collar(rail: float, matched := false) -> ArrayMesh:
 	var band := Metal.new(true)
 	var bore := (rail+SLIDE_GAP)/cos(PI/FACETS)
 	var rim := rail+0.205
@@ -40,7 +40,7 @@ func cast_collar(rail: float) -> ArrayMesh:
 	band.shell([
 		[bore,-0.15,gold],[rim-0.06,-0.15,gold],[rim,-0.10,gold],
 		[rim,-0.06,gold],[rim-0.04,-0.045,city.COPPER],
-		[rim-0.04,0.045,Color("164359")],[rim,0.06,city.COPPER],
+		[rim-0.04,0.045,Color("5be8da") if matched else Color("164359")],[rim,0.06,city.COPPER],
 		[rim,0.10,gold],[rim-0.06,0.15,gold],[bore,0.15,gold],
 		[bore,-0.15,city.COPPER]],FACETS)
 	return band.bake()
@@ -385,7 +385,7 @@ func finish_site(i: int, site: Dictionary):
 	var rim: MeshInstance3D = city.mount_casting(beacon,Library.lookup("part_lens_rim",cast_lens_rim))
 	rim.rotation.y = PI/RIM_FACETS
 	site.rim = rim
-	site.merge({"weight":weight,"height":height,"spindle":spindle,"beacon":beacon})
+	site.merge({"matched":false,"collar_rail":r+0.045,"plain":weight.mesh if weight else null,"weight":weight,"height":height,"spindle":spindle,"beacon":beacon})
 
 # The sleeve slides up the long spokes' guide rails. Align a flat
 # with each rail on the 3, 4, 5 and 6 post models.
@@ -518,6 +518,9 @@ func sync(s):
 			# An ordinary collar rises with the tower. A western weight
 			# descends to the unloading stop. An eastern one rides up
 			# with the tower before the lens picks it up at halfway.
+			if site.matched!=N.minted(s,i):
+				site.matched = N.minted(s,i)
+				site.weight.mesh = cast_collar(site.collar_rail,true) if site.matched else site.plain
 			site.weight.visible = build>1
 			var rise := clampf(build-1,0,1)
 			if N.balanced(s,i):
@@ -1770,6 +1773,7 @@ func die_tip(game, source: int) -> Array:
 			action+" to keep both tools   •   Drag to partner to switch"]
 	var title := "%s → %s"%[N.NAMES[source],N.NAMES[target]]
 	var reward := "Coin dies   •   +50% base value per blank" if source%2 else "Valve seats   •   +2 N·m at motor"
+	if source==1: reward = "+50% per blank   •   Weights   2 N·m tower / 4 N·m lens"
 	var verb: String = "Drag to "+N.NAMES[target]
 	if not s.couplings[4]: return [title,"Press 1 to connect the drive"]
 	if s.die_orders.has(press):
@@ -1802,6 +1806,7 @@ func tooling_line(s, i: int) -> String:
 	if s.quadrants.has(press): return quadrant_tip(s,press)[0]
 	if N.can_route(s,i): return "Drag this gear to the Crown on the map to keep both tools"
 	var bonus := "Coin dies   •   +50% base value per blank" if cutter==press else "Valve seats   •   +2 N·m at motor"
+	if cutter==1: bonus = "Mint dies   •   +50% and lighter lifts"
 	return bonus+"   •   Reverse on map to switch"
 
 func draw_pairs(h, hover: int):
@@ -2350,6 +2355,11 @@ func action(game, id):
 	var s = game.state
 	assist.release()
 	match id:
+		"tune_forge","tune_mint":
+			var workshop: int = 1 if id=="tune_forge" else 2
+			if not detail and s.north[workshop]==3 and s.north_site<0:
+				selected = workshop
+				frame(game,true)
 		"survey": game.act("survey")
 		"index":
 			if N.ring_complete(s):
@@ -3329,7 +3339,7 @@ func draw_latch_ratio(h, slot: int):
 func refresh_latch(s, i: int):
 	var stage: int = s.north[i]
 	var cost := N.stage_price(i,stage+1)
-	var key := [i,stage,assist.held,s.couplings[4],s.drive,s.governor,s.queued_winds,s.reserve>0,s.brass>=cost,s.brass>=cost+N.weight_cost(i)]
+	var key := [i,stage,assist.held,N.tooled(s,2),s.couplings[4],s.drive,s.governor,s.queued_winds,s.reserve>0,s.brass>=cost,s.brass>=cost+N.weight_cost(i)]
 	if key!=latch_key or Time.get_ticks_msec()>=latch_tick:
 		latch_key = key
 		latch_offer = s.latch_plan(assist.held)
@@ -3764,6 +3774,7 @@ func overlay(h):
 	if mint_view: polish.draw(h)
 	if overview and open and live<0:
 		draw_workshops(h,hovered)
+		if s.north[9]<3 and not game.hud.production.opened: draw_exchange(h)
 		if hovered>0 and hovered<9 and s.north[hovered]==3 and cable<0:
 			help = tool_tip(h,hovered)
 			var line := tooling_line(s,hovered)
@@ -4486,7 +4497,7 @@ func draw_lift_choice(h, i: int):
 	var paid: bool = s.brass>=total
 	var lens: bool = s.north[i]==2
 	var standard := "Pull up" if lens else "Slide right"
-	var key := [i,s.north[i],s.drive,s.couplings[4],s.governor,total,incoming,paid,s.brass>=base,s.queued_winds,s.reserve>0]
+	var key := [i,s.north[i],s.drive,s.couplings[4],s.governor,N.tooled(s,2),total,incoming,paid,s.brass>=base,s.queued_winds,s.reserve>0]
 	if quote_age<=0 or quote_key!=key:
 		for option in 2:
 			var quote = s.lift_quote(i,option==1)
@@ -4554,12 +4565,12 @@ func draw_lift_choice(h, i: int):
 		var title := "← Counterweight   %s brass" if weighted else "Standard   %s brass →"
 		if lens: title = "← Lens weight   %s brass" if weighted else "Standard   %s brass ↑"
 		if weighted and supplied: title = "← Weight included   %s brass"
+		if weighted and N.tooled(s,2): title = "← Mint weight   %s brass" if not supplied else "← Mint weight included   %s brass"
 		h.label(x,746,title%h.balance(cost),17,tint,true,345)
 		var seconds := lift_eta.y if weighted else lift_eta.x
 		var light := light_eta.y if weighted else light_eta.x
 		var result: String = "Lit in "+h.duration_text(light) if is_finite(light) else "Beacon stalls"
-		var load := N.BALANCED_LOAD if weighted else N.force(s,i)
-		if lens: load = N.BALANCED_LENS if weighted else N.lens_load(i)
+		var load := N.weight_load(i,N.tooled(s,2)) if weighted else (N.lens_load(i) if lens else N.force(s,i))
 		var force_text := ("6 → " if lens else "")+String.num(load,2)+" N·m"
 		var line := force_text+"   •   "+result
 		if weighted and not paid:
@@ -4572,3 +4583,40 @@ func draw_lift_choice(h, i: int):
 				line = "%s   •   Lift in %s   •   %s"%[force_text,h.duration_text(seconds),result]
 			else: line = "Stall   •   Need more than %.0f N·m"%load
 		h.label(x,769,line,16,h.WHITE if pending else h.FAINT,false,345)
+
+# Offer the exchange as soon as a workshop can be tuned. Both routes
+# stay open while the player works on the other side of Dawn Gate.
+func draw_exchange(h):
+	var s = h.game.state
+	if s.north[1]!=3 and s.north[2]!=3: return
+	var paired := N.paired(s,1)
+	var title := "Tune both to exchange tools"
+	if paired:
+		title = "Drag between the gear badges"
+		if s.die_orders.has(1):
+			var progress := N.die_progress(s,1)
+			title = "Reverse the drag to switch tools" if progress==1. else "Cutting tools   •   %d%%"%floori(100*progress)
+	h.panel(32,98,367,88,h.INK,h.EDGE,14)
+	h.label(48,120,title,17,h.WHITE,true)
+	for i in [1,2]:
+		var y := 145 if i==1 else 173
+		var color: Color = h.GOLD if i==1 else h.MINT
+		if paired:
+			var active := N.tooled(s,3-i)
+			var name := "Forge → Mint" if i==1 else "Mint → Forge"
+			var reward := "+50%/blank + weights" if i==1 else "+2 N·m at motor"
+			h.label(48,y,name,15,color,true)
+			h.label(175,y,reward,15,h.WHITE)
+			if active: h.label(340,y,"Fitted",14,color,true)
+			continue
+		if s.north[i]!=3:
+			h.label(48,y,"Light the "+N.NAMES[i]+" beacon",15,h.FAINT)
+			continue
+		var count := tool_counts(s,i)
+		var id := "tune_forge" if i==1 else "tune_mint"
+		var area := Rect2(40,y-19,350,27)
+		h.hits[id] = area
+		if area.has_point(h.mouse): h.draw_rect(area,h.PANEL)
+		h.label(48,y,N.NAMES[i]+"   •   %d/%d"%[count.x,count.y],16,color,true)
+		var job := "Prime valves" if i==1 else "Polish blanks"
+		h.label(176,y,("Tuned" if count.x==count.y else job)+"   →",16,color)

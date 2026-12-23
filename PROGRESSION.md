@@ -1845,3 +1845,12 @@ The Forge halves friction in the Northreach line and its active lift. The Mint a
 The comparison uses steady production without winding. A separate simulation includes stored winds, unpaid work and changes in load up to the next stop. When the next stroke accepts a counterweight, the affordability check includes it. Players can still order a plain stroke.
 
 In the zero-brass Northreach replay in `tests/north.gd`, Dawn Gate, Forge and Mint come first, with 1.5 seconds between orders and no winding. The Foundry link and tower take 49.36 seconds on Forge. Mint can fund the counterweight and finishes in 44.51 seconds. Moving back to Forge for the weighted tower takes 43.24 seconds total. With more saved brass the player may already afford the weight on Forge.
+
+## Tooling before the Crown
+
+Lighting the Forge or Mint opens a map shortcut into that machine. Tuning both lets the player drag between gear badges while other districts remain dark. The source machine makes a tool for the destination. Reversing the drag replaces the previous tool. The Crown can eventually keep both.
+
+- Mint → Forge cuts valve seats over six Mint turns. The motor gains 2 N·m for links and lifts, including standard lifts.
+- Forge → Mint cuts dies over two Forge turns. The Mint adds 50% of base value per polished blank and can shape future counterweights. For the same brass, the first part of a weighted tower lift needs 2 N·m instead of 5. A weighted lens needs 4 N·m instead of 9 after pickup. A teal stripe marks the fitted collar.
+
+The die must be finished when the counterweight is installed. A reserved delivery uses the tool available when it is funded. Tool changes leave existing weights intact. The Northreach tests compare identical funded lifts across both tool directions. Speed and Overdrive can magnify load differences near a stall. Shifting down can beat either investment.

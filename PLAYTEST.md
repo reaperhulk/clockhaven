@@ -780,3 +780,10 @@ On chord five, try tuning Reed and Flute together. Can you tell what to do when 
 1. Light either the Forge or Mint. Drag the bearings on the Northreach map. What would completing the other branch let you do?
 2. With both beacons lit, start the Foundry link. Open the brass readout while watching the lift and hold the bearings. Can you afford the next tower with a counterweight when the link ends?
 3. Choose a fitting and watch the shaft respond. Did the next purchase influence your choice? How often do you have enough saved to ignore brass entirely?
+
+## Early workshop exchange
+
+1. After Dawn Gate, light either the Forge or the Mint. Can you find the workshop activity and start it from the map? You can keep building without tuning either machine.
+2. Prime both Forge valves and polish six Mint blanks. Before dragging between the two badges, predict which direction gives you more torque. Try the other direction to cut Mint dies.
+3. With Mint dies fitted, inspect the Exchange beacon. Compare a standard lift with sliding the pin left for a Mint weight. What changes at halfway? Does switching gears help more than spending brass?
+4. Reverse the tool exchange before the next lift. Did you have a reason to change tools even with plenty of brass?

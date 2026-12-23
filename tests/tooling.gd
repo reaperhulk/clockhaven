@@ -30,6 +30,19 @@ func run():
 	game.island.populate(s)
 	map.enter(game)
 	settle()
+	if output:
+		for i in range(3,9): s.north[i] = 0
+		game._process(.1)
+		for i in [1,2]:
+			await capture("tune%d"%i)
+			var area: Rect2 = game.hud.hits["tune_forge" if i==1 else "tune_mint"]
+			pull(area.get_center(),area.get_center())
+			settle()
+			assert(map.detail and map.selected==i)
+			assert(map.primer.active(game) if i==1 else map.polish.active(game))
+			key(KEY_ESCAPE)
+			settle()
+		for i in range(3,9): s.north[i] = 3
 	for press in N.PRESSES:
 		var table: int = press+1
 		assert(not N.cut_die(s,press))

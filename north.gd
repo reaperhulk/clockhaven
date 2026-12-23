@@ -145,11 +145,24 @@ static func weight_cost(i: int) -> int:
 static func balanced(s, i: int) -> bool:
 	return (s.north_weights & (1<<i))!=0
 
+# Cut the collar once, when it is installed. Reversing the exchange
+# later cannot change the mass of a counterweight already on the rail.
+static func fit_weight(s, i: int):
+	s.north_weights |= 1<<i
+	if tooled(s,2): s.minted_weights |= 1<<i
+
+static func minted(s, i: int) -> bool:
+	return (s.minted_weights & (1<<i))!=0
+
+static func weight_load(i: int, matched: bool) -> float:
+	if i%2: return 2. if matched else BALANCED_LOAD
+	return 4. if matched else BALANCED_LENS
+
 static func lens_load(i: int) -> float:
 	return 6. if i<3 else 17.0+i*0.65
 
 static func pickup_load(s, i: int) -> float:
-	return BALANCED_LENS if i%2==0 and balanced(s,i) else lens_load(i)
+	return weight_load(i,minted(s,i)) if i%2==0 and balanced(s,i) else lens_load(i)
 
 # Each pair of 16T idlers runs at twice shaft speed. Reflect the two
 # bearing loads (0.25 N·m each) through that ratio. The second pair
@@ -176,7 +189,7 @@ static func force(s, i: int) -> float:
 	if engaged(s,i):
 		if s.north[i]==0: return HUB_LOAD
 		return 2.0 if s.north[i]==1 else pickup_load(s,i)
-	if s.north[i]==1 and balanced(s,i): return BALANCED_LOAD
+	if s.north[i]==1 and balanced(s,i): return weight_load(i,minted(s,i))
 	return [PAIR_LOAD,15.0+i,3. if i<3 else 6.][s.north[i]]
 
 static func supplies_stage(s, source: int, i: int) -> bool:
@@ -191,7 +204,7 @@ static func start(s, i: int, counterweight := false, shipment := -1) -> bool:
 	if counterweight:
 		if not can_balance(s,i) or s.brass<price(s,i)+weight_price(s,i): return false
 		s.brass -= weight_price(s,i)
-		s.north_weights |= 1<<i
+		fit_weight(s,i)
 	s.north_site = i
 	s.latch_work = 0.
 	s.latched_slot = 0
@@ -256,7 +269,7 @@ static func fund(s):
 	if s.north_delivery>=0 and not s.delivered(s.north_delivery): return
 	if s.brass>=cost-1e-7:
 		if s.north_delivery>=0:
-			s.north_weights |= 1<<i
+			fit_weight(s,i)
 			s.north_delivery = -1
 		s.brass = maxf(0,s.brass-cost)
 		s.north_left = work(s,i)+seat(s,i)
