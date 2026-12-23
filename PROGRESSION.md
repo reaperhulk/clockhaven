@@ -558,6 +558,14 @@ After Gale Reach, press **U** to route the eighteen towers into an organ. The fi
 - Start with two stops and gain a third after the first three chords. Earn a pin every three chords through chord fifteen. When all stops are released, drag gold pins between Relief, Stops and Returns. Fit up to three extra stops or three automatic returns per chord. Each return redirects one freed pump to an unfinished rank. A preview leaves the drive unchanged. Moving a pin cannot remove capacity reserved for the next chord. Every spare pin reduces pump load by 11 percentage points.
 - The active simulation queues eight handoffs, alternates automatic returns and extra stops, and tunes all 42 pipes. It makes 64 manual assignments plus 24 automatic returns in 12m55s. The longest gap between gestures fell from 73.4s to 32.4s. The exploratory route leaves pins spare, uses one stop per rank and makes 42 assignments in 21m51s. The routes also differ in installed tower ratios and decision time.
 
+### Earned keyboard
+
+Each completed chord unlocks its numbered key in the side view (**V**). Each key plays all of its original notes. When a rank is receiving air, a matching note from the same rank tunes it for 18% less pumping torque. On chord 16, for example, key 12 plays D3, D4 and B4, matching all three ranks. A match on two or three ranks together opens the same halfway valve action as a sweep across the pipe mouths. Seating a valve raises the total reduction on its rank to 30%. Neither action changes the air delivered, the next shaft stop or a queued assignment.
+
+Run `godot --headless --script tests/focused_route.gd -- organ --explore --organ-stops --organ-keys` to follow stop suggestions, try earned keys, seat the available valves and tune remaining ranks by hand. Four-second decisions gave 21 matching key presses, two three-rank matches, 14 valve seats and 42 tuned pipes in 12:13. The longest gap was 26 seconds. This is an assisted route. The single-stop baseline still measures unattended pumping.
+
+The audio job adds `--record-keys` and plays the 18 keys 24 frames apart at 30 fps. `python3 tools/check_pipes.py PATH_WITHOUT_EXTENSION --keyboard` checks the 32-bit stereo movie mix against a separate 42-note score. The recording is in the audio inspection artifact as `windglass-keyboard.wav`.
+
 ### Playing the pipes
 
 Each rank has 14 pipes. Their speaking lengths run from the lip to the open top and halve with every octave. Both the pipe model and the sample player use the same semitone offsets above or below A3 (220 Hz). In the overhead view, tap or sweep over any completed pipes to hear them. The keys play full chords once the organ is complete.

@@ -291,6 +291,8 @@ func goal(s,site: int,route: int) -> Array:
 			if s.Organ.can_seat(s,j): return ["Drag the "+s.Organ.RANK[j]+" wheel to a teal pipe","Increase load relief from 18% to 30%"]
 		var hint: Dictionary = s.Organ.guide(s)
 		if hint: return [hint.action,hint.effect]
+		var key: int = s.Organ.best_chord(s)
+		if key>=0: return ["Press V and play chord %d"%(key+1),"Tune matching ranks for 18% less load"]
 		work = "Tap a gold wheel or pipe to ease the load"
 	if site==16:
 		var cue: Dictionary = s.Delta.cue(s)

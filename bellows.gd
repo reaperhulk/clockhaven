@@ -294,6 +294,25 @@ static func matches(s,j: int,reference: int) -> bool:
 	if not SCORE[reference][j] or NOTES[reference][j]!=NOTES[n][j]: return false
 	return active(s) and s.fleet.organ.flow[j]>0 and not tuned(s,j) and remaining(s,j)>.0000001
 
+# Each earned key recalls its actual pipes, including any notes that
+# do not belong to the chord in progress. Only exact matches tune it.
+static func references(s,key: int) -> Dictionary:
+	var refs := {}
+	for j in 3:
+		if matches(s,j,key): refs[j] = key
+	return refs
+
+static func best_chord(s) -> int:
+	if not active(s): return -1
+	var best := -1
+	var hits := 0
+	for key in count(s):
+		var size := references(s,key).size()
+		if size>hits:
+			hits = size
+			best = key
+	return best
+
 static func voice(s,j: int,reference := -1) -> bool:
 	return voice_together(s,{j:reference})
 

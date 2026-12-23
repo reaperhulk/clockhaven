@@ -615,6 +615,69 @@ func refit(t):
 	t.pull(b.pin_head(2,0),a)
 	assert(B.rack(s)==Vector3i(1,0,0) and before==B.pressure(s,0))
 
+var recalls := 0
+var triples := 0
+
+func play_key(t,n: int) -> int:
+	var b = t.map.organ
+	var g = t.game
+	var s = g.state
+	var o: Dictionary = s.fleet.organ
+	t.key(KEY_V)
+	t.settle()
+	assert(b.side and B.count(s)==n)
+	var i := B.best_chord(s)
+	if n==1: i = 0
+	assert(i in range(n))
+	var p: Vector2 = b.key(g,i)
+	for key in 18:
+		assert(b.chord_at(g,b.key(g,key))==key)
+		for other in key:
+			assert(b.key(g,key).distance_to(b.key(g,other))>28.)
+	var refs := B.references(s,i)
+	var flow: Array = o.flow.duplicate()
+	var routes: Array = o.to.duplicate()
+	var pressure: float = o.load
+	var air := []
+	var relief := 0.
+	for j in 3:
+		air.append(B.remaining(s,j))
+		if refs.has(j):
+			assert(B.NOTES[i][j]==B.NOTES[n][j] and B.SCORE[i][j])
+			relief += .18*B.pressure(s,j)*(flow[j]+B.extra(o,j))
+	var stop: float = s.fleet.hive.stop
+	var angle: float = s.Honey.travel(s)
+	if not recalls:
+		var old: Array = b.played.duplicate()
+		t.pull(p,b.key(g,n))
+		assert(b.played==old and o.load==pressure and b.side)
+	t.click(p,true,false)
+	assert(b.held==i)
+	if refs.size()==3 and not triples: await t.capture("recall-three")
+	t.click(p,false,false)
+	b.sync(t.map,s)
+	assert(b.side and b.recalled==i and b.echo_left>0.)
+	assert(is_equal_approx(o.load,pressure-relief) and flow==o.flow and routes==o.to)
+	assert(angle==s.Honey.travel(s) and stop==s.fleet.hive.stop)
+	for j in 3:
+		assert(air[j]==B.remaining(s,j))
+		if B.SCORE[i][j]:
+			assert(b.played[j]==i and b.ringing[j]>0.)
+			assert(b.glows[b.chords.find(i,j*14)].visible)
+		if refs.has(j): assert(B.tuned(s,j) and not B.voice(s,j,i))
+	assert(B.references(s,i).is_empty())
+	if n==1: await t.capture("first-key")
+	if refs.size()==3:
+		if not triples:
+			await t.capture("recall-tuned")
+			continuity(s)
+		triples += 1
+	if refs: recalls += 1
+	t.key(KEY_V)
+	t.settle()
+	assert(not b.side)
+	return refs.size()
+
 func play(t):
 	var s = t.game.state
 	var b = t.map.organ
@@ -638,6 +701,7 @@ func play(t):
 	await t.capture("organ-help")
 	t.check_controls("Windglass Hall")
 	t.key(KEY_ESCAPE)
+	var keys := "--organ-keys" in OS.get_cmdline_user_args()
 	var automatic := "--organ-returns" in OS.get_cmdline_user_args()
 	var passive := automatic and "--no-cranks" in OS.get_cmdline_user_args()
 	var suggested := automatic or "--organ-stops" in OS.get_cmdline_user_args()
@@ -654,6 +718,7 @@ func play(t):
 	var echo := "--echo-pipes" in OS.get_cmdline_user_args()
 	for n in 18:
 		assert(B.count(s)==n)
+		if keys and n==1: await play_key(t,n)
 		var staged := false
 		var used := 0
 		if guided and n==3: await refit(t)
@@ -731,12 +796,18 @@ func play(t):
 					continuity(s)
 				continue
 			assert(B.active(s))
-			if harmony:
+			if harmony or keys:
 				var seated := false
 				for rank in 3:
 					if B.can_seat(s,rank):
+						if keys and not seats:
+							t.key(KEY_V)
+							t.settle()
+							await t.capture("keyboard-seat")
+							t.key(KEY_V)
+							t.settle()
 						await seat_valve(t,rank)
-						t.wait_for_drive(.65)
+						t.wait_for_drive(t.decision-.25 if keys else .65)
 						seated = true
 						break
 				if seated: continue
@@ -764,6 +835,10 @@ func play(t):
 					assists += 1
 					t.wait_for_drive(t.decision)
 					continue
+			if keys and B.best_chord(s)>=0:
+				tuned += await play_key(t,n)
+				t.wait_for_drive(t.decision)
+				continue
 			if boost and used!=3:
 				var before := used
 				used = assist(t,used)
@@ -854,11 +929,20 @@ func play(t):
 	t.key(KEY_V)
 	t.settle()
 	await t.capture("hall")
+	var concert := "--record-keys" in OS.get_cmdline_user_args()
+	if concert:
+		s.muted = false
+		for frame in 12: await t.process_frame
 	for i in 18:
 		var p: Vector2 = b.key(game,i)
 		assert(Rect2(20,96,1240,597).has_point(p),str([i,p]))
 		t.pull(p,p)
 		assert(b.side and i in b.played)
+		if concert:
+			for frame in 24: await t.process_frame
+	if concert:
+		for frame in 60: await t.process_frame
+		s.muted = true
 	t.wait_for_drive(.1)
 	assert(b.glows.filter(func(lamp): return lamp.visible).size()==3)
 	await t.capture("playing-hall")
@@ -873,7 +957,12 @@ func play(t):
 	print("Tuned ",tuned," | Windglass seconds ",t.elapsed-start)
 	if voice: assert(tuned>0)
 	else: assert(tuned==(42 if fast else 0))
-	if automatic:
+	if keys:
+		print("Keyboard | ",recalls," matching chords | ",triples," triples | ",tuned," tuned | ",seats," valves")
+		assert(recalls>=10 and triples==2 and tuned==42 and seats>=10)
+		assert(t.gaps.all(func(gap): return gap[0]<30.))
+		print("PASS: earned keyboard")
+	elif automatic:
 		print("Automatic route | ",moves," assignments | ",o.swaps," returns | ",tuned," tuned | ",assists," assists")
 		assert(covered==18 and moves==18 and o.swaps==24 and tuned==42)
 		if passive:

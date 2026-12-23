@@ -11,7 +11,24 @@ import numpy as np
 stem = Path(sys.argv[1])
 audition = "--audition" in sys.argv[2:]
 harmony = "--harmony" in sys.argv[2:]
-if harmony:
+keyboard = "--keyboard" in sys.argv[2:]
+if keyboard:
+    # Independent concert score in MIDI notes, one stop every 24 frames.
+    score = [
+        (48,), (62,), (71,),
+        (53, 60), (62, 71), (50, 67),
+        (64, 72), (53, 69), (55, 64),
+        (48, 64, 67), (52, 60, 67), (50, 62, 71),
+        (55, 62, 70), (53, 60, 69), (52, 64, 72),
+        (50, 62, 71), (55, 62, 70), (48, 64, 72),
+    ]
+    cues = []
+    offsets = []
+    for key, chord in enumerate(score):
+        for midi in chord:
+            cues.append((f"key {key + 1}, MIDI {midi}", 440 * 2 ** ((midi - 69) / 12)))
+            offsets.append(key * 24 / 30 + 0.12)
+elif harmony:
     cues = [("C3", 130.813), ("E4", 329.628), ("G4", 391.995)]
 elif audition:
     # Cancel a Bass preview, queue a Reed, then connect Bass directly.
@@ -46,13 +63,15 @@ for i, (name, frequency) in enumerate(cues):
     # For a sweep, measure all three voices in the same window after
     # the third attack. The two earlier notes must still be audible.
     offset = 0.46 if harmony else i * interval + 0.055
+    if keyboard:
+        offset = offsets[i]
     start = onsets[0] + round(rate * offset)
     tone = signal[start : start + size]
     if len(tone) != size or np.std(tone) < 0.015:
         sys.exit(f"Missing or quiet pipe {i + 1} ({name})")
     levels.append(np.std(tone))
     spectrum = np.abs(np.fft.rfft(tone * window, n=4 * rate))
-    if harmony:
+    if harmony or keyboard:
         lo = round(4 * (frequency - 5))
         peak = lo + spectrum[lo:lo + 40].argmax()
         if spectrum[peak] < 0.1 * spectrum.max():
@@ -67,7 +86,9 @@ for i, (name, frequency) in enumerate(cues):
         sys.exit(f"Pipe {i + 1} ({name}) played {hz} Hz, expected {frequency} Hz")
     worst = max(worst, cents)
 
-if harmony:
+if keyboard:
+    print(f"PASS: Windglass keyboard, {len(score)} chords, {len(cues)} pitches, maximum error {worst:.2f} cents")
+elif harmony:
     print(f"PASS: Windglass C3 E4 G4 together, maximum error {worst:.2f} cents")
 elif audition:
     gain = 20 * np.log10(levels[0] / levels[2])

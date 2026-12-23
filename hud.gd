@@ -5734,7 +5734,7 @@ func controls_menu():
 				["Right crank","Reed or Flute"],
 				["Tap a crank","Release its load"],
 				["Prepare next chord","Queue unused stops"],
-				["V","Inspect the pipe ranks"]])
+				["V","Play chords you built"]])
 		elif ice and game.state.Locks.open(game.state):
 			control_section(670,515,"Gate upgrades",[
 				["West","Less torque needed"],

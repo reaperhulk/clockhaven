@@ -331,6 +331,9 @@ jobs:
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_pipes.py "$RUNNER_TEMP/pipe-mix/preview" --audition
           XDG_DATA_HOME="$RUNNER_TEMP/harmony-saves" NORTH_SAVE_TEST=1 xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Windglass Hall" godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/pipe-mix/harmony.png" --script tests/focused_route.gd -- organ --harmony --record-sweep
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_pipes.py "$RUNNER_TEMP/pipe-mix/harmony" --harmony
+          XDG_DATA_HOME="$RUNNER_TEMP/keys-saves" NORTH_SAVE_TEST=1 xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: earned keyboard" godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/pipe-mix/keyboard.png" --script tests/focused_route.gd -- organ --explore --organ-stops --organ-keys --record-keys
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_pipes.py "$RUNNER_TEMP/pipe-mix/keyboard" --keyboard
+          cp "$RUNNER_TEMP/pipe-mix/keyboard.wav" "$RUNNER_TEMP/inspection/windglass-keyboard.wav"
 
       - name: Check the adaptive score against the carillon
         if: matrix.suite == 'audio'

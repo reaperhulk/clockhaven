@@ -33,6 +33,9 @@ var matched := -1
 var phrase := {}
 var voiced := 0
 var saved_load := 0.
+var recalled := -1
+var receipt := ""
+var echo_left := 0.
 
 static func note(n: int,j: int) -> String:
 	var midi: int = 57+NOTES[n][j]
@@ -261,6 +264,7 @@ func sync(map,s):
 	if not B.open(s):
 		if root: root.hide()
 		previous = -1
+		echo_left = 0.
 		last_pipe = -1
 		pressed_pipe = -1
 		preparing = -1
@@ -285,6 +289,10 @@ func sync(map,s):
 		var down := false
 		for k in 3:
 			if o.stage==B.SIZE and played[k]==i and ringing[k]>0.: down = true
+		if inside and side and o.stage<B.SIZE:
+			paint = BRASS if i<o.stage else DARK
+			j = -1
+			down = i==held or (i==recalled and echo_left>1.65)
 		stops[i].material_override = map.city.finish_for("54ebed") if down else map.city.finish_for(paint)
 		stops[i].position.y = 1.18 if j>=0 else (.996 if down else 1.06)
 	for j in 3:
@@ -354,10 +362,12 @@ func confirm_note(game,n: int,j: int):
 	else: game.play_sound(game.SEAT,-16.)
 
 func listen(game,delta: float):
+	echo_left = maxf(0.,echo_left-delta)
 	for j in 3: ringing[j] = maxf(0.,ringing[j]-delta)
 	if inside and not side and held in range(18) and stage<B.SIZE and stage==B.count(game.state):
 		audition(game,delta)
 	var n := B.count(game.state)
+	if previous!=n: echo_left = 0.
 	if inside and previous>=0 and n==previous+1:
 		for j in 3:
 			if B.SCORE[previous][j]: sound(game,previous,j)
@@ -527,6 +537,68 @@ func sweep(game,p: Vector2):
 		elif int(hit.y)!=last_pipe: play_pipe(game,int(hit.y))
 	finger = p
 
+func score(h,s,n: int) -> String:
+	var advice := ""
+	var o: Dictionary = s.fleet.organ
+	var selection := B.references(s,held) if held in range(n) else {}
+	for j in 3:
+		var need := B.need(s,j)
+		if not need: continue
+		var left := B.remaining(s,j)
+		var x := 44+220*j
+		var ink: Color = COLORS[j].lightened(.4)
+		var state := "Filling" if o.flow[j] else "No air"
+		if left<.0000001: state = "Ready"
+		elif B.seated(s,j): state = "−30%"
+		elif B.can_seat(s,j):
+			state = "Seat valve"
+			ink = h.MINT
+			if not advice: advice = "V to return   •   Drag the %s wheel to a teal pipe for 30%% relief"%B.RANK[j]
+		elif B.tuned(s,j): state = "−18%"
+		elif selection.has(j):
+			state = "Match"
+			ink = h.MINT
+		elif B.audible(s,j):
+			state = "Tune"
+			ink = h.GOLD
+		h.panel(x,108,208,47,h.INK,h.EDGE,10)
+		h.label(x+12,135,B.RANK[j]+" "+note(n,j),16,h.WHITE,true)
+		h.label(x+105,135,state,15,ink,false,98)
+		h.draw_rect(Rect2(x+12,144,184,3),h.EDGE)
+		h.draw_rect(Rect2(x+12,144,184*(1.-left/need),3),ink)
+	return advice
+
+func chord_at(game,p: Vector2) -> int:
+	var distance := 27.
+	var found := -1
+	for i in B.SIZE:
+		var d := key(game,i).distance_to(p)
+		if d<distance:
+			found = i
+			distance = d
+	return found
+
+func chord_name(i: int) -> String:
+	var names := PackedStringArray()
+	for j in 3:
+		if B.SCORE[i][j]: names.append(note(i,j))
+	return "Chord %d   •   "%(i+1)+"   ".join(names)
+
+func recall(game,i: int):
+	var s = game.state
+	for j in 3:
+		if B.SCORE[i][j]: sound(game,i,j)
+	recalled = i
+	echo_left = 2.2
+	receipt = ""
+	var refs := B.references(s,i)
+	var old: float = s.fleet.organ.load
+	if B.voice_together(s,refs):
+		var names := PackedStringArray()
+		for j in refs: names.append(B.RANK[j])
+		receipt = "%s tuned   •   −%.2f N·m"%[" + ".join(names),old-s.fleet.organ.load]
+		game.save()
+
 func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	held = -1
@@ -537,14 +609,10 @@ func press(game,p: Vector2) -> bool:
 	voiced = 0
 	stage = B.count(game.state)
 	if side:
-		if stage==B.SIZE:
-			var distance := 27.
-			for i in 18:
-				var d := key(game,i).distance_to(p)
-				if d<distance:
-					held = i
-					distance = d
-			if held>=0: return true
+		var i := chord_at(game,p)
+		if i>=0 and i<stage:
+			held = i
+			return true
 		held = 30
 		return true
 	if preparing!=stage and stage>0:
@@ -599,6 +667,9 @@ func release(game,p: Vector2):
 		game.north.view_organ(game,false)
 		return
 	if k<0 or stage!=B.count(s): return
+	if side and k in range(stage):
+		if chord_at(game,p)==k: recall(game,k)
+		return
 	if k in range(PIN,PIN+3):
 		if B.move_pin(s,k-PIN,rack_at(p)):
 			game.play_sound(game.SEAT,-7.,p.x)
@@ -676,7 +747,34 @@ func overlay(h) -> Array:
 	var title := "Windglass Hall   •   %d / 18 chords"%n
 	if side:
 		if n==B.SIZE: game.north.ridge_link(h,"Saltglass Delta   [D]","Route water to revive the delta")
-		return [title,"Play the keyboard   •   V to return" if n==B.SIZE else "Press V to return to the stops"]
+		var help := "Play a numbered chord   •   V to return to the stops" if n else "Finish the first chord to play it here   •   V to return"
+		if n<B.SIZE:
+			var advice := score(h,s,n) if B.active(s) else ""
+			if advice: help = advice
+			elif n and not B.active(s): help = "Play a numbered chord   •   V to route air for chord %d"%(n+1)
+			var pick := -1
+			var most := 0
+			for i in n:
+				var p := key(game,i)
+				var hits := B.references(s,i).size()
+				if hits>most:
+					pick = i
+					most = hits
+				var tint: Color = h.MINT if hits else h.GOLD
+				h.draw_circle(p,14,h.INK)
+				h.ring(p,14,tint)
+				h.label(p.x-16,p.y+5,str(i+1),14,tint,true,32)
+			if pick>=0: help = "Play teal key %d to tune matching notes   •   V to return"%(pick+1)
+		else: help = "Play the keyboard   •   V to return"
+		if held in range(n):
+			title = chord_name(held)
+			var hits := B.references(s,held).size()
+			help = "Release to play   •   Slide away to cancel"
+			if hits: help = "Release to tune %d %s   •   18%% less load per match"%[hits,"rank" if hits==1 else "ranks"]
+		elif echo_left>0.:
+			title = chord_name(recalled)
+			if receipt: help = receipt+"   •   V to return"
+		return [title,help]
 	var help := "Drag a numbered stop to a lit wheel   •   Higher flow draws more torque"
 	var complete := n==B.SIZE
 	var busy := B.active(s)
@@ -694,7 +792,8 @@ func overlay(h) -> Array:
 	var full := assigned==B.capacity(s)
 	if not busy and not complete:
 		title = "Chord %d / 18   •   +%s brass / turn"%[n+1,h.amount(s.North.trade_gain(s,.12))]
-		if n<15 and n%3==2: title += "   •   +1 pin"
+		if n==1: title += "   •   Play key 1 [V]"
+		elif n<15 and n%3==2: title += "   •   +1 pin"
 		elif n==17: title += "   •   Saltglass Delta"
 	if busy: help = "Drag a stop to reroute   •   Tap to release   •   V to inspect"
 	if full: help = "All stops in use   •   Drag to reroute or tap to release"
@@ -925,8 +1024,11 @@ func overlay(h) -> Array:
 				help = "Prepare next chord   •   Queue unused stops while the pumps run" if n<B.SIZE-1 else "Final chord tuned   •   Finish pumping to open Saltglass Delta"
 	if not preview and held<0 and not hint and not can_tune and B.waiting(s)<0 and (int(o.get("harmony",0)) & ~int(o.get("seated",0))):
 		help = "At half air   •   Drag a teal wheel to its matching pipe"
-	if not preview and matches.size()>1 and held<0 and B.waiting(s)<0:
-		help = "Sweep across gold pipes   •   Tune several ranks in one stroke"
+	if not preview and held<0 and matches and B.waiting(s)<0:
+		var pick := B.best_chord(s)
+		if matches.size()>1: help = "Sweep across gold pipes   •   Tune several ranks in one stroke"
+		if pick>=0 and (matches.size()==1 or B.references(s,pick).size()>1):
+			help = "Tap gold or press V and play chord %d to tune matching notes"%(pick+1)
 	if valve_rank>=0 and (held<0 or held==SEAT+valve_rank):
 		var j := valve_rank
 		var src := target(game,j)

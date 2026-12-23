@@ -172,7 +172,7 @@ The third chord opens a third stop and gives you a gold pin. Keep the pin in **R
 
 For fewer manual assignments, try one return pin on two-part chords and two on three-part chords. Feed one wheel and look for **Auto return** beside the others. You can leave them to play in sequence, help with a crank, or feed several wheels at once for speed.
 
-Use **Prepare next chord** to program unused stops while the current chord finishes. Press **V** for a side view or **F1** for controls. Once all 42 pipes are up, tap any key to play its chord.
+Use **Prepare next chord** to program unused stops while the current chord finishes. Press **V** to play each chord as soon as you finish it. Hold a numbered key to see the notes. Teal keys match one or more active pipes by rank and pitch. Release on the key to sound the whole chord and tune every match, or slide away to cancel. If you match multiple ranks together, press **V** to return at half air and seat their valves. Playing a key leaves the stop assignments and queued chord unchanged. After all 42 pipes are up you can play the full keyboard from either view.
 
 **Restore Saltglass Delta.** Finish Windglass Hall and select **Saltglass Delta** from either view or press **D**. Drag from the teal inlet to a numbered site, then drag a gear pair onto it. The numbers show the terrain’s base pumping torque in N·m. Choose a reduction for heavy reefs or a faster shaft on salt flats. Each new shaft can power its neighbours. Once the gold hub reaches 15%, drag up to two live neighbours onto it to divert water. The first diversion adds a second pump. The gold finish estimate shows the current setting. Teal shows the alternative. Hold **2×** or **1×** on the shaft to preview drive torque and time. Release there to shift or slide away to cancel. Drag the gold hub to **2×** on the connecting shaft to check the torque. Release to engage, or drag back to **1×** to bypass. You can also press **V** and push the teal valve down to engage or lift it to bypass. Both pumps together double the water moved per turn and double pumping torque. If the drive stalls, open the bypass or shift to 24 → 40. At 55%, drag from the pump back along one channel to open a gravity drain. At nine stations, drag between guild rows to lend a trained crew. Drag back to return it. Tap a running station and press **V** to inspect its speed.
 
@@ -791,7 +791,7 @@ Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless -s tests/active_for
 | Artifact | Contents |
 | --- | --- |
 | `inspection-mechanics` | Shadows, central gear contact, Windmill sails and Tidal engagement |
-| `inspection-audio` | Score, machinery, opening mix and paired shutter recordings |
+| `inspection-audio` | Score, machinery, opening mix, paired shutters and all 18 chords in `windglass-keyboard.wav` |
 | `inspection-input` | Gear placement, crank motion, spring winding, North Locks pipe comparisons, Crown Line through Songlines and Procession |
 | `inspection-map` | Navigation and camera views |
 | `inspection-northreach` | Towers, freight, workshops and the Crown ring |

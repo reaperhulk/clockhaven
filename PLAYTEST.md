@@ -694,6 +694,8 @@ After the sixth lift, find the new part. Fit it, trim the next sail and keep wor
 
 Look for the suggested stop on the first Bass wheel. What do you think its number means? Compare a slow and a fast tower. When the suggestion is below the highest available flow, can you tell why? Can you hear the note without connecting a stop? Try adding a second tower and predict how much sooner the chord will sound. While it plays, prepare the next chord and check that auditioning a Reed leaves the Bass running. On chord four, keep the pin spare and see if you can tell which pipe will need attention next.
 
+After the first chord, try playing it back. On the fifth, route both stops and press **V**. Can you predict which notes each teal key will tune? Play one twice and watch pump torque. On chord sixteen, compare key 12 with a key that only matches one rank. Was it clear when to go back to seat the valves?
+
 After the third chord, what changed? Try running four stops. Before releasing your pin, can you tell what that costs? Try redirecting a pump automatically instead. Which setup would you keep for the first three-part chord, and why?
 
 Fit one return pin, then feed just one wheel on a two-part chord. Which pipe will play next? Can you tell whether the crank is required? Try letting the organ work on its own while preparing the next chord. Was it worth trading speed for fewer assignments?
