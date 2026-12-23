@@ -15,6 +15,9 @@ var selected := 0
 var draft := []
 var options := []
 var hint := -1
+var plan := {}
+var threading := false
+var previous := Vector2.ZERO
 var last := []
 var planning := false
 const LIVE := Rect2(802,238,419,54)
@@ -27,6 +30,7 @@ var pressure_site := -1
 var wide := false
 var collars := []
 var installed := -1
+var trained := 0
 var heard := -1
 
 class PressureTimes:
@@ -172,6 +176,9 @@ func sync(b,map,s):
 		if installed>0:
 			for cap in collars: cap.hide()
 		installed = 0
+		trained = 0
+		plan = {}
+		threading = false
 		planning = false
 		last.clear()
 		draft.clear()
@@ -192,9 +199,10 @@ func sync(b,map,s):
 	if installed!=mask:
 		for i in collars.size(): collars[i].visible = (mask&(1<<i))!=0
 		installed = mask
-	var status := [L.count(s),f.get("raising",{}).get("gate",-1),f.has("waiting"),s.Honey.pending(s)]
+	var status := [L.count(s),f.get("valves",0),L.primed(s),f.get("raising",{}).get("gate",-1),f.has("waiting"),s.Honey.pending(s)]
 	if status==last: return
 	last = status
+	trained = String.num_int64(f.get("valves",0),2).count("1")
 	if not L.active(s) or f.has("waiting"): planning = false
 	if not available(s,selected):
 		draft.clear()
@@ -208,9 +216,37 @@ func available(s,g: int) -> bool:
 	var f: Dictionary = s.fleet.ice
 	return L.levels(s)[g]<6 and not f.has("waiting") and not s.Honey.pending(s) and (not L.active(s) or f.raising.gate!=g)
 
+func show_plan(s):
+	if plan and plan.total==1:
+		plan = {}
+		hint = -1
+		return
+	var choices := L.plans(s,selected,draft)
+	if not choices: return
+	var index := 0
+	for i in choices.size():
+		if plan and choices[i].path==plan.path:
+			index = (i+1)%choices.size()
+			break
+	plan = choices[index]
+	plan.primed = L.primed(s)==selected
+	plan.gate = selected
+	plan.lift = L.count(s)
+	plan.index = index+1
+	plan.total = choices.size()
+	hint = plan.path[draft.size()]
+
 func refresh(s):
 	options.clear()
 	hint = -1
+	if plan:
+		var valid: bool = plan.gate==selected and plan.lift==L.count(s) and available(s,selected)
+		if valid and draft.size()<plan.path.size() and plan.path.slice(0,draft.size())==draft:
+			hint = plan.path[draft.size()]
+			if plan.primed!=(L.primed(s)==selected):
+				plan.primed = not plan.primed
+				plan.load *= L.LOAD_FACTOR if plan.primed else 1./L.LOAD_FACTOR
+		else: plan = {}
 	if not available(s,selected): return
 	var n: int = L.levels(s)[selected]
 	for i in 30:
@@ -229,13 +265,29 @@ func add(b,game,i: int):
 	else: return
 	game.play_sound(game.SEAT,-10.)
 	if i>=27:
-		if L.submit(s,selected,draft):
+		if L.submit(s,selected,draft,threading and plan and draft==plan.path):
 			game.play_sound(game.LATCH,-6.)
 			game.save()
 		draft.clear()
 		b.held = -1
 		sync(b,game.north,s)
 	refresh(s)
+
+# Coalesced pointer events can jump over several outlets on a
+# straight run. Only count rings the pointer actually crossed in order.
+func trace_pipe(b,game,p: Vector2):
+	var a := previous
+	previous = p
+	if threading and plan:
+		while hint>=0:
+			var center: Vector2 = b.point(game,hint)
+			var crossing := Geometry2D.get_closest_point_to_segment(center,a,p)
+			if center.distance_to(crossing)>34.: break
+			var site := hint
+			add(b,game,site)
+			if b.held!=12 or site==hint: return
+			a = crossing
+	add(b,game,b.hit(game,p))
 
 func press(b,game,p: Vector2):
 	var s = game.state
@@ -282,19 +334,18 @@ func press(b,game,p: Vector2):
 	if not available(s,selected): return
 	if Rect2(802,405,202,49).has_point(p):
 		draft.clear()
+		plan = {}
 		planning = false
 		refresh(s)
 		return
 	if Rect2(1021,405,202,49).has_point(p) and options:
-		var n: int = L.levels(s)[selected]
-		for m in range(draft.size()+1,L.LIMIT[n]+1):
-			var route := L.solve(selected,n,draft,m)
-			if route:
-				hint = route[draft.size()]
-				break
+		show_plan(s)
 		return
 	b.held = 12
-	add(b,game,b.hit(game,p))
+	previous = p
+	var start: int = b.hit(game,p)
+	threading = plan and draft.is_empty() and start==L.SOURCE[selected]
+	add(b,game,start)
 
 func aimed(b,game,bank: int) -> int:
 	var s = game.state
@@ -389,7 +440,7 @@ func overlay(b,h) -> Array:
 	elif ready and draft:
 		var mark := L.next_mark(selected,n,draft)
 		info = "Continue to the gold gate" if mark>=27 else "Continue to marker %d"%(L.MARKS[selected][n].find(mark)+1)
-	elif ready: info = "Start at the teal ring"
+	elif ready: info = "Start at Go" if plan else "Start at the teal ring"
 	elif s.Honey.pending(s): info = "Waiting for the bee"
 	if busy and ready:
 		h.panel(LIVE.position.x,LIVE.position.y,LIVE.size.x,LIVE.size.y,h.INK,h.MINT,11)
@@ -407,7 +458,7 @@ func overlay(b,h) -> Array:
 	if ready:
 		var marks: Array = L.MARKS[selected][n]
 		title = ("Queue " if busy else "Route to ")+L.NAME[selected]+"   •   %d / %d sites"%[draft.size(),L.LIMIT[n]]
-		help = "Tap or drag through the numbers in order to the gold gate"
+		help = "Trace through the numbers   •   Show pipe to compare routes and set a cam"
 		if draft: help = "Continue through teal rings   •   Retrace one step to undo"
 		var reward := "West   −5% base lock torque per lift"
 		if selected==1: reward = "Crown   −4.5% base turns per lift"
@@ -419,10 +470,29 @@ func overlay(b,h) -> Array:
 		if draft:
 			var torque := L.torque(s,selected,draft)*(L.LOAD_FACTOR if primed else 1.)
 			preview = "%s   •   %.1f turns   •   %.1f N·m"%["Primed" if primed else "So far",L.turns(s,selected,draft),torque]
-		h.label(792,364,preview,17,h.FAINT,false,444)
+		if plan:
+			title = "%s pipe %d / %d   •   %d automatic   •   %d new valves"%[L.NAME[selected],plan.index,plan.total,plan.path.size()-1-plan.fresh,plan.fresh]
+			preview = "%.2f turns   •   %.1f N·m at start"%[plan.turns,plan.load]
+			help = "Trace the gold pipe   •   Trained valves open automatically"
+			if plan.fresh:
+				help = "Finish to train new valves   •   Use the gold cam for earlier relief"
+				if not draft or (threading and b.held==12):
+					preview = "Tap %.2f   /   Drag %.2f turns   •   %.1f N·m"%[plan.turns,plan.linked,plan.load]
+					help = "Drag from Go to the gate in one stroke to set the cam"
+					if draft: help = "Keep holding through the gold gate to set the cam"
+			for j in range(maxi(1,draft.size()),plan.path.size()):
+				var a: Vector2 = b.point(game,plan.path[j-1])
+				var z: Vector2 = b.point(game,plan.path[j])
+				h.draw_line(a,z,h.INK,10,true)
+				h.draw_dashed_line(a,z,h.GOLD,5,10,true,true)
+		elif not draft and trained and not primed:
+			preview = "%d automatic valves   •   Reuse gold sites"%trained
+		h.label(792,364,preview,17,h.MINT if plan else h.FAINT,false,444)
+		var action := "Show pipe"
+		if plan: action = "Hide pipe" if plan.total==1 else "Next pipe"
 		for k in 2:
 			h.panel(802+k*219,405,202,49,h.INK,h.EDGE,11)
-			h.label(802+k*219,436,"Next step" if k else "Clear path",18,h.WHITE,false,202)
+			h.label(802+k*219,436,action if k else "Clear path",18,h.WHITE,false,202)
 		for j in draft.size()-1:
 			var a: Vector2 = b.point(game,draft[j])
 			var z: Vector2 = b.point(game,draft[j+1])
@@ -431,6 +501,9 @@ func overlay(b,h) -> Array:
 		for i in 30:
 			var p: Vector2 = b.point(game,i)
 			var dest := i==27+selected
+			if plan and i in plan.path and i not in draft:
+				h.draw_circle(p,10,h.INK)
+				h.draw_circle(p,6,h.GOLD)
 			if i in options or i==L.SOURCE[selected] or dest or i in marks or i in draft:
 				var color: Color = h.GOLD if dest or i==hint else (h.MINT if i in options or i in draft else h.WHITE)
 				var radius := 31 if i in options else 21
@@ -467,7 +540,7 @@ func overlay(b,h) -> Array:
 			help = "Set the cam ahead of time or tap when the ring fills"
 			if L.valve(s)==next:
 				detail = "Tap the teal valve now"
-				help = "Once opened, this valve remembers its timing"
+				help = "Tap for relief now   •   All outlets learn when the lift finishes"
 			if b.held==13:
 				help = "Move to the teal ring   •   Release elsewhere to cancel"
 				if aimed_cam: help = "Release to open the valve" if L.valve(s)==next else "Release to set the cam"
@@ -478,7 +551,7 @@ func overlay(b,h) -> Array:
 		if next>=0:
 			var count := L.outlets(s).size()
 			if count==1:
-				title = "Train valve   •   Save %.2f turns   •   Reopens on later lifts"%L.sweep_saving(s,1)
+				title = "Open early   •   Save %.2f turns   •   Reopens on later lifts"%L.sweep_saving(s,1)
 			else:
 				title = "Link %d valves   •   Save %.2f pump turns"%[count,L.sweep_saving(s,count)]
 				if b.held!=13:

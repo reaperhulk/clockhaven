@@ -521,6 +521,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/inspection/industry"
           NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/hands-on.csv" python3 tools/check_godot.py --timeout 780 --idle-timeout 180 --expect "PASS: industrial route and automatic cams" godot --headless --script tests/industrial_route.gd -- --hands-on --pattern-card --hoists --plan-streets --link --borrow --comb --guide
 
+      - name: Compare tapped and continuous North Locks routes
+        if: matrix.suite == 'input'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/lock-thread-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/lock-thread" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: North Locks" godot --audio-driver Dummy --script tests/focused_route.gd -- locks --explore --lock-thread
+          XDG_DATA_HOME="$RUNNER_TEMP/lock-plans-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 180 --expect "PASS: North Locks" godot --headless --script tests/focused_route.gd -- locks --explore --lock-plans
+
       - name: Check North Locks pressure estimates and queued lifts
         if: matrix.suite == 'saves'
         run: |

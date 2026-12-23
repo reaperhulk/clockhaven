@@ -5283,7 +5283,7 @@ func controls_menu():
 				["Tap or drag","Go → numbers → triangle"],
 				["Gold cam → rings","Link valves in one drag"],
 				["Retrace","Undo one step"],
-				["Next step","Hint for a short route"],
+				["Show pipe","Compare complete routes"],
 				["Teal valve","Tap to boost a lift"],
 				["Pressure → Load","Cut pump load by 25%"],
 				["Pressure → Turns","Cut turns left by 15%"],
@@ -5997,7 +5997,7 @@ func controls_menu():
 			label(147,698,"Tap a gold pipe to match a note early, or tune at half air. Slide across finished pipes to play them.",16,MINT,false,986)
 			return
 		if ice and game.state.Locks.open(game.state):
-			label(147,673,"Drag the gold cam through numbered rings. Tap the travelling cam to cancel its remaining stops.",17,WHITE,false,986)
+			label(147,673,"Each lift trains its outlets. Select Show pipe and drag from Go to the gate in one stroke to set the cam.",17,WHITE,false,986)
 			label(147,698,"Drag the gold gear toward Load or Turns. Tap Raising to work the lift, then Resume to continue your pipe.",16,MINT,false,986)
 			return
 		if ice:

@@ -92,7 +92,18 @@ func cam_check(t,route: Array):
 	L.plan_trip(sequence)
 	assert(L.set_cam(sequence,route[2]) and sequence.fleet.ice.raising.trip==trip)
 	sequence.advance_offline(240.)
-	assert(sequence.fleet.ice.valves==((1<<site)|(1<<route[2])))
+	var mask := 0
+	for i in route.slice(1): mask |= 1<<i
+	assert(sequence.fleet.ice.valves==mask)
+	# Passive seating earns the same collars, only at the lift stop.
+	var idle = s.simulation_copy()
+	var start_shaft: float = idle.shafts[4]
+	idle.couplings[4] = 0
+	idle.advance_offline(200.)
+	assert(not idle.fleet.ice.get("valves",0) and idle.shafts[4]==start_shaft)
+	idle.couplings[4] = s.couplings[4]
+	idle.advance_offline(240.)
+	assert(idle.fleet.ice.valves==mask and L.levels(idle)==L.levels(sequence))
 
 var forecasts := []
 var picks := [0,0]
@@ -384,6 +395,35 @@ func transfer(t,gate: int):
 		assert(L.count(copy)==L.count(s)+2 and not L.active(copy))
 	sent += 1
 
+var compared := 0
+var peak_plan := 0
+
+func check_plans(s,g: int,thread := false) -> Array:
+	var start := Time.get_ticks_usec()
+	var choices := L.plans(s,g,[])
+	peak_plan = maxi(peak_plan,Time.get_ticks_usec()-start)
+	var previous := 0.
+	for item in choices:
+		assert(item.turns>=previous)
+		previous = item.turns
+		var trial = s.simulation_copy()
+		assert(L.submit(trial,g,item.path,thread))
+		for k in 14:
+			if not trial.fleet.ice.has("waiting"): break
+			trial.shafts[4] = trial.Honey.limit(trial)
+			trial.Honey.finish(trial)
+		assert(trial.fleet.ice.raising.gate==g)
+		assert(is_equal_approx(item.load,trial.Honey.work(trial)))
+		if thread and item.fresh:
+			assert(trial.fleet.ice.raising.has("cam"))
+			assert(1+trial.fleet.ice.raising.get("cam_queue",[]).size()==item.fresh)
+		else: assert(item.fresh==L.outlets(trial).size())
+		var end := stroke_end(trial,[])
+		var turns: float = (end-trial.Honey.travel(trial))/TAU
+		assert(absf((item.linked if thread else item.turns)-turns)<.00001,str([turns,item]))
+		compared += 1
+	return choices
+
 func play(t):
 	var b = t.map.ice
 	var y = b.yard
@@ -396,6 +436,8 @@ func play(t):
 	var travelling := 0
 	var hold := "--lock-hold" in OS.get_cmdline_user_args()
 	var prime := "--lock-prime" in OS.get_cmdline_user_args()
+	var thread := "--lock-thread" in OS.get_cmdline_user_args()
+	var plans := thread or "--lock-plans" in OS.get_cmdline_user_args()
 	var rotate := prime or "--lock-rotate" in OS.get_cmdline_user_args()
 	var chain := not fast and (rotate or hold or guided or "--lock-chain" in OS.get_cmdline_user_args())
 	var cams := chain or (not fast and "--lock-cams" in OS.get_cmdline_user_args())
@@ -431,12 +473,32 @@ func play(t):
 			assert(y.hint==route[0])
 			t.pull(b.point(game,route[0]),b.point(game,route[0]))
 			t.pull(Vector2(900,428),Vector2(900,428))
-			assert(y.draft.is_empty())
+			assert(y.draft.is_empty() and not y.plan)
+		if plans:
+			var choices := check_plans(s,g,thread)
+			var show := Vector2(1090,428)
+			t.pull(show,show)
+			assert(y.plan.path==choices[0].path)
+			route = y.plan.path
+			if thread: linked += y.plan.fresh
+			if j==5:
+				await t.capture("pipe-short")
+				for k in range(1,choices.size()+1):
+					t.pull(show,show)
+					assert(y.plan.path==choices[k%choices.size()].path)
+					if k==choices.size()-1: await t.capture("pipe-other")
 		for k in route.size():
+			# On the first pipe, send the final straight run as one
+			# release event. The intervening outlet still belongs to it.
+			if thread and not j and k==route.size()-2:
+				t.wait_for_drive(2.4)
+				t.click(b.point(game,route.back()),false,false)
+				break
+			if plans: assert(y.hint==route[k])
 			var p: Vector2 = b.point(game,route[k])
 			assert(route[k] in y.options,str([j,k,y.options]))
 			t.wait_for_drive(.45 if fast else 1.2)
-			if fast:
+			if fast or thread:
 				if not k: t.click(p,true,false)
 				else: t.move_to(p)
 				if j==0 and k==1:
@@ -445,15 +507,23 @@ func play(t):
 					t.move_to(p)
 				if k==route.size()-1: t.click(p,false,false)
 			else: t.pull(p,p)
+			if plans and j==5 and k==5: await t.capture("pipe-follow")
 			if j==11 and k==4: await t.capture("pipeline")
 			if charged and sent==1 and k==2: await t.capture("prime-plan")
 		assert(L.active(s) and not y.draft and not L.submit(s,g,route))
+		if plans and not thread: assert(not f.raising.has("cam"))
+		if thread:
+			assert(L.socket(s)<0)
+			if j==0: await t.capture("pipe-cam")
+		if plans and j in [0,6,12]:
+			if j!=12: check_plans(s,g-1,thread)
+			else: continuity(s)
 		if charged:
 			assert(f.raising.primed and L.primed(s)<0)
 			assert(is_equal_approx(s.Honey.work(s),L.torque(s,g,route)*L.LOAD_FACTOR))
 			if sent==1: await t.capture("prime-active")
 		check(t)
-		if not j:
+		if not j and not thread:
 			if cams: await switch_check(t,route)
 			else: await cam_check(t,route)
 		if fast and j in [1,7]:
@@ -462,9 +532,9 @@ func play(t):
 			await t.capture("lockqueue")
 		for k in 300:
 			if not L.active(s) or (fast and not f.has("waiting") and j<17): break
-			if not hold and (fast or cams) and L.pressure(s)>0:
+			if not hold and (fast or cams or thread) and L.pressure(s)>0:
 				if f.raising.has("cam"):
-					assert(chain and f.raising.linked)
+					assert((chain or thread) and f.raising.linked)
 					if not travelling: await t.capture("lock-travel")
 					travelling += 1
 				if j<2: assert(not L.can_prime(s,j%3))
@@ -507,7 +577,7 @@ func play(t):
 			await t.capture("raising")
 			t.key(KEY_V)
 			t.settle()
-	print("Valves ",linked if chain else hits," | pressure ",boosts," | time ",t.elapsed-start)
+	print("New valve inputs ",linked if chain or thread else hits," | automatic valves ",String.num_int64(f.valves,2).count("1")," | pressure ",boosts," | time ",t.elapsed-start)
 	if chain:
 		print("Lock forecasts | ",predictions," checked")
 		assert(predictions>26)
@@ -540,8 +610,17 @@ func play(t):
 		if fast:
 			assert(boosts==35 and absf(t.elapsed-start-530.5)<18.)
 			for gap in t.gaps: assert(gap[0]<25.)
-		else: assert(absf(t.elapsed-start-1676.)<18. and boosts==0)
+		elif plans:
+			print("Pipe previews | ",compared," | peak ",peak_plan," us")
+			assert(compared==58 and (boosts==37 if thread else boosts==0))
+			if thread: assert(linked==26)
+			assert(absf(t.elapsed-start-(869. if thread else 1045.))<5.)
+			for gap in t.gaps: assert(gap[0]<(40. if thread else 90.))
+		else:
+			assert(absf(t.elapsed-start-1050.)<18. and boosts==0)
+			for gap in t.gaps: assert(gap[0]<90.)
 	assert(L.count(s)==18 and not L.active(s))
+	assert(game.survey.goal(s,13,-1)[0]=="Open Gale Reach")
 	t.key(KEY_V)
 	t.settle()
 	await t.capture("pass")

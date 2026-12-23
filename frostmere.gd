@@ -217,7 +217,7 @@ func trace(game,p: Vector2):
 		yard.trace_cam(game.state,hit(game,p))
 		return
 	if held==12:
-		yard.add(self,game,hit(game,p))
+		yard.trace_pipe(self,game,p)
 		return
 	if held!=8: return
 	var i := hit(game,p)
@@ -256,6 +256,7 @@ func press(game,p: Vector2) -> bool:
 	return true
 
 func release(game,p: Vector2):
+	if held==12 and yard.threading: yard.trace_pipe(self,game,p)
 	var k := held
 	held = -1
 	var s = game.state

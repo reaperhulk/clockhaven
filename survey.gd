@@ -313,12 +313,13 @@ func goal(s,site: int,route: int) -> Array:
 		if s.Locks.pressure(s)>0:
 			return ["Drag the gold gear to Load or Turns","Spend pressure to ease or shorten the lift"]
 		if s.Locks.socket(s)>=0:
-			return ["Drag the gold cam through numbered rings","Train valves to open on later lifts"]
+			return ["Drag the gold cam through numbered rings","Save turns now. Each lift trains its outlets"]
 		if s.Locks.active(s):
 			var job: Dictionary = s.fleet.ice.raising
 			return ["Raising "+s.Locks.NAME[job.gate],"Route another gate while the cam turns" if not s.fleet.ice.has("waiting") and s.Locks.levels(s).count(6)<2 else "Watch trained valves shorten the lift"]
-		if s.Locks.open(s): work = "Trace from Go through the numbered stops"
-		else: next = "North Locks"
+		if s.Locks.count(s)==18: return ["Open Gale Reach","All three gates are up. Fit wind towers to power the organ"]
+		if s.Locks.open(s): return ["Show pipe and drag from Go to the gate","Set the cam to open new valves early"]
+		next = "North Locks"
 	if site==21 and s.fleet.has("orchard") and s.Orchard.graft_hint(s).x<0:
 		var length: int = s.Orchard.guide(s)
 		if length:

@@ -174,8 +174,11 @@ static func accepts(g: int,n: int,path: Array,i: int) -> bool:
 	return (i<27 and i not in MARKS[g][n]) or i==next_mark(g,n,path)
 
 # Bounded search keeps a partial pipe editable and never suggests a dead end.
-static func solve(g: int,n: int,path: Array,limit: int) -> Array:
-	if path and path.back()==27+g: return path
+static func solve(g: int,n: int,path: Array,limit: int,collect=null) -> Array:
+	if path and path.back()==27+g:
+		if collect==null: return path
+		collect.append(path)
+		return []
 	if path.size()>=limit: return []
 	var a := F.address(path.back() if path else SOURCE[g])
 	var distance := 0
@@ -187,20 +190,60 @@ static func solve(g: int,n: int,path: Array,limit: int) -> Array:
 	if distance+path.size()>limit: return []
 	for j in 30:
 		if accepts(g,n,path,j):
-			var route := solve(g,n,path+[j],limit)
+			var route := solve(g,n,path+[j],limit,collect)
 			if route: return route
 	return []
 
-static func turns(s,g: int,path: Array) -> float:
-	return (4.+path.size()+levels(s)[g])*(1.-.045*levels(s)[1])
+static func turns(s,g: int,path: Array,after := -1) -> float:
+	return (4.+path.size()+levels(s)[g])*(1.-.045*(levels(s)[1]+int(after==1)))
 
-static func torque(s,g: int,path: Array) -> float:
+static func torque(s,g: int,path: Array,after := -1) -> float:
 	var mills := 0
 	for i in path:
 		if F.TYPES[i]==1: mills += 1
-	return (14.+levels(s)[g]*2.)*(1.-.05*levels(s)[0])*(1.-.065*mills)
+	return (14.+levels(s)[g]*2.)*(1.-.05*(levels(s)[0]+int(after==0)))*(1.-.065*mills)
 
-static func submit(s,g: int,path: Array) -> bool:
+static func seated(mask: int,path: Array) -> int:
+	for i in range(1,path.size()): mask |= 1<<path[i]
+	return mask
+
+# Each scheduled trip only shortens the remaining stroke.
+static func stroke_fraction(path: Array,mask: int) -> float:
+	var steps: int = path.size()-1
+	var scaled := 1.
+	var saved := 0.
+	for j in steps:
+		if not mask&(1<<path[j+1]): continue
+		var cut := relief(steps-j)
+		saved += scaled*(steps-j-.2)*cut/steps
+		scaled *= 1.-cut
+	return 1.-saved
+
+# The active pipe finishes before a queued one can turn. Include
+# its collars and gate reward without mutating the running lift.
+static func plans(s,g: int,draft: Array) -> Array:
+	var f: Dictionary = s.fleet.ice
+	var mask: int = f.get("valves",0)
+	var after := -1
+	if active(s):
+		after = f.raising.gate
+		mask = seated(mask,f.raising.path)
+	var routes := []
+	var n: int = levels(s)[g]
+	if n>=6 or after==g or f.has("waiting"): return []
+	solve(g,n,draft,LIMIT[n],routes)
+	var result := []
+	for path in routes:
+		var fresh := 0
+		for i in path.slice(1):
+			if not mask&(1<<i): fresh += 1
+		var base := turns(s,g,path,after)
+		var load := torque(s,g,path,after)*(LOAD_FACTOR if primed(s)==g else 1.)
+		result.append({"path":path,"fresh":fresh,"load":load,"turns":base*stroke_fraction(path,mask),"linked":base*stroke_fraction(path,-1)})
+	result.sort_custom(func(a,b): return a.load<b.load if a.turns==b.turns else a.turns<b.turns)
+	return result
+
+static func submit(s,g: int,path: Array,threaded := false) -> bool:
 	if not open(s) or g not in range(3) or not path or path.back()!=27+g or s.Honey.pending(s): return false
 	var f: Dictionary = s.fleet.ice
 	if f.has("waiting") or (active(s) and f.raising.gate==g): return false
@@ -209,6 +252,7 @@ static func submit(s,g: int,path: Array) -> bool:
 		if not accepts(g,levels(s)[g],prefix,i): return false
 		prefix.append(i)
 	var job := {"gate":g,"path":prefix,"base":0.,"last":-1,"hits":0}
+	if threaded: job.threaded = true
 	if active(s): f.waiting = job
 	else: start(s,job)
 	return true
@@ -225,12 +269,18 @@ static func start(s,job: Dictionary):
 	h.start = h.travel
 	h.stop = h.start+TAU*turns(s,job.gate,job.path)
 	plan_trip(s)
+	if job.erase("threaded"):
+		var line := outlets(s)
+		if line: program(s,line)
 	s.Honey.tune(s)
 
 static func finish(s):
 	var f: Dictionary = s.fleet.ice
 	var n := levels(s).duplicate()
 	n[f.raising.gate] += 1
+	# A full stroke seats each outlet on the pipe. Only early
+	# openings give pressure or shorten this first passage.
+	f.valves = seated(f.get("valves",0),f.raising.path)
 	f.locks = n
 	f.erase("raising")
 	if f.has("waiting"):
