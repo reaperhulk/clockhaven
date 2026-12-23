@@ -56,6 +56,7 @@ Let the first tapestry finish with two different inlays. Without starting the ne
 - On dial one, when did you first notice a second way to help a moving star? What changed on the torque display when you tried it?
 - On dial two, what do the gold wings tell you? Did you expect the counterweight to engage by itself?
 - With ten stars seated, can you tell which terrace will benefit from opening the inlet? After fitting your first Rainworks kit, try using both drops. What made you choose those beds?
+- Connect two empty beds after your first two watered lifts. Did the blue rings tell you what happened to the saved water? Brake one pump and watch how the other responds.
 
 ## First impressions
 

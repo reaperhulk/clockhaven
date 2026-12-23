@@ -388,6 +388,9 @@ func goal(s,site: int,route: int) -> Array:
 		if not s.Rain.active(s) and s.Rain.gold_available(s):
 			return ["Tap one bed per bank to compare","Pair at %s for 36M at bloom"%s.Rain.gold_label(rain.done)]
 		if not s.Rain.fitted(s): return ["Drag a gear set to the gold socket","Tap beds to compare times before fitting"]
+		var bank: int = s.Rain.lesson_bank(s)
+		if bank>=0 and not s.Rain.active(s):
+			return ["Drag a drop to a %s bed"%("lower" if bank==0 else "upper"),"Prime both banks for automatic runoff"]
 		if not s.Rain.active(s): return ["Drag between opposite beds for 24M","Or pull a pump to one bed for 12M"]
 		if not s.Honey.forecast(s,s.Honey.gear(s)).z and -1 not in rain.pump: return ["Tap a pump to brake it","Free torque for the other bank"]
 		if s.Rain.blocked(s): return ["Tap a queued bed to clear the pair","Too much load for the fitted gears"]

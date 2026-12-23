@@ -220,14 +220,27 @@ static func plan(s):
 	h.stop = h.start+distance if torque else h.start
 	s.Honey.tune(s)
 
-# At station eleven the inlet valve starts drawing saved water on its own.
+# Station eleven also unlocks automatic runoff for players who skip training.
+# Teach the inlet valves before a pump starts. Redirecting a running
+# pump still gives immediate relief, but does not teach the next launch.
+static func automatic(s) -> bool:
+	return count(s)>=10 or (s.fleet.has("rain") and s.fleet.rain.get("primed",0)==3)
+
+static func lesson_bank(s) -> int:
+	if not fitted(s) or automatic(s): return -1
+	var r: Dictionary = s.fleet.rain
+	for j in 2:
+		if r.get("primed",0) & (1<<j) or r.pump[j]>=0 or not r.water[1-j]: continue
+		if ((r.beds[r.done]>>(3*j)) & 7)!=7: return j
+	return -1
+
 static func with_runoff(s,id: int,prime: bool) -> bool:
-	return (prime or count(s)>=10) and s.fleet.rain.water[1-id/3]>0
+	return (prime or automatic(s)) and s.fleet.rain.water[1-id/3]>0
 
 # Plan a single lift after both clutches open. A bed that spends its
 # water on return or crossflow no longer supplies the next bank.
 static func next_water(s,id: int,spend := -1) -> bool:
-	if count(s)<10: return false
+	if not automatic(s): return false
 	var other := 1-id/3
 	var r: Dictionary = s.fleet.rain
 	if r.water[other]>0: return true
@@ -269,7 +282,7 @@ static func remaining_time(s,k: int,done: int,water: Array) -> float:
 		done |= 1<<id
 		var j := id/3
 		var load := pressure(n,id)*ratio
-		if n>=10 and water[1-j]>0:
+		if automatic(s) and water[1-j]>0:
 			load *= 1.-SHARE_RELIEF
 			water[1-j] -= 1
 		var rpm := forecast(s,load-load_at(s)).z*ratio
@@ -282,7 +295,7 @@ static func remaining_time(s,k: int,done: int,water: Array) -> float:
 # A gold drop is paid in both cases, even when the tank is nearly full.
 static func runoff_cost(s,id: int) -> float:
 	var n := count(s)
-	if n<10 or not can_return(s,id): return 0.
+	if not automatic(s) or not can_return(s,id): return 0.
 	var r: Dictionary = s.fleet.rain
 	var j := id/3
 	if r.pump[1-j]>=0 or reserve_for(s,j)<0: return 0.
@@ -406,6 +419,7 @@ static func feed(s,id: int,prime := false) -> bool:
 	if recycled:
 		r.water[1-j] -= 1
 		r.reuse[j] = true
+		if prime and not automatic(s): r.primed = r.get("primed",0) | (1<<j)
 	plan(s)
 	return true
 

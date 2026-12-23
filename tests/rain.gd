@@ -69,6 +69,7 @@ func continuity(s):
 		assert(s.save_game()==OK)
 		b = s.get_script().new()
 		b.restore(0.)
+		assert(s.fleet.rain.get("primed",0)==b.fleet.rain.get("primed",0))
 		assert(s.fleet.rain.get("returns",0)==b.fleet.rain.get("returns",0))
 		assert(s.fleet.rain.get("sent",0)==b.fleet.rain.get("sent",0))
 		assert(s.fleet.rain.get("assist",0)==b.fleet.rain.get("assist",0))
@@ -807,6 +808,31 @@ func priority(n: int,id: int) -> int:
 	return k
 
 
+# Same station order, kits, initial water and bed pairs on both routes.
+# Advance the real governor until both pumps stop, sampled at 250 ms.
+func inlet_route(start,train: bool) -> float:
+	var s = start.simulation_copy()
+	var r: Dictionary = s.fleet.rain
+	var seconds := 0.
+	var reused := 0
+	for station in 10:
+		if station: assert(R.fit(s,0))
+		for bed in 3:
+			if not station and not bed and train:
+				assert(R.feed(s,0,true) and R.feed(s,3,true))
+			else:
+				assert(R.connect_beds(s,bed,bed+3),str([station,bed,R.pairing(s,bed,bed+3)]))
+				reused += r.reuse.count(true)
+			assert(R.automatic(s)==train)
+			for tick in 1200:
+				if not R.active(s): break
+				s.advance(.25)
+				seconds += .25
+			assert(not R.active(s))
+		assert(r.done==station+1)
+	assert(R.automatic(s) and reused==(42 if train else 0),str(reused))
+	return seconds
+
 func prime_check(t):
 	var g = t.game
 	var b = t.map.rain
@@ -855,6 +881,7 @@ func prime_check(t):
 	t.click(dest,false,false)
 	assert(s.brass==funds-R.SEED and r.water==[0,0] and r.reuse[1])
 	assert(r.pump==lotus and is_equal_approx(R.lift(s,0),arc))
+	assert(not R.automatic(s) and r.primed==2)
 	assert(warm.is_equal_approx(s.Honey.forecast(s,s.Honey.gear(s))))
 	assert(not R.feed(s,lotus[1],true))
 	g._process(1.)
@@ -872,8 +899,9 @@ func prime_check(t):
 	assert(r.water==[1,0] and r.reuse[0] and r.pump[0]==iris)
 	assert(R.feed(s,4 if lotus[1]==3 else 3))
 	g._process(0.)
-	t.pull(a,b.port(g,2,1))
+	assert(R.automatic(s) and r.primed==3)
 	assert(r.water==[0,0] and r.reuse==[true,true])
+	continuity(s)
 	print("Rainworks priming | two lotus lifts | ",cold," → ",warm)
 	g.state = original
 	t.wait_for_drive(0.)

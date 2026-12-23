@@ -373,8 +373,11 @@ func plant(g,p: Vector2,bank: int,prime: bool) -> bool:
 	var s = g.state
 	for id in range(3*bank,3*bank+3):
 		if target(g,stage,id).distance_to(p)>=38: continue
+		var training := prime and not R.automatic(s)
 		if R.feed(s,id,prime):
-			if prime: warn("Primed with runoff   •   38% less load")
+			if training and R.automatic(s): warn("Both pumps trained   •   Drops now flow automatically")
+			elif training: warn("One pump trained   •   Prime the other to automate both")
+			elif prime: warn("Primed with runoff   •   38% less load")
 			return true
 		if s.fleet.rain.beds[stage] & (1<<id): warn("Already flowering")
 		elif s.fleet.rain.pump[bank]>=0: warn("This pump is occupied")
@@ -435,6 +438,9 @@ func release(g,p: Vector2):
 				warn("Choose a working pump without runoff")
 				return
 			warn("Runoff diverted   •   38% less load on the receiving pump")
+		elif not R.fitted(s):
+			warn("Fit a gear set before priming a bed")
+			return
 		elif not plant(g,p,bank,true): return
 	elif k>=30:
 		if not g.north.organ.button(k-26).has_point(p): return
@@ -486,7 +492,7 @@ var refresh_at := 0
 func refresh(s,n: int,kit: int):
 	var r: Dictionary = s.fleet.rain
 	var now := Time.get_ticks_msec()
-	var key := [n,kit,r.beds[n] if n<R.SIZE else 0,r.pump[0],r.pump[1],r.get("single",-1),r.load,r.water[0],r.water[1],s.drive,s.governor,s.couplings[4],
+	var key := [n,kit,R.automatic(s),r.beds[n] if n<R.SIZE else 0,r.pump[0],r.pump[1],r.get("single",-1),r.load,r.water[0],r.water[1],s.drive,s.governor,s.couplings[4],
 		s.Honey.gear(s),s.Honey.shifting(s),s.Rime.ratio(s)]
 	if now<refresh_at and key==last_drive: return
 	last_drive = key
@@ -512,6 +518,17 @@ func bed_reading(s,id: int,prime := false) -> Vector3:
 
 # Route around the input hub. The receiving clutch meters the flow,
 # so the beads stop when that pump is braked or its shaft stalls.
+# The outer meter shows bed progress. These water marks run inside
+# it and follow the actual spindle, including a brake or a stall.
+func runoff_ring(h,p: Vector2,spin: float):
+	for i in 3:
+		var end := -spin+i*TAU/3.
+		var drop := p+Vector2.from_angle(end)*29.
+		h.draw_arc(p,29,end-.98,end,12,h.INK,7,true)
+		h.draw_arc(p,29,end-.98,end,12,AQUA,3,true)
+		h.draw_circle(drop,6,h.INK,true,-1,true)
+		h.draw_circle(drop,4,AQUA,true,-1,true)
+
 func crossflow(h,a: Vector2,b: Vector2,angle: float):
 	var bend := Vector2.RIGHT*minf(112.,a.distance_to(b)*.38)
 	var start := a.move_toward(a.lerp(b,.25)+bend,40.)
@@ -609,7 +626,7 @@ func overlay(h) -> Array:
 		var terrain: String = ["Marsh","Meadow","Ridge"][R.terrain(n)]
 		var subtitle := "%s   •   12M brass per bed"%terrain
 		if R.starting_water(s,n)[0] and not r.beds[n] and not R.active(s):
-			subtitle = "Star inlet   •   One drop per bank" if n<10 else "Star inlet   •   Drops feed pumps automatically"
+			subtitle = "Star inlet   •   One drop per bank" if not R.automatic(s) else "Star inlet   •   Drops feed pumps automatically"
 		if pick>=0:
 			subtitle = "%s %s alone"%["Upper" if pick>=3 else "Lower",R.FLOWER[R.kind(n,pick)]]
 			if pair>=0:
@@ -675,6 +692,7 @@ func overlay(h) -> Array:
 							if held>=20: g.north.arrow(h,flower,cursor,h.GOLD if send else AQUA)
 						if held<0 and local:
 							g.north.arrow(h,flower.move_toward(p,26),p.move_toward(flower,43),AQUA,false)
+					if r.reuse[j]: runoff_ring(h,p,stations[n].pumps[j].rotation.y)
 					if R.assisted(s,j):
 						crossflow(h,port(g,n,1-j),p,R.lift(s,j))
 					if R.returning(s,j):
@@ -717,7 +735,7 @@ func overlay(h) -> Array:
 							center+Vector2.LEFT*radius,center+Vector2.RIGHT*radius]),AQUA)
 						h.draw_circle(center,radius,AQUA,true,-1,true)
 						h.draw_circle(center+Vector2(-1,-1),1.5,h.WHITE,true,-1,true)
-					if n<10 and r.pump[1-j]<0 and ((r.beds[n]>>(3*(1-j))) & 7)!=7:
+					if not R.automatic(s) and r.pump[1-j]<0 and ((r.beds[n]>>(3*(1-j))) & 7)!=7:
 						tip = "Drag blue drops to a bed across the channel for 38% less load"
 				if r.park==j:
 					h.panel(p.x-34,p.y-17,68,34,h.INK,h.GOLD,10)
@@ -841,13 +859,13 @@ func overlay(h) -> Array:
 				var future := R.reserve_for(s,other)
 				label = "Return saves ~%.1fs"%saved if saved>=.1 else "Return has little effect"
 				if future<0: label += "   •   No runoff needed"
-				elif n<10: label += "   •   Or save for "+R.FLOWER[future]
+				elif not R.automatic(s): label += "   •   Or save for "+R.FLOWER[future]
 				elif not is_finite(advantage): label = "Keep runoff   •   Check later lifts for stalls"
 				else: label = "Save ~%.1fs now or ~%.1fs with runoff"%[saved,readings.later]
 			else: label += "   •   Ready"
 		else: label += "   •   Ready" if n<R.SIZE else "   •   Complete"
 		h.label(812,447+j*32,label,17,h.MINT if id>=0 else h.FAINT)
-	var footer := "Automatic runoff" if n>=10 else "Refit between lifts for the price difference"
+	var footer := "Auto runoff   •   Blue rings cut load by 38%" if R.automatic(s) else "Refit between lifts for the price difference"
 	if pick>=0:
 		footer = "After pumps stop   •   Tap again to unpin" if R.active(s) else "12M per bed   •   Tap again to unpin"
 		if kit<0 and pair<0: tip = "Tap the other bank to compare a pair   •   Drag gears to fit"
@@ -875,7 +893,7 @@ func overlay(h) -> Array:
 		var test := bed_reading(s,forecast_id,source>=0)
 		var color: Color = h.MINT if test.z>0 else h.GOLD
 		var load := "Open now   %.1f / %.1f N·m"%[test.x,test.y]
-		if source>=0 and n<10:
+		if source>=0 and not R.automatic(s):
 			var plain := bed_reading(s,forecast_id)
 			load = "Runoff   %.1f → %.1f / %.1f N·m"%[plain.x,test.x,test.y]
 		h.label(812,517,load,17,color)
@@ -889,9 +907,6 @@ func overlay(h) -> Array:
 	if n<R.SIZE and kit>=0:
 		if held<0 and not R.active(s) and forecast_id<0:
 			tip = "Pump to bed   •   Or drag between opposite beds for 24M"
-			if n<10 and not r.beds[n] and r.water==[1,1]:
-				tip = "Drag a blue drop to an opposite bed   •   −38% load for 12M"
-				for j in 2: h.ring(reservoir(g,n,j),22,h.MINT)
 			if pick<0: footer = "Station   +%s brass / turn"%h.amount(s.North.trade_gain(s,1.4))
 		elif queued and held<0 and sharing<0 and returning<0:
 			footer = "Queued   •   Tap either queued bed to cancel"
@@ -980,7 +995,7 @@ func overlay(h) -> Array:
 		var bank := 1 if r.pump[0]<0 else 0
 		if R.reserve_for(s,bank)<0:
 			tip = "Drag %s back to its pump   •   No other bed needs this water"%R.FLOWER[R.kind(n,r.pump[bank])]
-		elif n>=10 and absf(advantage)>=.5 and is_finite(advantage):
+		elif R.automatic(s) and absf(advantage)>=.5 and is_finite(advantage):
 			footer = "Solo lifts   •   Lower bank first"
 			if advantage>0.: tip = "Drag the flower back to its pump   •   Finish ~%.1fs sooner"%advantage
 			else: tip = "Keep the water for automatic runoff   •   Finish ~%.1fs sooner"%(-advantage)
@@ -1007,11 +1022,19 @@ func overlay(h) -> Array:
 	elif not queued and R.active(s) and R.queue_open(s) and held<0 and not ready and not cross and forecast_id<0 and -1 in r.pump:
 		if (r.beds[n] | (1<<maxi(r.pump[0],r.pump[1]))) != 63:
 			tip = "Queue for 12M   •   Drag an empty bed to its own pump"
-	if n<R.SIZE: h.label(812,547,footer,16,h.FAINT)
-	else:
+	if n==R.SIZE:
 		h.panel(812,500,396,58,h.PANEL,h.GOLD,12)
 		h.label(812,536,"Balance the lifts   [B]",18,h.GOLD,true,396)
 	h.label(812,584,"Upstream transmission",16,h.GOLD,true)
+	if n<R.SIZE and held<0 and not queued and single<0 and pick<0 and forecast_id<0 and not ready and not cross:
+		var bank := R.lesson_bank(s)
+		if bank>=0:
+			var tank := reservoir(g,n,1-bank)
+			h.ring(tank,23,h.MINT)
+			var side := "lower" if bank==0 else "upper"
+			tip = "Blue drop to a %s bed   •   −38%% load for 12M"%side
+			footer = "Prime both banks to automate drops" if not r.get("primed",0) else "Prime this bank to automate drops"
+	if n<R.SIZE: h.label(812,547,footer,16,h.FAINT)
 	if stage==n and n<R.SIZE and held<0 and sharing<0 and returning<0 and notice and Time.get_ticks_msec()<until and not (queued and R.blocked(s)): tip = notice
 	if R.active(s) and v.z<=0. and not ready:
 		tip = "Stalled   •   Select Torque and press 1 for reduction"
