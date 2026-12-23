@@ -1625,6 +1625,7 @@ func tick(game, delta: float):
 		if foundry.sounded>=0 and game.state.Ember.count(game.state)>foundry.sounded: game.play_sound(game.BELL,-8.)
 		foundry.sounded = game.state.Ember.count(game.state)
 	else: foundry.sounded = -1
+	if bridge.inside or bridge.task>=0: bridge.compare(game.state,delta)
 	if ridge.inside:
 		ridge.compare(game,delta)
 		var n: int = game.state.Rime.count(game.state)

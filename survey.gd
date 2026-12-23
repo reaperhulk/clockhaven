@@ -266,6 +266,8 @@ func goal(s,site: int,route: int) -> Array:
 				return ["Drag an output onto the pier","Ease the next lift or earn brass every turn"]
 			return ["Drag the output wheel onto the pier","Connect the next axle to the drive"]
 		else:
+			if s.Skyway.docked(s) and s.brass<s.Skyway.price(s,2) and s.fleet.roles.has(0):
+				return ["Hold a Lift ship to preview Trade","Lower gear prices or keep a stronger tow"]
 			var grip := "Linked" if s.Skyway.prepared(s) else "Tow 3"
 			return ["Drag %s onto the bearing"%grip,"Launch three ships for the price of the wheel"]
 	if site==14 and s.Wind.active(s):

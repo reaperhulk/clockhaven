@@ -372,6 +372,14 @@ Each Trade ship cuts wheel prices by 20% of list price. Each towing Lift ship re
 
 The faster route starts with one Lift and two Trade ships, then changes one Trade ship to Lift after six spans. It compares hoist rpm with all three towing, sends the ships one at a time and joins their lines when possible. The four-second route tries each wheel in turn, then uses large wheels and only tows when needed to start the lift. Both routes measure the time to afford each wheel. A choice that minimizes lifting time can still lose time waiting for brass.
 
+### Comparing airship roles
+
+After the third span, hold a ship over the bridge to preview a change between Lift and Trade. Release on the ship to keep it or away to cancel. Each fully built Lift ship supplies 3.2 N·m of motor stall torque. Trade ships increase income as well as lowering wheel prices. Roles persist beyond the bridge. Once Crown reaches the top, players can refit the ships again before connecting the output. The Silk fleet screen remains available.
+
+The fleet grip includes time to earn the purchase price and time to raise the span. The forecast runs on a copy with current roles, income, acceleration, governor, ballast and harness. It assumes an immediate fleet launch when affordable and no additional winding, refits or manual linking. Solo estimates show lifting time only.
+
+Run `godot --headless --script tests/focused_route.gd -- skyway --check-harness --bridge-refit` to compare all three wheels with two fleet setups on nine spans. The replay uses a separate copy with 800,146 brass to reproduce the campaign shortage. It checks purchase and landing times, cancellations, save recovery and restoration of the original balance.
+
 ### Skyway harness and lift inspection
 
 After a solo launch, each available ship has a numbered tow ring. Draw through one or more rings in either direction and release at the moving pier. All selected lines take the load at the same shaft angle. A full formation uses the harness if learned. An untrained fleet can link the beacons once it arrives. An incomplete or cancelled drag costs nothing, and the upper stop rejects late drops.

@@ -1886,6 +1886,19 @@ func advance_to_dock() -> float:
 	_integrate(28800.,WATCH_DOCK,quote)
 	return quote.seconds
 
+# Buy the proposed wheel when affordable and run the actual hoist
+# through the stop. Do not assume further winding or manual tows.
+func skyway_timing(k: int) -> Vector2:
+	if not Skyway.docked(self) or k not in range(3): return Vector2(INF,INF)
+	var trial = simulation_copy()
+	var wait: float = trial._wait_for_price(Skyway.price(trial,k))
+	if not is_finite(wait) or not trial.couplings[4] or not Skyway.place(trial,k,Skyway.Launch.FLEET):
+		return Vector2(wait,INF)
+	var quote := StageQuote.new()
+	quote.shaft_target = Skyway.limit(trial)
+	trial._integrate(28800.,WATCH_SHAFT,quote)
+	return Vector2(wait,wait+quote.seconds)
+
 # Both bobbins start with the same yarn. The slower one reaches the
 # tensioner last, before either clutch can run out of its first band.
 func loom_link_seconds(dye: int,plain := false) -> float:

@@ -156,6 +156,18 @@ static func place(s,k: int,launch := Launch.SOLO) -> bool:
 	s.North.govern(s)
 	return true
 
+# Once the crew has completed three spans it can change silk at
+# the bridge. Never change a paid wheel or a line under tension.
+static func docked(s) -> bool:
+	var n := count(s)
+	return n>=3 and n<LOAD.size() and spans(s).size()==n and ready(s)
+
+static func handover(s) -> bool:
+	return count(s)==LOAD.size()-1 and spans(s).size()==LOAD.size() and not working(s) and not moored(s)
+
+static func refit(s,i: int,n: int) -> bool:
+	return i in range(3) and n==count(s) and (docked(s) or handover(s)) and s.Air.fit(s,i,1-s.fleet.roles[i])
+
 static func tow(s,i: int) -> bool:
 	return i in range(3) and attach(s,1<<i,false)
 

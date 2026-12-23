@@ -311,6 +311,117 @@ func inspect_pulley(t,percent: int):
 	game.hud.visible = view[4]
 	game.update_camera()
 
+var funded := 0
+
+func inspect_berth(t,n: int):
+	var g = t.game
+	var b = t.map.bridge
+	var base = g.state
+	var s = base.simulation_copy()
+	g.state = s
+	s.brass = 800146.
+	b.flight(s,.6)
+	b.sync(t.map,s)
+	var price := S.price(s,2)
+	var original: Array = s.fleet.roles.duplicate()
+	var ship: int = original.find(0)
+	var point: Vector2 = b.balloon(g,ship)
+	for i in 3:
+		var p: Vector2 = b.balloon(g,i)
+		assert(Rect2(55,175,680,410).has_point(p),str([n,i,p]))
+		assert(b.at_ship(g,p)==i and b.ships[i].visible)
+		for k in 3: assert(p.distance_to(b.point(g,k))>90)
+	assert(not S.refit(s,ship,n-1))
+	for probe in 2:
+		if probe:
+			t.click(point,true,false)
+			assert(b.held==b.REFIT+ship)
+		b.finish_request()
+		b.compare(s,1.)
+		b.finish_request()
+		assert(b.quotes.size()==3)
+		assert((b.preview!=null)==bool(probe))
+		b.sync(t.map,s)
+		if n==11: await t.capture("crown%d"%probe)
+		if probe:
+			assert(b.preview.fleet.roles[ship]==1)
+			assert(b.ships[ship].get_child(2).mesh==t.map.yard.stock[6])
+		for k in 3:
+			var trial = s.simulation_copy()
+			if probe: assert(S.refit(trial,ship,n))
+			var q: Vector2 = b.quotes[k]
+			var fee := S.price(trial,k)
+			if q.x>0.:
+				assert(is_finite(q.x))
+				trial.advance_offline(q.x-.02)
+				assert(trial.brass<fee)
+				trial.advance(.021)
+			assert(S.place(trial,k,S.Launch.FLEET))
+			assert(not S.refit(trial,ship,n))
+			if is_finite(q.y):
+				trial.advance_offline(q.y-q.x-.04)
+				assert(S.working(trial))
+				trial.advance(.08)
+				assert(not S.working(trial))
+			if n==11: print("Crown ",probe," ",S.TEETH[k]," costs ",fee," times ",q)
+			funded += 1
+		assert(s.brass==800146. and s.fleet.roles==original)
+	t.click(Vector2(40,135),false,false)
+	assert(s.fleet.roles==original and s.brass==800146.)
+	t.pull(point,point)
+	assert(s.fleet.roles[ship]==1 and S.price(s,2)<price and s.brass==800146.)
+	t.pull(point,point)
+	assert(s.fleet.roles==original and S.price(s,2)==price)
+	if n==11: try_trade(t)
+	g.state = base
+	b.sync(t.map,base)
+	b.finish_request()
+	b.compare(base,0.)
+	b.finish_request()
+	assert(b.quotes.size()==3 and b.quotes[2].x==0.)
+
+# Replay the alternative on a copy to keep the campaign control route
+# comparable across versions, including the phase of later machines.
+func try_trade(t):
+	var g = t.game
+	var b = t.map.bridge
+	var base = g.state
+	var s = base.simulation_copy()
+	g.state = s
+	b.flight(s,.6)
+	b.sync(t.map,s)
+	var cold: Vector2 = s.skyway_timing(2)
+	var at: float = t.elapsed
+	var released: float = t.released
+	var gestures: int = t.gaps.size()
+	for i in 3:
+		if s.fleet.roles[i]!=0: continue
+		t.wait_for_drive(1.)
+		var p: Vector2 = b.balloon(g,i)
+		t.pull(p,p)
+	assert(s.fleet.roles.count(1)==3 and S.price(s,2)==2100000)
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		var saved = s.get_script().new()
+		saved.restore(0.)
+		assert(saved.fleet.roles==s.fleet.roles)
+	var q: Vector2 = s.skyway_timing(2)
+	t.wait_for_drive(q.x+.02)
+	var start: Vector2 = b.fleet_grip(2).get_center()
+	t.pull(start,b.point(g,2))
+	assert(S.working(s) and S.spans(s).back().harness)
+	t.wait_for_drive(q.y-q.x-.05)
+	assert(S.working(s))
+	t.wait_for_drive(.1)
+	assert(not S.working(s))
+	print("Crown wide | ",cold," to ",q," | total ",t.elapsed-at)
+	assert(t.elapsed-at<cold.y and q.x<20.)
+	t.elapsed = at
+	t.released = released
+	t.gaps.resize(gestures)
+	g.state = base
+	b.sync(t.map,base)
+
 func play(t):
 	var b = t.map.bridge
 	var s = t.game.state
@@ -361,6 +472,9 @@ func play(t):
 			for slot in 2:
 				if S.linked(s,slot).z>S.linked(s,k).z: k = slot
 		elif n<3: k = n
+		if "--bridge-refit" in OS.get_cmdline_user_args() and n>=3: await inspect_berth(t,n)
+		var outbound: Array = s.fleet.roles.duplicate()
+		if t.hands_on and fast and n==11 and s.brass<S.price(s,k): try_trade(t)
 		var fee := S.price(s,k)
 		t.wait_for_drive(t.decision)
 		for j in 100:
@@ -492,6 +606,22 @@ func play(t):
 			await join(t,n)
 			assert(s.shafts[4]==angle and s.brass==funds and not S.working(s))
 			await t.capture("moored-trained")
+		if n==11 and "--bridge-refit" in OS.get_cmdline_user_args():
+			t.wait_for_drive(.65)
+			assert(S.handover(s))
+			var ship: int = s.fleet.roles.find(0)
+			var berth_point: Vector2 = b.balloon(t.game,ship)
+			t.pull(berth_point,berth_point)
+			assert(s.fleet.roles[ship]==1)
+			for i in 3:
+				if s.fleet.roles[i]==outbound[i]: continue
+				t.wait_for_drive(t.decision)
+				var dock: Vector2 = b.balloon(t.game,i)
+				t.click(dock,true,false)
+				assert(b.preview and b.preview.stall_torque()>s.stall_torque())
+				await t.capture("homeward")
+				t.click(dock,false)
+			assert(s.fleet.roles==outbound)
 		if n==7: await t.capture("latch")
 		t.wait_for_drive(t.decision)
 		assert(S.shops(s)==shops)
@@ -533,6 +663,9 @@ func play(t):
 	if dispatch:
 		assert(t.elapsed-start<370.)
 		assert(t.gaps.all(func(gap): return gap[0]<35.))
+	if "--bridge-refit" in OS.get_cmdline_user_args():
+		assert(funded==54)
+		print("PASS: Airship refits ",funded)
 	if audit:
 		print("Skyway view | ",views," layouts | minimum projected clearance ",clearance," px | ",samples," screw steps | peak rpm error ",rpm_error)
 		assert(views==36 and samples>=100)
