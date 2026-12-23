@@ -245,6 +245,82 @@ func swap_test(t,s,forge):
 		prefix.append_array(orders[0])
 	print("PASS: Gear exchanges ",tested,"   •   ",peak," to ",after)
 
+var drops := []
+var delivery_times := []
+var turns_saved := 0.
+
+func deliver(t,s,forge):
+	var g = t.game
+	var id := -1
+	for j in 5:
+		if E.saving(s,j)>E.saving(s,id): id = j
+	assert(id>=0 and E.deliveries(s)>0)
+	var src: Vector2 = forge.lantern(g)
+	var dst: Vector2 = forge.mouth(g,id)
+	var f: Dictionary = s.fleet.ember
+	var before := f.duplicate(true)
+	var angle := R.angles(s)
+	var cash: float = s.brass
+	var gain := E.saving(s,id)
+	var cost := E.envelope(s,f.parts)
+	if not drops:
+		t.pull(src,Vector2(41,161))
+		assert(before==f and not E.deliver(s,5))
+		var late = s.simulation_copy()
+		while not E.active(late): late.advance(.2)
+		var stop: float = late.fleet.hive.stop
+		assert(not E.deliver(late,0) and E.deliver(late,1))
+		assert(late.fleet.hive.stop==stop and E.deliveries(late)==2)
+		await t.capture("lantern-delivery")
+	t.click(src,true,false)
+	assert(forge.held==forge.DELIVERY)
+	t.move_to(dst)
+	if not drops: await t.capture("pick-mould")
+	assert(before==f)
+	t.click(dst,false)
+	assert(E.jacket(s,id) and not E.deliver(s,id) and E.saving(s,id)==0.)
+	assert(s.brass==cash and R.angles(s)==angle)
+	var after := E.envelope(s,f.parts)
+	assert(is_equal_approx(cost.x-after.x,gain) and cost.y==after.y)
+	drops.append(R.count(s))
+	delivery_times.append(t.elapsed)
+	turns_saved += gain
+	assert(forge.heat[id].visible)
+	if drops.size()==1:
+		var orders := []
+		foundry.paths(0,[],orders)
+		var trial = s.simulation_copy()
+		var exchanges := 0
+		for order in orders:
+			trial.fleet.ember.parts = order
+			for j in 5:
+				if not E.swap_pairs(trial,id,j): continue
+				assert(E.jacket(trial,id) and not E.jacket(trial,j) and not E.deliveries(trial))
+				assert(E.swap_pairs(trial,id,j) and trial.fleet.ember.parts==order)
+				exchanges += 1
+		print("Heated gear exchanges ",exchanges)
+		assert(orders.size()==48 and exchanges>0)
+		var refund = s.simulation_copy()
+		while refund.fleet.ember.parts.size()>id: assert(E.refund(refund))
+		while refund.fleet.ember.parts.size()<5: assert(E.fit(refund,f.parts[refund.fleet.ember.parts.size()]))
+		assert(not E.jacket(refund,id) and not E.deliveries(refund))
+		foundry.check_save(s)
+		await t.capture("charging")
+	if drops.size()==3:
+		assert(not E.deliveries(s))
+		var times := []
+		for heated in [false,true]:
+			var test = s.simulation_copy()
+			if not heated: test.fleet.ember.erase("jackets")
+			var quote = test.FurnaceQuote.new()
+			test._integrate(1800.,test.WATCH_EMBER,quote)
+			assert(E.count(test)==5 and not test.fleet.ember.has("spent"))
+			times.append(quote.seconds)
+		print("Last lift plus street | cold ",times[0]," | hot ",times[1])
+		assert(times[0]>times[1] and is_finite(times[0]))
+		foundry.check_save(s)
+		await t.capture("hot-street")
+
 func stage(t,b,s):
 	var g = t.game
 	var forge = t.map.foundry
@@ -257,7 +333,9 @@ func stage(t,b,s):
 	var id: int = f.parts.size()
 	foundry.check(t)
 	assert(not E.active(s) and E.progress(s)==0. and not E.ready(s))
-	if id==5: return
+	if id==5:
+		if "--delivery" in OS.get_cmdline_user_args() and E.deliveries(s): await deliver(t,s,forge)
+		return
 	var k: int = [1,3,0,4,2][id]
 	var cash: float = s.brass
 	var load := R.load_at(s)
@@ -307,6 +385,7 @@ func stage(t,b,s):
 		foundry.check_save(s)
 		await t.capture("staged")
 		await swap_test(t,s,forge)
+		delivery_times.append(t.elapsed)
 
 func play(t):
 	var start: float = t.elapsed
@@ -564,6 +643,16 @@ func play(t):
 		assert(E.progress(s)==u and E.load_at(s)==charge and t.map.foundry.shops[0].phase==phase)
 		foundry.check(t)
 		await t.capture("handoff")
+		if "--delivery" in OS.get_cmdline_user_args():
+			print("Lantern drops ",drops," saved ",turns_saved," turns")
+			assert(drops==[57,58,59] and turns_saved>1.)
+			delivery_times.append(t.elapsed)
+			var gap := 0.
+			for i in range(1,delivery_times.size()):
+				gap = maxf(gap,delivery_times[i]-delivery_times[i-1])
+			print("Handoff | ",delivery_times," | max gap ",gap)
+			assert(delivery_times.size()==5 and gap<21.)
+			print("PASS: Heat deliveries")
 		print("PASS: First street staged ",E.progress(s))
 		t.key(KEY_N)
 		t.settle()

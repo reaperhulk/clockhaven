@@ -43,6 +43,7 @@ var heat := []
 var ghosts := []
 var pair := -1
 var draft := -1
+const DELIVERY := 23
 const SWAP := 300
 
 # Preview both wheels on the very shafts they will occupy. Keep them
@@ -382,6 +383,49 @@ func target(game,n: int) -> Vector2:
 func hearth(game,n: int) -> Vector2:
 	return game.screen_point(root.global_position+kiln(n)+U*1.05)
 
+func lantern(game) -> Vector2:
+	return game.screen_point(root.global_position+U*1.5-Z*3.07)
+
+func mouth(game,id: int) -> Vector2:
+	return game.screen_point(root.global_position+kiln(id)+U*.11)
+
+func draw_lantern(h,src: Vector2,count: int):
+	h.draw_circle(src,31,h.INK)
+	h.ring(src,31,FIRE)
+	for size in [38,25,19,15]: h.draw_circle(src,size,Color(FIRE,.16))
+	h.draw_arc(src+Vector2(0,-16),6,PI,TAU,16,GILT,2,true)
+	h.draw_circle(src,13,FIRE)
+	h.draw_circle(src,9,GILT)
+	h.draw_circle(src,6,Color("fff8c3"))
+	for side in [-1,1]:
+		h.draw_line(src+Vector2(11*side,-12),src+Vector2(11*side,12),INK,3,true)
+		h.draw_line(src+Vector2(-15,13*side),src+Vector2(15,13*side),GILT,3,true)
+		h.draw_line(src+Vector2(-9,17*side),src+Vector2(9,17*side),COPPER,3,true)
+	for j in count:
+		h.draw_circle(src+Vector2((j-(count-1)*.5)*14,42),5,GILT)
+
+# Arch above the row so the route never hides intervening sockets.
+func heat_path(h,start: Vector2,end: Vector2):
+	var rise := minf(116.,start.distance_to(end)*.4)
+	var curve := PackedVector2Array()
+	for i in 33:
+		var u := i/32.
+		var at := start.lerp(end,u)+Vector2.UP*4.*rise*u*(1.-u)
+		if at.distance_to(start)>31 and at.distance_to(end)>34: curve.append(at)
+	if curve.size()<3: return
+	h.draw_polyline(curve,h.INK,6,true)
+	h.draw_polyline(curve,FIRE,2,true)
+	for i in range(1,curve.size()-2,4): h.draw_circle(curve[i],3,GILT)
+	var tip := curve[-1]
+	var dir := curve[-3].direction_to(tip)
+	var side := dir.orthogonal()*6
+	h.draw_colored_polygon(PackedVector2Array([tip+dir*4,tip-dir*9+side,tip-dir*9-side]),GILT)
+
+func mould(game,p: Vector2) -> int:
+	for id in 5:
+		if E.saving(game.state,id)>0. and p.distance_to(mouth(game,id))<=42: return id
+	return -1
+
 var entrance: Rect2
 
 func press(game,p: Vector2) -> bool:
@@ -395,6 +439,9 @@ func press(game,p: Vector2) -> bool:
 		return false
 	if wide:
 		held = 51
+		return true
+	if E.deliveries(s) and lantern(game).distance_to(p)<38:
+		held = DELIVERY
 		return true
 	if E.open(s) and E.count(s)<E.TOTAL and VALVE.has_point(p):
 		held = 21
@@ -481,6 +528,10 @@ func release(game,p: Vector2):
 			warn("Turn on Auto quench first" if E.lessons(s)==E.TRAINING else "Route steam five times to train the valve")
 			return
 		warn("Auto steam   •   Drag Steam before 60% to pick a different crank" if E.routing(s) else "Manual steam   •   Drag Steam at 60%")
+	elif k==DELIVERY:
+		if not E.deliver(s,mould(game,p)): return
+		sync(game.north,s)
+		notice = ""
 	elif k==21:
 		if not VALVE.has_point(p): return
 		if not E.toggle(s):
@@ -630,7 +681,10 @@ func overlay(h) -> Array:
 			if f.get("steam",{}).has(id):
 				h.ring(p,32,h.MINT)
 				if id>n: label = "Charged"
-			if id>n and E.jacket(s,id): label = "Hot + steam" if f.get("steam",{}).has(id) else "Hot mould"
+			if (id>n or not E.open(s)) and E.jacket(s,id): label = "Hot + steam" if f.get("steam",{}).has(id) else "Hot mould"
+			if held==DELIVERY and E.saving(s,id)>0.:
+				label = "−%.2f"%E.saving(s,id)
+				tint = FIRE
 			var x := p.x-52
 			h.panel(x,p.y+54,104,33,h.INK,tint,10)
 			h.label(x,p.y+77,label,16,tint,true,104)
@@ -678,7 +732,8 @@ func overlay(h) -> Array:
 			info = "Waiting for the remaining lifts"
 			tip = "Press N to rebook the remaining lifts in Rimeworks"
 		elif not free:
-			info = "Waiting for the crane"
+			info = "Next heat at lift %d"%(maxi(57,s.Rime.count(s)+1)) if s.Rime.count(s)<59 else "Casting starts at lift 60"
+			if E.deliveries(s): info = "Lantern heat   •   18% fewer turns"
 			tip = "The gears are turning   •   The crane releases the press at 60 lifts"
 	if proposed:
 		info = "Swap preview   •   Output speed"
@@ -700,6 +755,9 @@ func overlay(h) -> Array:
 				h.label(1038,y+28,"%.2f×"%(E.relative(f.parts,id)*E.gain(f.parts[id])),16,tint)
 				var status := "Running" if id<n else ("%d%%"%(E.progress(s)*100) if id==n else "Queued")
 				if staging: status = "Fitted"
+				if (id>n or staging) and E.jacket(s,id):
+					status = "Hot"
+					tint = FIRE
 				if id>n and f.get("steam",{}).has(id):
 					status = "Charged"
 					tint = h.MINT
@@ -731,7 +789,9 @@ func overlay(h) -> Array:
 		else: h.label(961,y+28,"In use",16,color)
 	var booking := "V to see the entire district" if n==60 else "1.5M per pair   •   %d / %d booked"%[next-n,E.capacity(s)]
 	if proposed: booking = "Speed relative to inlet   •   No brass cost"
-	elif staging and not free: booking = "Casting starts after all 60 lifts land"
+	elif staging and not free:
+		booking = "Lifts 57–59 each bring one lantern charge"
+		if f.get("spent",0)==3: booking = "All heat used   •   Warm moulds save 18%"
 	elif f.has("rack") and not free: booking = "Five slots for this street   •   Two on street 2"
 	if free:
 		booking = "1.5M brass   •   Finish includes remaining lifts" if staging else "1.5M brass   •   Finish includes queued casts"
@@ -749,7 +809,9 @@ func overlay(h) -> Array:
 	if next-n>1 or (staging and next>0):
 		h.panel(814,532,392,42,h.PANEL,h.EDGE,10)
 		var charged: bool = f.get("steam",{}).has(next-1)
-		h.label(814,559,"Refund last pair and vent steam" if charged else "Refund last pair",17,h.WHITE,false,392)
+		var refund := "Refund last pair and vent steam" if charged else "Refund last pair"
+		if E.jacket(s,next-1): refund = "Refund last pair and lose stored heat"
+		h.label(814,559,refund,17,h.WHITE,false,392)
 	elif E.active(s):
 		var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 		h.label(814,560,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
@@ -763,6 +825,29 @@ func overlay(h) -> Array:
 		var ink: Color = h.GOLD if on else h.WHITE
 		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,ink if on else h.EDGE,11)
 		h.label(box.position.x,box.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,box.size.x)
+	var stock_heat := E.deliveries(s)
+	if staging and not free and not stock_heat and E.preparing(s) and s.Rime.count(s) in [56,57,58] and held<0:
+		var fill := lantern(g)
+		h.draw_circle(fill,29,h.INK)
+		h.ring(fill,29,h.EDGE)
+		h.draw_arc(fill,29,-PI/2,TAU*clampf(s.Rime.progress(s),.001,1.)-PI/2,52,FIRE,4,true)
+		h.label(fill.x-29,fill.y+6,"Heat",16,h.GOLD,true,58)
+	if stock_heat and held in [-1,DELIVERY]:
+		var src := lantern(g)
+		var axle: Vector2 = g.screen_point(root.global_position)
+		h.draw_line(src,axle,h.INK,5,true)
+		h.draw_dashed_line(src,axle,FIRE,2,5,true,true)
+		draw_lantern(h,src,stock_heat)
+		var hovered := mould(g,g.north.pointer)
+		for j in 5:
+			if E.saving(s,j)<=0.: continue
+			var dst := mouth(g,j)
+			h.ring(dst,31 if hovered==j else 27,h.WHITE if hovered==j else h.GOLD)
+		if held==DELIVERY:
+			var cursor: Vector2 = g.north.pointer
+			if hovered>=0: heat_path(h,src,mouth(g,hovered))
+			elif cursor.distance_to(src)>45: g.north.arrow(h,src.move_toward(cursor,33),cursor,FIRE,false)
+			return ["Inlet turns saved","Release on a gold mould   •   Release away to cancel"]
 	if held>=SWAP: return compare_swap(h)
 	if E.adjustable(s) and held<0:
 		tip = "Drag between waiting gears to compare turns and torque"
@@ -782,6 +867,8 @@ func overlay(h) -> Array:
 	if n<60 and held<0 and not hot and not outlet_open(s) and notice and Time.get_ticks_msec()<until: tip = notice
 	if n<60 and E.trained(s)==E.TRAINING and not f.has("valve") and held<0 and not outlet_open(s):
 		tip = "Tap Auto quench   •   Cool each furnace at 30% and direct steam yourself"
+	if stock_heat and held<0 and not can:
+		tip = "Drag lantern heat to a gold mould   •   Save 18% of its turns"
 	if free and held in range(5):
 		var result: int = picks[held]
 		var input := E.relative(f.parts,next)

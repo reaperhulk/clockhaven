@@ -105,6 +105,29 @@ static func preheated(s,n: int) -> bool:
 static func jacket(s,n: int) -> bool:
 	return n<TOTAL and n/5==count(s)/5 and (s.fleet.ember.get("jackets",0)&(1<<(n%5)))!=0
 
+# The final crane deliveries carry heat for the first street. Count
+# spent charges separately so refunds cannot duplicate a delivery.
+static func deliveries(s) -> int:
+	if not booked(s) or (not open(s) and not preparing(s)): return 0
+	var f: Dictionary = s.fleet.ember
+	if not f.get("rack",false) or f.parts.size()!=5 or f.done>=5: return 0
+	var cold := 0
+	for j in range(first_loose(s),5):
+		if not jacket(s,j): cold += 1
+	return clampi(mini(3,s.Rime.count(s)-56)-f.get("spent",0),0,cold)
+
+static func saving(s,id: int) -> float:
+	if id<first_loose(s) or id>=5 or not deliveries(s) or jacket(s,id): return 0.
+	var parts: Array = s.fleet.ember.parts
+	return .18*turns(id)/(relative(parts,id)*gain(parts[id]))
+
+static func deliver(s,id: int) -> bool:
+	if saving(s,id)<=0.: return false
+	var f: Dictionary = s.fleet.ember
+	f.spent = f.get("spent",0)+1
+	f.jackets = f.get("jackets",0)|(1<<id)
+	return true
+
 static func catch_heat(s) -> bool:
 	if not active(s) or lessons(s)<TRAINING or not fits(s): return false
 	var next: int = s.fleet.ember.parts.size()
@@ -273,6 +296,8 @@ static func destination(s) -> int:
 	return best
 
 static func advice(s) -> Array:
+	if deliveries(s) and not ready(s):
+		return ["Drag the lantern to a gold mould","Save 18% of its casting turns"]
 	if not open(s):
 		if not preparing(s): return ["Return to Rimeworks","Rebook the last lifts to continue"]
 		if booked(s) and not fits(s): return ["First street fitted","Casting starts after the crane stops"]
@@ -359,7 +384,9 @@ static func finish(s):
 		f.jackets &= ~(1<<(f.done%5))
 		if not f.jackets: f.erase("jackets")
 	f.done += 1
-	if f.done==5: f.erase("rack")
+	if f.done==5:
+		f.erase("rack")
+		f.erase("spent")
 	if f.done%5==2: f.erase("preheat")
 	f.cold = false
 	if active(s): plan(s)

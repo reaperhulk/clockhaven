@@ -5204,7 +5204,7 @@ func controls_menu():
 				"Five quenches unlock Auto quench. Five steam transfers unlock Auto steam. Drag early to override it."]
 			control_section(670,175,"Emberfall   [E]",[
 				["Pair → socket","Fit in street order"],
-				["Output","Speed relative to inlet"],
+				["Lantern → mould","Save 18% on the first street"],
 				["Drag waiting gears","Compare swaps on a full street"],
 				["Crank → furnace","Quench at 30%"],
 				["Steam at 60%","Send to a gold crank"],
