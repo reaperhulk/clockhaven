@@ -268,8 +268,8 @@ func goal(s,site: int,route: int) -> Array:
 			return ["Drag %s onto the bearing"%grip,"Launch three ships for the price of the wheel"]
 	if site==14 and s.Wind.active(s):
 		if not s.fleet.wind.trim:
-			if s.Wind.progress(s)>=.1: return ["Drag the gold grip to the teal mark","Trim the sail to cut lift torque by 65%"]
-			return ["Fit more pairs or watch the rising sail","The gold grip opens at 10%"]
+			if s.Wind.rigged(s): return ["Sail set for 10%","Wind will take 65% of the lift load"]
+			return ["Drag the gold grip to the teal mark","Trim the sail to cut lift torque by 65%" if s.Wind.progress(s)>=s.Wind.SAIL_AT else "Set the sail now to catch wind at 10%"]
 		if s.Wind.unlocked(s) and not s.Wind.automatic(s) and not s.Wind.can_shift(s):
 			return ["Fit the hoist cam","After trimming, shift at 45% when faster"]
 		if s.Wind.can_shift(s):

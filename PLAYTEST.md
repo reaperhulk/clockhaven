@@ -709,9 +709,11 @@ Select **Show pipe**. Compare two pipes and predict which one needs fewer turns 
 
 From the open locks, find the next district without the keyboard. What will the towers power? On the first tower, fit 48 → 24. Can you reach the target using just those two gears? Hold the number, move away, and check what stayed installed.
 
+Start the first lift and try setting the sail right away. When do you expect the torque reading to change? Can you tell the sail is set before the wind catches?
+
 At Tower 3, fit 24 → 48 followed by 48 → 24. Can you keep the speed and bring the shaft under its limit without returning to the tray? Try moving away before releasing. Did the preview and the final placement match what you expected? While the tower rises, grab the winch before the first mark. Is it clear when and where to pull?
 
-After the sixth lift, find the new part. Fit it, trim the next sail and keep working on a different train. What changes at 45%? Can you tell which drum is running and how many seconds you save? Pull back to 1× and check whether the machine respects your decision.
+After the sixth lift, find the new part. Fit it, trim the next sail and keep working on a different train. Can you set the next sail before its lift starts? Compare tapping a finished rotor with dragging along its arrow. What changes at 45%? Can you tell which drum is running and how many seconds you save? Pull back to 1× and check whether the machine respects your decision.
 
 ### Windglass Hall
 

@@ -100,6 +100,7 @@ func offline(s):
 		a.restore(0.)
 		var saved: Dictionary = a.fleet.wind
 		var live: Dictionary = s.fleet.wind
+		assert(saved.get("sails",[])==live.get("sails",[]))
 		assert(saved.orders==live.orders and saved.draft==live.draft and saved.trim==live.trim)
 		assert(saved.built.size()==live.built.size() and absf(saved.drag-live.drag)<1e-12)
 		for i in live.built.size():
@@ -109,7 +110,7 @@ func offline(s):
 			assert(delta<1e-9)
 		assert(absf(W.progress(a)-W.progress(s))<1e-9)
 		assert(W.high(a)==W.high(s) and absf(W.origin(a)-W.origin(s))<1e-9)
-		assert(W.automatic(a)==W.automatic(s))
+		assert(W.automatic(a)==W.automatic(s) and W.rigged(a)==W.rigged(s))
 	a.advance_offline(400.)
 	for j in 1600: b.advance(.25)
 	assert(not W.active(a) and W.count(a)==W.count(b))
@@ -340,13 +341,61 @@ func fit_cam(t,id: int):
 	await t.capture("cam-armed")
 	offline(s)
 
+func set_sail(t,id: int):
+	var b = t.map.gale
+	var s = t.game.state
+	var w: Dictionary = s.fleet.wind
+	assert(W.can_rig(s) and not b.ready(s) and "gold grip" in t.game.survey.goal(s,14,-1)[0])
+	var wide := id==1
+	if wide:
+		t.key(KEY_V)
+		t.settle()
+	var hub: Vector2 = b.vane(t.game,id) if wide else b.WINCH
+	var pull: Vector2 = b.direction(s)*(95. if wide else 38.)
+	if id<2:
+		t.pull(hub,hub-pull)
+		assert(not W.rigged(s) and not w.trim)
+		await t.capture("rig-ridge" if wide else "rig-start")
+	var load := W.work(s)
+	t.click(hub,true,false)
+	t.move_to(hub+pull)
+	t.wait_for_drive(.45)
+	if id==0: await t.capture("rig-load")
+	var at: float = s.Honey.travel(s)
+	t.click(hub+pull,false,false)
+	assert(W.rigged(s) and not w.trim and W.work(s)==load and s.Honey.travel(s)==at)
+	assert(not W.rig(s,id,W.bearing(id)) and not W.can_shift(s))
+	assert(is_equal_approx(W.trip(s),lerpf(s.fleet.hive.start,s.fleet.hive.stop,W.SAIL_AT)))
+	if wide:
+		t.key(KEY_V)
+		t.settle()
+	if id==0:
+		await t.capture("rig-set")
+		offline(s)
+	if id==W.CAM_UNLOCK:
+		var cam: Vector2 = b.cam_rect(t.game).get_center()
+		t.pull(cam,cam)
+		assert(W.automatic(s))
+		offline(s)
+	var last := W.progress(s)
+	for step in 200:
+		if w.trim: break
+		assert(W.rigged(s) and W.work(s)==load)
+		last = W.progress(s)
+		t.wait_for_drive(.1)
+	assert(w.trim and last<W.SAIL_AT and W.progress(s)>=W.SAIL_AT-1e-9)
+	assert(not W.rigged(s) and is_equal_approx(W.work(s),load*.35))
+	if id==0: await t.capture("rig-caught")
+
 func play(t):
 	var b = t.map.gale
 	var game = t.game
 	var s = game.state
 	var fast: bool = t.decision==1.
 	var halfway: bool = t.fieldwork
-	var bench := "--winch" in OS.get_cmdline_user_args()
+	var watched := false
+	var early := "--rig" in OS.get_cmdline_user_args()
+	var bench := early or "--winch" in OS.get_cmdline_user_args()
 	var shifts := 0
 	var trims := 0
 	var assisted: bool = t.hands_on or "--hoist" in OS.get_cmdline_user_args()
@@ -422,12 +471,53 @@ func play(t):
 		t.wait_for_drive(t.decision)
 		var pos: Vector2 = b.cap(game,i)
 		assert(Rect2(45,239,692,395).has_point(pos),str([i,pos]))
+		if early and i>W.CAM_UNLOCK:
+			var arrow := Vector2.from_angle(W.bearing(i))*45.
+			if i==7:
+				t.pull(pos,pos-arrow)
+				assert(W.next(s)==i and not w.has("sails") and w.draft==path)
+				await t.capture("rig-rotor")
+			t.click(pos,true,false)
+			t.move_to(pos+arrow)
+			t.wait_for_drive(.45)
+			if i==7: await t.capture("rig-release")
+			t.click(pos+arrow,false,false)
+			assert(W.next(s)==i+1 and (i in w.get("sails",[]) or (W.count(s)==i and W.rigged(s))))
+			t.settle()
+			if i==7:
+				assert(i in w.sails)
+				await t.capture("rig-queue")
+				offline(s)
+				var bare = s.simulation_copy()
+				assert(W.toggle_cam(bare) and not W.automatic(bare))
+				for tick in 500:
+					if W.count(bare)==i and bare.fleet.wind.trim: break
+					bare.advance_offline(.1)
+				assert(W.count(bare)==i and bare.fleet.wind.trim and not W.high(bare))
+			if i==W.SIZE-1:
+				assert(b.wide and b.watching==W.count(s))
+				await t.capture("rig-follow")
+			for step in 300:
+				if not W.active(s) or (w.orders.size()<3 and i<W.SIZE-1): break
+				t.wait_for_drive(.5)
+				if i==W.SIZE-1 and W.active(s):
+					assert(b.watching==W.count(s))
+					if W.count(s)==i and not W.high(s) and W.progress(s)>=.4 and W.progress(s)<.45 and not watched:
+						watched = true
+						await t.capture("rig-flight")
+						t.settle()
+						await t.capture("rig-last")
+			assert(w.orders.size()<3)
+			continue
 		t.pull(pos,pos)
 		assert(W.active(s) and W.next(s)==i+1,str([i,pos,w]))
 		t.settle()
-		if bench and i==0:
+		if early:
+			await set_sail(t,i)
+			trims += 1
+		elif bench and i==0:
 			assert(W.progress(s)<.1)
-			t.pull(b.WINCH,b.WINCH+Vector2.from_angle(W.bearing(0))*38.)
+			t.pull(b.WINCH,b.WINCH-Vector2.from_angle(W.bearing(0))*38.)
 			assert(not b.wide and not w.trim)
 			t.click(b.WINCH,true,false)
 			assert(b.held==15)
@@ -451,8 +541,9 @@ func play(t):
 			t.key(KEY_V)
 			t.settle()
 		for j in 600:
+			if early and i==W.CAM_UNLOCK: break
 			if not W.active(s) or (fast and w.orders.size()<3 and i<W.SIZE-1): break
-			if bench and b.direction(s)!=Vector2.ZERO and not W.high(s):
+			if bench and (b.ready(s) or W.can_shift(s)) and not W.high(s):
 				var sail: bool = b.ready(s)
 				var times := W.times(s)
 				if sail or (times.y>0 and times.y<times.x):
@@ -506,7 +597,7 @@ func play(t):
 			var prior := W.count(s)
 			var high := W.high(s)
 			t.wait_for_drive(1.)
-			if use_cam and not high and W.high(s):
+			if (use_cam or early) and not high and W.high(s):
 				assert(prior==W.count(s) and prior>=W.CAM_UNLOCK and W.progress(s)>=W.SHIFT_AT)
 				shifts += 1
 				if prior==11: await t.capture("cam-fast")
@@ -516,7 +607,7 @@ func play(t):
 		print("Tower ",i+1," | ",W.count(s)," | ",snappedf(t.elapsed-start,.01))
 	assert(W.count(s)==W.SIZE and not W.active(s))
 	sample(t)
-	t.key(KEY_V)
+	if not b.wide: t.key(KEY_V)
 	t.settle()
 	var finish: float = t.elapsed
 	var check = s.simulation_copy()
@@ -533,6 +624,15 @@ func play(t):
 		await t.capture("organ-landing")
 	t.key(KEY_ESCAPE)
 	t.settle()
+	if early:
+		assert(watched and not w.has("sails") and not W.rigged(s) and trims==7 and shifts==6)
+		for i in range(W.CAM_UNLOCK,W.SIZE-1):
+			var turns: float = (w.built[i+1].start-w.built[i].start)*W.ratio(w.built[i].path)/TAU
+			assert(is_equal_approx(turns,(5.+i/4)*(.5+.5*W.SHIFT_AT)))
+		assert(absf(finish-start-495.91)<5. and t.gaps.all(func(g): return g[0]<56.))
+		print("PASS: 11 preset sails")
+		print("PASS: Gale Reach | %.2f seconds | %.2f cumulative"%[finish-start,t.crown+finish])
+		return
 	print("Trims ",trims)
 	assert(trims==(18 if fast or halfway or bench else 0))
 	if bench:

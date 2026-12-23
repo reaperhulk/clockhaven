@@ -4062,10 +4062,17 @@ func overlay(h):
 		var tips := organ.overlay(h)
 		goal = tips[0]
 		help = tips[1]
-	if gale.inside and not busy:
-		var tips := gale.overlay(h)
-		goal = tips[0]
-		help = tips[1]
+	if gale.inside:
+		if busy:
+			var raised: int = s.Wind.count(s)
+			goal = "Gale Reach   •   %d / 18 towers"%raised
+			help = "Fit pairs from the drive toward the rotor"
+			if raised==s.Wind.SIZE: help = "The ridge is turning   •   Windglass Hall is open"
+			elif gale.wide and s.Wind.active(s): help = "Following the lift on tower %d"%(raised+1)
+		else:
+			var tips := gale.overlay(h)
+			goal = tips[0]
+			help = tips[1]
 	if ice.inside and not busy:
 		var tips := ice.overlay(h)
 		goal = tips[0]

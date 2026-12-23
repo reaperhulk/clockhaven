@@ -579,6 +579,10 @@ Run `godot --headless --script tests/focused_route.gd -- gale` for the standard 
 
 The gold grip above the gear tray controls the active lift while the player works on the next train. Drag toward the teal mark to trim, then up to shift when the estimate favors the outer drum. The dim arrow allows a manual override. Run `godot --headless --script tests/focused_route.gd -- gale --explore --winch` to compare the same low ratios and sequential lifts with both assists. The replay trims all eighteen sails and shifts all eighteen hoists in 11:36, with a longest pointer gap of 22.4 seconds.
 
+Run the same replay with `--rig` in place of `--winch` to set the first seven sails with a 0.45 second pull immediately after starting each lift. The replay still allows four seconds to choose each gear and each launch. Wind takes the load at 10% of travel. From tower seven the fitted cam checks the outer drum at 45%. Dragging the last eleven rotors sets their sails while submitting the trains. The simulation splits the drive at both angles, including when a save resumes offline.
+
+The sequential prototype with early rigging and the cam took 11:27. Overlapping gear fitting with the previous lift brought that to 8:16. The longest gap between gestures was 54.08 seconds while the final queue ran. When all remaining sails are prepared, the camera follows those lifts into the Windglass Hall handoff. Tapping a rotor keeps manual trimming available.
+
 To inspect the completed gears at 30 fps, run `GALE_FILM=/tmp/gale godot --audio-driver Dummy -s tests/industrial_route.gd` in a test profile. The last eight seconds produce 240 JPEGs while the test checks gear contacts, shaft velocities and rotor travel every frame.
 
 ## Windglass Hall

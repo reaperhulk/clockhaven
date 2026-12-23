@@ -30,6 +30,7 @@ var drums: MultiMesh
 var band: MeshInstance3D
 var heard_lift := -1
 var heard_fast := false
+var heard_rig := false
 
 func listen(game):
 	var s = game.state
@@ -37,6 +38,9 @@ func listen(game):
 	var fast := id>=0 and W.high(s)
 	if id==heard_lift and fast and not heard_fast and W.automatic(s):
 		game.play_sound(game.SHIFT,-7.)
+	if id==heard_lift and id>=0 and heard_rig and s.fleet.wind.trim:
+		game.play_sound(game.SHIFT,-9.)
+	heard_rig = id>=0 and W.rigged(s)
 	heard_lift = id
 	heard_fast = fast
 
@@ -254,22 +258,25 @@ func vane(game,i: int) -> Vector2:
 	return Vector2(clampf(p.x,134,1146),clampf(p.y,220,568))
 
 func ready(s) -> bool:
-	return W.active(s) and not s.fleet.wind.trim and W.progress(s)>=.1
+	return W.can_rig(s) and W.progress(s)>=W.SAIL_AT-1e-9
 
 const WINCH := Vector2(856,156)
 
 func direction(s) -> Vector2:
-	if ready(s): return Vector2.from_angle(W.bearing(W.count(s)))
+	if W.can_rig(s): return Vector2.from_angle(W.bearing(W.count(s)))
 	if W.can_shift(s): return Vector2.DOWN if W.high(s) else Vector2.UP
 	return Vector2.ZERO
 
 func winch(h,s,rpm: float):
 	var id := W.count(s)
 	var dir := direction(s)
-	var tip := "Sail opens at 10%"
+	var tip := "Sail set   •   Wind at 10%"
 	var tint: Color = h.MINT
-	if ready(s):
-		tip = "Drag gold to teal   •   −65% lift load"
+	if W.can_rig(s):
+		tip = "Drag gold to teal   •   −65% lift load" if ready(s) else "Drag gold to teal   •   Set sail for 10%"
+		if held==15:
+			var force := W.work(s)
+			tip = "Lift load   •   %.1f → %.1f N·m"%[force,force*.35]
 	elif W.can_shift(s):
 		var t := W.times(s)
 		var faster := t.y>0 and (t.x<0 or t.y<t.x)
@@ -284,10 +291,10 @@ func winch(h,s,rpm: float):
 	var u := W.progress(s)
 	var label := "Lift %d   •   %d%%   [V]"%[id+1,u*100.]
 	if rpm>0. and dir==Vector2.ZERO:
-		var goal := W.SHIFT_AT if s.fleet.wind.trim else .1
+		var goal := W.SHIFT_AT if s.fleet.wind.trim else W.SAIL_AT
 		var remaining: float = (goal-u)*(s.fleet.hive.stop-s.fleet.hive.start)
 		var delay := maxi(1,ceili(remaining*60./(TAU*rpm)))
-		tip = "Fast hoist at 45%" if s.fleet.wind.trim else "Sail opens at 10%"
+		tip = "Fast hoist at 45%" if s.fleet.wind.trim else "Sail set for 10%"
 		if s.fleet.wind.trim and W.automatic(s): tip = "Cam checks 2× at 45%"
 		tip += "   •   ~%ds"%delay
 		if held in [15,16]: tip = "Hold for the teal arrow"
@@ -296,7 +303,7 @@ func winch(h,s,rpm: float):
 	h.label(920,142,label,18,h.WHITE,true)
 	h.draw_rect(Rect2(920,153,298,5),h.EDGE)
 	h.draw_rect(Rect2(920,153,298*u,5),tint)
-	for mark in [.1,W.SHIFT_AT]:
+	for mark in [W.SAIL_AT,W.SHIFT_AT]:
 		h.draw_rect(Rect2(919+298*mark,150,2,11),h.GOLD if mark>u else h.WHITE)
 	h.label(920,184,tip,16,tint,true)
 	h.draw_circle(WINCH,43,h.INK)
@@ -306,6 +313,10 @@ func winch(h,s,rpm: float):
 		h.game.north.arrow(h,WINCH,dest-dir*5,tint,false)
 		h.draw_circle(dest,6,tint)
 	h.cog(WINCH,16,h.GOLD if dir!=Vector2.ZERO else h.FAINT)
+	if W.rigged(s):
+		var wind := Vector2.from_angle(W.bearing(id))
+		h.draw_line(WINCH+wind*17,WINCH+wind*36,h.MINT,3,true)
+		h.draw_circle(WINCH+wind*36,6,h.MINT,false,3,true)
 	if held in [15,16] and trimming==id:
 		var p: Vector2 = WINCH+(h.game.north.pointer-grip).limit_length(41.)
 		h.draw_line(WINCH,p,h.GOLD,4,true)
@@ -339,6 +350,10 @@ func cam_rect(game) -> Rect2:
 	var left := W.active(game.state) and vane(game,W.count(game.state)).x>=640
 	return Rect2(40 if left else 890,109,350,68)
 
+func all_set(s) -> bool:
+	var w: Dictionary = s.fleet.wind
+	return W.active(s) and not W.can_rig(s) and w.get("sails",[]).size()==w.orders.size()-1
+
 func draw_cam(h):
 	var game = h.game
 	var s = game.state
@@ -355,7 +370,10 @@ func draw_cam(h):
 	if wide:
 		label = "Hoist cam   •   Tap to remove" if on else "Fit hoist cam   •   Tap or drag to hub"
 		if W.count(s)==W.CAM_UNLOCK and not on: label = "New hoist cam   •   Tap to fit"
-		h.label(x,y+53,"After trim   •   2× at 45% if faster",16,h.WHITE,false,r.size.x)
+		var hint_text := "After trim   •   2× at 45% if faster"
+		if on and W.next(s)==W.SIZE and all_set(s):
+			hint_text = "Wind at 10%   •   Faster drum at 45%"
+		h.label(x,y+53,hint_text,16,h.WHITE,false,r.size.x)
 	h.cog(pos+Vector2(20,18),12,tint)
 	h.label(x+34,y+23,label,16,tint,true,r.size.x-38)
 	if held==17 and W.active(s) and not on:
@@ -382,7 +400,7 @@ func press(game,p: Vector2) -> bool:
 		held = 11
 		if W.active(game.state) and vane(game,trimming).distance_to(p)<41:
 			held = -1
-			if ready(game.state): held = 12
+			if W.can_rig(game.state): held = 12
 			elif W.can_shift(game.state):
 				held = 14
 				outer = not W.high(game.state)
@@ -394,6 +412,7 @@ func press(game,p: Vector2) -> bool:
 			return true
 	var s = game.state
 	if W.active(s) and WINCH.distance_to(p)<29.:
+		if W.rigged(s): return true
 		trimming = W.count(s)
 		grip = p
 		outer = not W.high(s)
@@ -411,7 +430,9 @@ func press(game,p: Vector2) -> bool:
 			held = k
 			return true
 	if Rect2(808,510,411,43).has_point(p): held = 9 if W.fault(index(s),s.fleet.wind.draft)!=0 else -1
-	elif cap(game,index(s)).distance_to(p)<50: held = 10
+	elif cap(game,index(s)).distance_to(p)<50:
+		held = 10
+		pressed_at = p
 	elif s.fleet.wind.draft:
 		var j := slot_at(game,p,36.)
 		if j>=0 and j<s.fleet.wind.draft.size():
@@ -455,9 +476,9 @@ func release(game,p: Vector2):
 			game.save()
 		return
 	if k in [12,15]:
-		if wide!=(k==12) or not ready(s) or trimming!=W.count(s): return
+		if wide!=(k==12) or not W.can_rig(s) or trimming!=W.count(s): return
 		var v := p-(vane(game,trimming) if wide else grip)
-		if v.length()>=(60 if wide else 25) and W.trim(s,trimming,v.angle()):
+		if v.length()>=(60 if wide else 25) and W.rig(s,trimming,v.angle()):
 			game.play_sound(game.LATCH,-6.)
 			game.save()
 		return
@@ -488,11 +509,23 @@ func release(game,p: Vector2):
 		var move := W.repair(i,w.draft)
 		hint = move.x*5+move.y if move.x>=0 else -1
 		swap_hint = move.z
-	elif k==10 and cap(game,i).distance_to(p)<50 and W.submit(s):
+	elif k==10:
+		var pull := p-pressed_at
+		var rig := W.automatic(s) and pull.length()>=20.
+		if rig:
+			if not aligned(i,pull): return
+		elif cap(game,i).distance_to(p)>=50: return
+		if not W.submit(s,rig): return
 		hint = -1
 		game.play_sound(game.LATCH,-5.)
 		game.save()
-		game.north.view_gale(game,false)
+		# Once every remaining sail is set, follow the active drum instead
+		# of leaving the camera on the last rotor waiting in the queue.
+		var follow := rig and W.next(s)==W.SIZE and all_set(s)
+		game.north.view_gale(game,follow)
+
+func aligned(i: int,pull: Vector2) -> bool:
+	return pull.length()>=30. and absf(angle_difference(pull.angle(),W.bearing(i)))<=.31
 
 func overlay(h) -> Array:
 	var game = h.game
@@ -548,8 +581,10 @@ func overlay(h) -> Array:
 		elif w.trim:
 			help = "Wind assist   •   At 45% pull up for the fast hoist"
 			if W.automatic(s): help = "Wind assist   •   Cam checks the fast hoist at 45%"
-		elif ready(s):
-			help = "Drag the gold hub to the teal wind marker   •   V to return"
+		elif W.rigged(s):
+			help = "Sail set   •   Wind takes 65% of lift load at 10%   •   V to return"
+		elif W.can_rig(s):
+			help = "Drag gold to teal to trim the sail   •   V to return" if ready(s) else "Drag gold to teal now   •   Wind catches at 10%"
 			game.north.arrow(h,center,dest,h.MINT)
 			h.draw_circle(center,22,h.INK)
 			h.cog(center,18,h.GOLD)
@@ -570,7 +605,7 @@ func overlay(h) -> Array:
 		h.label(805,150,"Gale Reach",26,h.WHITE,true)
 		var status := "Fit tower %d"%(i+1) if done<W.SIZE else "Sails deployed"
 		if W.unlocked(s):
-			h.label(805,181,status+("   •   Trim for automatic hoisting" if W.automatic(s) else "   •   Fit cam for automatic hoisting"),16,h.MINT)
+			h.label(805,181,status+("   •   Drag the rotor to set sail" if W.automatic(s) else "   •   Fit cam for automatic hoisting"),16,h.MINT)
 		else: h.label(991,149,status,18,h.MINT,false,244)
 	draw_cam(h)
 	if W.next(s)<W.SIZE:
@@ -641,6 +676,19 @@ func overlay(h) -> Array:
 				h.draw_circle(p,46,h.INK,false,9,true)
 				h.draw_circle(p,46,h.MINT,false,4,true)
 				help = "Tap teal to %s   •   Windglass Hall +%.2f air / turn"%["queue" if w.orders else "lift",W.ratio(draft)]
+				if W.automatic(s) and not dragging:
+					var wind := Vector2.from_angle(W.bearing(i))
+					h.draw_circle(p,18,h.INK)
+					h.cog(p,14,h.GOLD)
+					game.north.arrow(h,p+wind*16,p+wind*43,h.MINT,false)
+					h.draw_circle(p+wind*45,6,h.MINT)
+					help = "Drag along the arrow to set sail and "+("queue" if w.orders else "lift")+"   •   Tap to skip rigging"
+					if held==10:
+						var pull: Vector2 = game.north.pointer-pressed_at
+						h.draw_line(p,p+pull.limit_length(46.),h.GOLD,4,true)
+						if aligned(i,pull):
+							help = "Release to set sail   •   Wind at 10%   •   Cam checks 2× at 45%"
+						elif pull.length()>=20.: help = "Aim along the arrow or release to cancel"
 		if not dragging and draft and error:
 			title = "Tap a number to flip its pair" if draft.min()!=2 or draft.max()!=2 else "Equal gears keep the same speed"
 			if draft.size()>1 and draft.min()!=draft.max(): title += "   •   Drag to swap"
@@ -669,20 +717,24 @@ func overlay(h) -> Array:
 			h.cog(p+Vector2.RIGHT*(72-W.TEETH[held])*.7,(72-W.TEETH[held])*.7,h.GOLD)
 	else:
 		h.label(800,316,"The ridge is turning" if done==W.SIZE else "All trains fitted",22,h.GOLD,true,429)
-		h.label(800,365,"Press V for the panorama",17,h.WHITE,false,429)
+		h.label(800,365,"Press V for the panorama" if done==W.SIZE else "Press V to follow the lift",17,h.WHITE,false,429)
 		if done==W.SIZE:
 			h.panel(804,411,417,95,h.INK,h.GOLD,15)
 			h.label(804,468,"Windglass Hall   [U]",23,h.GOLD,true,417)
-	if W.active(s) and (W.next(s)==W.SIZE or w.orders.size()>=3) and held not in range(5):
-		if ready(s): help = "Drag the gold grip toward teal to trim the sail   •   V to inspect"
+	var teach: bool = done==0 and not w.draft and w.orders.size()==1 and hint<0
+	if W.active(s) and (teach or held in [15,16] or W.next(s)==W.SIZE or w.orders.size()>=3) and held not in range(5):
+		if W.can_rig(s): help = "Drag the gold grip above the tray to teal   •   Cut lift load by 65%"
+		elif W.rigged(s): help = "Sail set   •   Wind catches at 10%   •   V to inspect"
 		elif W.can_shift(s):
 			var t := W.times(s)
 			if t.y>0 and (t.x<=0 or t.y<t.x):
 				help = "Pull the gold grip "+("down to 1×" if W.high(s) else "up to 2×")+"   •   V to inspect"
 			else: help = "Keep the %d× hoist   •   V to inspect"%(2 if W.high(s) else 1)
 		elif w.trim and W.automatic(s): help = "Cam checks 2× at 45%   •   V to inspect"
-		else: help = "Hold the grip until 45% for the hoist" if w.trim else "Hold the grip until 10% for wind assist"
-	if w.orders.size()>1: title += "   •   %d queued"%(w.orders.size()-1)
+		else: help = "Wind assist   •   At 45% pull the gold grip up for the fast hoist"
+	if w.orders.size()>1:
+		title += "   •   %d queued"%(w.orders.size()-1)
+		if w.has("sails") and not w.draft: title += "   •   %d set for wind"%w.sails.size()
 	h.label(800,585,"%.1f / %.1f N·m   •   %.1f rpm"%[speed.x,speed.y,speed.z],18,h.MINT if speed.z>0 else h.CORAL,false,428)
 	for k in 4:
 		var r := button(k)

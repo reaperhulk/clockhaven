@@ -198,7 +198,7 @@ static func finish(s):
 	if s.Wind.active(s) and s.Wind.trip(s)<h.stop:
 		h.travel = s.Wind.trip(s)
 		h.anchor = s.shafts[4]
-		s.Wind.check_cam(s)
+		s.Wind.engage(s)
 		return
 	if s.Delta.active(s) and s.Delta.gate_stop(s)<h.stop:
 		s.Delta.trip(s)

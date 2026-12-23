@@ -115,11 +115,15 @@ static func fit(s,j: int,k: int,source := -1) -> bool:
 	s.fleet.wind.draft = path
 	return true
 
-static func submit(s) -> bool:
+static func submit(s,set_sail := false) -> bool:
 	if not open(s) or s.Honey.pending(s): return false
 	init(s)
 	var w: Dictionary = s.fleet.wind
 	if w.orders.size()>=3 or fault(next(s),w.draft)!=0: return false
+	if set_sail:
+		if not automatic(s): return false
+		if not w.has("sails"): w.sails = []
+		w.sails.append(next(s))
 	w.orders.append(w.draft)
 	w.draft = []
 	if w.orders.size()==1: start(s)
@@ -129,6 +133,11 @@ static func start(s):
 	var h: Dictionary = s.fleet.hive
 	var w: Dictionary = s.fleet.wind
 	w.trim = false
+	w.erase("rigged")
+	if count(s) in w.get("sails",[]):
+		w.rigged = true
+		w.sails.erase(count(s))
+		if not w.sails: w.erase("sails")
 	w.erase("checked")
 	w.erase("origin")
 	w.erase("high")
@@ -147,6 +156,7 @@ static func work(s) -> float:
 
 # A stepped hoist takes twice the cable and twice the load per turn on
 # its outer drum. Keep the rotor clutch angle separate from the lift scale.
+const SAIL_AT := .1
 const SHIFT_AT := .45
 const CAM_UNLOCK := 6
 
@@ -162,13 +172,25 @@ static func toggle_cam(s) -> bool:
 	if automatic(s) and can_shift(s): check_cam(s)
 	return true
 
-# Split the motor integration at the cam tooth so even an offline lift
-# pays the extra torque from the exact turn where the drum steps up.
+static func rigged(s) -> bool:
+	return active(s) and s.fleet.wind.get("rigged",false)
+
+static func can_rig(s) -> bool:
+	return active(s) and not s.fleet.wind.trim and not rigged(s)
+
+# Split the shaft integration at both changes of load, even offline.
 static func trip(s) -> float:
+	if rigged(s): return lerpf(s.fleet.hive.start,s.fleet.hive.stop,SAIL_AT)
 	if not active(s) or not automatic(s): return INF
 	var w: Dictionary = s.fleet.wind
 	if not w.trim or w.get("checked",false) or high(s): return INF
 	return lerpf(s.fleet.hive.start,s.fleet.hive.stop,SHIFT_AT)
+
+static func engage(s):
+	if rigged(s):
+		trim(s,count(s),bearing(count(s)))
+	else:
+		check_cam(s)
 
 static func check_cam(s):
 	if not is_finite(trip(s)) or not can_shift(s): return
@@ -221,9 +243,16 @@ static func shift(s,i: int,outer: bool) -> bool:
 static func bearing(i: int) -> float:
 	return (i*137+32)*PI/180.
 
+static func rig(s,i: int,angle: float) -> bool:
+	if not can_rig(s) or count(s)!=i or absf(angle_difference(angle,bearing(i)))>.31: return false
+	if progress(s)>=SAIL_AT-1e-9: return trim(s,i,angle)
+	s.fleet.wind.rigged = true
+	return true
+
 static func trim(s,i: int,angle: float) -> bool:
-	if not active(s) or count(s)!=i or s.fleet.wind.trim or progress(s)<.1: return false
+	if not active(s) or count(s)!=i or s.fleet.wind.trim or progress(s)<SAIL_AT-1e-9: return false
 	if absf(angle_difference(angle,bearing(i)))>.31: return false
+	s.fleet.wind.erase("rigged")
 	s.fleet.wind.trim = true
 	s.Honey.tune(s)
 	if automatic(s) and can_shift(s): check_cam(s)
