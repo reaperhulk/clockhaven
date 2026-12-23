@@ -7,6 +7,8 @@ Open **Display → Start a fresh playtest**. Your regular save stays intact. The
 1. Follow the link from the final star chart. Can you tell which site can start the drive and which neighboring building would be useful next?
 2. Thaw a mill and a kiln. Start a route from each small ring and compare the preview. What would make you choose fewer turns over a lighter load?
 3. Use the baths to supply a route. Can you tell when the seam will split on its own? Try splitting one manually and queueing another route while the first heats.
+4. Let the baths split a seam while you have a route queued. Which sites can take the steam? Send it to one of them. Can you tell which site will thaw faster and whether the order changed?
+5. On the next bath route, choose between splitting early and waiting for steam. What influenced your choice?
 
 ## Star Atlas
 

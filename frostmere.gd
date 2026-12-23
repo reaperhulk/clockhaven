@@ -10,6 +10,7 @@ const GOLD := Color("e6ac58")
 const NAVY := Color("102c3c")
 const COPPER := Color("ae4f2a")
 const MINT := Color("57e2df")
+const STEAM := Color("ffad68")
 const PAINT := [Color("ff7037"),Color("11aba3"),Color("9266db")]
 var root: Node3D
 var chain := []
@@ -187,6 +188,7 @@ func sync(map,s):
 		var warm: bool = f.axes.has(i)
 		w.joint.rotation.y = fmod((turn-f.axes[i])*(1 if flip else -1),TAU) if warm else 0.
 		var u := 1. if warm else (F.fraction(s) if i==active else 0.)
+		if not warm and f.has("primed"): u = lerpf(F.warmth(f,i,turn),1.,u)
 		if w.amount==u: continue
 		w.amount = u
 		w.ice.visible = not warm
@@ -250,6 +252,9 @@ func press(game,p: Vector2) -> bool:
 	if s.fleet.ice.queue and i==s.fleet.ice.queue[0]:
 		held = 11
 		cutting = i
+	elif F.current(s)==i and s.fleet.ice.get("steam",false):
+		held = 16
+		cutting = i
 	elif F.can_cut(s) and F.current(s)==i:
 		held = 9
 		cutting = i
@@ -269,6 +274,11 @@ func release(game,p: Vector2):
 	var k := held
 	held = -1
 	var s = game.state
+	if k==16:
+		if F.prime(s,cutting,hit(game,p)):
+			game.play_sound(game.LATCH,-6.)
+			game.save()
+		return
 	if k==15:
 		if s.Wind.open(s) and game.north.RIDGE_LINK.has_point(p): game.north.view_gale(game,false)
 		return
@@ -324,6 +334,13 @@ func emblem(h,p: Vector2,kind: int,filled: bool):
 				for x in 17: line.append(p+Vector2(x-8,j+sin(x*PI/8.)*2))
 				h.draw_polyline(line,ink,2,true)
 
+func steam_mark(h,p: Vector2):
+	h.draw_circle(p,13,h.INK,true,-1,true)
+	for n in [-1,0,1]:
+		var line := PackedVector2Array()
+		for j in 13: line.append(p+Vector2(5*n+1.25*sin(j*PI/6.),j-6))
+		h.draw_polyline(line,STEAM,2,true)
+
 func overlay(h) -> Array:
 	var game = h.game
 	var s = game.state
@@ -345,6 +362,10 @@ func overlay(h) -> Array:
 	var hover := hit(game,game.north.pointer)
 	var focus := current if busy else hover
 	var tracing := held==8
+	var outlets := []
+	if f.get("steam",false) and not tracing:
+		for i in F.SIZE:
+			if F.can_prime(s,current,i): outlets.append(i)
 	var from: int = source if tracing else f.get("next_source",-1)
 	if tracing: focus = path.back() if path else source
 	elif not n and not busy: focus = F.GATE
@@ -386,6 +407,12 @@ func overlay(h) -> Array:
 		elif busy and not f.queue and f.get("source",-1)>=0: tip = FEED[F.TYPES[f.source]]
 		elif not busy and not n: tip = "The first mill keeps the drive turning"
 		elif not busy and hover>=0 and hover not in f.order: tip = BENEFIT[F.TYPES[hover]]
+		if hover in outlets:
+			tip = "Preheat %s   •   Ice %d   •   −25%% turns"%[F.NAMES[F.TYPES[hover]],F.thickness(hover)]
+		elif outlets:
+			tip = "Steam available until this site thaws"
+		elif hover>=0 and hover in f.get("primed",{}):
+			tip = "Preheated   •   −25% turns on this site"
 		if not busy and not tracing:
 			for k in 4:
 				if not button(k).has_point(game.north.pointer): continue
@@ -469,6 +496,40 @@ func overlay(h) -> Array:
 			h.draw_circle(p,31,h.INK,false,8,true)
 			h.draw_circle(p,31,h.MINT,false,3,true)
 			emblem(h,p,F.TYPES[i],false)
+	if f.has("primed"):
+		var turn: float = s.Honey.travel(s)
+		for i in f.primed:
+			if i==current and f.cut: continue
+			var dst := point(game,i)
+			var warmth := F.warmth(f,i,turn)/F.PREHEAT
+			if busy and warmth<1.:
+				var src := point(game,current)
+				var v := src.direction_to(dst)
+				var a := src+v*20
+				var b := dst-v*21
+				h.draw_line(a,b,h.INK,8,true)
+				h.draw_line(a,b,STEAM,3,true)
+				steam_mark(h,a.lerp(b,warmth))
+			if warmth>0.: h.draw_arc(dst,24,-PI/2,-PI/2+warmth*PI*.5,16,STEAM,4,true)
+			if warmth<1.: continue
+			if i in route or i in next or F.edge(s,i):
+				steam_mark(h,dst+Vector2(21,-21))
+			else: steam_mark(h,dst)
+	if outlets:
+		var src := point(game,current)
+		for i in outlets:
+			var dst := point(game,i)
+			h.draw_circle(dst,36,h.INK,false,7,true)
+			h.draw_circle(dst,36,STEAM,false,4,true)
+			if held==16 and hover==i:
+				h.draw_circle(dst,24,STEAM,false,3,true)
+		if held==16 and cutting==current and game.north.pointer.distance_to(src)>18:
+			var end: Vector2 = game.north.pointer
+			if hover in outlets:
+				var dst := point(game,hover)
+				end = dst+dst.direction_to(src)*39
+			game.north.arrow(h,src,end,STEAM,false)
+		steam_mark(h,src)
 	if not busy and not n:
 		title = "Start at the teal ring on the first mill"
 	elif not busy and n<F.SIZE:
@@ -493,7 +554,19 @@ func overlay(h) -> Array:
 			var at := Vector2(806+415*threshold,212)
 			h.draw_line(at-Vector2(0,6),at+Vector2(0,6),PAINT[2].lightened(.5),3,true)
 			help = "Baths split at %.1f%%"%[100.*threshold]
-			if F.can_cut(s): help += "   •   Drag gold to teal to split earlier"
+			if F.can_cut(s):
+				var can_save := false
+				for i in F.SIZE:
+					if F.outlet(s,current,i):
+						can_save = true
+						break
+				help += "   •   Drag to split early or wait for steam" if can_save else "   •   Drag gold to teal to split earlier"
+		if outlets:
+			help = "Drag steam to an orange ring to cut its turns by 25%"
+			if held==16 and hover in outlets:
+				help = "Release to preheat this site for a later route"
+				if hover in next: help = "Release to preheat the queued site   •   The order stays the same"
+				elif hover in route: help = "Release to preheat this stop on the current route"
 		if load.z<=0.:
 			title = "Stalled   •   Engage 24 → 40"
 			help = "Press X for Torque and 1 for Reduction"

@@ -86,9 +86,38 @@ static func thickness(i: int) -> int:
 static func kind(source: int) -> int:
 	return TYPES[source] if source in range(SIZE) else -1
 
+# A bath's timed release can send steam to one neighboring bearing.
+# Keep the charge on the site, independent of how it gets routed later.
+const PREHEAT := .25
+
+static func outlet(s,origin: int,i: int) -> bool:
+	if i not in range(SIZE) or origin<0 or origin!=current(s): return false
+	var f: Dictionary = s.fleet.ice
+	return adjacent(origin,i) and i not in f.order and i not in f.get("primed",{})
+
+static func can_prime(s,origin: int,i: int) -> bool:
+	return outlet(s,origin,i) and s.fleet.ice.get("steam",false)
+
+static func prime(s,origin: int,i: int) -> bool:
+	if not can_prime(s,origin,i): return false
+	var f: Dictionary = s.fleet.ice
+	var start: float = s.Honey.travel(s)
+	var end: float = minf(start+TAU,s.fleet.hive.stop)
+	if end<=start: return false
+	if not f.has("primed"): f.primed = {}
+	f.primed[i] = [start,end]
+	f.erase("steam")
+	return true
+
+static func warmth(f: Dictionary,i: int,turn: float) -> float:
+	if not f.has("primed") or not f.primed.has(i): return 0.
+	var span: Array = f.primed[i]
+	return PREHEAT*smoothstep(span[0],span[1],turn)
+
 static func turns(s,i: int,chain: int,source := -1,kilns := 0) -> float:
 	var f: Dictionary = s.fleet.ice
-	return (6.+2.*thickness(i))*(1.-.14*f.lining)*(1.-.036*(f.built[0]+kilns))*(1.-.09*chain)*(.86 if kind(source)==0 else 1.)
+	var cold := 1.-PREHEAT if i in f.get("primed",{}) else 1.
+	return cold*(6.+2.*thickness(i))*(1.-.14*f.lining)*(1.-.036*(f.built[0]+kilns))*(1.-.09*chain)*(.86 if kind(source)==0 else 1.)
 
 static func heat(s,i: int,source: int,mills := 0) -> float:
 	return (7.+1.9*thickness(i))*(1.-.18*spare(s))*(1.-.032*(s.fleet.ice.built[1]+mills))*(.82 if kind(source)==1 else 1.)
@@ -178,9 +207,19 @@ static func split(s,i: int) -> bool:
 	s.Honey.tune(s)
 	return true
 
+# Only the drive reaching the bath trip point charges the outlet.
+# A hand split closes the valve early.
+static func auto_split(s):
+	if not active(s) or s.Honey.travel(s)<seam(s)-.000001: return
+	if split(s,current(s)): s.fleet.ice.steam = true
+
 static func finish(s):
 	var f: Dictionary = s.fleet.ice
 	var i := current(s)
+	f.erase("steam")
+	if f.has("primed"):
+		f.primed.erase(i)
+		if not f.primed: f.erase("primed")
 	f.order.append(i)
 	f.built[TYPES[i]] += 1
 	f.axes[i] = s.fleet.hive.travel

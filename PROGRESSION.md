@@ -513,6 +513,10 @@ While tracing, the preview includes new kilns, mills and baths from preceding st
 
 Run `godot --headless --script tests/focused_route.gd -- frostmere --explore --heat` to follow the Atlas handoff, use the default keys, and test six kiln routes, four mill routes, five Baths routes and the initial unassisted route. Six routes enter the queue. Nine seams open automatically, 21 by hand. This takes 12:29 with four-second decisions. The replay compares each turn and load preview with a simulation and checks the disconnected drive, handoff, automatic splits, cancellation and offline progress.
 
+A timed bath split opens one steam outlet until the current site thaws. Choose an adjacent frozen work, including a later stop or queued site, to reduce its required turns by a quarter. The heat stays with the bearing. Cancelling the queue leaves it in place. The visual thaw advances over one input turn or the remaining travel of the current site, whichever is shorter. The recipient's rotor stays still until its own thaw finishes. A manual split trades that opportunity for an earlier reduction in load.
+
+Append `--steam-recovery` to the heat replay to use six outlets on the same 16 routes. With four-second decisions and 0.4 seconds per transfer, the replay takes 11:52. Its longest gap between gestures is 25.25 seconds, down from 58. Add `--heat-log` to record site, source, seam state, queue and the time of the last input at each change.
+
 The faster simulation starts with three-site routes, queues a second route, trades one link for insulation after nine sites and splits every seam. It completes 15 routes in 11:35. The exploratory simulation keeps two keys spare and runs 30 single sites without splitting in 20:19. These are scripted times. Human playtime remains unmeasured.
 
 ## North Locks

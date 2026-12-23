@@ -5747,7 +5747,7 @@ func controls_menu():
 				["Spare key","Cut heating load by 18%"],
 				["Kiln","Use fewer turns"],
 				["Mill","Lower heating load"],
-				["Baths","Improve ice splitting"]])
+				["Baths","Split ice and save steam"]])
 		elif atlas:
 			control_section(670,423,"Brakes and power",[
 				["Tap at Catch!","Brake once for free"],
@@ -6002,7 +6002,7 @@ func controls_menu():
 			return
 		if ice:
 			label(147,673,"Drag from a small ring on a restored building to a teal neighbor. The starting site uses no slot.",17,WHITE,false,986)
-			label(147,698,"Kilns cut route turns by 14%. Mills cut load by 18%. Baths split ice automatically.",16,MINT,false,986)
+			label(147,698,"Kiln −14% turns. Mill −18% load. After a bath splits ice, drag steam to an orange ring for −25% turns.",16,MINT,false,986)
 			return
 		if atlas:
 			label(147,673,"After chart 5, tap a short orbit and drag a longer one. The shorter moon can wait to join.",17,WHITE,false,986)

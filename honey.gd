@@ -178,7 +178,7 @@ static func finish(s):
 	if s.shafts[4]<limit(s)-1e-8: return
 	var h: Dictionary = s.fleet.hive
 	if s.Ice.active(s) and s.Ice.seam(s)<h.stop:
-		s.Ice.split(s,s.Ice.current(s))
+		s.Ice.auto_split(s)
 		return
 	if s.Orchard.active(s) and s.Orchard.trip(s)<h.stop:
 		h.travel = s.Orchard.trip(s)

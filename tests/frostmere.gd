@@ -50,7 +50,7 @@ func continuity(s):
 		a = s.get_script().new()
 		a.restore(0.)
 		assert(absf(F.fraction(a)-u)<.00001 and a.fleet.ice.cut==b.fleet.ice.cut)
-		for key in ["source","next_source","queue","path"]:
+		for key in ["source","next_source","queue","path","primed","steam"]:
 			assert(a.fleet.ice.get(key)==b.fleet.ice.get(key))
 	a.advance_offline(250.)
 	for step in 1000: b.advance(.25)
@@ -168,12 +168,89 @@ func feed_route(t):
 	assert(absf((h.stop-tick)/TAU-predicted.x)<.0001,str([route,h.stop,tick,predicted]))
 	assert(is_equal_approx(peak,predicted.y))
 
+var recovery := "--steam-recovery" in OS.get_cmdline_user_args()
+var recovered := []
+
+func recover(t):
+	var game = t.game
+	var s = game.state
+	var f: Dictionary = s.fleet.ice
+	var b = t.map.ice
+	var origin := F.current(s)
+	var target := -1
+	for i in F.SIZE:
+		if not F.can_prime(s,origin,i): continue
+		if target<0 or F.thickness(i)>F.thickness(target): target = i
+		if i in f.queue:
+			target = i
+			break
+	if target<0: return
+	var src: Vector2 = b.point(game,origin)
+	var dst: Vector2 = b.point(game,target)
+	var before := F.turns(s,target,0)
+	var job: Array = f.queue.duplicate()
+	if not recovered:
+		assert(not F.prime(s,origin,-1) and not F.prime(s,origin,origin))
+		t.pull(src,Vector2(766,289))
+		assert(F.can_prime(s,origin,target))
+		continuity(s)
+		await t.capture("steam-offer")
+	t.click(src,true,false)
+	assert(b.held==16)
+	advance(t,.4)
+	t.move_to(dst)
+	if F.current(s)!=origin:
+		t.click(dst,false,false)
+		assert(target not in f.get("primed",{}))
+		return
+	if not recovered: await t.capture("steam-pull")
+	if f.queue and target==f.queue.front(): await t.capture("steam-queue")
+	var stop: float = s.fleet.hive.stop
+	var at: float = s.Honey.travel(s)
+	t.click(dst,false,false)
+	assert(not F.prime(s,origin,target) and not f.get("steam",false))
+	assert(f.queue==job and stop==s.fleet.hive.stop and s.Honey.travel(s)==at)
+	assert(is_equal_approx(F.turns(s,target,0),.75*before))
+	assert(F.warmth(f,target,at)==0. and is_equal_approx(F.warmth(f,target,stop),.25))
+	if not recovered:
+		continuity(s)
+		var parked = s.simulation_copy()
+		parked.couplings[4] = 0
+		parked.advance_offline(60.)
+		assert(F.warmth(parked.fleet.ice,target,parked.Honey.travel(parked))==0.)
+		var idle = s.simulation_copy()
+		idle.advance_offline(250.)
+		assert(not F.active(idle) and target in idle.fleet.ice.primed)
+		assert(not F.prime(idle,origin,target))
+	if job==[target]:
+		# Cancelling Q1 changes only the route. The bearing keeps its heat.
+		var source: int = f.next_source
+		t.pull(dst,dst)
+		assert(not f.queue and target in f.primed)
+		t.pull(b.point(game,source),dst)
+		assert(f.queue==job and f.next_source==source and target in f.primed)
+		continuity(s)
+	recovered.append(target)
+	print("Steam | %.1f | %d → %d | queue %s"%[t.elapsed,origin,target,job])
+	advance(t,.25)
+	if recovered.size()==1:
+		var u: float = b.works[target].amount
+		assert(u>0. and u<F.PREHEAT)
+		await t.capture("steam-sent")
+
 func restore(t):
 	var s = t.game.state
 	var f: Dictionary = s.fleet.ice
 	var saved := false
 	var ready := false
+	var prior := ""
+	var log_heat := "--heat-log" in OS.get_cmdline_user_args()
 	for frame in 3000:
+		if log_heat:
+			var label := "site %d | source %d | split %s | queue %s"%[F.current(s),f.get("source",-1),f.get("cut",false),f.queue]
+			if prior!=label:
+				print("Heat | %.1f | %s | last input %.1f | route %s"%[t.elapsed,label,t.released,f.path])
+				prior = label
 		if F.count(s)==F.SIZE: break
 		if not F.active(s):
 			await feed_route(t)
@@ -195,7 +272,8 @@ func restore(t):
 				for step in 500:
 					if F.can_cut(early): break
 					early.advance(.1)
-				assert(F.split(early,id) and is_inf(F.seam(early)))
+				F.auto_split(early)
+				assert(F.split(early,id) and is_inf(F.seam(early)) and not early.fleet.ice.get("steam",false))
 				var live = restored.simulation_copy()
 				for step in 1200: live.advance(.25)
 				restored.advance_offline(300.)
@@ -226,6 +304,8 @@ func restore(t):
 			if f.queue and not ready:
 				continuity(s)
 				ready = true
+		if recovery and f.get("steam",false) and t.elapsed-t.released>=t.decision:
+			await recover(t)
 		advance(t,.5)
 	print("Sources ",supplied," queued ",queued," automatic ",automatic)
 	assert(ready and saved and supplied==[6,4,5] and automatic==9 and queued==6)
@@ -236,7 +316,7 @@ func play(t):
 	var b = t.map.ice
 	var game = t.game
 	var s = game.state
-	var links := "--heat" in OS.get_cmdline_user_args()
+	var links := recovery or "--heat" in OS.get_cmdline_user_args()
 	var fast: bool = t.decision==1.
 	var start: float = t.elapsed
 	if fast:
@@ -350,7 +430,12 @@ func play(t):
 	if fast: assert(staged and checked and f.cuts==30)
 	var finish: float = t.elapsed
 	if t.fieldwork: assert(f.cuts>0)
-	if links: assert(absf(finish-start-748.8)<5.)
+	if recovery:
+		print("Recovered ",recovered)
+		assert(recovered==[13,23,22,19,25,26] and not f.has("primed") and not f.has("steam"))
+		assert(absf(finish-start-712.2)<5.)
+		assert(t.gaps.all(func(gap): return gap[0]<30.))
+	elif links: assert(absf(finish-start-748.8)<5.)
 	else: assert(absf(finish-start-(694.8 if fast else (813.4 if t.fieldwork else 1219.3)))<15.)
 	var low: float = s.North.trade(s)
 	var index: float = s.Honey.travel(s)
