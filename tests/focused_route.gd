@@ -143,6 +143,9 @@ func run():
 			settle()
 			decision = 1.
 	await chapter(FOCUSED_SUITES[section])
+	if section=="ember" and "--orchard" in args:
+		section = "orchard"
+		await chapter(FOCUSED_SUITES[section])
 	if section=="prism" and "--press" in args:
 		section = "heliograph"
 		await chapter(preload("res://tests/heliograph.gd"))

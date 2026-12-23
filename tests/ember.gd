@@ -318,7 +318,7 @@ func play(t):
 					await t.capture("warm-street")
 				await preview(t,b,id,k)
 			var hot := E.catch_heat(s)
-			if hot and not recovered:
+			if hot and not recovered and auto_steam:
 				check_cam(s,id,k)
 				await t.capture("catch-heat")
 			t.pull(b.card(k).get_center(),p)

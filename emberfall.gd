@@ -290,7 +290,9 @@ func rebuild(map,s):
 	while shops.size()>common:
 		var old: Dictionary = shops.pop_back()
 		for key in ["a","b","ram","tower"]:
-			old[key].hide()
+			# A refund can be followed by an overview before deferred
+			# deletion runs. Exclude the whole axle from mesh collection.
+			root.remove_child(old[key])
 			old[key].queue_free()
 	for i in range(common,visible_count): shops.append(casting(map,i,f.parts[i]))
 	# Once installed, the Orchard overview owns visibility while it
