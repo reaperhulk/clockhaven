@@ -5210,9 +5210,10 @@ func controls_menu():
 		elif game.north.ridge.inside:
 			advice = [
 				"Tap a pier for finish times including the queue. Drag either handle to book the lift.",
-				"Five braces unlock Auto brace. Once all lifts are booked, drag a lit lantern to a braced pier at 40%."]
+				"Five braces unlock Auto brace. Warm three nearby lifts at 40% to teach the crew automatic heat."]
 			control_section(670,175,"Rimeworks   [N]",[
 				["Tap pier","Compare both routes"],
+				["Plan lantern","Tap a dark pier or tap twice"],
 				["Drag handle","Book the numbered pier"],
 				["2/7 or −2/5","Stronger or faster return"],
 				["Teal → gold","Brace after 12% travel"],

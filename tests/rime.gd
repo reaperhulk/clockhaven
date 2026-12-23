@@ -42,6 +42,7 @@ func check_save(s):
 		var saved: Dictionary = a.fleet.rime
 		var live: Dictionary = s.fleet.rime
 		assert(R.trained(a)==R.trained(s) and R.automatic(a)==R.automatic(s))
+		assert(saved.get("warmups",0)==live.get("warmups",0))
 		for field in ["order","tiers","mode","pins"]: assert(saved[field]==live[field])
 		assert(saved.jobs.size()==live.jobs.size())
 		for j in live.jobs.size():
@@ -121,6 +122,62 @@ func routes(t,b,s,i: int):
 		assert(not R.active(trial))
 		predictions += 1
 
+func check_relay(s):
+	# Start before the catch. A single offline step and small live steps
+	# should seat the brace and apply heat at the same shaft angle.
+	var a = s.simulation_copy()
+	var b = s.simulation_copy()
+	var r: Dictionary = a.fleet.rime
+	var first := R.count(a)
+	var before := R.load_at(a)
+	var elapsed := 0.
+	for j in 300:
+		if r.jobs[0].brace>=0: break
+		assert(not r.jobs[0].has("light"))
+		a.advance(.05)
+		elapsed += .05
+	assert(R.count(a)==first and R.progress(a)>=R.TENSION-1.e-8 and R.progress(a)<.16)
+	assert(r.jobs[0].has("light") and is_equal_approx(R.load_at(a),before*.68*.60))
+	b.advance_offline(elapsed)
+	assert(b.fleet.rime.jobs==r.jobs and is_equal_approx(R.progress(a),R.progress(b)))
+	assert(is_equal_approx(a.Honey.travel(a),b.Honey.travel(b)))
+	check_save(s)
+
+func validate_paths(s):
+	var trial = s.simulation_copy()
+	var r: Dictionary = trial.fleet.rime
+	for target in 12:
+		r.tiers = s.fleet.rime.tiers.duplicate()
+		r.jobs = s.fleet.rime.jobs.duplicate(true)
+		var path := R.lantern_path(trial,target)
+		for site in path:
+			assert(R.ready(trial,site),str([target,path,site,r.tiers,r.jobs]))
+			r.jobs.append({"site":site})
+		assert(R.projected(trial,target)==5)
+
+func follow(t,b,s) -> Vector2i:
+	var g = t.game
+	if b.path.is_empty():
+		var target := 0
+		var order := [8,9,10,11,0,1,2,3,4,5,6,7]
+		if "--east" in OS.get_cmdline_user_args(): order = [9,8,7,6,5,4,3,2,1,0,11,10]
+		for i in order:
+			if R.projected(s,i)<5:
+				target = i
+				break
+		var p: Vector2 = b.point(g,target)
+		var brass: float = s.brass
+		t.pull(p,p)
+		if b.destination!=target: t.pull(p,p)
+		assert(b.destination==target and s.brass==brass)
+	assert(b.site==b.path.front() and R.ready(s,b.site))
+	b.finish_request()
+	b.compare(g,0.)
+	b.finish_request()
+	assert(b.quotes.size()==2)
+	predictions += 2
+	return Vector2i(b.site,int(b.quotes[1].seconds<b.quotes[0].seconds))
+
 func play(t):
 	var start: float = t.elapsed
 	var g = t.game
@@ -137,6 +194,17 @@ func play(t):
 	clearances(b)
 	var r: Dictionary = s.fleet.rime
 	await t.capture("rime")
+	var guided := "--lanterns" in OS.get_cmdline_user_args()
+	if guided:
+		var remote: Vector2 = b.point(g,2)
+		t.pull(remote,remote)
+		assert(b.destination==2 and b.path.size()>9 and b.site in [8,9])
+		b.finish_request()
+		b.compare(g,0.)
+		b.finish_request()
+		await t.capture("remote")
+		t.pull(remote,remote)
+		assert(b.destination==-1 and b.site==-1 and not r.jobs)
 	assert(not R.submit(s,0,0))
 	var poor = s.simulation_copy()
 	poor.brass = 0.
@@ -146,6 +214,8 @@ func play(t):
 	var pins := 0
 	var braces := 0
 	var heated := 0
+	var relayed := {}
+	var verified := false
 	var modes := [0,0]
 	var checked := false
 	var refunded := false
@@ -177,11 +247,26 @@ func play(t):
 				assert(is_equal_approx(R.load_at(s),load_before*.68))
 				braces += 1
 				break
-		if auto and R.can_light(s):
-			var source: int = r.tiers.find(5)
+		if guided and not verified and R.relay(s) and R.active(s) and R.progress(s)<R.TENSION and R.neighbour(s)>=0:
+			for lamp in 12:
+				if R.reaches(s,lamp):
+					check_relay(s)
+					verified = true
+					break
+		if guided and R.active(s) and R.relay(s) and r.jobs[0].has("light"):
+			if not relayed:
+				check_save(s)
+				await t.capture("relay")
+			relayed[n] = true
+		if auto and (guided or n+r.jobs.size()==R.TOTAL) and R.can_light(s):
+			var source := -1
+			for i in 13:
+				if R.reaches(s,i): source = i
+				else: assert(not R.light(s,i,n))
 			var u := R.progress(s)
 			var load := R.load_at(s)
 			assert(source>=0 and not R.light(s,source,n-1))
+			if guided: assert(b.point(g,source).distance_to(b.point(g,r.jobs[0].site))>62)
 			if not heated: await t.capture("light-ready")
 			t.pull(b.point(g,source),b.point(g,r.jobs[0].site))
 			assert(is_equal_approx(R.progress(s),u) and is_equal_approx(R.load_at(s),load*.6))
@@ -193,13 +278,16 @@ func play(t):
 		var booked: int = R.count(s)+r.jobs.size()
 		if booked<60 and r.jobs.size()<(R.capacity(s) if fast else 1):
 			t.wait_for_drive(t.decision)
-			var pair := choose(s,fast)
+			if guided: validate_paths(s)
+			var pair := follow(t,b,s) if guided else choose(s,fast)
 			var i := pair.x
 			var k := pair.y
 			assert(i>=0 and b.hit(g,b.point(g,i))==i)
 			var price := R.cost(i,R.projected(s,i))
 			var before: float = s.brass
-			if auto:
+			if guided:
+				if booked in [0,5,9,34]: await t.capture("plan%d"%booked)
+			elif auto:
 				await routes(t,b,s,i)
 				if booked in [0,12,32]:
 					await t.capture("routes%d"%booked)
@@ -213,6 +301,7 @@ func play(t):
 			if not refunded and r.jobs.size()==2:
 				t.pull(b.BRAKE.get_center(),b.BRAKE.get_center())
 				assert(absf(s.brass-before)<.01 and r.jobs.size()==1)
+				if guided: assert(b.site==i)
 				refunded = true
 				continue
 			modes[k] += 1
@@ -244,14 +333,26 @@ func play(t):
 	if auto:
 		print("Rime rigging | ",predictions," predictions | ",secured.size()," automatic braces | ",braces," manual")
 		assert(braces==5 and secured.size()==54 and predictions>=100 and not R.toggle(s))
-		assert(heated>=4)
+		if guided:
+			print("Automatic heat ",relayed.size())
+			assert(verified and heated>=3 and relayed.size()>20)
+		else: assert(heated>=4)
 		print("PASS: Rime lanterns ",heated)
 	for i in 12: assert(r.tiers[i]==5 and not R.ready(s,i))
 	var duration: float = t.elapsed-start
-	if auto: assert(absf(duration-683.30)<6.)
+	if guided:
+		assert(duration>620. and duration<685.)
+		print("PASS: Lantern route ",duration)
+	elif auto: assert(absf(duration-683.30)<6.)
 	elif fast: assert(duration>640. and duration<760.)
 	else: assert(duration>1100. and duration<1350.)
 	await t.capture("lanterns")
+	if guided:
+		t.key(KEY_V)
+		t.settle()
+		await t.capture("ember-link")
+		t.visit(t.map.RIDGE_LINK.get_center())
+		assert(t.map.foundry.inside)
 	t.key(KEY_ESCAPE)
 	t.settle()
 	print("PASS: Rimeworks | %.2f seconds | %.2f cumulative | %s modes | %d braces"%[t.elapsed-start,t.crown+t.elapsed,modes,braces])

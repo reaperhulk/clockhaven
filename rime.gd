@@ -9,6 +9,9 @@ const LEVELS := ["Pier","Workshop","Gallery","Roof","Lantern"]
 const TOTAL := 60
 const HOME := 24
 const TRAINING := 5
+const RELAY := 3
+const WARM := .4
+const MAST := 12
 const TENSION := .12
 const STEP := TAU/32.
 
@@ -60,6 +63,38 @@ static func ready(s,i: int) -> bool:
 	# either direction. Every upper storey needs a neighbouring brace.
 	var beside := maxi(projected(s,(i+11)%12),projected(s,(i+1)%12))
 	return (level==0 and i in [8,9]) or beside>=maxi(1,level)
+
+# Reach a dark site from either end of the ridge. After the first
+# landing, one neighbour of height four suffices for a lantern.
+# Include the paid queue in the skyline without modifying it.
+static func lantern_path(s,target: int) -> Array:
+	if target not in range(12) or projected(s,target)>=5: return []
+	var best := []
+	var cheapest := INF
+	for direction in [-1,1]:
+		var approach := []
+		var i := target
+		while not ready(s,i) and projected(s,i)==0:
+			i = posmod(i+direction,12)
+			approach.push_front(i)
+		for side in [-1,1]:
+			var partner := posmod(target+side,12)
+			var heights := [projected(s,target),projected(s,partner)]
+			var path := approach.duplicate()
+			var price := 0
+			for pier in approach:
+				price += cost(pier,0)
+				if pier==partner: heights[1] = 1
+			while heights[0]<5:
+				var k := 0 if heights[0]<=heights[1] else 1
+				var pier := target if k==0 else partner
+				price += cost(pier,heights[k])
+				path.append(pier)
+				heights[k] += 1
+			if not best or path.size()<best.size() or (path.size()==best.size() and price<cheapest):
+				best = path
+				cheapest = price
+	return best
 
 static func capacity(s) -> int:
 	return 2+s.fleet.rime.pins[0]
@@ -134,6 +169,7 @@ static func submit(s,i: int,mode: int) -> bool:
 	s.brass -= price
 	r.jobs.append(job)
 	if r.jobs.size()==1: plan(s)
+	elif automatic(s) and r.jobs.size()+count(s)==TOTAL: rig(s)
 	return true
 
 static func refund(s) -> bool:
@@ -182,24 +218,52 @@ static func trip(s) -> float:
 static func rig(s):
 	var i := neighbour(s)
 	if i>=0 and can_brace(s): brace(s,i)
+	# A trained crew runs heat along the guy line as it tightens.
+	if relay(s):
+		var lamp := source(s)
+		if lamp>=0: warm(s,lamp)
 
-# Once all the lifts are booked, the lanterns can heat the frozen
-# winch. This reduces resistance without changing the drum angle.
-static func can_light(s) -> bool:
+# A lantern warms the two closest piers on each side. When the
+# entire ridge is booked the completed circuit reaches any pier.
+static func reaches(s,i: int) -> bool:
 	if not active(s): return false
 	var r: Dictionary = s.fleet.rime
-	var job: Dictionary = r.jobs[0]
-	return count(s)+r.jobs.size()==TOTAL and job.brace>=0 and not job.has("light") and progress(s)>=.4
+	if i==MAST: return r.jobs[0].tier>=3 and not r.tiers.has(5)
+	if i not in range(12) or r.tiers[i]!=5: return false
+	return count(s)+r.jobs.size()==TOTAL or posmod(r.jobs[0].site-i,12) in [1,2,10,11]
+
+static func relay(s) -> bool:
+	return automatic(s) and s.fleet.rime.get("warmups",0)>=RELAY and s.fleet.rime.tiers.has(5)
+
+static func source(s) -> int:
+	if not active(s): return -1
+	var job: Dictionary = s.fleet.rime.jobs[0]
+	if job.brace<0 or job.has("light"): return -1
+	if reaches(s,MAST): return MAST
+	for offset in [1,-1,2,-2,3,-3,4,-4,5,-5,6]:
+		var i := posmod(job.site+offset,12)
+		if reaches(s,i): return i
+	return -1
+
+static func can_light(s) -> bool:
+	return source(s)>=0 and progress(s)>=WARM-1.e-8
 
 static func light(s,i: int,order: int) -> bool:
-	if order!=count(s) or i not in range(12) or not can_light(s) or s.fleet.rime.tiers[i]!=5: return false
+	if order!=count(s) or not reaches(s,i) or not can_light(s): return false
+	var r: Dictionary = s.fleet.rime
+	if count(s)+r.jobs.size()<TOTAL:
+		r.warmups = mini(RELAY,r.get("warmups",0)+1)
+	warm(s,i)
+	return true
+
+static func warm(s,i: int):
 	s.fleet.rime.jobs[0].light = i
 	s.Honey.tune(s)
-	return true
 
 static func advice(s) -> Array:
 	if not s.fleet.has("rime"): return ["Tap pier 9 or 10","Compare the two crane routes"]
 	var r: Dictionary = s.fleet.rime
+	if can_light(s) and reaches(s,MAST): return ["Drag the mast light to the gold pier","Warm the winch for 40% less torque"]
 	if can_light(s): return ["Drag a lit lantern to the gold pier","Warm the winch for 40% less torque"]
 	if trained(s)==TRAINING and not r.has("automatic"):
 		return ["Tap Auto brace","Secure each lift at 12% travel"]

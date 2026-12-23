@@ -379,7 +379,8 @@ func press(game,p: Vector2) -> bool:
 	held = -1
 	var s = game.state
 	if not inside:
-		if game.north.ridge.inside and not game.north.ridge.side and E.open(s) and LINK.has_point(p):
+		var entrance: Rect2 = game.north.RIDGE_LINK if game.north.ridge.side else LINK
+		if game.north.ridge.inside and E.open(s) and entrance.has_point(p):
 			held = 50
 			return true
 		return false
@@ -425,7 +426,8 @@ func release(game,p: Vector2):
 	held = -1
 	if pair>=0: show_pair(game.north,game.state)
 	if k==50:
-		if LINK.has_point(p): game.north.view_ember(game)
+		var entrance: Rect2 = game.north.RIDGE_LINK if game.north.ridge.side else LINK
+		if entrance.has_point(p): game.north.view_ember(game)
 		return
 	if k==51:
 		game.north.view_ember(game)
