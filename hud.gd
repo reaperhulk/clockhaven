@@ -6029,7 +6029,7 @@ func controls_menu():
 			label(147,698,"Trace all three beacons to teach the harness, even at the top. Three trained spring crews already know it.",16,MINT,false,986)
 			return
 		if fleet:
-			label(147,673,"Pull a ship to its matching pin for one spring, or to the center for all. Each carries 70% of its load.",17,WHITE,false,986)
+			label(147,673,"Pull a ship to its matching pin for one spring, or to the center for all. Tying gives 70% total support.",17,WHITE,false,986)
 			label(147,698,"Auto ties springs at trained docks. Drag silk to a moving dock in Auto to train it and queue the next part.",16,MINT,false,986)
 			return
 		if silk:

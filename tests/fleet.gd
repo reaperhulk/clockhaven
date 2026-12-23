@@ -18,6 +18,34 @@ func capture(t,title: String):
 		y.finish_request()
 	await t.capture(title)
 
+# Track one rigging guide from outside the carrier, so the slider
+# and both end clearances remain visible at the same scale.
+func inspect_weight(t,percent: int):
+	var game = t.game
+	var y = t.map.yard
+	var view := [game.focus,game.yaw,game.pitch,game.zoom,game.hud.visible]
+	var arm: Vector3 = y.carrier.global_transform.basis.z
+	game.hud.hide()
+	game.focus = y.docks[0].global_position+Vector3.UP*1.50
+	game.yaw = atan2(arm.x,arm.z)+PI/8
+	game.pitch = .14
+	game.zoom = 2.55
+	# Place the inspection lens just outside this ship. A distant
+	# camera can put other districts in front of the guide.
+	var near: float = game.camera.near
+	game.camera.near = 30.5
+	game.update_camera()
+	await RenderingServer.frame_post_draw
+	var img = t.root.get_texture().get_image()
+	assert(img.save_png(OS.get_environment("NORTH_SHOTS").path_join("weight-%d.png"%percent))==OK)
+	game.camera.near = near
+	game.focus = view[0]
+	game.yaw = view[1]
+	game.pitch = view[2]
+	game.zoom = view[3]
+	game.hud.visible = view[4]
+	game.update_camera()
+
 func check_worker(s):
 	var y = preload("res://planetary.gd").new()
 	var before := A.angles(s)
@@ -42,7 +70,7 @@ func check_worker(s):
 	y.finish_request()
 	assert(y.times.arrivals==A.arrivals(s))
 	assert(y.times.assisted==A.arrivals(s,{0:3,1:3,2:3}))
-	assert(A.angles(s)==before and A.weight(s)==90. and s.brass==balance)
+	assert(A.angles(s)==before and A.weight(s)==36. and s.brass==balance)
 	print("Dock arrivals | first submission ",submit," us | changed and cancelled rig verified")
 
 func check_arrivals(s,run := {},dock := -1,role := -1,tied := false):
@@ -101,7 +129,11 @@ func check(t):
 		assert(absf(length-y.stays[i].position.z)<.00001)
 		assert(length/y.WINDINGS>.052 and length<=y.TRAVEL+.0001)
 		if not A.active(s,i) or A.can_tie(s,i): assert(is_equal_approx(length,y.TRAVEL))
+		var slider: MeshInstance3D = y.weights[i]
+		var box := slider.get_aabb()
+		assert(slider.position.y+box.position.y>0. and slider.position.y+box.end.y<.732)
 		if A.active(s,i) and A.count(s,i)==2:
+			assert(is_equal_approx(slider.position.y,.62-.50*A.fraction(s,i)))
 			var size: Vector3 = y.fittings[i][2].scale
 			assert(size.is_equal_approx(Vector3.ONE*size.x))
 			assert(absf(size.x*size.y*size.z-smoothstep(0.,1.,A.fraction(s,i)))<.00001)
@@ -152,7 +184,7 @@ func rigging(t):
 			if i: t.move_to(y.spring(game,i))
 			assert(y.held==3+i and y.rig.size()==i+1)
 			t.move_to(y.socket(game,i) if i!=1 else y.row(i).get_center())
-			assert(y.reached and A.weight(s)==90.)
+			assert(y.reached and A.weight(s)==36.)
 			if not cancel and i==1: await capture(t,"fleet-chain")
 			if not cancel and i==2: await capture(t,"fleet-all")
 		if audit and not cancel: check_arrivals(s,y.rig)
@@ -161,7 +193,7 @@ func rigging(t):
 		if cancel:
 			assert(A.angles(s)!=initial)
 			t.click(y.row(0).get_center(),false,false)
-			assert(A.weight(s)==90. and y.rig.is_empty())
+			assert(A.weight(s)==36. and y.rig.is_empty())
 			s = original.simulation_copy()
 			game.state = s
 			y.sync(t.map,s)
@@ -583,7 +615,7 @@ func queue_parts(t,teach := false):
 		assert(is_equal_approx(funds-s.brass,A.PRICE[stage+int(live)]),str([i,stage,live,s.fleet]))
 		if not live: continue
 		assert(A.queued(s,i)==role and A.crew(s,i) and not A.can_tie(s,i))
-		assert(is_equal_approx(A.weight(s),weight-(.7*A.WEIGHT[stage] if loose else 0.)))
+		assert(is_equal_approx(A.weight(s),weight-((.7-A.SUPPORT[stage])*A.WEIGHT[stage] if loose else 0.)))
 		for j in 3: assert(is_equal_approx(A.angles(s)[j],angle[j]))
 		assert(not A.stage_next(s,i,1-role,stage))
 		booked += 1
@@ -674,6 +706,7 @@ func play(t):
 			var p: Vector2 = y.socket(game,i) if i!=1 else y.row(i).get_center()
 			t.move_to(p)
 			if n==1 and i==1: await capture(t,"fit-silk")
+			if n>=2 and i==0 and not A.trained(s,i): await capture(t,"fit-"+A.STAGES[n])
 			if audit and i==2 and n in [0,3]:
 				check_arrivals(s,{},i,role,false)
 				check_arrivals(s,{},i,role,true)
@@ -715,7 +748,7 @@ func play(t):
 		if sweep and n==1: await sweep_stays(t)
 		if hub and n==0: await pull_hub(t,n)
 		if book and n==2:
-			assert(A.weight(s)==69.)
+			assert(A.weight(s)==34.5)
 			await capture(t,"book-untrained")
 			await queue_parts(t,true)
 			break
@@ -743,6 +776,12 @@ func play(t):
 			assert(is_equal_approx(copy.brass,sample.brass) and is_equal_approx(copy.shafts[4],sample.shafts[4]))
 			for k in 3: assert(is_equal_approx(A.angles(copy)[k],A.angles(sample)[k]))
 		if n==3 and not thread and not A.automatic(s):
+			# Deliberately stack Ring and Overdrive to overload the drive.
+			var governor: bool = s.governor
+			var slot: int = s.couplings[4]
+			if governor: t.key(KEY_A)
+			t.key(KEY_2)
+			assert(not s.governor and s.couplings[4]==2)
 			shift(t,1)
 			t.wait_for_drive(4.)
 			assert(s.speed<.00001)
@@ -752,11 +791,17 @@ func play(t):
 			await capture(t,"fleet-stall")
 			if audit:
 				assert(not A.arrivals(s).is_finite())
-				check_arrivals(s,{0:3,1:3,2:3})
+				# Even tied, three beacons exceed this combination's rating.
+				assert(not A.arrivals(s,{0:3,1:3,2:3}).is_finite())
+				var recovery = s.simulation_copy()
+				recovery.couplings[4] = 1
+				check_arrivals(recovery,{0:3,1:3,2:3})
 				var off = s.simulation_copy()
 				off.couplings[4] = 0
 				assert(A.arrivals(off)==Vector3.INF)
 			shift(t,2 if fast else 0)
+			t.key(KEY_1 if slot==1 else KEY_2)
+			if governor: t.key(KEY_A)
 			if audit: check_worker(s)
 			await rigging(t)
 		if fast and not A.automatic(s):
@@ -777,6 +822,7 @@ func play(t):
 				y.sync(t.map,s)
 				assert(is_equal_approx(y.coils[i].scale.z,y.TRAVEL))
 		var wait_start: float = t.elapsed
+		var samples := [30,60,95] if n==2 and t.output and "--inspect-weight" in OS.get_cmdline_user_args() else []
 		for frame in 2000:
 			if n==3 and (sweep or rescue) and "--trial-tow" in OS.get_cmdline_user_args() and s.Skyway.trial(s)<0 and s.Skyway.accessible(s):
 				await try_landing(t,true)
@@ -792,10 +838,13 @@ func play(t):
 			assert(absf(turns[0]+turns[1]-old[0]-old[1]-delta)<.00001)
 			if fast_drive==A.high(s):
 				assert(absf(turns[2]-old[2]-A.ratio(s)*delta)<.00001)
+			if samples and A.fraction(s,0)*100>=samples[0]: await inspect_weight(t,samples.pop_front())
 			if frame==29: await capture(t,"fleet%d"%n)
 			if A.total(s)==3*(n+1): break
 		assert(A.total(s)==3*(n+1))
-		if learn or sweep: assert(t.elapsed-wait_start<60.)
+		assert(not samples)
+		assert(t.elapsed-wait_start<60.)
+		if n in [1,2] and not A.trained(s,0): await capture(t,"ready-"+A.STAGES[n])
 	assert(A.total(s)==12 and s.stall_torque()>base and N.trade(s)>trade)
 	if A.high(s): shift(t,0)
 	t.wait_for_drive(.5)

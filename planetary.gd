@@ -32,6 +32,7 @@ var pickup := {}
 var hub_drop := false
 var pin_drop := false
 var fittings := []
+var weights := []
 var stock := {}
 var inside := false
 var overlook := false
@@ -148,6 +149,11 @@ func build(map):
 	frame.disk(.25,.45,.07,SEA,24,true)
 	frame.disk(.14,.51,.05,MARK,16,true)
 	var wire := coil_mesh().bake()
+	# The annular weight rides the rigging guide between the deck and
+	# cap. Share one casting across the three moving ships.
+	var casting := Metal.new()
+	casting.bushing(.17,.36,0.,.18,GOLD,16)
+	var weight := casting.bake()
 	for i in 3:
 		var theta := i*TAU/3
 		var p := Z.rotated(UP,theta)
@@ -194,6 +200,11 @@ func build(map):
 			item.position.y = [.38,1.,1.80,4.26][j]
 			parts.append(item)
 		fittings.append(parts)
+		var slider := MeshInstance3D.new()
+		slider.mesh = weight
+		slider.material_override = c.metal
+		parts[1].add_child(slider)
+		weights.append(slider)
 	frame.attach(carrier,c.metal)
 
 func make_part(stage: int,role: int) -> ArrayMesh:
@@ -210,7 +221,7 @@ func make_part(stage: int,role: int) -> ArrayMesh:
 			m.bar(PI*k/4,.4,.45,.055,.366,.732,GOLD)
 		m.ring(.26,.5,.766,.068,GOLD,24)
 		m.disk(.26,.766,.068,DARK,24,true)
-		m.disk(.15,.28,.56,MARK,12,true)
+		m.disk(.15,.366,.732,MARK,12,true)
 	elif stage==2:
 		# Each silk gore shares edges with the binding beside it.
 		var contour := [.42,.44,.59,.77,.94,1.04,1.09,1.08,1.,.86,.66,.39,.21]
@@ -265,6 +276,7 @@ func sync(map,s):
 		coils[i].scale.z = TRAVEL-compression
 		stays[i].position.z = coils[i].scale.z
 		var progress := A.count(s,i)+lift
+		weights[i].position.y = .62-.50*clampf(progress-2.,0.,1.)
 		for j in 4:
 			var part: MeshInstance3D = fittings[i][j]
 			part.visible = progress>j
@@ -593,7 +605,7 @@ func overlay(h) -> Array:
 		if active:
 			var untied := A.can_tie(s,i)
 			if untied: loose += 1
-			var tension: float = A.WEIGHT[n]*(1. if untied and not (tying and rig.has(i)) else .30)
+			var tension: float = A.tension(n,not untied or (tying and rig.has(i)))
 			price = "%.1f N·m"%tension
 		h.draw_circle(p,18,ink)
 		h.ring(p,19,tint)
@@ -738,9 +750,9 @@ func overlay(h) -> Array:
 			var eye := spring(game,threaded)
 			var edge := p.move_toward(eye,27)
 			var silk: Color = h.GOLD if held==0 else h.MINT
-			var start: Vector2 = row(threaded).get_center() if through_row else source
+			var start := Vector2(810,row(threaded).get_center().y) if through_row else Vector2(784,source.y)
 			if through_row: h.ring(Vector2(834,start.y),18,silk)
-			map.arrow(h,Vector2(810,start.y) if through_row else source,p.move_toward(start,30),silk)
+			map.arrow(h,start,p.move_toward(start,30),silk)
 			h.draw_line(edge,eye,ink,7,true)
 			h.draw_dashed_line(edge,eye,h.MINT,3,7,true,true)
 			if want!=threaded and target!=threaded and edge.distance_to(end)>12 and end.distance_to(p)>30:
@@ -772,7 +784,7 @@ func overlay(h) -> Array:
 			earnings = ("Switch now   +%s / turn   −%.1f N·m"%[lost,torque]) if held else ("Switch now   +%.1f N·m   −%s / turn"%[torque,lost])
 		h.label(800,616,earnings,17,h.MINT,false,424)
 		var tip := "Route silk through a dock to its pin to train it"
-		if loose: tip = "A spring carries 70% of the part’s weight"
+		if loose: tip = "Tied springs leave 30% of the original load"
 		if current==2 and not trained: tip = "Auto shifts gears   •   Tie once per dock to train its crew"
 		if sliding and reached: tip = "Gold rows train together   •   Pull away to cancel"
 		if trained:
@@ -782,6 +794,8 @@ func overlay(h) -> Array:
 			for i in 3:
 				if A.can_stage(s,i): lesson = "Drag silk onto a lift to queue its next part"
 			tip = "%d / 3 trained   •   %s"%[trained,lesson]
+		if routing and stage_at_pickup>=2:
+			tip = "Rigging halves the envelope load" if stage_at_pickup==2 else "The balloon carries 60% of the beacon load"
 		if held in [0,1] and A.can_stage(s,want):
 			tip = "Keep this role until landing, then switch to %s"%("Trade" if held else "Lift") if s.fleet.roles[want]!=held else "Undo refunds the order and keeps the spring"
 		if held<0 and loose:
@@ -799,6 +813,14 @@ func overlay(h) -> Array:
 	var title := "Drag silk onto a dock or its numbered row"
 	var help := "Unlock Auto with one spring tie or three parts" if not unlocked else "Drag the gold clutch to Auto to follow the fastest drive"
 	if current==2: help = "Lift adds motor torque   •   Trade earns more brass per turn"
+	if held<0 and not A.weight(s):
+		for dock in 3:
+			var stage := A.count(s,dock)
+			if stage not in [2,3]: continue
+			title = "Rigging ready   •   Counterweights halve the envelope load" if stage==2 else "Balloon filled   •   It carries 60% of the beacon load"
+			help = "Drag silk to dock %d   •   %.1f N·m direct or %.1f N·m tied"%[dock+1,A.tension(stage,false),A.tension(stage,true)]
+			if A.crew(s,dock): help = "Drag silk to dock %d   •   Auto ties the spring for %.1f N·m"%[dock+1,A.tension(stage,true)]
+			break
 	if tying:
 		var after := A.preview(s,rig)
 		var before := A.forecast(s,fast)
@@ -810,8 +832,8 @@ func overlay(h) -> Array:
 			help = ""
 		elif inward:
 			help = "Pull to the matching pin for one spring or the gold hub for all"
-			if pickup.size()==1 and (hub_drop or pin_drop): help = "Release to train this crew   •   The spring carries 70% of the load"
-			elif hub_drop: help = "Release to tie %d springs   •   Each carries 70%% of its load"%rig.size()
+			if pickup.size()==1 and (hub_drop or pin_drop): help = "Release to train this crew   •   70% total support"
+			elif hub_drop: help = "Release to tie %d springs   •   70%% total support"%rig.size()
 			elif pin_drop: help = "Release for dock %d   •   Keep pulling to the gold hub for all"%(held-2)
 			elif pickup.size()==1: help = "Pull to the matching pin or the gold hub   •   Release to tie"
 		elif sliding:
@@ -836,13 +858,14 @@ func overlay(h) -> Array:
 		help = "Drag through a numbered dock or row, then back to its teal pin"
 		if current==2 and trained==3: help = "Drop on any open dock or row   •   Auto ties the spring"
 		if routing:
-			var load: float = A.WEIGHT[stage_at_pickup]
-			title = "Dock %d   •   Direct %.1f N·m %s   •   Tied %.1f N·m %s"%[threaded+1,load,eta(times.direct[threaded]) if times else "",.3*load,eta(assisted[threaded]) if times else ""]
+			var load := A.tension(stage_at_pickup,false)
+			var tied := A.tension(stage_at_pickup,true)
+			title = "Dock %d   •   Direct %.1f N·m %s   •   Tied %.1f N·m %s"%[threaded+1,load,eta(times.direct[threaded]) if times else "",tied,eta(assisted[threaded]) if times else ""]
 			help = "Release on the dock for a direct lift or on the teal pin to tie"
-			if target==threaded: help = "Release to fit the part and tie its spring   •   70% less load"
+			if target==threaded: help = "Release to fit the part and tie its spring   •   70% total support"
 			elif target>=0: help = "Wrong pin   •   Return to pin %d or release to cancel"%(threaded+1)
 			if A.crew(s,threaded) and target in [-1,threaded]:
-				title = "Auto ties dock %d   •   %.1f N·m   %s"%[threaded+1,.3*load,eta(assisted[threaded]) if times else ""]
+				title = "Auto ties dock %d   •   %.1f N·m   %s"%[threaded+1,tied,eta(assisted[threaded]) if times else ""]
 				help = "Release on the dock   •   Your trained crew attaches the spring"
 			if s.brass<A.PRICE[stage_at_pickup]: title = "Save more brass for this part"
 		elif want>=0 and A.count(s,want)==4:
@@ -899,13 +922,13 @@ func overlay(h) -> Array:
 		elif A.can_stage(s,want):
 			var price: int = A.PRICE[n+1]
 			var due := eta(times.direct[want]) if times and s.brass>=price else ""
-			title = "Queue %s   •   %dk brass   •   %.1f N·m   %s"%[A.STAGES[n+1],price/1000,A.WEIGHT[n+1]*.3,due]
+			title = "Queue %s   •   %dk brass   •   %.1f N·m   %s"%[A.STAGES[n+1],price/1000,A.tension(n+1,true),due]
 			help = "Release to pre-tie   •   Switch to %s when %s lands"%["Trade" if held else "Lift",A.STAGES[n]]
 			if s.fleet.roles[want]==held: help = "Release to pre-tie   •   %s follows %s"%[A.STAGES[n+1],A.STAGES[n]]
 			if A.can_tie(s,want):
 				title = "Queue %s %s   •   %dk brass"%["Trade" if held else "Lift",A.STAGES[n+1],price/1000]
 				if s.brass>=price: title += "   •   Train dock %d now"%(want+1)
-				help = "%.1f → %.1f N·m"%[A.WEIGHT[n],A.WEIGHT[n]*.3]
+				help = "%.1f → %.1f N·m"%[A.tension(n,false),A.tension(n,true)]
 				if due:
 					help += "   •   %s %s → %s   •   %s %s"%[A.STAGES[n],eta(arrivals[want]),eta(assisted[want]),A.STAGES[n+1],due]
 			if s.brass<price: help = "Need %dk brass to queue"%[price/1000]

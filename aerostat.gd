@@ -9,6 +9,8 @@ const HIGH := float(RING)/(SUN+RING)
 const STAGES := ["Gondola","Rigging","Envelope","Beacon"]
 const TURNS := [2.,3.,4.,5.]
 const WEIGHT := [9.,16.,23.,30.]
+const SUPPORT := [0.,0.,.5,.6]
+const TIED := .70
 const PRICE := [350000,550000,800000,1100000]
 const LIFT := .8
 const TRADE := .12
@@ -117,11 +119,16 @@ static func limit(s) -> float:
 	if not is_finite(stop): return INF
 	return s.shafts[4]+(stop-travel(s))/ratio(s)
 
+# The rigging and inflated envelope each take part of the load.
+# A spring tie increases total support to 70% and trains the crew.
+static func tension(stage: int,tied: bool) -> float:
+	return WEIGHT[stage]*(1.-(TIED if tied else SUPPORT[stage]))
+
 static func weight(s) -> float:
 	var sum := 0.
 	if s.fleet:
 		for i in 3:
-			if active(s,i): sum += WEIGHT[count(s,i)]*(1. if can_tie(s,i) else .30)
+			if active(s,i): sum += tension(count(s,i),not can_tie(s,i))
 	return sum
 
 static func load_at(s) -> float:
@@ -188,7 +195,7 @@ static func fit(s,i: int,role: int,tied_stage := -1) -> bool:
 	return true
 
 # A silk stay ties the lift to its sprung counterweight. Once seated
-# it carries 70% of that component's weight until the docking stop.
+# the remaining load is 30% of the original until the docking stop.
 static func can_tie(s,i: int) -> bool:
 	return i in range(3) and active(s,i) and s.fleet.stays[i]!=count(s,i)
 
@@ -206,7 +213,7 @@ static func valid_run(s,run: Dictionary) -> bool:
 static func preview(s,run: Dictionary) -> Vector3:
 	if not valid_run(s,run): return Vector3.ZERO
 	var relief := 0.
-	for i in run: relief += .70*WEIGHT[run[i]]
+	for i in run: relief += (TIED-SUPPORT[run[i]])*WEIGHT[run[i]]
 	var next := forecast(s,high(s),relief)
 	if automatic(s):
 		var other := forecast(s,not high(s),relief)

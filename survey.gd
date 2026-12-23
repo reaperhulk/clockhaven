@@ -243,7 +243,7 @@ func goal(s,site: int,route: int) -> Array:
 			return ["Pull a ship to the center","Tie %d springs and unlock Auto"%loose if not s.Air.auto_unlocked(s) else "Tie %d springs and train their crews"%loose]
 		for dock in 3:
 			if s.Air.can_tie(s,dock):
-				var reward := "Take 70% off this load and unlock Auto" if not s.Air.auto_unlocked(s) else "Teach this crew to carry 70% of future loads in Auto"
+				var reward := "Take 70% off this load and unlock Auto" if not s.Air.auto_unlocked(s) else "Train the crew for 70% total support in Auto"
 				return ["Pull ship %d to its matching pin"%(dock+1),reward]
 		for dock in 3:
 			if s.Air.can_stage(s,dock):

@@ -303,12 +303,14 @@ ffmpeg -framerate 24 -i "$XDG_DATA_HOME/film/%04d.jpg" -c:v libx264 -crf 17 -pix
 
 After twelve silk patterns, Harbor drives three docks on one planetary carrier. A 24-tooth sun drives three 18-tooth planets against a fixed 60-tooth ring for 2/7 input speed. Locking the sun and driving the ring instead gives 5/7. The ring reflects 2.5 times as much load back to the input. Auto becomes available after three completed parts and chooses by predicted platform rpm.
 
-| Part | Brass | Carrier turns | Load at carrier |
-| --- | ---: | ---: | ---: |
-| Gondola | 350,000 | 2 | 9 N·m |
-| Rigging | 550,000 | 3 | 16 N·m |
-| Envelope | 800,000 | 4 | 23 N·m |
-| Beacon | 1,100,000 | 5 | 30 N·m |
+| Part | Brass | Carrier turns | Gross load | Direct | Tied |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Gondola | 350,000 | 2 | 9 N·m | 9 N·m | 2.7 N·m |
+| Rigging | 550,000 | 3 | 16 N·m | 16 N·m | 4.8 N·m |
+| Envelope | 800,000 | 4 | 23 N·m | 11.5 N·m | 6.9 N·m |
+| Beacon | 1,100,000 | 5 | 30 N·m | 12 N·m | 9 N·m |
+
+Each ship earns its own assistance in both manual and Auto. The rigging counterweight descends in proportion to envelope travel. It offsets half the load. The filled balloon supports 60% of the beacon load. A tied spring brings total support to 70% of gross load. The turn requirements stay fixed. The replay checks the counterweight against its guide and captures the lift at 30%, 60% and 95% with `--inspect-weight` and `NORTH_SHOTS`.
 
 Each completed part contributes 0.8 N·m at the motor for Lift or 12% of base northern trade for Trade. The latest silk choice applies to every part on that ship. Completed ships can switch for free until rewind.
 
@@ -316,13 +318,13 @@ A successful spring tie trains that dock for the rest of the run. Switching to A
 
 One successful spring tie now unlocks Auto immediately. Without training, landing three parts still opens Auto. The clutch stays in the player's hands. Switching to Auto selects the faster usable gear and only rigs docks whose crews have learned. In the four-second `fleet --explore --first-tie --check-arrivals` replay the first gondola was still moving when the player engaged Auto. The fleet took 147.95 seconds versus 149.95 seconds for the same row grips with Auto engaged after three parts. Both had a longest gap of 37.4 seconds.
 
-In focused replays with four-second decisions, two Trade ships and one Lift ship, both players engaged Auto after three parts. The player who never tied a spring took 347.5 seconds with a longest pause of 144.6 seconds. Teaching all three docks on the gondolas took 142.35 seconds including the gestures, with a longest pause of 37.4 seconds. Compare `--explore --fleet-auto` and `--explore --fleet-crew` in the fleet replay. The one-second route with two Lift ships teaches the crew after fitting the gondolas and takes 107.3 seconds including the Skyway trials.
+In focused replays with four-second decisions, two Trade ships and one Lift ship, both players engaged Auto after three parts. The player who never tied a spring took 209.9 seconds with a longest pause of 52.2 seconds, down from 347.5 and 144.6 before passive support. Teaching all three docks on the gondolas took 142.35 seconds including the gestures, with a longest pause of 37.4 seconds. Compare `--explore --fleet-auto` and `--explore --fleet-crew` in the fleet replay. The one-second route with two Lift ships teaches the crew after fitting the gondolas and takes 107.3 seconds including the Skyway trials.
 
-Pulling a ship inward to its numbered pin trains one crew. Pulling through to the center trains all loose crews with the same spring physics. In the four-second decision simulation, `fleet --explore --fleet-hub --fleet-queue --check-arrivals` trained on the gondolas and prepaid later lifts in 130.02 seconds total. The longest input gap was 25.60 seconds. In `fleet --explore --fleet-rescue --check-arrivals`, the player skipped training until the beacons. The pull cut their remaining lift from 123.8 to 35.6 seconds, finishing in 259.22 seconds overall. The earlier envelope lift still had an 87.60 second gap on this route. These replays measure consequences once the player knows the gesture. Discovery needs a human playtest.
+Pulling a ship inward to its numbered pin trains one crew. Pulling through to the center trains all loose crews with the same spring physics. In the four-second decision simulation, `fleet --explore --fleet-hub --fleet-queue --check-arrivals` trained on the gondolas and prepaid later lifts in 130.02 seconds total. The longest input gap was 25.60 seconds. In `fleet --explore --fleet-rescue --check-arrivals`, the player skipped training until the beacons. The pull cut their remaining lift from 31.4 to 23.7 seconds, finishing in 202.22 seconds overall. The earlier envelope lift had a 42.4 second gap. These replays measure consequences once the player knows the gesture. Discovery needs a human playtest.
 
 The stationary grips also work together. Pull left to the dock number, then sweep through other numbered rows. Gold rows preview one combined tie. Release outside the targets to cancel. If any selected part lands first, the whole pull expires. The forecast uses all selected springs and includes any automatic change of gear.
 
-In the four-second decision replay with two Trade ships and one Lift ship, the player lets all three gondolas land without springs and engages Auto. Compare `--explore --fleet-auto` with `--explore --fleet-sweep --check-arrivals`. A single sweep during rigging cut the remaining time for the last rig from 38.2 to 11.9 seconds. Auto then tied every envelope and beacon. Fleet time fell from 347.5 to 151.95 seconds including the gesture. The longest pointer gap fell from 144.6 to 37.4 seconds.
+In the four-second decision replay with two Trade ships and one Lift ship, the player lets all three gondolas land without springs and engages Auto. Compare `--explore --fleet-auto` with `--explore --fleet-sweep --check-arrivals`. A single sweep during rigging cut the remaining time for the last rig from 38.2 to 11.9 seconds. Auto then tied every envelope and beacon. Fleet time fell from 209.9 to 151.95 seconds including the gesture. The longest pointer gap fell from 52.2 to 37.4 seconds.
 
 Route silk from a spool through the numbered dock or its row and release on the highlighted planet pin to attach the spring before the governor shifts. Release on the dock for the ordinary lift. The bottom bar compares both loads and estimates when that part would land with each choice. An incorrect pin or a drop in empty space cancels the order. The spring moves with the carrier and the envelope fills by volume.
 
@@ -332,7 +334,7 @@ The optional `--explore --fleet-thread` route uses the same silk roles and sun g
 
 In Auto, dragging silk to a moving dock reserves one part. A loose spring seats at the current extension and trains that crew immediately. Undo refunds the queued part and leaves the spring in place. A stale or unaffordable order does neither. The preview separates the earlier landing from the finish time of the new order.
 
-The `fleet --explore --fleet-book --check-arrivals` replay lets six parts land without spring assistance. It orders three beacons during the envelope lifts, tries two Skyway wheels and plans a tow. Fleet time was 184.5 seconds with four-second decisions. The longest gap was 47.6 seconds during rigging. From the start of the envelope lifts onward it was 36 seconds. Skipping both orders and spring ties still leaves long waits.
+The `fleet --explore --fleet-book --check-arrivals` replay lets six parts land without spring assistance. It orders three beacons during the envelope lifts, tries two Skyway wheels and plans a tow. Fleet time was 177.9 seconds with four-second decisions. The longest gap was 47.6 seconds during rigging. From the start of the envelope lifts onward it was 24.6 seconds.
 
 Payment reserves the silk and its spring. The role changes and the load transfers at the current part’s exact stop. The arrival preview follows up to six stops across the three docks. During a four-second decision replay, `fleet --explore --fleet-crew --fleet-queue --check-arrivals` prepaid three parts, tested two Skyway wheels and planned a tow in 130.35 seconds. Waiting for all three beacons to reach 35% before the trial left a 41.4-second gap. The first queued beacon opened the trial earlier and reduced that gap to 25.6 seconds. The longest gap without trying wheels was 56.8 seconds. The replay checks refunds, an expired drag, delayed role changes, simultaneous landings and stalled and offline saves.
 
@@ -342,7 +344,7 @@ You can tie multiple springs in one drag. Connect a teal pin to its numbered shi
 
 Estimates assume no further input. A background task simulates the drive up to each landing, including automatic shifts when the load drops. The HUD requests a fresh estimate every quarter second and discards previews for other gestures. Run `godot --headless --script tests/focused_route.gd -- fleet --explore --check-arrivals` to compare predictions against 100 ms simulation steps. Omit `--explore` for the Auto route.
 
-The fleet replay also compares copies of the same three-beacon lift after stall recovery. At quarter-second resolution, the exploratory lift took 145 seconds without springs and 45.5 with all three tied. This comparison excludes time spent dragging.
+The fleet replay also compares copies of the same three-beacon lift after stall recovery. At quarter-second resolution, the exploratory lift took 56.75 seconds without springs and 44.25 with all three tied. This comparison excludes time spent dragging.
 
 ## Skyway
 
