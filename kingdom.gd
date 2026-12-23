@@ -1006,13 +1006,14 @@ func local_ratio(id: int) -> float:
 	if id<Train.SITES: return -trains[0][0].speeds[Train.ARBOR+id]
 	return gearing(couplings[id-4]) if id >= 4 else 1.0
 
-# One transferable roller race for the three outer district hoists.
+# One transferable roller race for the outer hoists, then the Forge or Mint.
 # It changes the velocity-dependent loss, never the suspended weight.
 const RACE_PRICE := PROJECT_COSTS[2][0]
 const RACE_DRAG := .5
 var bearing_site := 0
 
 func race_socket(region: int) -> bool:
+	if region in [1,2]: return complete(5) and north[region]==3
 	return region in [3,4,5] and region_open(region) and not complete(region)
 
 func fit_race(region: int) -> bool:
@@ -1024,7 +1025,7 @@ func fit_race(region: int) -> bool:
 	return true
 
 func lift_damping(id: int,resistance: float) -> float:
-	return damping(resistance)*(RACE_DRAG if bearing_site and id==bearing_site+3 else 1.)
+	return damping(resistance)*(RACE_DRAG if bearing_site>=3 and id==bearing_site+3 else 1.)
 
 func hoist_speed(region: int, slot: int) -> float:
 	var id := region+3

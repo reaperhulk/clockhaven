@@ -1835,3 +1835,13 @@ The Great Bell opens a new use for 4,900 brass, the price of the Floodgates. Dra
 The fitted drum loses half as much torque to friction at the same speed. Gravity, remaining travel and shaft angles stay unchanged. A stationary overloaded lift still needs a lower ratio or more motor torque. Both lifts share a shaft, so transferring the bearings may affect both completion times. The drag shows before and after times for each running lift. An idle lift assumes Reduction and includes time to raise the purchase price. Esc cancels before payment.
 
 The one-second direct route in `tests/campaign.gd` pays for each lift first and fits bearings when affordable. With Single, it takes 946 seconds versus 969 without bearings. With active press changes, it takes 758 seconds versus 791. In the separate production replay, starting with exactly the Floodgates price and buying bearings first delays completion by about 15 seconds. A funded Floodgates lift with surplus brass finishes about 3.6 seconds sooner. The estimates depend on the current load and gearing.
+
+## Carrying bearings into Northreach
+
+The first Forge or Mint beacon opens a new socket. Transfer the Great Bell bearings free or buy the same set for 4,900 brass. Drag from the map during restoration or from the brass readout, including while inspecting a lift.
+
+The Forge halves friction in the Northreach line and its active lift. The Mint adds the base trade value of a second blank to each of its six impressions and reflects an extra 0.45 N·m per rad/s of table speed into the line. It leaves the physical blank count, polish and die bonuses unchanged. Moving the bearings preserves angular velocity and position. Both options depend on the existing drive.
+
+The comparison uses steady production without winding. A separate simulation includes stored winds, unpaid work and changes in load up to the next stop. When the next stroke accepts a counterweight, the affordability check includes it. Players can still order a plain stroke.
+
+In the zero-brass Northreach replay in `tests/north.gd`, Dawn Gate, Forge and Mint come first, with 1.5 seconds between orders and no winding. The Foundry link and tower take 49.36 seconds on Forge. Mint can fund the counterweight and finishes in 44.51 seconds. Moving back to Forge for the weighted tower takes 43.24 seconds total. With more saved brass the player may already afford the weight on Forge.

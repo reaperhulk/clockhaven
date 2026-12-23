@@ -774,3 +774,9 @@ On chord five, try tuning Reed and Flute together. Can you tell what to do when 
 1. Open the kingdom map with **K**. Before spending 4,900 brass, drag the bearings over each district and check the times. Would you build first or buy the bearings first? Press **Esc** to cancel.
 2. With both lifts running, drag the bearings between Tideforge and Cloudspire. Can you tell which lift will finish sooner and how the other changes before you release?
 3. Once Meridian opens, move the same set there. Can you spot the teal collar under the rim? Try a heavy lift in Overdrive. What would you change if the shaft stops?
+
+## The Foundry decision
+
+1. Light either the Forge or Mint. Drag the bearings on the Northreach map. What would completing the other branch let you do?
+2. With both beacons lit, start the Foundry link. Open the brass readout while watching the lift and hold the bearings. Can you afford the next tower with a counterweight when the link ends?
+3. Choose a fitting and watch the shaft respond. Did the next purchase influence your choice? How often do you have enough saved to ignore brass entirely?

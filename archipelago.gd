@@ -320,7 +320,8 @@ func sync_collar(region: int):
 	roller_collar = band.attach(docks[region],city.metal)
 
 func sample_builds(state):
-	if collar_site!=state.bearing_site: sync_collar(state.bearing_site)
+	var equipped: int = state.bearing_site if state.bearing_site>=3 else 0
+	if collar_site!=equipped: sync_collar(equipped)
 	# This spindle stays keyed to the buried socket through both
 	# strokes. Lower it completely before the pier spreads over the lid.
 	var work: float = state.progress(5) if state.projects[1]==1 and state.assembling(5) else 0.0

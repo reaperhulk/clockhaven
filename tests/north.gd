@@ -265,6 +265,7 @@ func check_latches():
 	print("Latch routes ",checked," complete, ",stalls," blocked")
 
 func _initialize():
+	check_foundry_choice()
 	check_latches()
 	check_planned_towers()
 	check_relays()
@@ -484,3 +485,32 @@ func check_planned_towers():
 		s.north[i] = 2
 		assert(not N.can_push(s))
 	print("PASS: ",count," planned tower handoffs")
+
+# Start with no brass and the original Meridian set. No wind or grants.
+# Spend the first link earning a counterweight, then move the race again.
+func check_foundry_choice():
+	var start := State.new()
+	start.levels = [3,2,3,1]
+	start.projects = [3,3,4,4,4]
+	start.couplings = [1,1,1,1,1]
+	start.bearing_site = 5
+	for i in [0,1,2]:
+		for stage in 3:
+			start.advance(1.5)
+			assert(N.start(start,i))
+			assert(is_finite(start.north_elapsed()))
+	var times := []
+	for path in [[1,1],[2,2],[2,1]]:
+		var s = start.simulation_copy()
+		var elapsed := 0.
+		for stage in 2:
+			s.advance(1.5)
+			if path[stage]!=s.bearing_site: assert(s.fit_race(path[stage]))
+			var weight: bool = N.can_balance(s,3) and s.brass>=N.price(s,3)+N.weight_price(s,3)
+			assert(weight==(stage==1 and path[0]==2))
+			assert(N.start(s,3,weight))
+			elapsed += 1.5+s.north_elapsed()
+		assert(is_finite(elapsed) and s.north[3]==2)
+		times.append(elapsed)
+	assert(times[2]<times[1] and times[1]<times[0])
+	print("Foundry link and tower | Forge, Mint, Mint then Forge ",times)

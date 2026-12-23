@@ -166,9 +166,10 @@ static func lift_drag(s) -> float:
 	var i: int = s.north_site
 	# Viscous drag reflects with squared speed. Before the second
 	# pickup only two of the four idlers and no hub are turning.
+	var drag: float = LIFT_DRAG*(s.RACE_DRAG if s.bearing_site==1 else 1.)
 	if s.north[i]==0 and not engaged(s,i):
-		return LIFT_DRAG*(2*4)/(4*4+1)
-	return LIFT_DRAG
+		return drag*(2*4)/(4*4+1)
+	return drag
 
 static func force(s, i: int) -> float:
 	# Suspended tower counterweights make the second stroke a torque test.
@@ -454,6 +455,10 @@ static func line_drag(s) -> float:
 	for i in range(1,PLAN.size()):
 		if s.north[i]>=2:
 			total += (0.045+0.011*PLAN[i][3])*tool_ratio(i)**2
+	# The Forge oils the transmission. The Mint rolls a relief into
+	# each blank, adding a load reflected through its table gearing.
+	if s.bearing_site==1: total *= s.RACE_DRAG
+	if s.bearing_site==2: total += .45*tool_ratio(2)**2
 	return total*(1.-.03*Relay.built(s)-.015*s.Silk.count(s))*(1.-s.Rose.bonus(s,1)*s.Rose.OIL)
 
 # One blank per station per table revolution. Paired dies work on
@@ -483,8 +488,11 @@ static func premium(s, i: int) -> float:
 	if not job.is_empty() and job.finish-s.shafts[4]<=1e-8: gain += cam_bonus(job)*.01
 	return gain*finished(s,i)*tool_ratio(i)
 
+static func relief(s) -> float:
+	return blanks(2) if s.bearing_site==2 and s.north[2]==3 else 0.
+
 static func premium_total(s, exclude := -1) -> float:
-	var total := 0.
+	var total := relief(s) if exclude!=2 else 0.
 	for i in s.burnished:
 		if i!=exclude and s.north[i]==3: total += premium(s,i)
 	return total
@@ -544,7 +552,7 @@ static func beacon_gain(s, i: int) -> String:
 # Apportion only the trade premium, including each finished station once.
 static func table_income(s, i: int) -> float:
 	if i<=0 or i>=9 or s.north[i]!=3 or PLAN[i][2]!="mint": return 0.0
-	return s.rate()*(1.0-1.0/trade(s))*(blanks(i)+premium(s,i))/(throughput(s)+premium_total(s))
+	return s.rate()*(1.0-1.0/trade(s))*(blanks(i)+premium(s,i)+(relief(s) if i==2 else 0.))/(throughput(s)+premium_total(s))
 
 # Each pass cuts the leaf in its first half and feeds it automatically
 # in its second. A hand delivery only replaces the remaining feed.

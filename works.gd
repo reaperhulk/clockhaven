@@ -319,7 +319,17 @@ func orrery(gear: Node3D, c):
 # cap or blank, so the strike and the crown of the valve remain visible.
 var collars: Array[MeshInstance3D] = []
 
+var race: MeshInstance3D
+
 func sync_tooling(city, s, i: int, close: bool):
+	if i in [1,2]:
+		if s.bearing_site==i and not race:
+			var band := preload("res://metalwork.gd").new(true)
+			var top := .94 if i==1 else LAMP_HEIGHT+.2
+			band.ring(.07,.19,top+.022,.044,Color("5be8da"),32)
+			band.ring(.09,.17,top+.054,.02,Color("fff1aa"),32)
+			race = band.attach(pin if i==1 else rotor,city.metal)
+		if race: race.visible = s.bearing_site==i
 	var show := close and i<9 and N.tooled(s,i)
 	if show and collars.is_empty():
 		var casting := preload("res://metalwork.gd").new(true)

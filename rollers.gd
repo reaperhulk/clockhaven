@@ -9,16 +9,24 @@ var last_hover := 0
 var until := 0
 
 func unlocked(s) -> bool:
-	return s.region_open(3) and not s.complete(5)
+	if s.complete(5): return s.race_socket(1) or s.race_socket(2)
+	return s.region_open(3)
 
 func ready(s) -> bool:
-	if s.bearing_site==5: return false
+	if s.bearing_site==5 and not s.complete(5): return false
 	return s.bearing_site!=0 or s.brass>=s.RACE_PRICE
 
 const TRAY := Rect2(891,110,356,63)
 
 func visible_on_map(g) -> bool:
-	return g.north.browsing and not g.north.detail and unlocked(g.state)
+	return g.north.browsing and not g.north.detail and unlocked(g.state) and g.state.north[9]!=3
+
+func phase(s,site: int) -> float:
+	if site in [1,2]: return -s.shafts[4]*s.North.tool_ratio(site)
+	return s.shafts[site-1] if site else 0.
+
+func assignment(site: int) -> String:
+	return ["","Forge   •   Faster lifts","Mint   •   More brass"][site] if site in [1,2] else "Forge or Mint"
 
 func tray(h):
 	var s = h.game.state
@@ -27,10 +35,14 @@ func tray(h):
 	if site==5: line = "Fitted to Meridian"
 	elif site: line = "Drag to transfer   •   "+s.REGIONS[site]
 	elif not ready(s): line = "Need %d more brass"%ceili(s.RACE_PRICE-s.brass)
+	var title := "Bearings   •   Half lift friction"
+	if s.complete(5):
+		title = "Bearings   •   "+assignment(site)
+		if site: line = "Drag to compare   •   Free transfer"
 	var color: Color = h.GOLD if ready(s) else h.FAINT
 	h.panel(TRAY.position.x,TRAY.position.y,TRAY.size.x,TRAY.size.y,h.INK,color,15)
-	bearing(h,Vector2(929,141),s.shafts[site-1] if site else 0.)
-	h.label(967,136,"Bearings   •   Half lift friction",17,h.WHITE,true)
+	bearing(h,Vector2(929,141),phase(s,site))
+	h.label(967,136,title,17,h.WHITE,true)
 	h.label(967,159,line,16,color)
 
 func box(h: int) -> Rect2:
@@ -53,7 +65,7 @@ func row(h,area: Rect2):
 	var y := area.position.y
 	var available := ready(s)
 	h.panel(51,y,470,58,h.PANEL,h.GOLD if available else h.EDGE,12)
-	bearing(h,Vector2(85,y+29),s.shafts[site-1] if site else 0.)
+	bearing(h,Vector2(85,y+29),phase(s,site))
 	var title := "Roller bearings   •   %d brass"%s.RACE_PRICE
 	var help := "Drag to a lift   •   Halve friction   •   Move for free"
 	if site:
@@ -61,6 +73,10 @@ func row(h,area: Rect2):
 		help = "Half friction until the Sun rises" if site==5 else "Drag to transfer   •   One lift gets half friction"
 	elif not available:
 		help = "Save %d more   •   One lift gets half friction"%ceili(s.RACE_PRICE-s.brass)
+	if s.complete(5):
+		if site: title = "Bearings   •   "+assignment(site)
+		if available: help = "Drag to choose faster lifts or more brass"
+		else: help = "Save %d more for the Forge or Mint"%ceili(s.RACE_PRICE-s.brass)
 	h.label(118,y+24,title,17,h.GOLD,true)
 	h.label(118,y+46,help,15,h.MINT if available else h.FAINT)
 
@@ -70,6 +86,20 @@ func projection(g,site: int) -> Vector2:
 	return p.clamp(Vector2(162,196),Vector2(1118,640))
 
 func socket(g,site: int) -> Vector2:
+	if site in [1,2]:
+		if g.north.browsing and not g.north.detail and g.state.race_socket(site):
+			var anchor: Vector2 = g.north.tool_point(g,site)
+			anchor = anchor.clamp(Vector2(192,188),Vector2(1088,597))
+			if g.state.race_socket(3-site):
+				var opposite: Vector2 = g.north.tool_point(g,3-site)
+				var x := clampf(opposite.x,192,1088)
+				if absf(x-anchor.x)<384:
+					var mid := clampf((x+anchor.x)*.5,384,896)
+					anchor.x = mid+(-192 if anchor.x<x or (anchor.x==x and site==1) else 192)
+			elif absf(anchor.x-(329 if site==2 else 951))<384:
+				anchor.x = 567 if site==1 else 713
+			return anchor
+		return Vector2(329 if site==1 else 951,350)
 	var p := projection(g,site)
 	if site==5 or not (g.state.race_socket(3) and g.state.race_socket(4)): return p
 	var other := projection(g,7-site)
@@ -80,9 +110,10 @@ func socket(g,site: int) -> Vector2:
 	return p
 
 func target(g,p: Vector2) -> int:
-	for site in [3,4,5]:
+	for site in ([1,2] if g.state.complete(5) else [3,4,5]):
 		if not g.state.race_socket(site): continue
 		var center := socket(g,site)
+		if site<=2 and Rect2(center+Vector2(-180,54),Vector2(360,136)).has_point(p): return site
 		if center.distance_to(p)<=55 or Rect2(center+Vector2(-148,54),Vector2(296,62)).has_point(p): return site
 	return 0
 
@@ -106,7 +137,7 @@ func input(g,event) -> bool:
 			held = false
 			var site := target(g,event.position)
 			if event.position.distance_to(origin)>24 and g.state.fit_race(site):
-				g.island.districts.sync_collar(site)
+				g.island.districts.sync_collar(site if site>=3 else 0)
 				g.play_sound(g.SEAT)
 				g.save()
 	return true
@@ -139,6 +170,9 @@ func draw(h):
 	var refresh := Time.get_ticks_msec()>=until or last_hover!=hover
 	last_hover = hover
 	if refresh: until = Time.get_ticks_msec()+350
+	if s.complete(5):
+		draw_north(h,hover,refresh)
+		return
 	for site in [3,4,5]:
 		if not s.race_socket(site): continue
 		var p := socket(g,site)
@@ -157,4 +191,52 @@ func draw(h):
 	h.panel(241,29,798,49,h.INK,h.GOLD,12)
 	h.label(241,60,title+"   •   Times include funding   •   Esc cancels",17,h.WHITE,false,798)
 	h.label(321,103,"Before   →   After fitting   •   Drop on a ring or its label",16,h.WHITE,false,638)
+	bearing(h,pointer,0.)
+
+func northern_quote(h,site: int) -> Array:
+	var trial = h.game.state.simulation_copy()
+	if trial.bearing_site!=site and not trial.fit_race(site): return ["","",""]
+	var rate := "%s brass/s   •   %.2f rpm"%[h.amount(trial.branch_rate()),trial.equilibrium_speed(trial.drive,trial.stall_torque(),1.)*trial.ratio(trial.drive)*60/TAU]
+	var result := "Steady output without winding"
+	var next := ""
+	if trial.north_site>=0:
+		var job: int = trial.north_site
+		var name: String = trial.North.NAMES[job]
+		var seconds: float = trial.north_elapsed()
+		result = "%s in %s   •   %s left"%[name,h.duration_text(seconds),h.amount(trial.brass)] if is_finite(seconds) else name+" stopped   •   Check drive"
+		if is_finite(seconds) and trial.North.ready(trial,job):
+			var price: int = trial.North.price(trial,job)
+			var stage: String = trial.North.STAGES[trial.north[job]]
+			if trial.North.can_balance(trial,job):
+				price += trial.North.weight_price(trial,job)
+				stage += " + weight"
+			next = "%s   •   %s"%[stage,"Ready" if trial.brass>=price else h.amount(ceili(price-trial.brass))+" short"]
+	return [rate,result,next]
+
+func draw_north(h,hover: int,refresh: bool):
+	var g = h.game
+	var s = g.state
+	var cost := "Move free" if s.bearing_site else "%d brass"%s.RACE_PRICE
+	h.panel(241,29,798,66,h.INK,h.GOLD,12)
+	h.label(241,56,"One set of bearings   •   "+cost+"   •   Drop on a ring or card",18,h.WHITE,true,798)
+	h.label(241,80,"Rates exclude winding   •   Lift forecasts include stored winds   •   Esc cancels",15,h.MINT,false,798)
+	for site in [1,2]:
+		var p := socket(g,site)
+		var open: bool = s.race_socket(site)
+		var color: Color = h.FAINT if not open else h.MINT if site==hover or site==s.bearing_site else h.GOLD
+		if open and g.north.browsing and not g.north.detail:
+			var point: Vector2 = g.north.tool_point(g,site)
+			if Rect2(0,0,1280,800).has_point(point) and point.distance_to(p)>12:
+				h.draw_line(p.move_toward(point,48 if point.distance_to(p)>48 else 0),point,color,2,true)
+				h.draw_circle(point,5,color)
+		h.ring(p,48,color)
+		if refresh or not prices.has(site):
+			prices[site] = northern_quote(h,site) if open else ["Light the "+s.North.NAMES[site]+" beacon to fit","",""]
+		h.panel(p.x-180,p.y+54,360,136,h.INK,color,12)
+		var status := "   •   Fitted" if site==s.bearing_site else ""
+		h.label(p.x-180,p.y+79,assignment(site)+status,17,color,true,360)
+		h.label(p.x-180,p.y+102,"Halve line and lift friction" if site==1 else "Emboss each Mint blank   •   More drag",16,h.WHITE,false,360)
+		h.label(p.x-180,p.y+128,prices[site][0],16,color,true,360)
+		h.label(p.x-180,p.y+151,prices[site][1],15,h.WHITE,false,360)
+		h.label(p.x-180,p.y+174,prices[site][2],15,color,true,360)
 	bearing(h,pointer,0.)

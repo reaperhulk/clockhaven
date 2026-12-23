@@ -56,11 +56,55 @@ func run():
 	pull(pin,pin+Vector2(0,-112))
 	game._process(160)
 	await resume_at("Forge or Mint",-1,"branch")
+	s.bearing_site = 5
+	var r = game.hud.production.rollers
+	assert(not r.unlocked(s))
 	for i in range(1,10):
-		for j in 3:
+		for j in range(s.north[i],3):
 			assert(N.start(s,i))
 			s.advance_offline(160)
 			assert(s.north[i]==j+1)
+		if i>2: continue
+		game._process(.1)
+		settle()
+		var start: Vector2 = r.TRAY.get_center()
+		if i==1:
+			assert(r.visible_on_map(game) and not s.fit_race(2))
+			var cash: float = s.brass
+			pull(start,r.socket(game,1))
+			assert(s.bearing_site==1 and cash==s.brass)
+			game._process(.1)
+			assert(map.sites[1].works.race.visible)
+		else:
+			s.brass = N.price(s,3)+40000
+			await capture("bearing-tray")
+			assert(N.start(s,3))
+			game._process(.5)
+			click(start,true,false)
+			assert(r.held)
+			await capture("bearing-north")
+			var speed: float = s.speed
+			var angle: float = s.shafts[4]
+			var forge = s.simulation_copy()
+			click(r.socket(game,2),false)
+			assert(s.bearing_site==2 and s.speed==speed and s.shafts[4]==angle)
+			var mint = s.simulation_copy()
+			assert(mint.branch_rate()>forge.branch_rate())
+			var t1 = forge.north_elapsed()
+			var t2 = mint.north_elapsed()
+			print("Foundry link Forge / Mint ",[t1,t2,forge.brass,mint.brass])
+			assert(t1<t2 and forge.brass<mint.brass)
+			var balance_price := N.price(mint,3)+N.weight_price(mint,3)
+			assert(forge.brass<balance_price and mint.brass>=balance_price)
+			var saved := ConfigFile.new()
+			for field in s.SAVE_KEYS: saved.set_value("town",field,s.get(field))
+			var loaded = s.get_script().new()
+			loaded.restore_config(saved,0.)
+			assert(loaded.bearing_site==2 and is_equal_approx(loaded.north_elapsed(),t2))
+			s.brass = 100000000
+			game._process(.1)
+			assert(map.sites[2].works.race.visible and not map.sites[1].works.race.visible)
+			s.advance_offline(160)
 	game._process(.1)
 	await resume_at("crank",1,"forge")
 	assert(map.primer.active(game))
