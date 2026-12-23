@@ -63,7 +63,7 @@ static func can_book(s) -> bool:
 static func loop_for(drums: Vector2i) -> Dictionary:
 	var a := acos((B.RADII[drums.x]-B.RADII[drums.y])/B.SPAN)
 	var run := B.run(drums)
-	var back: float = run+2.*a*B.RADII[drums.y]
+	var back: float = run+B.arc(drums)
 	return {"angle":a,"run":run,"back":back,"loop":back+run+2.*(PI-a)*B.RADII[drums.x]}
 
 static func phase(b: Dictionary,trip: Dictionary,k: int,h: float) -> float:

@@ -4901,11 +4901,11 @@ func controls_menu():
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.bridge.inside:
 			control_section(670,175,"Build a skybridge",[
 				["Drag drum to ring","Fit to a spindle"],
-				["Or tap, then tap ring","Fit the same drum"],
+				["Next deck   •   ←","Book return for 160M"],
 				["After first haul","Drag pair to either ring"],
 				["Drag gold to teal","Start a 160M haul"],
-				["Deck","Smaller drums pay more"],
-				["Canopy","Larger drums pay more"],
+				["Tap booked drum","Refund before arrival"],
+				["Auto loop","Book on widest pairs"],
 				["V","Crown Line overview"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13:
 			if game.north.sunline.line.servicing():

@@ -519,6 +519,8 @@ Open **Display → Choose chapter → Skybridges**. Try the first two crossings.
 1. Fit two 70 cm drums. Can you tell why the belt will slip, and which pulley should be smaller? Match the rim speeds and drag from gold to teal.
 2. On the return haul, compare leaving the drums in place with fitting a faster pair. How many seconds and how much trade would you gain? Try using the comparison card to refit both rings. Can you predict when that shortcut will work again?
 3. Watch the lantern at both ends of the route. Does it round the pulleys smoothly? Press **V**, choose an unsealed gallery, and confirm you can reach its gears below the bridges.
+4. On your second deck haul, compare the loop reward with stopping to refit. Pull the right drum to the left, cancel the reservation, then book it again. Is it clear when the refund expires?
+5. Watch the lantern turn the corner. When does the first roof bay start to rise? Try Auto loop on the next two spans, first with the widest pair and then a narrower one where available. Did the charge and the return match your expectations?
 
 ### Skybridge assembly
 

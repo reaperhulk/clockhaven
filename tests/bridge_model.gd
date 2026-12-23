@@ -55,8 +55,78 @@ func forecasts(s):
 		learned[steps] = true
 	print("Skybridge forecasts | ",checked," options | peak time error ",peak)
 
+func returns(s):
+	var payouts := 0
+	var automatic := 0
+	var seconds := 0.
+	for i in range(0,66,2):
+		var drums := pick(i,false)
+		var funds: float = s.brass
+		assert(B.launch(s,drums))
+		if i==0:
+			assert(not B.book(s,0,true) and not B.toggle(s))
+			s.advance_offline(120.)
+			assert(B.launch(s,drums))
+			s.advance_offline(120.)
+			payouts += B.bonus(drums,false)+B.bonus(drums,true)
+			continue
+		if i==2:
+			var poor = s.simulation_copy()
+			poor.brass = B.COST-1
+			assert(not B.book(poor,i,true))
+			assert(not B.book(s,0,true) and B.book(s,i,true))
+			assert(not B.book(s,i,true) and B.book(s,i,false))
+			assert(s.brass==funds-B.COST and not B.book(s,i,false))
+			assert(B.book(s,i,true) and s.save_game()==OK)
+			s.restore(0.)
+		else:
+			assert(B.automatic(s))
+			automatic += 1
+		assert(absf(s.brass-(funds-2*B.COST))<1. and B.booked(s),str([i,s.brass-funds,B.booked(s)]))
+		var copy = s.simulation_copy()
+		copy.advance_offline(120.)
+		var duration := 0.
+		while B.count(s)==i and duration<90.:
+			s.advance(.25)
+			duration += .25
+		assert(B.wrapping(s)>0. and B.distance(s)==0. and not B.book(s,i,false))
+		if i==2:
+			var left := B.wrapping(s)
+			assert(s.save_game()==OK)
+			s.restore(0.)
+			assert(is_equal_approx(left,B.wrapping(s)))
+			var idle = s.simulation_copy()
+			idle.couplings[4] = 0
+			idle.advance_offline(120.)
+			assert(B.wrapping(idle)==left and B.count(idle)==i+1)
+		while B.active(s) and duration<120.:
+			s.advance(.25)
+			duration += .25
+		seconds += duration
+		payouts += B.bonus(drums,false)+B.bonus(drums,true)+B.THROUGH
+		assert(B.count(s)==i+2 and B.count(copy)==i+2 and B.trained(s))
+		assert(B.reward(s)==payouts and B.reward(copy)==payouts)
+		if i==2:
+			assert(B.toggle(s) and s.save_game()==OK)
+			s.restore(0.)
+			assert(B.automatic(s))
+			var poor = s.simulation_copy()
+			poor.brass = 2*B.COST-1
+			assert(B.launch(poor,pick(4,false)) and not B.booked(poor))
+			assert(poor.brass==B.COST-1)
+			var changed = s.simulation_copy()
+			assert(B.launch(changed,pick(4,false)) and B.booked(changed))
+			assert(B.toggle(changed) and B.booked(changed))
+			assert(B.book(changed,4,false) and not B.booked(changed))
+		if i<64 and pick(i+2,true)!=pick(i+2,false):
+			var freight = s.simulation_copy()
+			assert(B.launch(freight,pick(i+2,true)) and not B.booked(freight))
+	assert(automatic==31)
+	print("Continuous hauls | 32 spans | ",seconds," seconds | ",payouts," trade")
+
 func _initialize():
 	var state = setup()
+	returns(state.simulation_copy())
 	forecasts(state.simulation_copy())
 	var disconnected = state.simulation_copy()
 	disconnected.couplings[4] = 0

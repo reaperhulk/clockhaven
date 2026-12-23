@@ -387,9 +387,17 @@ func hit(line,v,g,p: Vector2) -> int:
 	return -1
 
 const SET := 7
+const LOOP := 11
+const REFUND := 12
+const SWITCH := 13
+const CAM := Rect2(1040,126,156,47)
+var press_trip := -1
 
 func option(i: int,total: int) -> Rect2:
 	return Rect2(640-100*total+200*i+3,204,194,86)
+
+func loop_label(p: Vector2) -> Rect2:
+	return Rect2(p.x-55,p.y+49,110,33)
 
 func radius(k: int) -> int:
 	return roundi(B.RADII[k]*100.)
@@ -411,7 +419,11 @@ func press(line,v,g,p: Vector2):
 	held = -1
 	note = ""
 	if freight.L.open(g.state) and freight.ENTRY.has_point(p): held = 6
+	press_trip = B.count(g.state)
 	if BACK.has_point(p): held = 5
+	elif B.trained(g.state) and press_trip<66 and CAM.has_point(p): held = SWITCH
+	elif B.can_book(g.state) and (hit(line,v,g,p)==1 or loop_label(point(line,v,g,1)).has_point(p)):
+		held = REFUND if B.booked(g.state) else LOOP
 	elif not B.active(g.state) and B.count(g.state)<66:
 		var pair := B.ends(B.index(g.state))
 		var learned := B.learned(g.state,pair)
@@ -442,6 +454,20 @@ func release(line,v,g,p: Vector2):
 		line.enter(v,g)
 		return
 	var s = g.state
+	if pick in [LOOP,REFUND,SWITCH]:
+		g.hud.queue_redraw()
+		if press_trip!=B.count(s): return
+		if pick==SWITCH:
+			if not CAM.has_point(p) or not B.toggle(s): return
+		else:
+			var refund := pick==REFUND
+			if hit(line,v,g,p)!=int(refund) and not (refund and loop_label(point(line,v,g,1)).has_point(p)): return
+			if not B.book(s,press_trip,pick==LOOP):
+				note = "Need 160M brass to reserve the return"
+				return
+		g.play_sound(g.SEAT,-9.)
+		g.save()
+		return
 	if B.active(s) or B.count(s)==66: return
 	var side := hit(line,v,g,p)
 	var pair := B.ends(B.index(s))
@@ -487,6 +513,10 @@ func overlay(line,v,h) -> Array:
 	h.label(89,157,"Crown Line",17,h.WHITE,true,151)
 	h.panel(250,110,780,85,h.INK,h.EDGE,14)
 	h.label(250,144,"%s    ↔    %s"%[g.survey.PLACE[pair.x],g.survey.PLACE[pair.y]],22,GOLD,true,780)
+	if B.trained(s) and count<66:
+		var cam: Color = MINT if B.automatic(s) else h.WHITE
+		h.panel(CAM.position.x,CAM.position.y,CAM.size.x,CAM.size.y,h.INK,cam,12)
+		h.label(CAM.position.x,157,"Auto loop   "+("On" if B.automatic(s) else "Off"),16,cam,true,CAM.size.x)
 	var learned := B.learned(s,pair)
 	var task := "Return canopy   •   Larger drums earn more trade" if back else "Haul deck   •   Smaller drums earn more trade"
 	if not live and (learned or (draft.x>=0 and draft.y>=0)):
@@ -495,6 +525,12 @@ func overlay(line,v,h) -> Array:
 		if learned: task += "  •  Drag a pair to either ring"
 	if not B.open(s):
 		task = "First span   •   Yield in Overdrive   •   Final beacon %d%%"%roundi(100.*B.L.progress(s))
+	if B.can_book(s):
+		task = "Drag right to left for a continuous return   •   160M brass" if not B.booked(s) else "Return reserved   •   Tap the right drum before arrival to refund 160M"
+	elif live and s.fleet.skybridge.has("through"):
+		task = "Continuous canopy   •   +12 trade   •   Auto unlocks on arrival" if not B.trained(s) else "Continuous canopy   •   +12 trade included"
+	elif B.trained(s) and count<66 and not live and not back and B.automatic(s):
+		task = "Auto loop   •   Widest pair reserves both hauls for 320M when affordable"
 	h.label(250,174,"The six streets are joined" if count==66 else task,17,h.WHITE,false,780)
 	if count==66:
 		h.panel(472,588,336,66,h.GOLD,h.GOLD,14)
@@ -507,10 +543,33 @@ func overlay(line,v,h) -> Array:
 	if live:
 		var metres := B.distance(s)
 		var ratio := metres/B.run(chosen)
+		var wrap := B.wrapping(s)
+		var payout := B.bonus(chosen,back==1)+(B.THROUGH if s.fleet.skybridge.has("through") else 0)
 		help = "%.1f m   •   %.2f m/s   •   %.2f N·m at hive"%[metres,omega*B.speed(pair,chosen),B.load_at(s)]
 		help = "%d / 10 bays   •   "%maxi(0,locks)+help
 		if omega>.001:
-			title = "%d / 33 spans   •   ~%.0f s left   •   +%d trade on arrival"%[count/2,(B.run(chosen)-metres)/(omega*B.speed(pair,chosen)),B.bonus(chosen,back==1)]
+			title = "%d / 33 spans   •   ~%.0f s left   •   +%d trade on arrival"%[count/2,(B.run(chosen)+wrap-metres)/(omega*B.speed(pair,chosen)),payout]
+		if wrap>0.: help = "Rounding the drum   •   %.2f m to the first canopy bay"%wrap
+		if B.can_book(s):
+			var from := point(line,v,g,1)
+			var to := point(line,v,g,0)
+			var booked := B.booked(s)
+			h.ring(from,56.,MINT if booked else GOLD)
+			var ink: Color = MINT if booked else GOLD
+			var tag := loop_label(from)
+			h.panel(tag.position.x,tag.position.y,tag.size.x,tag.size.y,h.INK,ink,12)
+			h.label(tag.position.x,tag.position.y+23,"Refund" if booked else "Loop  ←",16,ink,true,tag.size.x)
+			if not booked:
+				h.ring(to,56.,MINT)
+				var dest: Vector2 = g.north.pointer if held==LOOP else to.move_toward(from,64.)
+				if dest.distance_to(from)>65.: g.north.arrow(h,from.move_toward(dest,61.),dest,MINT,false)
+			var through := B.bonus(chosen,true)+B.THROUGH
+			var widest := B.bonus(B.options(pair).back(),true)
+			h.panel(316,204,648,61,h.INK,MINT if booked else h.EDGE,12)
+			h.label(316,228,"Loop   +%d trade   •   Stop and fit widest   +%d trade"%[through,widest],18,MINT,true,648)
+			var tip := "+12 included for keeping your drums   •   First loop unlocks Auto"
+			if B.trained(s): tip = "+12 included   •   Auto reserves future returns on the widest pair"
+			h.label(316,251,note if note else tip,15,h.WHITE,false,648)
 		if omega<=.001: help = "Drive stopped   •   Try Reduction"
 		h.panel(300,605,680,44,h.INK,h.EDGE,14)
 		h.draw_line(Vector2(325,627),Vector2(955,627),h.EDGE,7.,true)
@@ -558,6 +617,8 @@ func overlay(line,v,h) -> Array:
 		for sign in [-1.,1.]:
 			h.draw_line(center+direction*55.,center+direction*39.+perp*sign*12.,GOLD,4.,true)
 		title = "Pull gold → teal   •   160M brass   •   +%d trade"%B.bonus(chosen,back==1)
+		if B.repeat(s,chosen):
+			title = "Loop both ways   •   320M brass   •   +%d trade"%(B.bonus(chosen,false)+B.bonus(chosen,true)+B.THROUGH)
 		var mode := "Reduction" if is_equal_approx(loaded.y,s.North.forecast(s,1,loaded.x).x) else "Overdrive"
 		help = "On pull   •   %s   •   %.2f of %.2f N·m   •   %.2f m/s"%[mode,loaded.x,loaded.y,loaded.z]
 		if not is_finite(loaded.w): help = "Stall   •   Try Reduction" if s.couplings[4] else "Reconnect the drive"

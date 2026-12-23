@@ -119,17 +119,73 @@ static func launch(s,drums: Vector2i) -> bool:
 	if not count(s): s.fleet.line.erase("first_drums")
 	if not s.fleet.has("skybridge"): s.fleet.skybridge = {"journeys":[],"trade":0}
 	var d: Dictionary = s.fleet.skybridge
+	var both := repeat(s,drums)
 	s.brass -= COST
 	d.drums = drums
 	d.rate = s.Rime.ratio(s)*speed(pair,drums)
 	d.start = s.Honey.travel(s)
+	if both: book(s,count(s),true)
 	s.Honey.tune(s)
 	return true
 
 static func finish(s):
 	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
 	var d: Dictionary = s.fleet.skybridge
+	var follow := booked(s)
 	d.trade += bonus(d.drums,count(s)%2==1)
+	if d.has("through"):
+		d.erase("through")
+		d.trained = true
+		d.trade += THROUGH
 	d.journeys.append({"drums":d.drums,"start":d.start,"rate":d.rate})
-	d.start = -1.
+	if follow:
+		d.erase("reserved")
+		d.through = true
+		d.start += (run(d.drums)+arc(d.drums))/d.rate
+	else: d.start = -1.
 	s.Honey.tune(s)
+
+# The canopy pass starts at the second tangent. With a through booking
+# the lantern has to travel the outer arc before it can lift any bays.
+const THROUGH := 12
+
+static func arc(drums: Vector2i) -> float:
+	return 2.*acos((RADII[drums.x]-RADII[drums.y])/SPAN)*RADII[drums.y]
+
+static func wrapping(s) -> float:
+	if not active(s) or not s.fleet.skybridge.has("through"): return 0.
+	var d: Dictionary = s.fleet.skybridge
+	return maxf(0.,(d.start-s.Honey.travel(s))*d.rate)
+
+static func can_book(s) -> bool:
+	return active(s) and count(s)>=2 and count(s)%2==0
+
+static func booked(s) -> bool:
+	return can_book(s) and s.fleet.skybridge.has("reserved")
+
+static func book(s,trip: int,reserve: bool) -> bool:
+	if not can_book(s) or count(s)!=trip or reserve==booked(s): return false
+	if reserve:
+		if s.brass<COST: return false
+		s.brass -= COST
+		s.fleet.skybridge.reserved = true
+	else:
+		s.brass += COST
+		s.fleet.skybridge.erase("reserved")
+	return true
+
+static func trained(s) -> bool:
+	return s.fleet.has("skybridge") and s.fleet.skybridge.has("trained")
+
+static func automatic(s) -> bool:
+	return trained(s) and s.fleet.skybridge.has("auto")
+
+static func toggle(s) -> bool:
+	if not trained(s) or count(s)>=LINKS*2: return false
+	if automatic(s): s.fleet.skybridge.erase("auto")
+	else: s.fleet.skybridge.auto = true
+	return true
+
+# Leave the return open if a refit would earn more trade.
+static func repeat(s,drums: Vector2i) -> bool:
+	return automatic(s) and count(s)%2==0 and drums==options(ends(index(s))).back() and s.brass>=2*COST

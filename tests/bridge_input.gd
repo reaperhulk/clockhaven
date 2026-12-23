@@ -78,7 +78,12 @@ func run():
 	await shot("bridges-start")
 	var worst := 0.
 	for i in 66:
-		var drums := Policy.pick(i,true)
+		if i==11: continue # return already ridden around the drum
+		var drums := Policy.pick(i,i!=12)
+		if i==12:
+			assert(B.trained(s) and not B.automatic(s))
+			press(g,d.CAM.get_center())
+			assert(B.automatic(s))
 		var points := []
 		for k in 2:
 			var p: Vector2 = d.point(line,v,g,k)
@@ -102,7 +107,7 @@ func run():
 			await shot("bridges-slip")
 			press(g,d.option(0,2).get_center())
 			assert(d.selected==-1 and d.draft==Vector2i(1,1) and d.note.contains("first haul"))
-		if i%2: assert(d.draft==Policy.pick(i-1,true))
+		if i%2: assert(d.draft==s.fleet.skybridge.journeys.back().drums)
 		var pair := B.ends(i/2)
 		var plans := B.options(pair)
 		if i==1:
@@ -141,6 +146,43 @@ func run():
 		g._process(.05)
 		var b: Dictionary = d.links[i/2]
 		wraps(d,b)
+		if i==10:
+			await shot("loop-offer")
+			var money: float = s.brass
+			gesture(g,points[1],points[0])
+			assert(B.booked(s) and s.brass==money-B.COST)
+			press(g,points[1])
+			assert(not B.booked(s) and s.brass==money)
+			gesture(g,points[1],points[0])
+			assert(B.booked(s))
+			await shot("loop-booked")
+			g._process(B.forecast(s,B.ends(5),drums).w*.89)
+			var frames := 0
+			var peak := 0.
+			for step in 600:
+				var old: Vector3 = b.car.position
+				var angle: float = b.wheels[1].rotation.y
+				g._process(1./60.)
+				var rim: float = angle_difference(b.wheels[1].rotation.y,angle)*B.RADII[drums.y]
+				peak = maxf(peak,absf(old.distance_to(b.car.position)-rim))
+				assert(rim>0. and peak<.00005,str([step,rim,peak]))
+				if B.wrapping(s)>0.:
+					assert(B.distance(s)==0. and not b.yoke.visible and not b.forks.visible)
+					frames += 1
+					if frames==20: await shot("loop-wrap")
+				elif B.count(s)==11: break
+			assert(frames>20)
+			print("Lantern wrap | ",frames," frames | peak slip ",peak)
+			g._process(80.)
+			frame(g)
+			assert(B.count(s)==12)
+			continue
+		if i==12:
+			assert(B.booked(s))
+			await shot("loop-auto")
+			press(g,points[1])
+			press(g,d.CAM.get_center())
+			assert(not B.booked(s) and not B.automatic(s))
 		if i<10 and i%2==0:
 			clearances(d,b)
 			g._process(.001)

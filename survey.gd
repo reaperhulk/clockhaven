@@ -206,6 +206,9 @@ func link_advice(s,link: Dictionary) -> Array:
 
 func goal(s,site: int,route: int) -> Array:
 	if route>=0:
+		if route==4 and s.Skybridge.can_book(s):
+			if s.Skybridge.booked(s): return ["Return reserved   •   +12 trade","Tap the right drum to cancel before arrival"]
+			if s.brass>=s.Skybridge.COST: return ["Pull the right drum to the left","160M to loop back with the same pair"]
 		if route>=13: return [Routes.HINT[route-10],"Optional   •   Earn a gold medal"]
 		if route==9 and s.Beacons.count(s)==33:
 			if s.Beacons.Chimes.open(s) and not s.Beacons.Signals.active(s):
