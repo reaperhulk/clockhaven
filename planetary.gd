@@ -491,7 +491,12 @@ class DockTimes:
 		assisted = arrivals
 		if dock>=0:
 			direct = A.arrivals(trial,{},dock,role)
-			assisted = direct if A.crew(trial,dock) else A.arrivals(trial,{},dock,role,true)
+			if A.active(trial,dock):
+				# The paid part starts at the stop. Forecast the first
+				# landing with just its new spring, before the handoff.
+				assisted = A.arrivals(trial,{dock:A.count(trial,dock)}) if A.can_tie(trial,dock) else arrivals
+			else:
+				assisted = direct if A.crew(trial,dock) else A.arrivals(trial,{},dock,role,true)
 		elif A.valid_run(trial,rigging):
 			assisted = A.arrivals(trial,rigging)
 
@@ -678,7 +683,7 @@ func overlay(h) -> Array:
 		var box := spool(role)
 		var x := box.position.x
 		var color: Color = h.MINT if role else h.GOLD
-		h.panel(x,474,185,106,ink,color,13)
+		h.panel(x,474,185,106,h.PANEL if held==role else ink,color,13)
 		for j in 7:
 			h.draw_line(Vector2(x+18,510+j*5),Vector2(x+53,504+j*5),TINT[role].lightened(.16*j/7.),5,true)
 		for k in [500,541]:
@@ -744,6 +749,11 @@ func overlay(h) -> Array:
 			h.ring(eye,20,h.MINT)
 			h.ring(eye,29,h.GOLD if target==threaded else h.MINT)
 			h.label(eye.x-16,eye.y+6,str(threaded+1),17,h.WHITE,true,32)
+		elif held in [0,1] and A.can_stage(s,want):
+			var dock := socket(game,want)
+			var silk: Color = h.GOLD if held==0 else h.MINT
+			var start := Vector2(810,row(want).get_center().y) if row(want).has_point(end) else Vector2(784,source.y)
+			map.arrow(h,start,dock.move_toward(start,34),silk)
 		else: map.arrow(h,source,end)
 	if s.Skyway.accessible(s):
 		h.panel(810,595,399,50,h.INK,h.GOLD,12)
@@ -772,6 +782,13 @@ func overlay(h) -> Array:
 			for i in 3:
 				if A.can_stage(s,i): lesson = "Drag silk onto a lift to queue its next part"
 			tip = "%d / 3 trained   •   %s"%[trained,lesson]
+		if held in [0,1] and A.can_stage(s,want):
+			tip = "Keep this role until landing, then switch to %s"%("Trade" if held else "Lift") if s.fleet.roles[want]!=held else "Undo refunds the order and keeps the spring"
+		if held<0 and loose:
+			for i in 3:
+				if A.can_stage(s,i) and A.can_tie(s,i):
+					tip = "Drag silk to a moving dock to train and queue"
+					break
 		if (A.beacons_ordered(s) or s.fleet.has("lead_beacon")) and not loose:
 			var progress: float = s.Skyway.beacon_progress(s)
 			var source_name := "Beacon %d"%(s.fleet.lead_beacon+1) if s.fleet.has("lead_beacon") else "Last beacon"
@@ -878,13 +895,19 @@ func overlay(h) -> Array:
 			help = "Release to cancel"
 		elif A.queued(s,want)>=0: help = "One part already queued   •   Tap Undo to refund it"
 		elif n==3: help = "Beacon rising   •   Change the ship’s role once it lands"
-		elif not A.crew(s,want): help = "Tie a spring here and engage Auto to queue a part"
+		elif not A.automatic(s): help = "Engage Auto to queue a part" if unlocked else "Tie a spring to unlock Auto and queue parts"
 		elif A.can_stage(s,want):
 			var price: int = A.PRICE[n+1]
 			var due := eta(times.direct[want]) if times and s.brass>=price else ""
 			title = "Queue %s   •   %dk brass   •   %.1f N·m   %s"%[A.STAGES[n+1],price/1000,A.WEIGHT[n+1]*.3,due]
 			help = "Release to pre-tie   •   Switch to %s when %s lands"%["Trade" if held else "Lift",A.STAGES[n]]
 			if s.fleet.roles[want]==held: help = "Release to pre-tie   •   %s follows %s"%[A.STAGES[n+1],A.STAGES[n]]
+			if A.can_tie(s,want):
+				title = "Queue %s %s   •   %dk brass"%["Trade" if held else "Lift",A.STAGES[n+1],price/1000]
+				if s.brass>=price: title += "   •   Train dock %d now"%(want+1)
+				help = "%.1f → %.1f N·m"%[A.WEIGHT[n],A.WEIGHT[n]*.3]
+				if due:
+					help += "   •   %s %s → %s   •   %s %s"%[A.STAGES[n],eta(arrivals[want]),eta(assisted[want]),A.STAGES[n+1],due]
 			if s.brass<price: help = "Need %dk brass to queue"%[price/1000]
 	if held<0 and A.beacons_ordered(s) and not s.Skyway.accessible(s) and not loose and arrivals.is_finite():
 		title = "All beacons ordered   •   Try Skyway gears during the lift"
@@ -892,6 +915,6 @@ func overlay(h) -> Array:
 	if held>=8:
 		if A.queued(s,held-8)>=0:
 			title = "Cancel queued part   •   Refund %dk brass"%(A.PRICE[A.count(s,held-8)+1]/1000)
-			help = "Release over Undo   •   The current lift keeps moving"
+			help = "Release over Undo   •   Keep the spring and trained crew"
 		else: help = "Part already started   •   Release to continue"
 	return [title,help]

@@ -6030,7 +6030,7 @@ func controls_menu():
 			return
 		if fleet:
 			label(147,673,"Pull a ship to its matching pin for one spring, or to the center for all. Each carries 70% of its load.",17,WHITE,false,986)
-			label(147,698,"A dot marks each trained dock. Shift to Auto to tie its spring on this lift and future lifts.",16,MINT,false,986)
+			label(147,698,"Auto ties springs at trained docks. Drag silk to a moving dock in Auto to train it and queue the next part.",16,MINT,false,986)
 			return
 		if silk:
 			label(147,673,"For 2 ∶ 1 ∶ 1, try Double, Half, Equal. Slow the first pair to keep that pattern with less torque.",17,WHITE,false,986)

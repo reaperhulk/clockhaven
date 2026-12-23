@@ -127,8 +127,8 @@ static func weight(s) -> float:
 static func load_at(s) -> float:
 	return weight(s)*ratio(s)
 
-# One paid, pre-tied part per working dock. The current role and shaft
-# load stay untouched until landing, even if the clutch is moved.
+# One paid reservation per working Auto dock. Threading a loose
+# spring trains this crew now. Only the queued role waits for landing.
 static func queued(s,i: int) -> int:
 	return s.fleet.get("next_parts",{}).get(i,-1)
 
@@ -139,11 +139,12 @@ static func beacons_ordered(s) -> bool:
 	return true
 
 static func can_stage(s,i: int) -> bool:
-	return i in range(3) and crew(s,i) and active(s,i) and count(s,i)<3 and queued(s,i)<0
+	return i in range(3) and automatic(s) and active(s,i) and count(s,i)<3 and queued(s,i)<0
 
 static func stage_next(s,i: int,role: int,stage: int) -> bool:
 	if role not in [0,1] or not can_stage(s,i) or stage!=count(s,i): return false
 	if s.brass<PRICE[stage+1]: return false
+	if can_tie(s,i) and not tie(s,i,stage): return false
 	if not s.fleet.has("next_parts"): s.fleet.next_parts = {}
 	s.fleet.next_parts[i] = role
 	s.brass -= PRICE[stage+1]

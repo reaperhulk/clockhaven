@@ -62,7 +62,9 @@ func check_arrivals(s,run := {},dock := -1,role := -1,tied := false):
 	assert(A.angles(s)==before and balance==s.brass)
 	var trial = s.simulation_copy()
 	if run: assert(A.tie_all(trial,run))
-	if dock>=0: assert(A.fit(trial,dock,role,A.count(trial,dock) if tied else -1))
+	if dock>=0:
+		if A.active(trial,dock): assert(A.stage_next(trial,dock,role,A.count(trial,dock)))
+		else: assert(A.fit(trial,dock,role,A.count(trial,dock) if tied else -1))
 	var pending := []
 	for i in 3:
 		if A.active(trial,i): pending.append(i)
@@ -518,7 +520,7 @@ func simultaneous(original):
 	assert(offline.fleet.docks==s.fleet.docks)
 	print("PASS: simultaneous pre-tied handoffs")
 
-func queue_parts(t):
+func queue_parts(t,teach := false):
 	var game = t.game
 	var s = game.state
 	var y = t.map.yard
@@ -533,7 +535,8 @@ func queue_parts(t):
 			if i<0 and A.can_stage(s,dock): i = dock
 		if i<0:
 			if s.Skyway.accessible(s) and s.Skyway.trial(s)<0:
-				assert(s.fleet.has("lead_beacon") and s.fleet.has("next_parts"))
+				assert(s.fleet.has("lead_beacon"))
+				if not teach: assert(s.fleet.has("next_parts"))
 				assert(not s.Skyway.ready(s))
 				await try_landing(t,true)
 				continue
@@ -556,14 +559,32 @@ func queue_parts(t):
 			continue
 		if live and not booked: pos = y.socket(game,i)
 		t.move_to(pos)
+		var loose := live and A.can_tie(s,i)
+		if loose:
+			assert(teach and not A.trained(s,i))
+			var poor = s.simulation_copy()
+			poor.brass = A.PRICE[stage+1]-1.
+			assert(not A.stage_next(poor,i,role,stage) and not A.trained(poor,i))
+			assert(not A.stage_next(s,i,role,stage-1) and A.can_tie(s,i))
+			var changed = s.simulation_copy()
+			assert(A.stage_next(changed,i,1-role,stage) and changed.fleet.roles[i]==role)
+			assert(A.crew(changed,i) and A.queued(changed,i)==1-role)
+			changed.advance_offline(240.)
+			assert(changed.fleet.roles[i]==1-role and A.count(changed,i)==stage+2)
+			if audit: check_arrivals(s,{},i,role)
 		if live and not booked: await capture(t,"queue-offer")
+		if loose and not booked and t.output:
+			assert(y.times.assisted==A.arrivals(s,{i:stage}))
+			assert(y.times.direct==A.arrivals(s,{},i,role))
 		var funds: float = s.brass
 		var angle := A.angles(s)
 		var weight := A.weight(s)
 		t.click(pos,false,false)
 		assert(is_equal_approx(funds-s.brass,A.PRICE[stage+int(live)]),str([i,stage,live,s.fleet]))
 		if not live: continue
-		assert(A.queued(s,i)==role and A.weight(s)==weight and A.angles(s)==angle)
+		assert(A.queued(s,i)==role and A.crew(s,i) and not A.can_tie(s,i))
+		assert(is_equal_approx(A.weight(s),weight-(.7*A.WEIGHT[stage] if loose else 0.)))
+		for j in 3: assert(is_equal_approx(A.angles(s)[j],angle[j]))
 		assert(not A.stage_next(s,i,1-role,stage))
 		booked += 1
 		if booked==1:
@@ -571,6 +592,7 @@ func queue_parts(t):
 			var undo: Vector2 = y.pull_grip(i).get_center()
 			t.pull(undo,undo)
 			assert(A.queued(s,i)<0 and is_equal_approx(funds,s.brass))
+			assert(A.crew(s,i) and not A.can_tie(s,i))
 			# Landing during a drag must not turn a reservation into
 			# an immediate purchase. Let a copy finish before release.
 			t.click(start,true,false)
@@ -625,6 +647,7 @@ func play(t):
 	var thread := not fast and "--fleet-thread" in OS.get_cmdline_user_args()
 	var sweep := "--fleet-sweep" in OS.get_cmdline_user_args()
 	var hub := "--fleet-hub" in OS.get_cmdline_user_args()
+	var book := "--fleet-book" in OS.get_cmdline_user_args()
 	var rescue := "--fleet-rescue" in OS.get_cmdline_user_args()
 	var early := "--first-tie" in OS.get_cmdline_user_args()
 	var grips := early or "--fleet-grips" in OS.get_cmdline_user_args()
@@ -636,7 +659,7 @@ func play(t):
 		probe.mesh(drive,g,32,32)
 		drive = g
 	for n in 4:
-		if not early and (fast or learn or sweep or hub or rescue or "--fleet-auto" in OS.get_cmdline_user_args()) and n==1:
+		if not early and (fast or learn or sweep or hub or book or rescue or "--fleet-auto" in OS.get_cmdline_user_args()) and n==1:
 			shift(t,2)
 			await capture(t,"fleet-crew")
 		if n==1 and "--fleet-queue" in OS.get_cmdline_user_args():
@@ -691,6 +714,11 @@ func play(t):
 			assert(is_equal_approx(A.load_at(s)*1.,A.weight(s)*A.ratio(s)))
 		if sweep and n==1: await sweep_stays(t)
 		if hub and n==0: await pull_hub(t,n)
+		if book and n==2:
+			assert(A.weight(s)==69.)
+			await capture(t,"book-untrained")
+			await queue_parts(t,true)
+			break
 		if rescue and n==3:
 			t.wait_for_drive(16.)
 			await pull_hub(t,n)
