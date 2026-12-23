@@ -247,6 +247,9 @@ func target(g,ahead := 0) -> Vector2:
 	var n := A.count(g.state)+ahead
 	return g.screen_point(units[n/12].stars[A.socket(n)].global_position)
 
+func hub(g) -> Vector2:
+	return g.screen_point(units[A.bay(g.state)].carrier.global_position+U*.6)
+
 func inlet(g) -> Vector2:
 	var pos: Vector3 = g.north.rain.anchor(g.north,A.bay(g.state))
 	return g.screen_point(root.global_position+pos+U*.316)
@@ -288,7 +291,7 @@ func press(g,p: Vector2) -> bool:
 	if held<0 and stamp<A.SIZE:
 		held = hit(g,p)
 		if A.pair_lift(g.state) and not A.balanced(g.state) and p.distance_to(weight(g))<30: held = 21
-		if A.last_lift(g.state) and A.balanced(g.state) and not A.inlet_open(g.state,A.bay(g.state)) and p.distance_to(target(g))<30: held = 22
+		if A.inlet_ready(g.state) and not A.inlet_open(g.state,A.bay(g.state)) and p.distance_to(hub(g))<30: held = 22
 		if A.planned(g.state)>=0 and p.distance_to(target(g,1))<23: held = 20
 	return true
 
@@ -302,13 +305,14 @@ func release(g,p: Vector2):
 	if k==51:
 		g.north.view_dial(g)
 		return
-	if not inside or k<0 or stamp!=A.count(s): return
+	if not inside or k<0: return
 	if k==22:
-		if inlet(g).distance_to(p)>34 or not A.divert(s): return
+		if stamp/12!=A.count(s)/12 or inlet(g).distance_to(p)>34 or not A.divert(s): return
 		g.play_sound(g.north.rain.SPILL,-7.,p.x)
 		g.save()
 		return
-	elif k==21:
+	if stamp!=A.count(s): return
+	if k==21:
 		if target(g).distance_to(p)>32 or not A.balance(s): return
 	elif k==20:
 		if A.planned(s)<0 or p.distance_to(target(g,1))>=23 or not A.plan(s,-1): return
@@ -415,23 +419,25 @@ func overlay(h) -> Array:
 				h.label(slot.x-16,slot.y+6,["S","R"][queued] if queued>=0 else "+",18,h.MINT,true,32)
 				if held in [0,1] and g.north.pointer.distance_to(slot)<29: h.ring(slot,24,h.MINT)
 		var end := target(g)
-		if A.pair_lift(s):
+		if A.inlet_ready(s):
+			var wheel := inlet(g)
+			h.draw_circle(wheel,26,h.INK)
+			h.ring(wheel,26,h.MINT)
+			if A.inlet_open(s,A.bay(s)):
+				for j in [-1,1]: h.draw_circle(wheel+Vector2(10*j,0),8,h.MINT)
+				if A.last_lift(s): tip = "Inlet open   •   Rainworks terrace %d starts with two drops"%(A.bay(s)+1)
+			else:
+				var source := hub(g)
+				h.ring(source,22,h.MINT)
+				h.label(wheel.x-24,wheel.y+8,"+",26,h.MINT,true,48)
+				if held==22 or (held<0 and (not A.pair_lift(s) or A.balanced(s))):
+					tip = "Drag center to +   •   Two drops for Rainworks terrace %d"%(A.bay(s)+1)
+					var stop: Vector2 = g.north.pointer if held==22 else wheel.move_toward(source,30.)
+					if source.distance_to(stop)>32.: g.north.arrow(h,source.move_toward(stop,22.),stop,h.MINT,false)
+		if A.pair_lift(s) and held!=22:
 			var anchor := weight(g)
 			if A.balanced(s):
-				if A.last_lift(s):
-					var wheel := inlet(g)
-					var primed := A.inlet_open(s,A.bay(s))
-					h.draw_circle(wheel,26,h.INK)
-					h.ring(wheel,26,h.MINT)
-					if primed:
-						for j in [-1,1]: h.draw_circle(wheel+Vector2(10*j,0),8,h.MINT)
-						tip = "Inlet open   •   Rainworks terrace %d starts with two drops"%(A.bay(s)+1)
-					else:
-						h.label(wheel.x-24,wheel.y+8,"+",26,h.MINT,true,48)
-						tip = "Drag gold to the teal gear   •   Store water for Rainworks"
-						var stop: Vector2 = g.north.pointer if held==22 else wheel.move_toward(end,30.)
-						if end.distance_to(stop)>32.: g.north.arrow(h,end.move_toward(stop,22.),stop,h.MINT,false)
-				elif not A.can_plan(s): tip = "Counterweight engaged   •   60% less lift torque"
+				if not A.can_plan(s) and not A.last_lift(s): tip = "Counterweight engaged   •   60% less lift torque"
 			else:
 				h.ring(anchor,22,h.MINT)
 				tip = "Drag the opposite star to gold   •   Balance this axis on every dial"

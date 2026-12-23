@@ -102,13 +102,17 @@ static func balance(s) -> bool:
 	s.Honey.tune(s)
 	return true
 
-# Open a gravity-fed inlet during the final balanced lift. The water
+# Give players two whole stars to reach the inlet, including idle time.
+static func inlet_ready(s) -> bool:
+	return count(s)%12>=10
+
+# Open a gravity-fed inlet. The water
 # becomes available only when Rainworks reaches the matching terrace.
 static func inlet_open(s,i: int) -> bool:
 	return bool(s.fleet.get("dials",{}).get("inlets",0) & (1<<i))
 
 static func divert(s) -> bool:
-	if not last_lift(s) or not balanced(s) or inlet_open(s,bay(s)): return false
+	if not inlet_ready(s) or inlet_open(s,bay(s)): return false
 	var d: Dictionary = s.fleet.dials
 	d.inlets = d.get("inlets",0) | (1<<bay(s))
 	return true

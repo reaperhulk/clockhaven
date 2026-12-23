@@ -343,12 +343,14 @@ func goal(s,site: int,route: int) -> Array:
 	if site==23 and s.fleet.has("dials") and s.Dial.count(s)<s.Dial.SIZE:
 		var dial: Dictionary = s.fleet.dials
 		if not s.couplings[4]: return ["Press 1 to engage reduction","Reconnect the drive to the dial"]
+		if s.Dial.inlet_ready(s) and not s.Dial.inlet_open(s,s.Dial.bay(s)) and not s.Dial.active(s):
+			return ["Drag the center to the inlet gear","Store one drop per bank for Rainworks"]
 		if s.Dial.active(s):
 			if not s.Honey.forecast(s,s.Honey.gear(s)).z: return ["Shift to 24 → 40 and press 1","Restore torque to the pointer"]
 			if s.Dial.pair_lift(s) and not s.Dial.balanced(s):
 				return ["Drag the opposite star to gold","60% less lift torque on this axis across dials"]
 			if s.Dial.last_lift(s) and not s.Dial.inlet_open(s,s.Dial.bay(s)):
-				return ["Drag gold to the inlet gear","Store one drop per bank for Rainworks"]
+				return ["Drag the center to the inlet gear","Store one drop per bank for Rainworks"]
 			if s.Dial.can_plan(s):
 				if s.Dial.planned(s)>=0: return ["Tap teal to cancel or drag to replace","Pay 24M only when the next drive starts"]
 				return ["Drag Sun or Ring to the teal socket","Queue the next star on this dial"]

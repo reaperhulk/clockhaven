@@ -238,6 +238,12 @@ func play(t):
 			if queued<0 or j==queued: check_path(t,j)
 			assert(b.hit(g,b.port(g,j)-Vector2(68,0))==j)
 			closest = minf(closest,b.port(g,j).distance_to(b.target(g)))
+		if train and not fast and n%12==10:
+			assert(A.inlet_ready(s))
+			if queued<0: motion(t,t.decision)
+			if n==10: await t.capture("resting")
+			t.pull(b.hub(g),b.inlet(g))
+			assert(A.inlet_open(s,n/12) and not A.divert(s))
 		if queued<0: motion(t,t.decision)
 		var k := queued if queued>=0 else choose(t,[A.estimate(s,0),A.estimate(s,1)],n)
 		picks[k] += 1
@@ -352,7 +358,7 @@ func play(t):
 				fitted += 1
 		else:
 			assert(not A.balance(s) and not A.balanced(s))
-		if train and n%12==11:
+		if train and fast and n%12==11:
 			var row := A.bay(s)
 			assert(A.last_lift(s) and A.balanced(s) and not A.inlet_open(s,row))
 			motion(t,t.decision)
@@ -363,9 +369,9 @@ func play(t):
 			var phase := A.angles(s,row)
 			if n==11:
 				await t.capture("inlet")
-				t.pull(b.target(g),Vector2(400,110))
+				t.pull(b.hub(g),Vector2(400,110))
 				assert(not A.inlet_open(s,row))
-			t.pull(b.target(g),wheel)
+			t.pull(b.hub(g),wheel)
 			assert(A.inlet_open(s,row) and not A.divert(s))
 			assert(s.brass==cash and A.angles(s,row)==phase)
 			if n==11 or n==71:

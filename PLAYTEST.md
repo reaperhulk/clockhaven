@@ -55,7 +55,7 @@ Let the first tapestry finish with two different inlays. Without starting the ne
 
 - On dial one, when did you first notice a second way to help a moving star? What changed on the torque display when you tried it?
 - On dial two, what do the gold wings tell you? Did you expect the counterweight to engage by itself?
-- As the twelfth star rises, can you tell which terrace will benefit from opening the inlet? After fitting your first Rainworks kit, try using both drops. What made you choose those beds?
+- With ten stars seated, can you tell which terrace will benefit from opening the inlet? After fitting your first Rainworks kit, try using both drops. What made you choose those beds?
 
 ## First impressions
 

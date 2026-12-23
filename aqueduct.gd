@@ -244,7 +244,7 @@ func ungroup():
 	batches.clear()
 
 func sync(map,s):
-	var connected: int = s.Dial.count(s)/12+int(s.Dial.last_lift(s))
+	var connected: int = s.Dial.count(s)/12+int(s.Dial.inlet_ready(s))
 	if not map.dial.root or connected==0:
 		if batches: ungroup()
 		if root:

@@ -231,6 +231,11 @@ jobs:
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/dials-axes-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/dials-axes" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Six counterweight axes" godot --audio-driver Dummy --script tests/focused_route.gd -- dials --check-drives --link-drives --plan-stars --axes
 
+      - name: Check the inlet at rest with four-second decisions
+        if: matrix.suite == 'exploration'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/dials-rest-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 180 --expect "PASS: Six counterweight axes" godot --headless --script tests/focused_route.gd -- dials --check-drives --link-drives --plan-stars --axes --explore
+
       - name: Recover unfinished Starloom cards across cloth and bay changes
         if: matrix.suite == 'mechanics'
         run: |
