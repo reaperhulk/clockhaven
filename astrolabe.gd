@@ -72,13 +72,45 @@ static func remaining(s,mode: int) -> float:
 static func last_lift(s) -> bool:
 	return active(s) and count(s)%12==11 and s.fleet.dials.trim
 
+# A counterweight needs a seated star across the same diameter. Later
+# dials permute the sockets, so the second star need not follow the first.
+static func opposite(n: int) -> bool:
+	if n<0 or n>=SIZE: return false
+	var other := (socket(n)+6)%12
+	for prior in range(n-n%12,n):
+		if socket(prior)==other: return true
+	return false
+
+static func pair_lift(s) -> bool:
+	return active(s) and s.fleet.dials.trim and opposite(count(s))
+
+static func trained(s) -> bool:
+	var n := count(s)
+	return opposite(n) and s.fleet.dials.get("axes",{}).has(socket(n)%6)
+
 static func balanced(s) -> bool:
-	return last_lift(s) and s.fleet.dials.get("balanced",false)
+	# Pre-training saves may already be partway through a twelfth lift.
+	return pair_lift(s) and (trained(s) or s.fleet.dials.get("balanced",false))
 
 static func balance(s) -> bool:
-	if not last_lift(s) or balanced(s): return false
-	s.fleet.dials.balanced = true
+	if not pair_lift(s) or balanced(s): return false
+	var d: Dictionary = s.fleet.dials
+	if not d.has("axes"): d.axes = {}
+	# Remember the first fitting so an older dial never gains a clasp
+	# retroactively when a later dial teaches the same axis.
+	d.axes[socket(d.done)%6] = d.done
 	s.Honey.tune(s)
+	return true
+
+# Open a gravity-fed inlet during the final balanced lift. The water
+# becomes available only when Rainworks reaches the matching terrace.
+static func inlet_open(s,i: int) -> bool:
+	return bool(s.fleet.get("dials",{}).get("inlets",0) & (1<<i))
+
+static func divert(s) -> bool:
+	if not last_lift(s) or not balanced(s) or inlet_open(s,bay(s)): return false
+	var d: Dictionary = s.fleet.dials
+	d.inlets = d.get("inlets",0) | (1<<bay(s))
 	return true
 
 static func lift_load(s) -> float:
@@ -86,7 +118,7 @@ static func lift_load(s) -> float:
 
 static func demand(s,mode: int) -> float:
 	var load := 29.+3.*bay(s)
-	if mode==2: load = lift_load(s)*(.4 if balanced(s) else 1.)
+	if mode==2: load = lift_load(s)*(.4 if trained(s) or (last_lift(s) and s.fleet.dials.get("balanced",false)) else 1.)
 	return absf(gain(s,mode))*load
 
 static func load_at(s) -> float:

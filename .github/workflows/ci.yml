@@ -226,6 +226,11 @@ jobs:
           xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect 'PASS: cam' godot --resolution 1280x800 --audio-driver Dummy --script tests/choices.gd -- --cam
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_roller.py "$ROLLER_FILM"
 
+      - name: Inspect learned counterweights and prime Rainworks from the dials
+        if: matrix.suite == 'mechanics'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/dials-axes-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/dials-axes" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Six counterweight axes" godot --audio-driver Dummy --script tests/focused_route.gd -- dials --check-drives --link-drives --plan-stars --axes
+
       - name: Recover unfinished Starloom cards across cloth and bay changes
         if: matrix.suite == 'mechanics'
         run: |

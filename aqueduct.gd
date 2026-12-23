@@ -244,7 +244,8 @@ func ungroup():
 	batches.clear()
 
 func sync(map,s):
-	if not map.dial.root or s.Dial.count(s)<12:
+	var connected: int = s.Dial.count(s)/12+int(s.Dial.last_lift(s))
+	if not map.dial.root or connected==0:
 		if batches: ungroup()
 		if root:
 			root.queue_free()
@@ -262,7 +263,7 @@ func sync(map,s):
 	for j in 2:
 		if pins[j]>=0 and (focus!=done or not vacant(s,pins[j])): pins[j] = -1
 	var ready := R.open(s)
-	while lines.size()<s.Dial.count(s)/12: build(map,lines.size())
+	while lines.size()<connected: build(map,lines.size())
 	for i in lines.size():
 		var phi: float = map.dial.units[i].output_phase
 		var volume := [0.,0.]
@@ -607,6 +608,8 @@ func overlay(h) -> Array:
 	else:
 		var terrain: String = ["Marsh","Meadow","Ridge"][R.terrain(n)]
 		var subtitle := "%s   •   12M brass per bed"%terrain
+		if R.starting_water(s,n)[0] and not r.beds[n] and not R.active(s):
+			subtitle = "Star inlet   •   One drop per bank" if n<10 else "Star inlet   •   Drops feed pumps automatically"
 		if pick>=0:
 			subtitle = "%s %s alone"%["Upper" if pick>=3 else "Lower",R.FLOWER[R.kind(n,pick)]]
 			if pair>=0:
@@ -886,6 +889,9 @@ func overlay(h) -> Array:
 	if n<R.SIZE and kit>=0:
 		if held<0 and not R.active(s) and forecast_id<0:
 			tip = "Pump to bed   •   Or drag between opposite beds for 24M"
+			if n<10 and not r.beds[n] and r.water==[1,1]:
+				tip = "Drag a blue drop to an opposite bed   •   −38% load for 12M"
+				for j in 2: h.ring(reservoir(g,n,j),22,h.MINT)
 			if pick<0: footer = "Station   +%s brass / turn"%h.amount(s.North.trade_gain(s,1.4))
 		elif queued and held<0 and sharing<0 and returning<0:
 			footer = "Queued   •   Tap either queued bed to cancel"

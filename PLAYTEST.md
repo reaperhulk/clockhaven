@@ -51,6 +51,12 @@ Let the first tapestry finish with two different inlays. Without starting the ne
 3. In bay three, try the diamond instead. Can you tell when the first inlay will land and what still needs your hand? Brake a bobbin and resume it. Is the next reward easy to spot?
 4. After another bay, which parts of weaving still feel worth doing yourself?
 
+## From Astrolabes to Rainworks
+
+- On dial one, when did you first notice a second way to help a moving star? What changed on the torque display when you tried it?
+- On dial two, what do the gold wings tell you? Did you expect the counterweight to engage by itself?
+- As the twelfth star rises, can you tell which terrace will benefit from opening the inlet? After fitting your first Rainworks kit, try using both drops. What made you choose those beds?
+
 ## First impressions
 
 Try a fresh save without opening Controls. Where did you reach first? Release halfway through a click and resume. After funding the Gearmill, can you tell which gear to move and where it belongs? Try improving the roof before you have 13 brass. Did the cues make it clear how your turn affected the lift?

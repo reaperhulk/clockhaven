@@ -16,13 +16,16 @@ const SHARE_RELIEF := .38
 static func open(s) -> bool:
 	return s.Dial.count(s)==s.Dial.SIZE
 
+static func starting_water(s,n: int) -> Array:
+	return [1,1] if n<SIZE and n%5==0 and s.Dial.inlet_open(s,n/5) else [0,0]
+
 static func init(s):
 	if not open(s) or s.fleet.has("rain"): return
 	var beds := []
 	beds.resize(SIZE)
 	beds.fill(0)
 	s.fleet.rain = {"done":0,"beds":beds,"kits":[],"pump":[-1,-1],"angles":[0.,0.],
-		"water":[0,0],"reuse":[false,false],"park":-1,"load":0.}
+		"water":starting_water(s,0),"reuse":[false,false],"park":-1,"load":0.}
 
 static func count(s) -> int:
 	return s.fleet.rain.done if s.fleet.has("rain") else 0
@@ -447,7 +450,7 @@ static func finish(s):
 		r.reuse[j] = false
 	if r.beds[r.done]==63:
 		r.done += 1
-		r.water = [0,0]
+		r.water = starting_water(s,r.done)
 	if r.has("single") and r.pump==[-1,-1]:
 		var next: int = r.single
 		r.erase("single")

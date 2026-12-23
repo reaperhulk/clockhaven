@@ -33,6 +33,20 @@ func center(map,i: int) -> Vector3:
 	# Put the outer 68T race exactly five units from the 32T ring drive.
 	return pin(map,i,1)+X*sqrt(25.-3.2*3.2)+Z*3.2
 
+# Each clasp follows the static bezel, clear of the moving pointer.
+# Share the two castings across all twelve stars on a dial.
+func star_mesh(i: int,clasp: bool) -> ArrayMesh:
+	var jewel := M.new(true)
+	jewel.shell([[.189,0.,SEA],[.234,.134,JEWEL[i]],[.101,.322,LIGHT],[.003,.414,LIGHT]],8)
+	for l in 4: jewel.bar(l*PI*.5,.115,.31,.057,.135,.047,LIGHT)
+	if clasp:
+		for angle in [PI/2,-PI/2]:
+			jewel.bar(angle,.18,.89,.19,.086,.084,GOLD)
+			jewel.bar(angle,.245,.86,.122,.147,.04,JEWEL[0])
+			for edge in [-1,1]:
+				jewel.bar(angle,.27,.7,.036,.13,.035,LIGHT,.146*edge)
+	return jewel.bake()
+
 func build(map,i: int):
 	var c = map.city
 	var fixed = c.group(root,Vector3.ZERO)
@@ -117,6 +131,7 @@ func build(map,i: int):
 			plate.bar(j*TAU/12,1.38,2.35,.032,1.31,.018,SEA,.63*signum)
 			plate.bar((j+.5)*TAU/12,2.44,2.59,.085,1.31,.018,GOLD)
 	var stars := []
+	var castings := [star_mesh(i,false),star_mesh(i,true)]
 	for k in 12:
 		var theta := TAU*k/12.
 		var port := p+Z.rotated(U,theta)*4.12
@@ -125,10 +140,11 @@ func build(map,i: int):
 		c.drum(fixed,port+U*1.96,.267,.15,GOLD,.222,12)
 		c.drum(fixed,port+U*2.055,.199,.06,INK,-1,12)
 		var star = c.group(root,port+U*2.086)
-		var jewel := M.new(true)
-		jewel.shell([[.189,0.,SEA],[.234,.134,JEWEL[i]],[.101,.322,LIGHT],[.003,.414,LIGHT]],8)
-		for l in 4: jewel.bar(l*PI*.5,.115,.31,.057,.135,.047,LIGHT)
-		jewel.attach(star,c.metal)
+		star.rotation.y = theta
+		var jewel := MeshInstance3D.new()
+		jewel.mesh = castings[0]
+		jewel.material_override = c.metal
+		star.add_child(jewel)
 		stars.append(star)
 	var base = c.group(fixed,p)
 	plate.attach(base,c.metal)
@@ -136,7 +152,7 @@ func build(map,i: int):
 	c.drum(fixed,p-U*3.29,2.06,.219,GOLD,-1,32)
 	map.Batch.bake_upright(fixed,c.metal)
 	units.append({"input":input,"top":top,"idler":idler,"drive":drive,"outer":outer,
-		"sun":sun,"ring":ring,"carrier":carrier,"planets":planets,"stars":stars,
+		"sun":sun,"ring":ring,"carrier":carrier,"planets":planets,"stars":stars,"castings":castings,"clasps":0,
 		"output_phase":0.,"last_sun":INF,"last_ring":INF,"lit":-1,"forming":false})
 
 func mesh(map,a,b,phase: float,src: int,dst: int) -> float:
@@ -195,13 +211,27 @@ func sync(map,s):
 				b.planets[j].rotation.y = fmod(map.city.mesh_phase(j*TAU/3,phase[0]-phase[2],24,18),TAU)
 		var lit := clampi(done-i*12,0,12)
 		var forming := setting and i==current
-		if b.lit!=lit or b.forming!=forming:
+		var changed: bool = b.lit!=lit or b.forming!=forming
+		if changed:
 			b.lit = lit
 			b.forming = forming
 			for j in 12:
 				var star = b.stars[A.socket(i*12+j)]
 				star.visible = j<lit or (forming and j==lit)
 				star.scale.y = 1.
+		if open and (changed or (forming and not b.clasps & (1<<(A.socket(done)%6)) and A.balanced(s))):
+			var axes: Dictionary = s.fleet.dials.get("axes",{})
+			for axis in axes:
+				if b.clasps & (1<<axis) or axes[axis]>=i*12+lit+int(forming): continue
+				# Both sockets must have reached this dial's lift.
+				var pair := 0
+				for j in lit+int(forming):
+					if A.socket(i*12+j)%6==axis: pair += 1
+				if pair!=2: continue
+				if batches: ungroup()
+				for socket in [axis,axis+6]:
+					b.stars[socket].get_child(0).mesh = b.castings[1]
+				b.clasps |= 1<<axis
 		if forming: b.stars[A.socket(done)].scale.y = maxf(.001,A.fraction(s))
 
 	if (inside and wide) or (map.loom.inside and map.loom.wide):
@@ -216,6 +246,10 @@ func port(g,j: int) -> Vector2:
 func target(g,ahead := 0) -> Vector2:
 	var n := A.count(g.state)+ahead
 	return g.screen_point(units[n/12].stars[A.socket(n)].global_position)
+
+func inlet(g) -> Vector2:
+	var pos: Vector3 = g.north.rain.anchor(g.north,A.bay(g.state))
+	return g.screen_point(root.global_position+pos+U*.316)
 
 func weight(g) -> Vector2:
 	var n := A.count(g.state)
@@ -253,7 +287,8 @@ func press(g,p: Vector2) -> bool:
 		if g.north.organ.button(k+4).has_point(p): held = 30+k
 	if held<0 and stamp<A.SIZE:
 		held = hit(g,p)
-		if A.last_lift(g.state) and not A.balanced(g.state) and p.distance_to(weight(g))<30: held = 21
+		if A.pair_lift(g.state) and not A.balanced(g.state) and p.distance_to(weight(g))<30: held = 21
+		if A.last_lift(g.state) and A.balanced(g.state) and not A.inlet_open(g.state,A.bay(g.state)) and p.distance_to(target(g))<30: held = 22
 		if A.planned(g.state)>=0 and p.distance_to(target(g,1))<23: held = 20
 	return true
 
@@ -268,7 +303,12 @@ func release(g,p: Vector2):
 		g.north.view_dial(g)
 		return
 	if not inside or k<0 or stamp!=A.count(s): return
-	if k==21:
+	if k==22:
+		if inlet(g).distance_to(p)>34 or not A.divert(s): return
+		g.play_sound(g.north.rain.SPILL,-7.,p.x)
+		g.save()
+		return
+	elif k==21:
 		if target(g).distance_to(p)>32 or not A.balance(s): return
 	elif k==20:
 		if A.planned(s)<0 or p.distance_to(target(g,1))>=23 or not A.plan(s,-1): return
@@ -366,7 +406,7 @@ func overlay(h) -> Array:
 		if mode>=0:
 			var path := route(g,mode)
 			if path[0].distance_to(path[-1])>15.: h.arc_guide(path)
-		if planning:
+		if planning and (A.can_plan(s) or not A.pair_lift(s) or A.balanced(s)):
 			var slot := target(g,1)
 			h.ring(slot,19 if A.can_plan(s) else 13,h.MINT)
 			if A.can_plan(s):
@@ -375,14 +415,26 @@ func overlay(h) -> Array:
 				h.label(slot.x-16,slot.y+6,["S","R"][queued] if queued>=0 else "+",18,h.MINT,true,32)
 				if held in [0,1] and g.north.pointer.distance_to(slot)<29: h.ring(slot,24,h.MINT)
 		var end := target(g)
-		if A.last_lift(s):
+		if A.pair_lift(s):
 			var anchor := weight(g)
-			h.ring(anchor,22,h.MINT)
 			if A.balanced(s):
-				h.draw_line(anchor,end,Color(h.MINT,.65),3,true)
-				tip = "Counterweight engaged   •   60% less lift torque"
+				if A.last_lift(s):
+					var wheel := inlet(g)
+					var primed := A.inlet_open(s,A.bay(s))
+					h.draw_circle(wheel,26,h.INK)
+					h.ring(wheel,26,h.MINT)
+					if primed:
+						for j in [-1,1]: h.draw_circle(wheel+Vector2(10*j,0),8,h.MINT)
+						tip = "Inlet open   •   Rainworks terrace %d starts with two drops"%(A.bay(s)+1)
+					else:
+						h.label(wheel.x-24,wheel.y+8,"+",26,h.MINT,true,48)
+						tip = "Drag gold to the teal gear   •   Store water for Rainworks"
+						var stop: Vector2 = g.north.pointer if held==22 else wheel.move_toward(end,30.)
+						if end.distance_to(stop)>32.: g.north.arrow(h,end.move_toward(stop,22.),stop,h.MINT,false)
+				elif not A.can_plan(s): tip = "Counterweight engaged   •   60% less lift torque"
 			else:
-				tip = "Drag the teal star to gold to balance the last lift"
+				h.ring(anchor,22,h.MINT)
+				tip = "Drag the opposite star to gold   •   Balance this axis on every dial"
 				if held==21:
 					if anchor.distance_to(g.north.pointer)>5: g.north.arrow(h,anchor,g.north.pointer,h.MINT)
 				else: g.north.arrow(h,anchor,anchor.lerp(end,.24),h.MINT)
@@ -480,10 +532,10 @@ func overlay(h) -> Array:
 				if s.brass<A.PRICE: tip = "Need 24M at the stop   •   Tap teal to cancel"
 				elif not is_finite(A.upcoming(s,A.planned(s))) or not is_finite(A.estimate(s,2)):
 					tip = "Next drive would stall   •   Shift or tap teal to cancel"
-		if A.last_lift(s):
+		if A.pair_lift(s) and (not A.balanced(s) or not A.can_plan(s)):
 			var load := A.lift_load(s)
-			var status := "Balanced" if A.balanced(s) else "With counterweight"
-			text = "Lift   %.0f → %.1f N·m   •   %s"%[load,load*.4,status]
+			var status := "Balanced" if A.balanced(s) else "Pair stars"
+			text = "%s   •   Lift %.0f → %.1f N·m"%[status,load,load*.4]
 		if v.z<=0.: tip = "Stalled   •   Shift to 24 → 40 and press 1"
 	elif n==A.SIZE: text = "All stars seated"
 	elif d.trim: text = "Connect both drives to finish"
@@ -496,14 +548,18 @@ func overlay(h) -> Array:
 		h.panel(812,523,395,52,h.PANEL,h.GOLD,11)
 		h.label(812,556,"Irrigate the terraces   •   Rainworks [Z]",17,h.GOLD,true,395)
 	else: h.label(812,539,text,17,h.MINT if planning else h.FAINT)
-	if n<24:
+	if A.pair_lift(s):
+		var lesson := "Counterweights   %d / 6 axes   •   Auto on later dials"%d.get("axes",{}).size()
+		if A.last_lift(s) and A.balanced(s): lesson = "Rainworks terrace %d   •   One drop per bank"%(A.bay(s)+1)
+		h.label(812,572,lesson,16,h.GOLD)
+	elif n<24:
 		var unlock := "Dial 3   •   Faster routes teach auto fine motion"
 		if n<12:
 			unlock = "Fast stars   %d / 3   •   Unlock a single stroke"%A.practice(s)
 			if A.can_link(s): unlock = "Unlocked   •   Link both drives in one stroke"
 			elif (live or d.trim) and d.efficient: unlock = "Fast route   •   Set this star for %d / 3"%(A.practice(s)+1)
 		h.label(812,572,unlock,16,h.GOLD)
-	if n>=24 and n<A.SIZE:
+	elif n<A.SIZE:
 		var lesson := "Faster routes   %d / 12   •   Auto from dial 5"%d.lessons
 		if A.automatic(s): lesson = "Fine motion runs automatically"
 		elif n<36 and d.lessons==12: lesson = "Dial 4   •   Queue the next star on teal"

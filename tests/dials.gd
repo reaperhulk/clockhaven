@@ -141,6 +141,8 @@ func offline(s):
 	for k in 180: b.advance(1.)
 	assert(not A.active(a) and not A.active(b) and A.count(a)==A.count(b))
 	for j in 3: assert(absf(A.angles(a,i)[j]-A.angles(b,i)[j])<.00001)
+	assert(a.fleet.dials.get("inlets",0)==b.fleet.dials.get("inlets",0))
+	assert(a.fleet.dials.get("axes",{})==b.fleet.dials.get("axes",{}))
 	assert(A.practice(a)==A.practice(b) and A.can_link(a)==A.can_link(b))
 	assert(is_equal_approx(a.brass,b.brass))
 	if A.balanced(s): assert(A.count(b)==A.count(s)+1)
@@ -208,6 +210,9 @@ func play(t):
 	var link := "--link-drives" in OS.get_cmdline_user_args()
 	var ahead := "--plan-stars" in OS.get_cmdline_user_args()
 	var handoffs := 0
+	var train := "--axes" in OS.get_cmdline_user_args()
+	var fitted := 0
+	var repeated := 0
 	var queued := -1
 	var predicted := 0.
 	var closest := INF
@@ -314,19 +319,60 @@ func play(t):
 		var next := [A.upcoming(s,0),A.upcoming(s,1)]
 		check_path(t,2)
 		queued = -1
-		if ahead and n%12==11:
+		if A.pair_lift(s):
+			var axis := A.socket(n)%6
+			if A.balanced(s):
+				assert(not A.balance(s) and n>=12 and (train or n%12==11))
+				assert(is_equal_approx(A.load_at(s),absf(A.gain(s,2))*A.lift_load(s)*.4))
+				repeated += 1
+				if n==13: await t.capture("automatic-pair")
+			elif train or (ahead and n%12==11):
+				motion(t,t.decision)
+				var load := A.load_at(s)
+				var phase := A.angles(s,n/12)
+				var cash: float = s.brass
+				assert(b.units[n/12].stars[(A.socket(n)+6)%12].visible)
+				if not fitted:
+					await t.capture("counterweight")
+					t.pull(b.weight(g),Vector2(400,100))
+					assert(not A.balanced(s) and A.load_at(s)==load)
+				t.click(b.weight(g),true,false)
+				assert(b.held==21)
+				t.move_to(b.target(g))
+				if not fitted: await t.capture("pair-drag")
+				t.click(b.target(g),false,false)
+				assert(A.balanced(s) and not A.balance(s))
+				assert(is_equal_approx(A.load_at(s),load*.4) and s.brass==cash)
+				for j in 3: assert(is_equal_approx(phase[j],A.angles(s,n/12)[j]))
+				t.wait_for_drive(0.)
+				assert(d.axes[axis]==n and b.units[n/12].clasps & (1<<axis))
+				if not fitted:
+					await t.capture("balanced")
+					offline(s)
+				fitted += 1
+		else:
+			assert(not A.balance(s) and not A.balanced(s))
+		if train and n%12==11:
+			var row := A.bay(s)
+			assert(A.last_lift(s) and A.balanced(s) and not A.inlet_open(s,row))
 			motion(t,t.decision)
-			assert(A.last_lift(s) and not A.balanced(s) and not A.plan(s,0))
-			var load := A.load_at(s)
-			var phase := A.angles(s,n/12)
-			if n==59: await t.capture("counterweight")
-			t.pull(b.weight(g),b.target(g))
-			assert(A.balanced(s) and not A.balance(s))
-			assert(is_equal_approx(A.load_at(s),load*.4))
-			for j in 3: assert(is_equal_approx(phase[j],A.angles(s,n/12)[j]))
-			if n==59:
-				await t.capture("balanced")
+			var wheel: Vector2 = b.inlet(g)
+			assert(Rect2(54,98,709,558).has_point(wheel),str(wheel))
+			gauge.mesh(b.units[row].outer,t.map.rain.lines[row][0],68,32)
+			var cash: float = s.brass
+			var phase := A.angles(s,row)
+			if n==11:
+				await t.capture("inlet")
+				t.pull(b.target(g),Vector2(400,110))
+				assert(not A.inlet_open(s,row))
+			t.pull(b.target(g),wheel)
+			assert(A.inlet_open(s,row) and not A.divert(s))
+			assert(s.brass==cash and A.angles(s,row)==phase)
+			if n==11 or n==71:
 				offline(s)
+				await t.capture("water%d"%n)
+		elif ahead and n%12==11:
+			assert(A.last_lift(s) and A.balanced(s) and not A.plan(s,0))
 		elif ahead and n>=36:
 			motion(t,t.decision)
 			queued = choose(t,next,n+1)
@@ -347,6 +393,22 @@ func play(t):
 		if queued>=0: theta -= (s.Honey.travel(s)-s.fleet.hive.start)*A.gain(s,queued)
 		assert(absf(angle_difference(theta,A.socket(n)*TAU/12.))<.00001)
 	assert(not A.engage(s,0) and not A.active(s))
+	if train:
+		print("Star axes ",fitted," manual | ",repeated," automatic")
+		assert(fitted==6 and repeated==30)
+		for unit in b.units: assert(unit.clasps==63)
+		assert(d.inlets==63 and not A.divert(s))
+		var test = s.simulation_copy()
+		test.Rain.init(test)
+		for bed in 30:
+			assert(test.Rain.starting_water(test,bed)==([1,1] if bed%5==0 else [0,0]))
+		for station in 6:
+			assert(test.fleet.rain.water==([1,1] if station%5==0 else [0,0]))
+			assert(test.Rain.fit(test,0))
+			for id in 6:
+				assert(test.Rain.feed(test,id))
+				test.advance_offline(180.)
+				assert(not test.Rain.active(test))
 	if ahead:
 		assert(handoffs==33)
 		print("Astrolabe handoffs | ",handoffs)
@@ -384,6 +446,25 @@ func play(t):
 		t.wait_for_drive(0.)
 	t.key(KEY_ESCAPE)
 	t.settle()
+	if train:
+		t.key(KEY_Z)
+		t.settle()
+		var rain = t.map.rain
+		assert(rain.inside and s.fleet.rain.water==[1,1])
+		await t.capture("terrace")
+		t.pull(rain.card(0).get_center(),rain.hub(g,0))
+		assert(s.Rain.fitted(s))
+		t.wait_for_drive(0.)
+		await t.capture("drops")
+		t.click(rain.reservoir(g,0,1),true,false)
+		t.move_to(rain.target(g,0,0))
+		assert(rain.held==rain.RESERVOIR+1)
+		await t.capture("prime")
+		t.click(rain.target(g,0,0),false,false)
+		assert(s.fleet.rain.water==[1,0])
+		t.pull(rain.reservoir(g,0,0),rain.target(g,0,3))
+		assert(s.fleet.rain.reuse==[true,true] and s.fleet.rain.water==[0,0])
+		print("PASS: Six counterweight axes")
 	print("PASS: Astrolabes | %.2f seconds | %.2f cumulative | %s paths | %d armed | %d automatic | %.1f px clearance"%[t.elapsed-start,t.crown+t.elapsed,picks,armed,auto,closest])
 
 func film(t,folder: String):
