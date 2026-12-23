@@ -18,6 +18,7 @@ var inside := false
 var wide := false
 var focus := -1
 var heard := -1
+var pending_sound := -1
 var held := -1
 var stage := -1
 var lines := []
@@ -329,6 +330,16 @@ func free_pair(s) -> bool:
 		if not empty: return false
 	return true
 
+# After the middle pair engages there is just one possible pairing
+# left. Show the value of its incoming water while it can still be saved.
+func last_pair(s) -> Vector2i:
+	var beds := Vector2i(-1,-1)
+	for id in 6:
+		if not vacant(s,id): continue
+		if beds[id/3]>=0: return Vector2i(-1,-1)
+		beds[id/3] = id
+	return beds
+
 func bed_at(g,p: Vector2) -> int:
 	for id in 6:
 		if vacant(g.state,id) and target(g,stage,id).distance_to(p)<38: return id
@@ -354,7 +365,7 @@ func press(g,p: Vector2) -> bool:
 	for k in 3:
 		if card(k).has_point(p): held = 10+k
 	for id in g.state.fleet.rain.pump:
-		if held<0 and (R.can_return(g.state,id) or R.can_share(g.state,id)) and target(g,stage,id).distance_to(p)<33:
+		if held<0 and (R.can_return(g.state,id) or R.can_route(g.state,id) or (id>=0 and R.valve(g.state)==id)) and target(g,stage,id).distance_to(p)<33:
 			held = 20+id
 	for j in 2:
 		if held<0 and g.state.fleet.rain.water[j] and reservoir(g,stage,j).distance_to(p)<24.:
@@ -430,6 +441,7 @@ func release(g,p: Vector2):
 			g.play_sound(g.LATCH,-7.)
 			g.save()
 		return
+	var valve_click := false
 	var prime := k in [RESERVOIR,RESERVOIR+1]
 	if prime:
 		var bank := 1-(k-RESERVOIR)
@@ -451,9 +463,14 @@ func release(g,p: Vector2):
 	elif k>=20:
 		var id := k-20
 		var dest := hit(g,stage,p)
-		if dest==1-id/3:
-			if not R.share(s,id): return
-			warn("Crossflow   •   38% less load on the opposite pump")
+		if R.valve(s)==id and target(g,stage,id).distance_to(p)<33:
+			if not R.cancel_valve(s,id): return
+			valve_click = true
+			warn("Valve closed   •   Water kept for later")
+		elif dest==1-id/3:
+			if not R.route(s,id): return
+			valve_click = R.valve(s)>=0
+			if not valve_click: warn("Crossflow   •   38% less load on the opposite pump")
 		elif dest==id/3 and R.return_flow(s,id):
 			warn("Return open   •   32% less load on this pump")
 		else: return
@@ -470,16 +487,19 @@ func release(g,p: Vector2):
 		warn("Drag a gear set to the central shaft first")
 		return
 	elif hit(g,stage,p)==k:
+		var armed := R.valve(s)>=0
 		if not R.brake(s,k):
 			warn("Tap to brake one pump when both are running")
 			return
+		if armed: warn("Brake closed the valve   •   No water spent")
 	elif hit(g,stage,p)==1-k:
 		if not R.divert(s,k):
 			warn("Route runoff to a working pump with no supply")
 			return
 		warn("Runoff diverted   •   38% less load on the receiving pump")
 	elif not plant(g,p,k,false): return
-	if prime or (k>=20 and k<30): g.play_sound(SPILL,-7.)
+	if valve_click: g.play_sound(g.LATCH,-9.)
+	elif prime or (k>=20 and k<30): g.play_sound(SPILL,-7.)
 	else: g.play_sound(g.SEAT if k>=10 else g.LATCH,-7.)
 	g.save()
 
@@ -567,13 +587,24 @@ func runoff_ring(h,p: Vector2,spin: float):
 		h.draw_circle(drop,6,h.INK,true,-1,true)
 		h.draw_circle(drop,4,AQUA,true,-1,true)
 
-func crossflow(h,a: Vector2,b: Vector2,angle: float):
+func glyph_valve(h,p: Vector2,progress: float):
+	h.draw_circle(p,16,h.INK)
+	h.ring(p,15,h.GOLD)
+	h.draw_arc(p,11,-PI/2,TAU*progress-PI/2,32,AQUA,3,true)
+	h.draw_line(p-Vector2(6,0),p+Vector2(6,0),h.GOLD,3,true)
+
+func crossflow(h,a: Vector2,b: Vector2,angle: float,armed := false):
 	var bend := Vector2.RIGHT*minf(112.,a.distance_to(b)*.38)
 	var start := a.move_toward(a.lerp(b,.25)+bend,40.)
 	var end := b.move_toward(b.lerp(a,.25)+bend,40.)
 	var path := PackedVector2Array()
 	for i in 25:
 		path.append(start.bezier_interpolate(start+bend,end+bend,end,i/24.))
+	if armed:
+		h.draw_polyline(path,h.INK,12.,true)
+		for i in range(0,24,2): h.draw_line(path[i],path[i+1],h.GOLD,5.,true)
+		glyph_valve(h,path[12],angle)
+		return
 	h.draw_polyline(path,h.INK,12.,true)
 	h.draw_polyline(path,h.GOLD,7.,true)
 	h.draw_polyline(path,SEA,4.,true)
@@ -642,7 +673,7 @@ func overlay(h) -> Array:
 	var queued: Array = r.get("pair",[])
 	var single: int = r.get("single",-1)
 	var lesson := Vector2i(-1,-1)
-	if held<0 and lower<0 and upper<0 and v.z>0.: lesson = R.lesson(s)
+	if held<0 and lower<0 and upper<0 and v.z>0. and R.return_bank(s)<0: lesson = R.lesson(s)
 	var spend := -1
 	if (queued or single>=0) and held in range(20,26) and held-20 in r.pump:
 		spend = (held-20)/3
@@ -658,6 +689,14 @@ func overlay(h) -> Array:
 	var suggestion := Vector2i(-1,-1)
 	if pick>=0 and held<0 and not R.active(s):
 		suggestion = partner(s,pick,pair)
+	var plan := Vector2i(-1,-1)
+	var saving := -1
+	if R.active(s) and R.automatic(s) and not queued and single<0 and held<0 and -1 not in r.pump and r.park<0 and R.return_bank(s)<0:
+		for j in 2:
+			if R.can_return(s,r.pump[j]): saving = j
+		if saving>=0: plan = last_pair(s)
+	var final_pair := plan.x>=0 and plan.y>=0
+	var donor_bank := R.donor_bank(s)
 	var paired := joining and dest_id>=0
 	var pair_rpm := comparison(s,lower,kit,upper).z if paired else 0.
 	if n==R.SIZE:
@@ -693,7 +732,8 @@ func overlay(h) -> Array:
 				h.label(dest.x-40,dest.y-4,R.FLOWER[R.kind(n,id)],16,rim,true,80)
 				h.label(dest.x-40,dest.y+15,"%.1f rpm"%pair_rpm if pair_rpm>0 else "Stall",14,rim,false,80)
 				continue
-			if pair<0 and id==suggestion.x: h.panel(dest.x-44,dest.y-28,88,57,h.MINT,h.MINT,14)
+			if final_pair and id not in pins: h.panel(dest.x-44,dest.y-28,88,57,h.MINT,h.MINT,14)
+			elif pair<0 and id==suggestion.x: h.panel(dest.x-44,dest.y-28,88,57,h.MINT,h.MINT,14)
 			elif id in queued or id==single: h.panel(dest.x-44,dest.y-28,88,57,h.MINT,h.MINT,14)
 			elif id in pins: h.panel(dest.x-44,dest.y-28,88,57,h.GOLD,h.GOLD,14)
 			if kit>=0 and r.pump[id/3]<0: continue
@@ -718,12 +758,21 @@ func overlay(h) -> Array:
 					var growing: int = r.pump[j]
 					var flower := target(g,n,growing)
 					var local := R.can_return(s,growing)
-					var across := R.can_share(s,growing)
+					var across := R.can_route(s,growing)
+					if R.valve(s)==growing:
+						h.draw_circle(flower,25,h.INK)
+						h.ring(flower,25,h.GOLD)
+						h.label(flower.x-18,flower.y+8,"×",26,h.GOLD,true,36)
+						crossflow(h,p,port(g,n,1-j),R.fraction(s,j)/R.VALVE,true)
 					if local or across:
 						ready = ready or local
 						cross = cross or across
 						var other := port(g,n,1-j)
-						h.ring(flower,26,AQUA if local else h.GOLD)
+						if across and not local and held<0 and R.fraction(s,j)<R.VALVE:
+							var color_hint: Color = h.GOLD if j==donor_bank else h.EDGE
+							h.panel(flower.x-38,flower.y-22,76,44,h.INK,color_hint,12)
+							h.label(flower.x-38,flower.y+6,R.FLOWER[R.kind(n,growing)],17,color_hint if j==donor_bank else h.WHITE,true,76)
+						else: h.ring(flower,26,AQUA if local else h.GOLD)
 						var under: bool = flower.distance_to(h.mouse)<33
 						if held==20+growing or (held<0 and under):
 							if local: h.ring(p,33,AQUA)
@@ -951,6 +1000,8 @@ func overlay(h) -> Array:
 		h.label(812,517,"Crossflow   %.1f → %.1f / %.1f N·m"%[v.x,after.x,after.y],17,h.GOLD)
 		footer = "Steady   %.1f → %.1f rpm   •   No runoff saved"%[v.z*R.gain(s,kit),after.z*R.gain(s,kit)]
 		tip = "Send to the %s pump for −38%%   •   This flower gives up its return"%("upper" if dest else "lower")
+		if R.fraction(s,sharing)<R.VALVE:
+			tip = "Release on the %s pump   •   Open at 30%% instead of saving water"%("upper" if dest else "lower")
 	elif returning>=0:
 		var after := R.forecast(s,-R.demand(s,returning)*R.RETURN_RELIEF)
 		h.label(812,517,"Return   %.1f → %.1f / %.1f N·m"%[v.x,after.x,after.y],17,h.MINT)
@@ -987,8 +1038,8 @@ func overlay(h) -> Array:
 			if free_pair(s):
 				tip = "Drag between two empty beds to queue a pair"
 		if cross and held<0 and sharing<0 and returning<0 and -1 not in r.pump:
-			var donor := 0 if R.kind(n,r.pump[0])<=R.kind(n,r.pump[1]) else 1
-			if R.can_share(s,r.pump[donor]):
+			var donor := donor_bank
+			if donor>=0:
 				tip = "Drag %s %s to the %s pump for −38%% load"%["upper" if donor else "lower",R.FLOWER[R.kind(n,r.pump[donor])],"lower" if donor else "upper"]
 		if joining:
 			var a := target(g,n,origin)
@@ -1127,6 +1178,40 @@ func overlay(h) -> Array:
 			var side := "lower" if bank==0 else "upper"
 			tip = "Blue drop to a %s bed   •   −38%% load for 12M"%side
 			footer = "Prime both banks to automate drops" if not r.get("primed",0) else "Prime this bank to automate drops"
+	if R.active(s) and held<0 and sharing<0 and returning<0 and v.z>0.:
+		var donor := R.valve(s)
+		if donor>=0:
+			var growth := R.fraction(s,donor/3)*100.
+			tip = "Tap × to cancel   •   Braking closes the valve"
+			footer = "Valve   %d / 30%%   •   %s pump −38%%"%[growth,"upper" if donor<3 else "lower"]
+		elif not queued and pick<0 and single<0 and not ready and forecast_id<0:
+			if donor_bank>=0 and R.fraction(s,donor_bank)<R.VALVE:
+				footer = "Opens at 30%   •   Uses the flower’s water"
+			elif not cross and -1 not in r.pump and r.park<0 and lesson.x<0:
+				if (r.get("sent",0) | r.get("returns",0))!=3:
+					footer = "At 50%   •   Return water to the same pump"
+		elif ready and not cross and not queued and single<0 and pick<0 and -1 not in r.pump and r.park<0 and lesson.x<0:
+			var bank := R.return_bank(s)
+			if bank>=0:
+				var bed: int = r.pump[bank]
+				tip = "Drag %s %s back to its pump   •   −32%% load"%["upper" if bank else "lower",R.FLOWER[R.kind(n,bed)]]
+				footer = "Return spends the flower’s water"
+				if R.reserve_for(s,bank)<0: footer = "No other bed needs this drop"
+				elif gold & (1<<bed): footer = "Gold bloom still supplies one drop"
+			else:
+				tip = "Keep the runoff for the next pair or return it now"
+				footer = "Saving water cuts the next load by 38%"
+	if final_pair and pair>=0 and sharing<0 and returning<0 and R.queue_open(s) and fastest==kit and not R.pairing(s,pick,pair):
+		tip = "Link the pinned beds to queue both   •   24M at the stop"
+		footer = "Fitted gears are fastest with runoff"
+	if final_pair and pair<0 and sharing<0 and returning<0:
+		var wet := comparison(s,plan.x,kit,plan.y).w
+		var dry := comparison(s,plan.x,kit,plan.y,saving).w
+		if not is_finite(wet): footer = "Refit before starting the last pair"
+		elif not is_finite(dry): footer = "Saving water prevents a stall"
+		elif dry-wet>=.1: footer = "Keep runoff   •   Save ~%.1fs with this set"%(dry-wet)
+		else: footer = "Check the last pair before using runoff"
+		tip = "Tap both teal beds to plan the last pair" if pick<0 else "Tap the other teal bed to compare gear sets"
 	if n<R.SIZE: h.label(812,547,footer,16,h.FAINT)
 	if stage==n and n<R.SIZE and held<0 and sharing<0 and returning<0 and notice and Time.get_ticks_msec()<until and not (queued and R.blocked(s)): tip = notice
 	if R.active(s) and v.z<=0. and not ready:

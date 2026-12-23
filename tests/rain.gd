@@ -69,6 +69,7 @@ func continuity(s):
 		assert(s.save_game()==OK)
 		b = s.get_script().new()
 		b.restore(0.)
+		assert(R.valve(s)==R.valve(b))
 		assert(s.fleet.rain.get("primed",0)==b.fleet.rain.get("primed",0))
 		assert(s.fleet.rain.get("returns",0)==b.fleet.rain.get("returns",0))
 		assert(s.fleet.rain.get("sent",0)==b.fleet.rain.get("sent",0))
@@ -458,6 +459,70 @@ func queue_one(t,n: int,id: int):
 	if (n==5 and id==1) or (n==10 and id==3): continuity(s)
 	assert(s.brass==cash and before==[R.lift(s,0),R.lift(s,1)])
 
+func arm_valve(t,n: int,probe: bool):
+	var g = t.game
+	var b = t.map.rain
+	var s = g.state
+	var r: Dictionary = s.fleet.rain
+	var j := R.donor_bank(s)
+	assert(j>=0 and R.demand(s,j)<=R.demand(s,1-j))
+	var id: int = r.pump[j]
+	var a: Vector2 = b.target(g,n,id)
+	var z: Vector2 = b.port(g,n,1-j)
+	var water: Array = r.water.duplicate()
+	var load := R.load_at(s)
+	var phase := [R.lift(s,0),R.lift(s,1)]
+	var after := load-R.SHARE_RELIEF*R.demand(s,1-j)
+	assert(R.can_route(s,id) and not R.can_share(s,id))
+	if probe:
+		await t.capture("before-valve")
+		t.click(a,true,false)
+		t.move_to(z)
+		await t.capture("setting-valve")
+		t.click(z,false,false)
+		assert(R.valve(s)==id and not R.cancel_valve(s,r.pump[1-j]))
+		t.pull(a,a)
+		assert(R.valve(s)<0 and load==R.load_at(s) and r.water==water)
+		t.pull(a,z)
+		t.pull(z,z)
+		assert(r.park==1-j and R.valve(s)<0 and not R.sent(s,j) and r.water==water)
+		t.pull(z,z)
+	t.pull(a,z)
+	assert(R.valve(s)==id and not R.route(s,id) and not R.route(s,r.pump[1-j]))
+	assert(is_equal_approx(R.load_at(s),load) and phase==[R.lift(s,0),R.lift(s,1)])
+	if R.automatic(s) and not water[j]:
+		var bonus := bool(R.gold_mask(s,n) & (1<<id))
+		assert(R.next_water(s,r.pump[1-j])==bonus)
+		var released = s.simulation_copy()
+		assert(R.cancel_valve(released,id) and R.next_water(released,r.pump[1-j]))
+	if probe:
+		continuity(s)
+		# A braked donor can no longer catch a nearly finished partner.
+		var late = s.simulation_copy()
+		assert(R.brake(late,j))
+		for tick in 600:
+			if R.fraction(late,1-j)>.9: break
+			late.advance(.25)
+		assert(R.brake(late,j) and not R.route(late,id))
+		var copy = s.simulation_copy()
+		var h: Dictionary = copy.fleet.hive
+		var at := R.turns(n,id)*TAU*R.VALVE
+		assert(is_equal_approx((h.stop-h.start)*R.gain(copy,r.kits.back())+phase[j],at))
+		assert(copy.Honey.shift(copy,(copy.Honey.gear(copy)+1)%3))
+		assert(R.valve(copy)==id and is_equal_approx((h.stop-h.start)*R.gain(copy,r.kits.back())+R.lift(copy,j),at))
+		copy.couplings[4] = 0
+		copy.advance_offline(180.)
+		assert(R.valve(copy)==id and not R.sent(copy,j))
+		t.wait_for_drive(0.)
+		await t.capture("valve")
+	for step in 180:
+		if R.valve(s)<0: break
+		assert(R.fraction(s,j)<R.VALVE and is_equal_approx(R.load_at(s),load))
+		move(t,.25)
+	assert(R.sent(s,j) and R.assisted(s,1-j) and R.valve(s)<0)
+	assert(R.fraction(s,j)>=R.VALVE and is_equal_approx(R.load_at(s),after) and r.water==water)
+	if probe: await t.capture("flowing")
+
 func partners(t,start: float):
 	var g = t.game
 	var b = t.map.rain
@@ -465,6 +530,11 @@ func partners(t,start: float):
 	var r: Dictionary = s.fleet.rain
 	var errors := []
 	var first_errors := []
+	var valves := "--valves" in OS.get_cmdline_user_args()
+	var armed := 0
+	var assisted := "--return-valves" in OS.get_cmdline_user_args()
+	var returned := 0
+	var ahead := 0
 	var picked := [0,0,0]
 	var poor = s.simulation_copy()
 	poor.brass = R.PRICE[0]+2*R.SEED-1
@@ -482,8 +552,9 @@ func partners(t,start: float):
 			for kind in 3:
 				var id := flower(n,from_bank,(kind+n+i)%3)
 				if not b.vacant(s,id): continue
-				pin(t,n,id)
-				t.wait_for_drive(t.decision)
+				if id not in b.pins:
+					pin(t,n,id)
+					t.wait_for_drive(t.decision)
 				var choice: Vector2i = b.partner(s,id)
 				if choice.y<0: continue
 				choice_pair = choice
@@ -492,8 +563,9 @@ func partners(t,start: float):
 			assert(first>=0,str([n,i,r.beds[n]]))
 			assert(first in b.pins)
 			if not i and n in [0,2,10,13]: await t.capture("partner%d"%n)
-			pin(t,n,choice_pair.x)
-			t.wait_for_drive(t.decision)
+			if choice_pair.x not in b.pins:
+				pin(t,n,choice_pair.x)
+				t.wait_for_drive(t.decision)
 			var kit := choice_pair.y
 			assert(b.partner(s,choice_pair.x,first).y==kit)
 			if not i and n in [0,2,10,13]: await t.capture("both%d"%n)
@@ -506,17 +578,66 @@ func partners(t,start: float):
 			var cash: float = s.brass
 			t.pull(b.target(g,n,first),b.target(g,n,choice_pair.x))
 			assert(R.active(s) and s.brass==cash-2*R.SEED and r.pump.has(first) and r.pump.has(choice_pair.x))
-			var elapsed := 0.
+			var began: float = t.elapsed
+			if valves and n>=5:
+				move(t,t.decision)
+				await arm_valve(t,n,not armed)
+				armed += 1
+			var elapsed: float = t.elapsed-began
 			for step in 700:
 				if not R.active(s): break
+				if valves and assisted and -1 not in r.pump:
+					var bank := R.return_bank(s)
+					if bank>=0:
+						var bed: int = r.pump[bank]
+						if returned==0: await t.capture("return-water")
+						t.pull(b.target(g,n,bed),b.port(g,n,bank))
+						assert(R.returning(s,bank))
+						returned += 1
+					elif i==1 and n>=10 and b.pins==[-1,-1] and (R.can_return(s,r.pump[0]) or R.can_return(s,r.pump[1])):
+						var plan: Vector2i = b.last_pair(s)
+						assert(plan.x>=0 and plan.y>=0)
+						if n==20: await t.capture("save-water")
+						pin(t,n,plan.x)
+						move(t,t.decision)
+						pin(t,n,plan.y)
+						move(t,t.decision)
+						if n==20:
+							await t.capture("last-pair")
+							var copy = s.simulation_copy()
+							var price: float = copy.brass
+							assert(R.connect_beds(copy,plan.x,plan.y) and copy.brass==price)
+							continuity(copy)
+							# Isolate the payment from brass earned while turning.
+							var stop = copy.simulation_copy()
+							R.collect(stop)
+							for j in 2: stop.fleet.rain.angles[j] = TAU*R.turns(n,r.pump[j])
+							R.finish(stop)
+							assert(stop.brass==price-2*R.SEED and stop.fleet.rain.pump==[plan.x,plan.y])
+							for tick in 200:
+								if not copy.fleet.rain.has("pair"): break
+								copy.advance(.5)
+							assert(copy.fleet.rain.pump==[plan.x,plan.y] and true in copy.fleet.rain.reuse)
+						ahead += 1
 				var dt := 1. if R.fraction(s,0)<.8 and R.fraction(s,1)<.8 and -1 not in r.pump else .25
 				move(t,dt)
 				elapsed += dt
 			assert(not R.active(s),str([n,i,kit,q]))
+			if valves:
+				assert(R.valve(s)<0 and not r.get("assist",0) and not r.get("sent",0))
+				continue
 			assert(elapsed<55.,str([n,i,first,choice_pair,elapsed,q]))
 			errors.append(absf(elapsed-q.w))
 			first_errors.append(absf(elapsed-minf(R.turns(n,first),R.turns(n,choice_pair.x))*60./q.z))
 		assert(n+1==r.done)
+	if valves:
+		if assisted:
+			print("Planned last pairs | ",ahead)
+			assert(returned>=40 and ahead>=15)
+		print("Armed valves | ",armed," | returns ",returned," | gold ",r.get("gilded",{}).size())
+		assert(armed==75 and r.gilded.size()==20)
+		print("PASS: Rainworks partners with valves | %.2f seconds"%[t.elapsed-start])
+		return
 	errors.sort()
 	first_errors.sort()
 	print("Pair errors | first p95 %.2f s | both p95 %.2f s | max %.2f s"%[first_errors[85],errors[85],errors.back()])

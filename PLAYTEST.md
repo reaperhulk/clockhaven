@@ -58,6 +58,12 @@ Let the first tapestry finish with two different inlays. Without starting the ne
 - With ten stars seated, can you tell which terrace will benefit from opening the inlet? After fitting your first Rainworks kit, try using both drops. What made you choose those beds?
 - Connect two empty beds after your first two watered lifts. Did the blue rings tell you what happened to the saved water? Brake one pump and watch how the other responds.
 
+## Setting a crossover valve
+
+- Start two beds on terrace two. Before either reaches 30%, find a way to help the heavier pump. What tells you when its load will change?
+- Try canceling the transfer. Set it again and change gears on the upstream transmission. Did the water arrive when you expected?
+- At halfway, decide whether to return the other flower’s water or keep it. What affected that choice?
+
 ## Planning two Rainworks lifts
 
 - Pin a flax bed. Can you find the suggested partner and tell why the game chose it? Try another flower and compare the result.

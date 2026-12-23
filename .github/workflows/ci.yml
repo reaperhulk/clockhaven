@@ -241,6 +241,11 @@ jobs:
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/rain-partner-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/rain-partners" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Rainworks partners" godot --audio-driver Dummy --script tests/focused_route.gd -- rain --partners
 
+      - name: Test crossover timing, brakes and saved water on both banks
+        if: matrix.suite == 'workshops'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/rain-valve-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/rain-valves" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Rainworks partners with valves" godot --audio-driver Dummy --script tests/focused_route.gd -- rain --partners --valves --return-valves
+
       - name: Recover unfinished Starloom cards across cloth and bay changes
         if: matrix.suite == 'mechanics'
         run: |

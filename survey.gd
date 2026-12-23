@@ -396,13 +396,17 @@ func goal(s,site: int,route: int) -> Array:
 		if s.Rain.blocked(s): return ["Tap a queued bed to clear the pair","Too much load for the fitted gears"]
 		if rain.has("single"): return ["Tap the queued bed to cancel","12M when both pumps stop"]
 		if rain.has("pair"): return ["Tap a queued bed to cancel the pair","Both start when the pumps are free"]
+		var back: int = s.Rain.return_bank(s)
+		if back>=0 and s.Rain.donor_bank(s)<0:
+			return ["Return the %s flower to its pump"%("upper" if back else "lower"),"Use its water for 32% less load"]
 		var lesson: Vector2i = s.Rain.lesson(s)
 		if lesson.x>=0:
 			return ["Connect both %s beds"%s.Rain.FLOWER[s.Rain.kind(rain.done,lesson.x)],"Queue for 24M to unlock all pairs"]
-		for id in rain.pump:
-			if s.Rain.can_share(s,id) and s.Rain.kind(rain.done,id)<s.Rain.kind(rain.done,rain.pump[1-id/3]):
-				var flower: String = s.Rain.FLOWER[s.Rain.kind(rain.done,id)]
-				return ["Send %s to the %s pump"%[flower,"upper" if id<3 else "lower"],"Cut the heavier lift’s load by 38%"]
+		if s.Rain.valve(s)>=0: return ["Valve opens at 30% growth","Tap × to cancel and keep the water"]
+		var donor: int = s.Rain.donor_bank(s)
+		if donor>=0:
+			var flower: String = s.Rain.FLOWER[s.Rain.kind(rain.done,rain.pump[donor])]
+			return ["Send %s to the %s pump"%[flower,"upper" if donor==0 else "lower"],"Crossflow at 30% reduces load by 38%"]
 		if s.Rain.queue_open(s) and not rain.beds[rain.done]: return ["Drag between opposite empty beds","Queue the next pair while water flows"]
 		return ["Return a flower to its pump at 50%","Cut remaining load by 32% or save runoff"]
 	if site==25:

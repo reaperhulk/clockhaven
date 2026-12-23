@@ -156,12 +156,50 @@ static func assisted(s,j: int) -> bool:
 
 # A single crossover pipe links the two pumps. The donor spends
 # its runoff. The charge stays with the receiving lift until it ends.
-static func can_share(s,id: int) -> bool:
+const VALVE := .30
+
+static func valve(s) -> int:
+	return s.fleet.get("rain",{}).get("valve",-1)
+
+static func can_route(s,id: int) -> bool:
 	if id not in range(6) or not active(s) or count(s)<2 or not queue_open(s): return false
 	var j := id/3
 	if s.fleet.rain.pump[j]!=id or not running(s,j) or not running(s,1-j): return false
 	if sent(s,j) or returning(s,j) or s.fleet.rain.get("assist",0): return false
-	return fraction(s,j)>=.30
+	if valve(s)>=0: return false
+	# Both clutches must still be engaged when the cam opens. Separate
+	# starts can leave the other bed only a fraction of a turn from done.
+	var other: int = s.fleet.rain.pump[1-j]
+	var needed := TAU*turns(count(s),id)*VALVE-lift(s,j)
+	return needed<TAU*turns(count(s),other)-lift(s,1-j)-.0000001
+
+# Prefer helping the more heavily loaded pump. Compare actual demands
+# so previous deliveries count, including a tank primed on only one side.
+static func donor_bank(s) -> int:
+	if not active(s): return -1
+	var r: Dictionary = s.fleet.rain
+	var bank := -1
+	for j in 2:
+		if can_route(s,r.pump[j]) and (bank<0 or demand(s,j)<demand(s,bank)): bank = j
+	return bank
+
+static func can_share(s,id: int) -> bool:
+	return can_route(s,id) and fraction(s,id/3)>=VALVE
+
+static func route(s,id: int) -> bool:
+	if not can_route(s,id): return false
+	if fraction(s,id/3)>=VALVE: return share(s,id)
+	collect(s)
+	s.fleet.rain.valve = id
+	plan(s)
+	return true
+
+static func cancel_valve(s,id: int) -> bool:
+	if id<0 or valve(s)!=id: return false
+	collect(s)
+	s.fleet.rain.erase("valve")
+	plan(s)
+	return true
 
 static func share(s,id: int) -> bool:
 	if not can_share(s,id): return false
@@ -196,6 +234,19 @@ static func reserve_for(s,j: int) -> int:
 		best = maxi(best,kind(r.done,id))
 	return best if remaining>r.water[j] else -1
 
+# Prefer returning spare water. A gold flower supplies a separate drop
+# even if its normal runoff goes back into the pump.
+static func return_bank(s) -> int:
+	if not active(s): return -1
+	var r: Dictionary = s.fleet.rain
+	var best := -1
+	for j in 2:
+		var id: int = r.pump[j]
+		if not can_return(s,id): continue
+		if automatic(s) and reserve_for(s,j)>=0 and not (gold_mask(s,r.done) & (1<<id)): continue
+		if best<0 or demand(s,j)>demand(s,best): best = j
+	return best
+
 static func return_flow(s,id: int) -> bool:
 	if not can_return(s,id): return false
 	var r: Dictionary = s.fleet.rain
@@ -216,6 +267,10 @@ static func plan(s):
 		var ratio := gain(s,r.kits.back())
 		torque += demand(s,j)
 		distance = minf(distance,(TAU*turns(r.done,id)-r.angles[j])/ratio)
+	var donor := valve(s)
+	if donor>=0:
+		var gap: float = TAU*turns(r.done,donor)*VALVE-r.angles[donor/3]
+		distance = minf(distance,gap/gain(s,r.kits.back()))
 	r.load = torque
 	h.stop = h.start+distance if torque else h.start
 	s.Honey.tune(s)
@@ -246,7 +301,7 @@ static func next_water(s,id: int,spend := -1) -> bool:
 	if r.water[other]>0: return true
 	if r.pump[other]<0: return false
 	if gold_mask(s,r.done) & (1<<r.pump[other]): return true
-	return other!=spend and not sent(s,other) and not returning(s,other)
+	return other!=spend and valve(s)!=r.pump[other] and not sent(s,other) and not returning(s,other)
 
 # Launch torque, capacity and pump rpm, followed by seconds until both
 # clutches are free. A slower flower keeps the water it started with.
@@ -435,6 +490,8 @@ static func brake(s,j: int) -> bool:
 	var r: Dictionary = s.fleet.rain
 	if r.pump[0]<0 or r.pump[1]<0: return false
 	collect(s)
+	# A brake breaks the common travel the reservation depends on.
+	r.erase("valve")
 	r.park = -1 if r.park==j else j
 	plan(s)
 	return true
@@ -452,6 +509,11 @@ static func divert(s,j: int) -> bool:
 static func finish(s):
 	collect(s)
 	var r: Dictionary = s.fleet.rain
+	var donor := valve(s)
+	if donor>=0 and r.angles[donor/3]>=TAU*turns(r.done,donor)*VALVE-.0000001:
+		r.erase("valve")
+		r.sent = r.get("sent",0) | (1<<(donor/3))
+		r.assist = 1<<(1-donor/3)
 	for j in 2:
 		if not running(s,j): continue
 		var id: int = r.pump[j]

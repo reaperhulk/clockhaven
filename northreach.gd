@@ -1595,8 +1595,13 @@ func tick(game, delta: float):
 		var n: int = game.state.Rain.count(game.state)
 		if rain.focus!=mini(29,n): view_rain(game,rain.wide)
 		if rain.heard>=0 and n>rain.heard: game.play_sound(game.BELL,-9.)
+		if rain.pending_sound>=0 and rain.heard==n and game.state.Rain.sent(game.state,rain.pending_sound/3):
+			game.play_sound(rain.SPILL,-8.)
+		rain.pending_sound = game.state.Rain.valve(game.state)
 		rain.heard = n
-	else: rain.heard = -1
+	else:
+		rain.heard = -1
+		rain.pending_sound = -1
 	if dial.inside:
 		if dial.focus!=game.state.Dial.bay(game.state): view_dial(game,dial.wide)
 		var n: int = game.state.Dial.count(game.state)
