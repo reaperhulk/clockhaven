@@ -127,7 +127,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [mechanics, audio, input, map, northreach, campaign, hands-on, exploration, fieldwork, workshops, motion, chapters, progression, saves]
+        suite: [mechanics, audio, input, map, northreach, campaign, hands-on, exploration, regions, fieldwork, workshops, motion, chapters, progression, saves]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -629,7 +629,7 @@ jobs:
           XDG_DATA_HOME="$RUNNER_TEMP/fleet-book-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/fleet-book" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: silk fleet" godot --audio-driver Dummy --script tests/focused_route.gd -- fleet --explore --fleet-book --check-arrivals
 
       - name: Explore North Locks, winch, gates and organ
-        if: matrix.suite == 'exploration'
+        if: matrix.suite == 'regions'
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/lock-cams-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/lock-cams" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: North Locks" godot --audio-driver Dummy --script tests/focused_route.gd -- locks --explore --lock-cams
           XDG_DATA_HOME="$RUNNER_TEMP/lock-chain-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/lock-chain" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: North Locks" godot --audio-driver Dummy --script tests/focused_route.gd -- locks --explore --lock-chain
