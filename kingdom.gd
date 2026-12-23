@@ -1006,14 +1006,34 @@ func local_ratio(id: int) -> float:
 	if id<Train.SITES: return -trains[0][0].speeds[Train.ARBOR+id]
 	return gearing(couplings[id-4]) if id >= 4 else 1.0
 
+# One transferable roller race for the three outer district hoists.
+# It changes the velocity-dependent loss, never the suspended weight.
+const RACE_PRICE := PROJECT_COSTS[2][0]
+const RACE_DRAG := .5
+var bearing_site := 0
+
+func race_socket(region: int) -> bool:
+	return region in [3,4,5] and region_open(region) and not complete(region)
+
+func fit_race(region: int) -> bool:
+	if region==bearing_site or not race_socket(region): return false
+	if not bearing_site:
+		if brass<RACE_PRICE: return false
+		brass -= RACE_PRICE
+	bearing_site = region
+	return true
+
+func lift_damping(id: int,resistance: float) -> float:
+	return damping(resistance)*(RACE_DRAG if bearing_site and id==bearing_site+3 else 1.)
+
 func hoist_speed(region: int, slot: int) -> float:
 	var id := region+3
 	var g := gearing(slot)
 	var load_factor: float = jobs[id].drag if jobs.has(id) else LIFTS[region-1][projects[region-1]][1+2*phase_index(id)]
-	var load := drag()+damping(load_factor)*g*g
+	var load := drag()+lift_damping(id,load_factor)*g*g
 	var weight := gravity()+holding(load_factor)*g
 	if jobs.has(id):
-		load -= damping(jobs[id].drag)*local_ratio(id)**2
+		load -= lift_damping(id,jobs[id].drag)*local_ratio(id)**2
 		weight -= holding(jobs[id].drag)*local_ratio(id)
 	var r := ratio(drive)
 	return g*r*maxf(0,motor_torque()-weight*r)/(stall_torque()/FREE_SPEED+load*r*r)
@@ -1551,7 +1571,7 @@ func drag() -> float:
 	if north[0]==3: extra += North.line_drag(self)*gearing(couplings[4])**2
 	if north_left>0: extra += North.lift_drag(self)*gearing(couplings[4])**2
 	for id in jobs:
-		var resistance := damping(jobs[id].drag)
+		var resistance := lift_damping(id,jobs[id].drag)
 		extra += resistance*local_ratio(id)**2
 	# The first gear pair establishes the two roof shafts. Extra pairs
 	# reuse the same bearings and only add the drag of the gears.
@@ -1705,7 +1725,7 @@ func lift_torque(id: int, powered := true) -> float:
 	var resistance: float = jobs[id].drag
 	var load := jack_torque() if id==2 and levels[2]>0 else holding(resistance)
 	if not powered: return load
-	return load+damping(resistance)*speed*ratio(drive)*local_ratio(id)
+	return load+lift_damping(id,resistance)*speed*ratio(drive)*local_ratio(id)
 
 func lift_rpm(id: int) -> float:
 	return speed*ratio(drive)*local_ratio(id)*60/TAU
@@ -2956,6 +2976,7 @@ func next_guide(choice: int) -> int:
 
 func rewind(choice := -1) -> void:
 	if levels[3]:
+		bearing_site = 0
 		twin_press = false
 		guide = next_guide(choice)
 		learned_charts = chart_choices()
@@ -3015,7 +3036,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["twin_press","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["bearing_site","twin_press","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3050,6 +3071,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	return restore_config(cfg,now)
 
 func restore_config(cfg: ConfigFile,now: float) -> float:
+	bearing_site = 0
 	twin_press = false
 	test_clutch(0)
 	finished_stamps.clear()

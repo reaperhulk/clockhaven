@@ -768,3 +768,9 @@ On chord five, try tuning Reed and Flute together. Can you tell what to do when 
 2. With Gearmill 2 and 39 brass, choose whether to save 38 for Brassworks or drag the Gearmill row right to spend 27 on more torque. During the lift, compare the projected cash left against the next price. What made you switch settings or stay put?
 3. Open the kingdom map before lighting the Sun. Pick a lift to watch. Try Space, the Wind control and Fill spring in the brass panel. Does the effect on that lift make sense without leaving the map?
 4. At the Bell, compare a workshop investment with opening Tideforge or Cloudspire. Did you have a reason to delay a district? Which decision would you change on a second run?
+
+## Bearing placement after the Great Bell
+
+1. Open the kingdom map with **K**. Before spending 4,900 brass, drag the bearings over each district and check the times. Would you build first or buy the bearings first? Press **Esc** to cancel.
+2. With both lifts running, drag the bearings between Tideforge and Cloudspire. Can you tell which lift will finish sooner and how the other changes before you release?
+3. Once Meridian opens, move the same set there. Can you spot the teal collar under the rim? Try a heavy lift in Overdrive. What would you change if the shaft stops?

@@ -2024,6 +2024,8 @@ func dawn_drop(p: Vector2) -> bool:
 	return dawn_visible() and p.distance_to(dawn_target())<=dawn_radius()
 
 func abort_drag():
+	hud.production.pressed = -1
+	hud.production.rollers.held = false
 	if state.test_slot: state.test_clutch(0)
 	linking_dawn = false
 	north.held = -1

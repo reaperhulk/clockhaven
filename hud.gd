@@ -2591,7 +2591,7 @@ func lift_times(s, region: int) -> Vector2:
 	# stay the same. Invalidate as soon as the next target changes.
 	var target: int = s.next_tool_price(region) if s.order==region else 0
 	if s.brass>=target or s.hand_remaining(region)>1e-7: target = 0
-	var key := [region,show_next,mill_option(s,region),target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
+	var key := [region,show_next,s.twin_press,s.bearing_site,mill_option(s,region),target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
 		s.order,s.workshop_order,s.ordered_slot,s.payment_shift,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
 		s.brass>=s.PROJECT_COSTS[region-1][s.projects[region-1]],s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
@@ -3502,6 +3502,7 @@ func brass_tip(s) -> Array[String]:
 		"Steady brass/s   •   Torque %s   •   Speed %s   •   Shift [X]"%[amount(s.forecast(false)),amount(s.forecast(true))]]
 
 func workshop_notice(s,id: int) -> String:
+	if id==3: return "Great Bell   •   Open the brass balance to fit roller bearings"
 	if id==0 and s.levels[0]==1:
 		return "%s brass per turn   •   Click Output to tune the drive"%amount(s.yield_per_turn())
 	if id==0 and s.levels[0]==2:
@@ -4624,7 +4625,7 @@ func world():
 
 # Compare just the next lift on each side, excluding hand assistance.
 func branch_sequence(s) -> String:
-	var key := [s.projects[2],s.projects[3],s.drive,s.queued_winds,s.rewinds,s.levels.duplicate()]
+	var key := [s.projects[2],s.projects[3],s.drive,s.twin_press,s.bearing_site,s.queued_winds,s.rewinds,s.levels.duplicate()]
 	if branch_age<0.1 and branch_key==key: return branch_tip
 	branch_key = key
 	branch_age = 0
@@ -6418,6 +6419,9 @@ func _draw():
 	pins = {}
 	var s = game.state
 	hits.clear()
+	if production.rollers.held and production.available(game):
+		production.rollers.draw(self)
+		return
 	if game.survey.opened:
 		game.survey.draw(self)
 		return

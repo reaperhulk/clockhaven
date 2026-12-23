@@ -303,7 +303,24 @@ func tick(race_angle: float, state, shafts: Array, turns: Array):
 		var spin_angle: float = shafts[item[3]-1] if item[3] else motion
 		item[0].quaternion = Quaternion(item[1],fmod(spin_angle*item[2],TAU))
 
+# The collar covers the outside of the fixed race, below the rotating
+# shoulder. Only the installed district needs a casting.
+var roller_collar: MeshInstance3D
+var collar_site := 0
+
+func sync_collar(region: int):
+	if is_instance_valid(roller_collar): roller_collar.free()
+	collar_site = region
+	if not region: return
+	var radius: float = city.RADII[region+3]+.035
+	var band := Metal.new(true)
+	band.ring(radius,radius+.042,.205,.064,Color(AZURE),72)
+	for j in 36:
+		band.bar(j*TAU/36,radius+.042,radius+.063,.062,.205,.064,Color(GOLD))
+	roller_collar = band.attach(docks[region],city.metal)
+
 func sample_builds(state):
+	if collar_site!=state.bearing_site: sync_collar(state.bearing_site)
 	# This spindle stays keyed to the buried socket through both
 	# strokes. Lower it completely before the pier spreads over the lid.
 	var work: float = state.progress(5) if state.projects[1]==1 and state.assembling(5) else 0.0
@@ -538,6 +555,7 @@ func refresh(state, animate: bool):
 		sky_lanes.free()
 		unfolding = false
 		fleet.clear()
+		collar_site = 0
 		docks.clear()
 		lines.clear()
 		pinions.clear()

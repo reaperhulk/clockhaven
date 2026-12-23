@@ -5,7 +5,7 @@ const State = preload("res://kingdom.gd")
 const DIRECT = [0,0,1,0,1,4,4,4,2,2,2,5,5,5,3,6,6,6,6,7,7,7,7,8,8,8,8]
 const TRADE = [0,0,1,0,1,0,1,0,1,1,4,4,4,2,2,2,2,2,5,5,5,3,7,7,7,7,6,6,6,6,8,8,8,8]
 
-static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), savings := false) -> int:
+static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), savings := false, bearings := false) -> int:
 	var elapsed := 0
 	var next_wind := 0
 	for step in route.size():
@@ -26,6 +26,8 @@ static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), 
 						var plan = s.simulation_copy()
 						if next==task: plan.levels[next] += 1
 						budget = plan.cost(next)
+			if paid and bearings and task>=6 and s.bearing_site!=task-3 and (s.bearing_site or s.brass>=s.RACE_PRICE):
+				assert(s.fit_race(task-3))
 			if savings and s.levels[0]: s.twin_press = not paid or s.brass<budget
 			s.advance(1.0)
 			elapsed += 1
@@ -604,10 +606,14 @@ func _initialize():
 	var mixed_trade := campaign(TRADE,5,false,State.new(),true)
 	print("Twin until next order funded | direct ",mixed," | trade ",mixed_trade)
 	assert(mixed<direct and mixed_trade<trade and mixed>=720)
+	var equipped := campaign(DIRECT,5,false,State.new(),false,true)
+	var combined := campaign(DIRECT,5,false,State.new(),true,true)
+	print("Bearings after payment | direct ",equipped," | switching ",combined)
+	assert(equipped<direct and combined<mixed)
 	var idle := campaign(DIRECT,1800,false)
 	var active := campaign(DIRECT,3,true)
 	print("Campaign seconds | direct ",direct," | trade ",trade," | hands-off ",idle," | assisted ",active)
 	assert(direct in range(810,991) and trade in range(720,1000))
 	assert(active < direct and idle > direct and idle < 1100)
-	print("PASS: shaft load, concurrent construction, offline integration and six fresh campaigns")
+	print("PASS: shaft load, concurrent construction, offline integration and eight fresh campaigns")
 	quit()

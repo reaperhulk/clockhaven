@@ -6,6 +6,7 @@ const KEY_CITY := Rect2(682,30,172,39)
 const KEY_MAP := Rect2(384,28,58,51)
 const CARD := Rect2(32,105,510,318)
 const FILL := Rect2(367,359,154,46)
+var rollers = preload("res://rollers.gd").new()
 var opened := false
 var pressed := -1
 var start := Vector2.ZERO
@@ -54,7 +55,7 @@ func completion(s,id: int,twin: bool,fast: bool,record := false) -> float:
 func forecasts(g,id: int):
 	if id==-1: return
 	var s = g.state
-	var key := [id,s.north_site,s.twin_press,s.drive,s.couplings.duplicate(),s.queued_winds,s.jobs.size(),s.planned_job()]
+	var key := [id,s.bearing_site,s.north_site,s.twin_press,s.drive,s.couplings.duplicate(),s.queued_winds,s.jobs.size(),s.planned_job()]
 	if stamp==key and Time.get_ticks_msec()<refresh: return
 	stamp = key
 	refresh = Time.get_ticks_msec()+400
@@ -87,6 +88,9 @@ func reserve_target(s) -> Array:
 	return []
 
 func extent(s) -> int:
+	return body_height(s)+(68 if rollers.unlocked(s) else 0)
+
+func body_height(s) -> int:
 	if s.jobs or s.planned_job()>=0 or s.north_site>=0: return 360
 	var options := upgrades(s)
 	return 318 if options.is_empty() else 380+50*options.size()
@@ -99,12 +103,14 @@ func cell(i: int) -> Rect2:
 
 func hit(g,p: Vector2) -> int:
 	var map: bool = g.north.browsing
+	if not opened and rollers.visible_on_map(g) and rollers.TRAY.has_point(p): return 8
 	if (MAP if map else CITY).has_point(p): return 0
 	if (KEY_MAP if map else KEY_CITY).has_point(p): return 1
 	if opened and Rect2(CARD.position,Vector2(510,extent(g.state))).has_point(p):
 		var options := upgrades(g.state)
 		for j in options.size():
 			if row(j).has_point(p): return 10+options[j]
+		if rollers.unlocked(g.state) and rollers.box(extent(g.state)).has_point(p): return 8
 		if FILL.has_point(p): return 2
 		for i in 4:
 			if cell(i).has_point(p): return 3+i
@@ -115,7 +121,11 @@ func input(g,event) -> bool:
 	if not available(g):
 		opened = false
 		pressed = -1
+		rollers.held = false
 		return false
+	if rollers.input(g,event):
+		stamp.clear()
+		return true
 	if event is InputEventKey and event.pressed and not event.echo and opened:
 		if event.keycode==KEY_ESCAPE:
 			opened = false
@@ -124,6 +134,10 @@ func input(g,event) -> bool:
 	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return false
 	var id := hit(g,event.position)
 	if event.pressed:
+		if id==8:
+			rollers.begin(g,event.position)
+			pressed = -1 if rollers.held else id
+			return true
 		pressed = id
 		if id>=10: offer = Vector2i(id-10,g.state.levels[id-10])
 		start = event.position
@@ -186,11 +200,14 @@ func draw(h):
 		opened = false
 		return
 	if hit(h.game,h.mouse)>=0: Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
-	if not opened: return
+	if not opened:
+		if rollers.visible_on_map(h.game): rollers.tray(h)
+		return
 	var s = h.game.state
 	var id := active_id(h.game)
 	forecasts(h.game,id)
 	h.panel(32,105,510,extent(s),h.INK,h.GOLD,16)
+	if rollers.unlocked(s): rollers.row(h,rollers.box(extent(s)))
 	h.label(52,141,"Brass production",24,h.WHITE,true)
 	h.label(295,140,"%.1f rpm   •   %s/turn"%[s.speed*s.ratio(s.drive)*60/TAU,h.amount(s.yield_per_turn())],16,h.MINT,false,226)
 	h.label(52,168,"Twin stamps 75% more per turn and slows the shaft.",16,h.WHITE)

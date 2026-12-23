@@ -1827,3 +1827,11 @@ In the one-second simulation in `tests/campaign.gd`, a player who knows the foll
 | Trade | 15m23s | 13m55s |
 
 These timings omit search and decision time. The ordering reverses under the two policies. Extra investment helps the Single route, while a player who actively manages the press reaches the Sun sooner on the direct route. By Tideforge the fourth Gearmill costs less than one second of income in some setups. Its construction time is the larger commitment.
+
+## One bearing set for the outer districts
+
+The Great Bell opens a new use for 4,900 brass, the price of the Floodgates. Drag the roller bearings from the kingdom map or brass panel to Tideforge or Cloudspire. The same set can move between both districts for free and transfer to Meridian once both are complete. A new era resets it.
+
+The fitted drum loses half as much torque to friction at the same speed. Gravity, remaining travel and shaft angles stay unchanged. A stationary overloaded lift still needs a lower ratio or more motor torque. Both lifts share a shaft, so transferring the bearings may affect both completion times. The drag shows before and after times for each running lift. An idle lift assumes Reduction and includes time to raise the purchase price. Esc cancels before payment.
+
+The one-second direct route in `tests/campaign.gd` pays for each lift first and fits bearings when affordable. With Single, it takes 946 seconds versus 969 without bearings. With active press changes, it takes 758 seconds versus 791. In the separate production replay, starting with exactly the Floodgates price and buying bearings first delays completion by about 15 seconds. A funded Floodgates lift with surplus brass finishes about 3.6 seconds sooner. The estimates depend on the current load and gearing.
