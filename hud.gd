@@ -38,6 +38,7 @@ var preview_key := []
 var preview_rows: Array[Vector2] = []
 var bridge_times := {}
 var choice_cues := {}
+var bench_boxes: Array[Rect2] = []
 var choice_origin := Vector2.INF
 var choice_stage := -1
 var route_times: Array[Vector2] = []
@@ -802,7 +803,7 @@ func bench_cues(s) -> Array:
 	if s.levels[0]>1 or s.rewinds or s.suns or game.region or game.inspecting or game.ledger: return cues
 	if game.winding or game.dragging or game.placing or game.seating>=0 or game.panning or game.island.taps_pending(): return cues
 	var planned: bool = s.levels[0]==1 and s.workshop_order==0 and s.can_seat(0)
-	if game.view_sine<.43 or game.zoom>19. or not s.jobs.is_empty(): return cues
+	if not s.jobs.is_empty(): return cues
 	if s.planned_job()>=0 and not planned: return cues
 	var handle = game.island.handle
 	var hub: Vector2 = game.screen_point(handle.global_position+Vector3.UP*game.island.GRIP.y)
@@ -813,7 +814,8 @@ func bench_cues(s) -> Array:
 	var targets := [source,dest]
 	if winding: targets = [knob]
 	elif planned: targets = [game.screen_point(game.socket_face(0))]
-	elif first_fit_path().is_empty() or absf(source.x-dest.x)<80.: return cues
+	elif first_fit_path().is_empty(): return cues
+	if winding and (game.view_sine<.43 or game.zoom>19.): return cues
 	reserve_controls()
 	var safe := Rect2(20,119,1240,568)
 	var wheel: float = game.island.GRIP.x*800/game.zoom
@@ -849,18 +851,57 @@ func bench_cues(s) -> Array:
 		if planned: reach = clearance+24.
 		var end := p+Vector2.RIGHT*direction*reach
 		if winding: end.y += 48. if p.y>=hub.y-12. else -58.
-		var rect := Rect2(end-Vector2(0. if direction>0 else width,height*.5),Vector2(width,height))
-		if not safe.encloses(rect) or not pin_clear(rect.grow(8),controls) or workshop_area.intersects(rect.grow(8)): continue
-		if pins.values().any(func(pin_rect): return pin_rect.intersects(rect.grow(8))): continue
-		var a := p+p.direction_to(end)*clearance
-		if winding and Geometry2D.get_closest_point_to_segment(source,a,end).distance_to(source)<game.pickup_radius(): continue
-		cues.append({"rect":rect,"start":a,"end":end,"text":text,"detail":detail,"tint":GOLD if winding or i else MINT})
+		# Try the familiar side first, then follow the projected axis
+		# outwards. A near-vertical throw needs a label above or below.
+		var size := Vector2(width,height)
+		var boxes := [Rect2(end-Vector2(0. if direction>0 else width,height*.5),size)]
+		if not winding and not planned:
+			var away: Vector2 = targets[1-i].direction_to(p)
+			for axis in [Vector2.RIGHT*direction,Vector2.DOWN*signf(away.y),Vector2.UP*signf(away.y)]:
+				if axis==Vector2.ZERO or axis.dot(away)<-.2: continue
+				var offset: Vector2 = axis*(clearance+36.+absf(axis.dot(size))*.5)
+				var center := p+offset
+				center = center.clamp(safe.position+size*.5,safe.end-size*.5)
+				boxes.append(Rect2(center-size*.5,size))
+		for rect: Rect2 in boxes:
+			if not safe.encloses(rect) or not pin_clear(rect.grow(8),controls) or workshop_area.intersects(rect.grow(8)): continue
+			if pins.values().any(func(pin_rect): return pin_rect.intersects(rect.grow(8))): continue
+			if cues and cues[0].rect.intersects(rect.grow(8)): continue
+			var tip := end if winding else p.clamp(rect.position,rect.end)
+			if p.distance_to(tip)<clearance+18.: continue
+			if not winding and not planned:
+				if p.direction_to(tip).dot(p.direction_to(targets[1-i]))>.2: continue
+				if rect.grow(game.placement_axes(0).x+8).has_point(dest): continue
+				if rect.grow(8).intersects(Rect2(source,dest-source).abs().grow(1)): continue
+			var a := p+p.direction_to(tip)*clearance
+			if winding and Geometry2D.get_closest_point_to_segment(source,a,tip).distance_to(source)<game.pickup_radius(): continue
+			cues.append({"rect":rect,"start":a,"end":tip,"text":text,"detail":detail,"tint":GOLD if winding or i else MINT})
+			break
 	return cues
+
+# A camera move may hide the source, the destination, or the stroke
+# between them. Never interrupt the gesture or move the camera for them.
+func bench_return(s) -> String:
+	if (s.levels[0]>1 and not s.sunwheel_choice()) or s.rewinds or s.suns or game.region or game.inspecting or game.ledger: return ""
+	if game.winding or game.dragging or game.placing or game.seating>=0 or game.panning or game.island.taps_pending(): return ""
+	if not s.jobs.is_empty() or s.planned_job()>=0 or game.tour_time>=0 or (game.flight and game.flight.is_running()): return ""
+	if s.starting() and s.accepts_wind():
+		var hub: Vector2 = game.screen_point(game.island.handle.global_position+Vector3.UP*game.island.GRIP.y)
+		var r: Vector2 = Vector2(1,game.view_sine)*game.island.GRIP.x*800/game.zoom
+		if r.x<30 or r.y<12 or not Rect2(20,125,1240,555).encloses(Rect2(hub-r,2*r)):
+			return "Overview [R] brings the winding wheel back into reach"
+	elif s.sunwheel_choice():
+		if fit_path(0,false).is_empty() or fit_path(1,false).is_empty():
+			return "Overview [R] shows both workshops and the drive gear"
+	elif game.offer_driver() and first_fit_path().is_empty():
+		return "Overview [R] shows the gear and the mill roof" if s.levels[0] else "Overview [R] shows the copper gear and its socket"
+	return ""
 
 func draw_bench_cues(s):
 	if s.levels[0]>1: return
 	for cue in bench_cues(s):
 		var rect: Rect2 = cue.rect
+		bench_boxes.append(rect)
 		var color: Color = cue.tint
 		draw_line(cue.start,cue.end,INK,5.,true)
 		draw_line(cue.start,cue.end,color,2.,true)
@@ -2647,6 +2688,14 @@ func gearbox_bounds() -> Rect2:
 # returning from Starwatch puts the crown price in the usual message slot.
 func notice_area() -> Rect2:
 	var gearbox := gearbox_bounds()
+	var bench: Array[Rect2] = bench_boxes.duplicate()
+	if not game.region and game.state.levels[0]<=2 and game.offer_driver():
+		var source: Vector2 = game.screen_point(game.bench_source())
+		bench.append(Rect2(source,Vector2.ZERO).grow(game.pickup_radius()))
+		for i in (2 if game.state.sunwheel_choice() else 1):
+			var dest: Vector2 = game.screen_point(game.mount_point(i))
+			var extent: Vector2 = game.placement_axes(i)
+			bench.append(Rect2(dest-extent,2*extent))
 	var orbit := 0.0
 	var center := Vector2.ZERO
 	if game.state.complete(5) or game.state.solar_cage(5):
@@ -2660,6 +2709,7 @@ func notice_area() -> Rect2:
 	for pos in [Vector2(435,104),Vector2(435,660),Vector2(23,660),Vector2(847,660),Vector2(23,104),Vector2(847,104)]:
 		var area := Rect2(pos,Vector2(410,40))
 		var margin := area.grow(6)
+		if bench.any(func(box): return margin.intersects(box)): continue
 		if socket_area.has_area() and margin.intersects(socket_area): continue
 		if torque_panel().intersects(margin) or workshop_area.intersects(margin): continue
 		if airship.has_area() and margin.intersects(airship): continue
@@ -3201,6 +3251,23 @@ func choice_cue(s,i: int) -> bool:
 	label(box.position.x,box.position.y+40,detail,15,Color(WHITE,opacity),false,236)
 	return true
 
+# Compare the best ordering for each outcome in the selected drive.
+# A second press can delay Sunwheel yet bring Skyport forward.
+func route_lead(s,skyport: bool) -> String:
+	var rows := onward_times if skyport else route_times
+	if rows.size()!=3-s.levels[1]: return ""
+	var column := 1 if skyport else int(s.drive)
+	var mixed := INF
+	for i in rows.size()-1: mixed = minf(mixed,rows[i][column])
+	var presses: float = rows.back()[column]
+	if not is_finite(mixed) or not is_finite(presses): return ""
+	var place := "Skyport" if skyport else "Sunwheel"
+	var delta := roundi(absf(mixed-presses))
+	if not delta: return place+"   •   Less than a second apart"
+	var path := "Gearmill 3" if s.levels[1] else "Both sites"
+	if presses<mixed: path = "Brassworks 2" if s.levels[1] else "Brassworks twice"
+	return "%s   •   %s ~%d s sooner"%[path,place,delta]
+
 func preview_sunwheel(s):
 	var width := 300 if s.levels[1] else 375
 	var area := Rect2(1257-width,107,width,188 if s.levels[1] else 214)
@@ -3237,7 +3304,7 @@ func preview_sunwheel(s):
 	label(column,top_y+27,"Sunwheel  ·  Shift [X]" if extend else ("Speed" if s.drive else "Torque")+"   ·   Shift  [X]",15,MINT,false,152)
 	if extend:
 		label(column+152,top_y+27,("Speed" if s.drive else "Torque")+" + Reduction",14,MINT,false,148)
-		label(column+152,top_y+52,"Windmill",14,FAINT,false,74)
+		label(column+152,top_y+52,"Windmill lift",12,FAINT,false,74)
 		label(column+226,top_y+52,"Skyport",14,FAINT,false,74)
 	if not game.placing: mark_selector()
 	if flat:
@@ -3535,6 +3602,7 @@ func world():
 		crank_guide(s)
 	workshop_area = Rect2()
 	choice_cues.clear()
+	bench_boxes.clear()
 	# A stationary pointer often rests on the center gear when a lift ends.
 	# Wait for deliberate movement before opening the route comparison.
 	var choosing := bell_choice(s)
@@ -3658,12 +3726,14 @@ func world():
 			panel(area.position.x,area.position.y,area.size.x,area.size.y,INK,GOLD,17)
 			label(area.position.x,area.position.y+26,message,17,GOLD,false,area.size.x)
 	var planning: bool = not game.region and s.workshop_order>=0 and not game.inspecting and not game.pushing_roof
+	var recovery := bench_return(s)
 	panel(24,713,1232,71 if planning else 63,Color("0b2030f5"),EDGE,19)
 	for i in 4:
 		var x: int = 42+[0,51,105,227][i]
 		var w := 45 if i<2 else 115
-		panel(x,724,w,41,PANEL,EDGE,13,["wider","closer","home","inspect"][i])
-		label(x,751,["−","+","Overview","Back  [G]" if game.inspecting else "Gears  [G]"][i],17,WHITE,false,w)
+		var highlight := i==2 and not recovery.is_empty()
+		panel(x,724,w,41,PANEL,GOLD if highlight else EDGE,13,["wider","closer","home","inspect"][i])
+		label(x,751,["−","+","Overview","Back  [G]" if game.inspecting else "Gears  [G]"][i],17,GOLD if highlight else WHITE,false,w)
 	district_tabs(s)
 	var goal: String = s.next_goal()
 	var help_tint := FAINT
@@ -3679,7 +3749,10 @@ func world():
 		if workshop_area.has_area() and not preview_key.is_empty() and is_same(preview_key[0],"routes"):
 			goal = "Either opens Sunwheel   •   Skyport needs two presses" if s.levels[1] else "Fit a mill and a press, or two presses"
 			help = "Steady output in %s   •   Times assume no extra winding"%("Speed" if s.drive else "Torque")
-			if onward_times: help = "Windmill lift only   •   Skyport from now   •   No extra winding"
+			var lead := route_lead(s,false)
+			if lead: goal = lead+" in "+("Speed" if s.drive else "Torque")
+			var later := route_lead(s,true)
+			if later: help = later+"   •   No extra winding"
 	if s.levels[0]==1 and not game.region:
 		goal = "Gearmill 2   •   2× brass per turn   •   Opens Brassworks"
 		help = "Drag the center gear onto the mill roof"
@@ -4548,6 +4621,9 @@ func world():
 		elif not s.accepts_wind():
 			goal = "Winding the Gearmill"
 			help = "You can fit the spare copper gear now"
+	if recovery:
+		help = recovery
+		help_tint = MINT
 	label(393,740,goal,16 if planning else 17,GOLD,false,475)
 	label(391,762,help,14,help_tint,false,480)
 

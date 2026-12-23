@@ -62,6 +62,8 @@ func check_cues(count: int):
 func check_projection():
 	var visible := 0
 	var marked := 0
+	var full := 0
+	var home := 0
 	for yaw in 16:
 		game.yaw = yaw*TAU/16
 		for pitch in [0.28,0.7,1.3]:
@@ -71,9 +73,14 @@ func check_projection():
 				game.update_camera()
 				var path: PackedVector2Array = game.hud.first_fit_path()
 				var cues: Array = game.hud.bench_cues(game.state)
+				var recovery: String = game.hud.bench_return(game.state)
 				if path.is_empty():
+					assert(not recovery.is_empty(),str([yaw,pitch,size]))
+					home += 1
 					assert(cues.is_empty())
 					continue
+				assert(recovery.is_empty())
+				if cues.size()==(2 if game.state.starting() else 1): full += 1
 				if cues:
 					check_cues(cues.size())
 					marked += 1
@@ -88,7 +95,49 @@ func check_projection():
 				visible += 1
 	assert(visible>30 and visible<192)
 	print("Bench cues | ",marked," marked views / ",visible," clear paths / 192 cameras")
-	assert(marked>10)
+	print("Opening assistance | %d full, %d partial, %d arrow only, %d recenter"%[full,marked-full,visible-marked,home])
+	assert(home+visible==192 and marked>=visible*.75)
+	game.reset_view()
+	game.update_camera()
+
+func recover(stage: String):
+	if recording: return
+	var h = game.hud
+	var s = game.state
+	assert(h.bench_return(s).is_empty())
+	var before := [s.brass,s.crank,s.input_angle,s.output_angle,s.planned_job()]
+	game.focus += Vector3(10.,0.,-7.)
+	game.update_camera()
+	var help: String = h.bench_return(s)
+	assert("Overview" in help and ThemeDB.fallback_font.get_string_size(help,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x<480.)
+	await capture(stage+"-lost")
+	var home := Vector2(202,744)
+	if OS.get_environment("CAPTURE_DIR"): assert(h.target(home)=="home")
+	if stage=="03":
+		var event := InputEventKey.new()
+		event.pressed = true
+		event.keycode = KEY_R
+		game._input(event)
+	elif OS.get_environment("CAPTURE_DIR"):
+		button(home,true)
+		button(home,false)
+	else: game.act("home")
+	assert(h.bench_return(s).is_empty())
+	assert(before==[s.brass,s.crank,s.input_angle,s.output_angle,s.planned_job()])
+	if stage=="01": return
+	game.yaw = PI*.5
+	game.pitch = 1.3
+	game.zoom = 13.35
+	game.update_camera()
+	await capture(stage+"-vertical")
+	if stage!="06":
+		check_cues(2 if stage=="03" else 1)
+		var notice: Rect2 = h.notice_area()
+		if notice.has_area():
+			var dest: Vector2 = game.screen_point(game.mount_point(0))
+			var extent: Vector2 = game.placement_axes(0)
+			assert(not notice.intersects(Rect2(dest-extent,extent*2)))
+			for box in h.bench_boxes: assert(not notice.intersects(box))
 	game.reset_view()
 	game.update_camera()
 
@@ -301,6 +350,7 @@ func run():
 		game.hud.add_child(pointer)
 		pointer.position = Vector2(250,620)
 		await approach(grip(0))
+	await recover("01")
 	await capture("01-crank")
 	if not recording: check_cues(1)
 	for click in 6:
@@ -324,6 +374,7 @@ func run():
 			for j in 3: await record(grip(start+s.CLICK),false)
 		if click==1: await capture("02-regrip")
 	check_projection()
+	await recover("03")
 	await capture("03-socket")
 	if not recording: check_cues(2)
 	if not recording: check_lift_readings()
@@ -332,6 +383,7 @@ func run():
 	game._process(0.1)
 	assert(s.rate()>0 and s.brass<s.cost(0))
 	check_projection()
+	await recover("04")
 	await capture("04-roof")
 	var first_batch: float = s.yield_per_turn()
 	if not recording:
@@ -373,6 +425,7 @@ func run():
 	game._process(0.1)
 	assert(is_equal_approx(2.*first_batch,s.yield_per_turn()))
 	assert(s.available(1) and "Brassworks" in game.hud.workshop_notice(s,0))
+	await recover("06")
 	await capture("06-choice")
 	check_cues(0)
 	if OS.get_environment("CAPTURE_DIR"):

@@ -110,6 +110,9 @@ func skyport_quotes():
 			print("Skyport forecast | ",onward," | ",Time.get_ticks_usec()-at," us")
 			assert(onward.size()==routes.size() and onward.size()==3-press)
 			assert(s.brass==3.5 and s.jobs.is_empty() and s.levels==[2,press,0,0])
+			game.hud.route_times.assign(routes)
+			game.hud.onward_times.assign(onward)
+			var observed: Array[Vector2] = []
 			for row in onward.size():
 				var trial = s.simulation_copy()
 				var plan: Array = [[0,1],[1,0],[1,1]][row] if not press else [row]
@@ -120,6 +123,7 @@ func skyport_quotes():
 						trial.advance(.05)
 						elapsed += .05
 						assert(elapsed<200.)
+				var bridge := elapsed
 				var mill := 0.
 				assert(trial.region_open(1))
 				for step in 3:
@@ -137,10 +141,22 @@ func skyport_quotes():
 						elapsed += .05
 						assert(elapsed<600.)
 				assert(trial.region_open(2))
+				observed.append(Vector2(bridge,elapsed))
 				var error := maxf(absf(onward[row].x-mill),absf(onward[row].y-elapsed))
 				assert(error<.4,str([row,onward[row],mill,elapsed]))
 				worst = maxf(worst,error)
 				runs += 1
+			for k in 2:
+				var mixed := INF
+				for row in observed.size()-1: mixed = minf(mixed,observed[row][k])
+				var difference: float = observed.back()[k]-mixed
+				var text: String = game.hud.route_lead(s,k==1)
+				var expected := ("Gearmill 3" if press else "Both sites") if difference>0 else ("Brassworks 2" if press else "Brassworks twice")
+				assert(text.begins_with(expected),str([text,difference]))
+				var delta := int(text.get_slice("~",1).get_slice(" ",0))
+				assert(absf(delta-absf(difference))<1.)
+				text += " in Torque" if not k else "   •   No extra winding"
+				assert(ThemeDB.fallback_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,17 if not k else 14).x<475.)
 	print("Skyport quotes | ",runs," runs | worst error ",worst)
 
 func sunwheel_routes():

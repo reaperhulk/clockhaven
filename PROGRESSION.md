@@ -29,6 +29,12 @@ The best reason to keep going is to make a machine do something you used to do b
 | Upper city and the connected kingdom | Convert water into music, choose the pace, route power to roofs. | Trade is abstract and 112 separate arrangements repeat the same work. A changeover could briefly show a Dawn Gate goal. | Quote brass per shaft turn. Earn automatic arrangements. Keep the live controls visible as the camera follows a new cylinder. |
 | Mastery and completion | Return for duet medals, optimize freight, time simultaneous arrivals and pursue gold. | The map previously implied Duets were the next required chapter. | Mark Duets optional, point to Skywire and keep trial resumption separate. Every location remains reachable in one era. |
 
+### Finding the first two fittings
+
+The starter labels reposition as the camera moves. If the active part or its destination moves out of reach, Overview and **R** restore the working view. No reset occurs during a drag. The first-minute replay checks 192 camera positions at each fitting and tests both ways of returning from a pan. At the first socket 132 of 156 clear paths have a text label. At the roof 82 of 103 clear paths do. Other clear views retain a direction arrow.
+
+At Gearmill 2, hover over the central gear to compare two routes. The timing summary uses the current gear and the faster ordering for each destination. Fitting both sites usually reaches Sunwheel sooner. Investing twice at Brassworks can recover that time by Skyport. Each estimate includes funding and construction without further hand winding. The Windmill lift column measures only the final lift. The Skyport column includes the intervening steps using Reduction on the new branch.
+
 ### Rain Choir comparison
 
 Run the same chapter save with four seconds per scripted decision. Use `godot --headless --script tests/focused_route.gd -- score --explore --fieldwork` for one turn per score, `--explore` for every harmony and `--explore --quartets` for the trained route. The trained replay chooses four opening harmonies so the remaining 108 scores fit into 27 sets. Players can train after three. The chapter replay uses a fixed set of pumps. A full campaign can arrive with different pump ratios.

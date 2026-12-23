@@ -96,6 +96,8 @@ Let the first tapestry finish with two different inlays. Without starting the ne
 
 Try a fresh save without opening Controls. Where did you reach first? Release halfway through a click and resume. After funding the Gearmill, can you tell which gear to move and where it belongs? Try improving the roof before you have 13 brass. Did the cues make it clear how your turn affected the lift?
 
+Pan until the first copper gear leaves the screen. How did you get back? At Gearmill 2, hover over the center gear. Which route would you choose to reach Sunwheel first? Would you choose differently to reach Skyport?
+
 ## Read the first gearbox
 
 Before fitting the first copper gear, predict which setting will finish sooner and how much starting torque it leaves. Try the teal hub on the way to the socket. During the lift, can you tell which number measures speed and which measures turning force? Press **G** after the lift and tap the copper gear. What changed on the motor and on the shaft?
