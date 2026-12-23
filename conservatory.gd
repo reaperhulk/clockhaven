@@ -356,6 +356,10 @@ func press(game,p: Vector2) -> bool:
 		if dial(k).has_point(p): held = 15+k
 	return true
 
+func over_bed(game,p: Vector2,j: int) -> bool:
+	var d := p-receiver(game,j)
+	return absf(d.x)<=90 and d.y>=-158 and d.y<=38
+
 func release(game,p: Vector2):
 	var from := held
 	held = -1
@@ -382,8 +386,7 @@ func release(game,p: Vector2):
 			if absf(gap.x)<62 and absf(gap.y)<23:
 				ok = W.transfer(s,from-40,j,W.overflow(s,from-40,j)>0.)
 				break
-			var d := p-receiver(game,j)
-			if absf(d.x)<=90 and d.y>=-158 and d.y<=38:
+			if over_bed(game,p,j):
 				ok = W.transfer(s,from-40,j)
 	elif from>=31:
 		var j := from-31
@@ -391,8 +394,7 @@ func release(game,p: Vector2):
 	elif from<3:
 		var normal: int = W.normal_bore(w,from)
 		for j in 3:
-			var d := p-receiver(game,j)
-			if absf(d.x)<=90 and d.y>=-158 and d.y<=38:
+			if over_bed(game,p,j):
 				ok = W.route(s,from,j,normal)
 		if intake(game,from).distance_to(p)<35:
 			ok = W.route(s,from,from if w.dest[from]<0 else -1,normal)
@@ -422,6 +424,11 @@ func overlay(h) -> Array:
 	var stall := load>=forecast.x
 	var boost := W.suggest(s)
 	var power := W.power_dial(s)
+	var pair := W.spare(s)
+	if pair.x>=0 and held==-1:
+		var src := intake(game,pair.x)
+		var dst := receiver(game,pair.y)
+		game.north.arrow(h,src.move_toward(dst,24.),dst.move_toward(src,32.),h.MINT,false)
 	# Draw both paths under the destination labels so their text and
 	# levels stay readable as the pointer crosses them.
 	if held in range(40,58):
@@ -468,6 +475,7 @@ func overlay(h) -> Array:
 				var label := "+%.1f water"%minf(need,amount)
 				if excess>0.:
 					label = "Split   +%.1f"%excess
+				elif amount-need>=.1: label = "Spill %.1f"%(amount-need)
 				elif need<=amount: label = "Opens now"
 				var d: Vector2 = game.north.pointer-end
 				var on := absf(d.x)<62 and absf(d.y)<23
@@ -508,7 +516,9 @@ func overlay(h) -> Array:
 	else:
 		h.label(797,575,"Left dial   •   Power or automatic watering",16,h.WHITE,false,430)
 		h.label(797,601,"Right dial   •   Power or 25% less load",16,h.WHITE,false,430)
-		if boost.z>0.:
+		if pair.x>=0:
+			h.label(797,635,"Drag pump %d to %s   •   %.0f water/min total"%[pair.x+1,W.NAMES[pair.y],W.tandem(s,pair.x,pair.y).z],16,h.MINT,true,430)
+		elif boost.z>0.:
 			h.label(797,635,"Tap pump %d latch   •   %d cylinders   •   ~%.0f/min"%[int(boost.x)+1,int(boost.y),boost.z],16,h.MINT,true,430)
 		elif power>=0:
 			h.label(797,635,"Last buds   •   Switch pump %d from Auto to +2 N·m"%(power+1),16,h.GOLD,true,430)
@@ -530,11 +540,15 @@ func overlay(h) -> Array:
 		h.ring(pos,18,h.GOLD)
 		h.label(pos.x-18,pos.y+6,"↓",20,h.GOLD,true,36)
 	var ready := false
+	var reserve := -1
 	if total<18:
 		for id in 18:
 			if W.captured(s,id)<=0: continue
 			if w.beds[(id/6+1)%3]==6 and w.beds[(id/6+2)%3]==6: continue
 			ready = true
+			if w.beds.count(6)==2:
+				var bed: int = w.beds.find_custom(func(n): return n<6)
+				if W.save_cup(s,id,bed): reserve = bed
 			var point := cup(game,id)
 			h.draw_circle(point,10,h.INK)
 			h.ring(point,10,h.MINT)
@@ -548,9 +562,14 @@ func overlay(h) -> Array:
 			help = "Release for this bud only   •   Slide away to cancel" if latch_count>latch_from else "Release to restore the original cylinders"
 		else: help = "Release to cancel"
 	elif held>=40 and held<60:
-		title = "Return %.1f water to another bed"%W.captured(s,held-40)
+		var amount := W.captured(s,held-40)
+		title = "Return %.1f water to another bed"%amount
 		help = "Release on another colour to fill its bud"
 		for i in 3:
+			if W.save_cup(s,held-40,i):
+				title = "Using now spills %.1f of %.1f water"%[amount-W.room(s,i),amount]
+				help = "Release away from the beds to save this cup for the next bud"
+				break
 			if W.overflow(s,held-40,i)>0.:
 				help = "Drop on Split to send extra water along the teal arrow"
 				break
@@ -561,9 +580,19 @@ func overlay(h) -> Array:
 			if w.dest[k]==held-31: saved += W.cost(s,k)*.54
 		help = "Pull to the teal stop   •   %.1f → %.1f N·m on the drive"%[load,load-saved]
 	elif held in range(3):
-		game.north.arrow(h,intake(game,held),game.north.pointer)
+		var src := intake(game,held)
+		var aim: Vector2 = game.north.pointer
+		if src.distance_to(aim)>55.: game.north.arrow(h,src.move_toward(aim,24.),aim.move_toward(src,24.))
 		title = "Release over a bed to route pump %d"%(held+1)
 		help = "Two pumps can share a bed   •   Tap the pump to close its valve"
+		for j in 3:
+			if not over_bed(game,game.north.pointer,j): continue
+			var next := W.tandem(s,held,j)
+			if next.x<=0.: continue
+			var pump: int = w.dest.find(j)
+			var current := W.preview(s,pump,w.bores[pump])
+			title = "Total %.0f → %.0f water/min   •   %.1f / %.1f N·m"%[current.z,next.z,next.x,next.y]
+			help = "Release to help water "+W.NAMES[j] if next.z>current.z else "Extra load slows the drive   •   Slide away to cancel"
 	elif total==18:
 		title = "All eighteen flowers are open"
 		help = "V to see the garden from the side"
@@ -571,6 +600,8 @@ func overlay(h) -> Array:
 		title = "Overloaded   •   Close a valve or choose fewer cylinders"
 		help = "Switch to Torque [X] and Reduction [1] for heavy loads"
 	elif release: help = "Pull a gold valve down to ease back pressure until the flower opens"
+	elif reserve>=0: help = "Save the drop for the next %s bud to avoid spilling water"%W.NAMES[reserve]
+	elif pair.x>=0: help = "Share a bed between pumps for more water per minute"
 	elif ready: help = "Drag a teal drop to another bed to reuse its water"
 	elif load>0: help = "Auto waters the next flower   •   Eco cuts the pump load"
 	return [title,help]

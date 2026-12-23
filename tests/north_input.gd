@@ -12,6 +12,7 @@ var seconds := 0
 var output := "" if DisplayServer.get_name()=="headless" else OS.get_environment("NORTH_SHOTS")
 var single_frame := false
 var audit_frames := OS.get_environment("NORTH_FRAME_AUDIT")=="1"
+var capture_filter := OS.get_environment("NORTH_ONLY").split(",",false)
 
 func settle():
 	if game.flight and game.flight.is_running():
@@ -60,6 +61,7 @@ func capture(title: String):
 	var started := Time.get_ticks_usec()
 	game.hud.queue_redraw()
 	await RenderingServer.frame_post_draw
+	if not capture_filter.is_empty() and title not in capture_filter: return
 	var first: Image
 	if audit_frames and single_frame: first = root.get_texture().get_image()
 	var drawn := Time.get_ticks_usec()

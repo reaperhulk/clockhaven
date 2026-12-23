@@ -136,6 +136,7 @@ func play(t):
 	await t.chapter(preload("res://tests/skyway.gd"))
 	await t.chapter(preload("res://tests/rose.gd"))
 	await t.chapter(preload("res://tests/garden.gd"))
+	if "--trade-garden" in OS.get_cmdline_user_args(): return
 	await t.chapter(preload("res://tests/apiary.gd"))
 	await t.chapter(preload("res://tests/arcade.gd"))
 	await t.chapter(preload("res://tests/atlas.gd"))

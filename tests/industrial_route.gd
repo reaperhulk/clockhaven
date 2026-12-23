@@ -263,6 +263,11 @@ func run():
 	report("relays")
 	await preload("res://tests/rounds.gd").new().play(self)
 	if cadence: cadence.close()
+	if "--trade-garden" in OS.get_cmdline_user_args():
+		report_captures()
+		print("PASS: Trade through Garden")
+		quit()
+		return
 	await preload("res://tests/survey.gd").complete(self)
 	report_captures()
 	print("PASS: industrial route and automatic cams")

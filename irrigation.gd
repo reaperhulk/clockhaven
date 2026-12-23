@@ -50,10 +50,13 @@ static func cost(s,i: int) -> float:
 	if not s.fleet.has("water"): return 0.
 	var w: Dictionary = s.fleet.water
 	var j: int = w.dest[i]
+	return line_cost(s,w,i,j,w.bores[i])
+
+static func line_cost(s,w: Dictionary,i: int,j: int,n: int) -> float:
 	if j<0: return 0.
 	var pressure: float = HEAD[j][w.beds[j]]
 	if w.vented & (1<<j): pressure *= .46
-	return pressure*w.bores[i]*(.75 if s.fleet.mounts[3+i] else 1.)
+	return pressure*n*(.75 if s.fleet.mounts[3+i] else 1.)
 
 static func load_at(s) -> float:
 	if not s.fleet.has("water"): return 0.
@@ -252,3 +255,43 @@ static func power_dial(s) -> int:
 		var j: int = w.dest[i]
 		if s.fleet.mounts[i] and j>=0 and w.beds[j]==5: return i
 	return -1
+
+# Project a spare pump joining another line. The new load slows every
+# cylinder on the shaft, so compare total delivery at the governed speed.
+static func tandem(s,i: int,j: int) -> Vector3:
+	if not s.couplings[4] or not s.fleet.has("water"): return Vector3.ZERO
+	var w: Dictionary = s.fleet.water
+	if i not in range(3) or j not in range(3) or w.dest[i]>=0 or j not in w.dest or w.beds[j]>=6: return Vector3.ZERO
+	var load: float = s.North.cam_load(s)+line_cost(s,w,i,j,w.bores[i])
+	var cylinders := 0
+	for k in 3:
+		if w.dest[k]>=0: cylinders += w.bores[k]
+	var slot: int = s.North.governor_slot(s,load) if s.governor else s.couplings[4]
+	var f: Vector2 = s.North.forecast(s,slot,load)
+	return Vector3(load,f.x,(cylinders+w.bores[i])*f.y)
+
+static func spare(s) -> Vector2i:
+	if total(s) not in range(15,18) or not s.couplings[4]: return Vector2i(-1,-1)
+	var w: Dictionary = s.fleet.water
+	var choice := Vector2i(-1,-1)
+	var best := 0.
+	for i in 3:
+		if w.dest[i]>=0 or w.beds[i]<6: continue
+		for j in 3:
+			if w.beds[j]>=6 or j not in w.dest or room(s,j)<5.: continue
+			var k: int = w.dest.find(j)
+			var now := preview(s,k,w.bores[k]).z
+			var gain := tandem(s,i,j).z-now
+			if gain>maxf(best,now*.05):
+				choice = Vector2i(i,j)
+				best = gain
+	return choice
+
+# A single unfinished bed cannot split its overflow. Keep the return
+# in the cup until the next bud if the pumps can finish this one.
+static func save_cup(s,id: int,j: int) -> bool:
+	var amount := captured(s,id)
+	if not amount or j not in range(3) or j==id/6: return false
+	var w: Dictionary = s.fleet.water
+	if w.beds[j]>=5 or w.beds.count(6)!=2 or j not in w.dest: return false
+	return room(s,j)<amount*.75 and s.North.forecast(s,s.couplings[4]).y>0.

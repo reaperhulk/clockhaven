@@ -189,6 +189,9 @@ func play(t):
 	var early: bool = t.hands_on or "--latch" in OS.get_cmdline_user_args()
 	var tending := "--unattended-garden" not in OS.get_cmdline_user_args()
 	var branches := 0
+	var trade := "--trade-garden" in OS.get_cmdline_user_args()
+	var shared := 0
+	var kept := -1
 	var start: float = t.elapsed
 	assert(W.open(s) and not s.fleet.has("water"))
 	t.visit(t.map.lathe.MAP.get_center())
@@ -266,7 +269,7 @@ func play(t):
 			if fast and tending:
 				for i in 3:
 					if w.dest[i]<0: continue
-					var size := 2 if W.HEAD[i][w.beds[i]]<=3 else 1
+					var size := 2 if W.HEAD[w.dest[i]][w.beds[w.dest[i]]]<=3 else 1
 					if w.bores[i]!=size: tap(t,b.bore(i,size).get_center())
 			if tending:
 				for id in 18:
@@ -291,8 +294,17 @@ func play(t):
 					var split := W.overflow(s,id,best)>0.
 					var dst: Vector2 = b.branch(t.game,best) if split else b.receiver(t.game,best)
 					var paid := W.captured(s,id)
-					var delivered := minf(W.room(s,best),paid)+W.overflow(s,id,best)
 					var before := water(s)
+					var delivered := minf(W.room(s,best),paid)+W.overflow(s,id,best)
+					if trade and W.save_cup(s,id,best):
+						kept = id
+						print("Keep ",id," for ",best," spill ",paid-delivered)
+						t.click(src,true,false)
+						t.move_to(dst)
+						await t.capture("keep")
+						t.click(Vector2(48,130),false,false)
+						assert(W.captured(s,id)==paid and is_equal_approx(water(s),before))
+						continue
 					assert(delivered<=paid+1.e-7)
 					t.click(src,true,false)
 					t.move_to(src.lerp(dst,.6))
@@ -316,6 +328,26 @@ func play(t):
 				assert(is_equal_approx(s.stall_torque(),torque+s.Rose.TORQUE))
 				longest = maxf(longest,t.elapsed-last)
 				last = t.elapsed
+			var pair := W.spare(s)
+			if early and pair.x>=0 and trade:
+				t.wait_for_drive(t.decision)
+				if pair==W.spare(s):
+					var quote := W.tandem(s,pair.x,pair.y)
+					var text: Array = t.game.survey.goal(s,9,-1)
+					assert(W.NAMES[pair.y] in text[0])
+					var idle = s.simulation_copy()
+					idle.couplings[4] = 0
+					assert(W.spare(idle).x<0 and W.tandem(idle,pair.x,pair.y)==Vector3.ZERO)
+					await t.capture("spare%d"%shared)
+					var p: Vector2 = b.intake(t.game,pair.x)
+					var q: Vector2 = b.receiver(t.game,pair.y)
+					t.click(p,true,false)
+					t.move_to(q)
+					await t.capture("tandem%d"%shared)
+					t.click(q,false,false)
+					assert(w.dest[pair.x]==pair.y and quote.is_equal_approx(W.preview(s,pair.x,w.bores[pair.x])))
+					print("Tandem ",pair," ",quote," after ",t.elapsed-start)
+					shared += 1
 			var advice := W.suggest(s) if early else baseline_boost(s)
 			if advice.z>0.:
 				var i := int(advice.x)
@@ -336,6 +368,9 @@ func play(t):
 					last = t.elapsed
 		t.wait_for_drive(.5)
 	assert(W.total(s)==18 and not is_finite(W.limit(s)) and W.load_at(s)==0.)
+	if trade:
+		assert(shared>=2 and kept>=0 and not W.captured(s,kept))
+		assert(W.spare(s).x<0 and not W.save_cup(s,kept,2))
 	if fast and tending: assert(power.size()==3)
 	for dial in power: tap(t,b.dial(dial).get_center())
 	if tending: assert(returned>=8 and vents>=8 and branches>0 and longest<50.)

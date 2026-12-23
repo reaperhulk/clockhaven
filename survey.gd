@@ -270,6 +270,14 @@ func goal(s,site: int,route: int) -> Array:
 				return ["Hold a Lift ship to preview Trade","Lower gear prices or keep a stronger tow"]
 			var grip := "Linked" if s.Skyway.prepared(s) else "Tow 3"
 			return ["Drag %s onto the bearing"%grip,"Launch three ships for the price of the wheel"]
+	if site==9 and s.Water.open(s):
+		var pair: Vector2i = s.Water.spare(s)
+		if pair.x>=0:
+			return ["Drag pump %d to %s"%[pair.x+1,s.Water.NAMES[pair.y]],"Share a bed for %.0f water/min total"%s.Water.tandem(s,pair.x,pair.y).z]
+		for j in 3:
+			if s.Water.can_bleed(s,j): return ["Vent the "+s.Water.NAMES[j]+" line","Pull the gold valve down for 54% less load"]
+		var pump: int = s.Water.power_dial(s)
+		if pump>=0: return ["Tap Auto on pump %d"%(pump+1),"Power the last bud with 2 more N·m"]
 	if site==14 and s.Wind.active(s):
 		if not s.fleet.wind.trim:
 			if s.Wind.rigged(s): return ["Sail set for 10%","Wind will take 65% of the lift load"]

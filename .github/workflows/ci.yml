@@ -524,6 +524,22 @@ jobs:
           mkdir -p "$RUNNER_TEMP/inspection/industry"
           NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/hands-on.csv" python3 tools/check_godot.py --timeout 780 --idle-timeout 180 --expect "PASS: industrial route and automatic cams" godot --headless --script tests/industrial_route.gd -- --hands-on --pattern-card --hoists --plan-streets --link --borrow --comb --guide
 
+      - name: Carry Skyway trade refits through the Rose lathe and Conservatory
+        if: matrix.suite == 'input'
+        run: |
+          route=(--script tests/industrial_route.gd -- --hands-on --pattern-card --hoists --plan-streets --link --borrow --comb --guide --trade-garden)
+          replay=(python3 tools/check_godot.py --timeout 240 --expect "PASS: Trade through Garden" godot)
+          dir="$RUNNER_TEMP/inspection/trade-garden"
+          mkdir -p "$dir"
+          XDG_DATA_HOME="$RUNNER_TEMP/trade-saves" NORTH_CADENCE="$dir/headless.csv" \
+            "${replay[@]}" --headless "${route[@]}"
+          XDG_DATA_HOME="$RUNNER_TEMP/flower-saves" NORTH_CADENCE="$dir/rendered.csv" \
+            NORTH_SHOTS="$dir" NORTH_ONLY=spare0,keep,tandem1,tandem2,garden,garden-help \
+            xvfb-run -a "${replay[@]}" --audio-driver Dummy "${route[@]}"
+          # Ignore real execution costs. Shot collection must preserve game time,
+          # gestures, brass and decision time through the last flower.
+          diff -u <(cut -d, -f1-10,15- "$dir/headless.csv") <(cut -d, -f1-10,15- "$dir/rendered.csv")
+
       - name: Compare tapped and continuous North Locks routes
         if: matrix.suite == 'input'
         run: |

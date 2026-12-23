@@ -5328,6 +5328,7 @@ func controls_menu():
 		elif garden:
 			control_section(670,175,"Conservatory",[
 				["Pump → bed","Connect or reroute"],
+				["Idle pump → bed","Share a line to boost flow"],
 				["Tap a pump","Start locally or stop"],
 				["Teal latch","Extra cylinders for one bud"],
 				["Gold valve ↓","Vent at 25% full"],

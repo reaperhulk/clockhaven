@@ -210,10 +210,19 @@ func play(t):
 	assert(invalid and G.torque(s)==0 and t.N.trade(s)>before)
 	await t.capture("glass-complete")
 	if t.output:
+		# Camera settling advances the motor. Keep photo-only visits
+		# off the campaign shaft and out of the player gesture trace.
+		var released: float = t.released
+		var gestures: int = t.gaps.size()
+		game.state = s.simulation_copy()
 		for k in 4:
 			if map.selected!=R.TOWNS[k]: t.pull(ui.tab(k).get_center(),ui.tab(k).get_center())
 			t.settle()
 			await t.capture("window%d"%k)
+		game.state = s
+		t.gaps.resize(gestures)
+		t.released = released
+		map.sync(s)
 	var reset = s.simulation_copy()
 	reset.rewind()
 	assert(reset.windows.is_empty())

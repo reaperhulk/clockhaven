@@ -474,7 +474,16 @@ func play(t):
 		elif n<3: k = n
 		if "--bridge-refit" in OS.get_cmdline_user_args() and n>=3: await inspect_berth(t,n)
 		var outbound: Array = s.fleet.roles.duplicate()
-		if t.hands_on and fast and n==11 and s.brass<S.price(s,k): try_trade(t)
+		var trade := n==11 and "--trade-garden" in OS.get_cmdline_user_args()
+		if trade:
+			assert(k==2 and s.brass<S.price(s,k))
+			for i in 3:
+				if s.fleet.roles[i]!=0: continue
+				t.wait_for_drive(t.decision)
+				var dock: Vector2 = b.balloon(t.game,i)
+				t.pull(dock,dock)
+			assert(s.fleet.roles.count(1)==3)
+		elif t.hands_on and fast and n==11 and s.brass<S.price(s,k): try_trade(t)
 		var fee := S.price(s,k)
 		t.wait_for_drive(t.decision)
 		for j in 100:
@@ -521,7 +530,7 @@ func play(t):
 			assert(s.brass==funds-fee and S.trial(s)==-1)
 			b.sync(t.map,s)
 			assert(absf(angle_difference(angle,b.decks[0].drum.rotation.y))<.00001)
-		elif dispatch:
+		elif dispatch or trade:
 			await dispatch_fleet(t,k)
 		elif recall:
 			await try_recall(t,k,n==4)
@@ -539,7 +548,7 @@ func play(t):
 		check(t)
 		assert(not b.decks.back().out.visible)
 		if rings: await gather(t,k,n)
-		elif not dispatch and not recall and (fast or (assist and n>=2) or not S.forecast(s,k,0).z):
+		elif not trade and not dispatch and not recall and (fast or (assist and n>=2) or not S.forecast(s,k,0).z):
 			for ship in 3:
 				t.wait_for_drive(t.decision)
 				if not S.working(s): break
@@ -606,13 +615,14 @@ func play(t):
 			await join(t,n)
 			assert(s.shafts[4]==angle and s.brass==funds and not S.working(s))
 			await t.capture("moored-trained")
-		if n==11 and "--bridge-refit" in OS.get_cmdline_user_args():
+		if trade or (n==11 and "--bridge-refit" in OS.get_cmdline_user_args()):
 			t.wait_for_drive(.65)
 			assert(S.handover(s))
-			var ship: int = s.fleet.roles.find(0)
-			var berth_point: Vector2 = b.balloon(t.game,ship)
-			t.pull(berth_point,berth_point)
-			assert(s.fleet.roles[ship]==1)
+			if not trade:
+				var ship: int = s.fleet.roles.find(0)
+				var berth_point: Vector2 = b.balloon(t.game,ship)
+				t.pull(berth_point,berth_point)
+				assert(s.fleet.roles[ship]==1)
 			for i in 3:
 				if s.fleet.roles[i]==outbound[i]: continue
 				t.wait_for_drive(t.decision)
