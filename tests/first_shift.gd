@@ -203,6 +203,80 @@ func check_drums():
 	assert(game.region==4 and not game.inspecting and not s.couplings[3])
 	print("Drum readout | two loads, clutch release and visit")
 
+func check_brassworks():
+	game.act("home")
+	settle()
+	var s := preload("res://kingdom.gd").new()
+	game.state = s
+	s.muted = true
+	s.levels = [1,0,0,0]
+	s.drive = true
+	s.brass = 50
+	game.island.populate(s)
+	game.act("home")
+	settle()
+	game._process(.1)
+	assert(s.buy(1,true))
+	game._process(.6)
+	var h = game.hud
+	h.timer = 0
+	var center: Vector2 = h.selector_center()
+	await shot("brassworks-torque",center)
+	assert(h.hits.has("lift_torque") and h.target(center)=="shift")
+	var rect: Rect2 = h.hits.lift_torque
+	var chip := rect.get_center()
+	for control in h.controls: assert(not rect.intersects(control))
+	var rows := s.workshop_times(1,s.wind_slots())
+	assert(rows[2].y<rows[1].y and rows[2].y+1<rows[0].y)
+	game.update_camera(game.focus+Vector3.RIGHT*50.,game.pitch)
+	assert(h.torque_cue(s).is_empty())
+	game.update_camera()
+	var light = s.simulation_copy()
+	light.jobs.clear()
+	assert(light.buy(0) and h.torque_lift(light)<0)
+	assert(h.torque_lift(s)==1)
+	var shifts: int = game.shifts
+	var before := s.shaft_capacity(true)
+	# Aborting a press must not move the clutch. A shortcut during
+	# the press must not shift twice, even before the next draw.
+	button(chip,true)
+	button(chip+Vector2(19,0),false)
+	assert(s.drive)
+	button(chip,true)
+	shift_key()
+	button(chip,false)
+	assert(not s.drive and game.shifts==shifts+1)
+	shift_key()
+	game._process(.1)
+	await shot("brassworks-press",chip)
+	assert(h.hits.has("lift_torque"))
+	button(chip,true)
+	button(chip,false)
+	assert(not s.drive and game.shifts==shifts+3 and s.shaft_capacity(false)==2*before)
+	game._process(.8)
+	await shot("brassworks-engaged",center)
+	assert(not h.hits.has("lift_torque"))
+	shift_key()
+	game._process(.1)
+	await shot("brassworks-copper",center)
+	assert(h.hits.has("lift_torque") and h.target(center)=="shift")
+	var expected := s.workshop_times(1)[2].y
+	var delayed = s.simulation_copy()
+	button(chip,true)
+	delayed.advance(30.)
+	game.state = delayed
+	button(chip,false)
+	assert(delayed.drive and game.shifts==shifts+4)
+	game.state = s
+	button(center,true)
+	button(center,false)
+	assert(not s.drive and game.shifts==shifts+5)
+	s.advance(expected-.002)
+	assert(s.jobs.has(1))
+	s.advance(.004)
+	assert(s.levels[1]==1 and h.torque_lift(s)<0)
+	print("Brassworks shaft | ",before," → ",2*before," N·m | keep / wind / torque ",rows)
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -332,5 +406,6 @@ func run():
 		assert(game.state.speed>0.)
 		await shot("restarted",game.hud.selector_center())
 		await check_drums()
+		await check_brassworks()
 	print("PASS: first shift")
 	quit()

@@ -2,6 +2,10 @@
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
+## Shift under load
+
+Run the first Brassworks lift on Speed with one Gearmill. Before touching the crank, can you tell where to get more torque and whether winding would finish sooner? Try the highlighted copper gear. Which number doubled? Watch the shaft settle, then compare the new finish time with the prediction.
+
 ## Take power beyond the Eternal Sun
 
 Once the Sun lights, try reaching Dawn Gate with Speed and Overdrive. Drag toward the marked gate and pause before releasing. Which stage would stall? How much torque is missing? Without leaving the city, find a route that can carry the tower. Would you pick the same gears if your priority were funding the next district?

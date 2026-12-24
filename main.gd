@@ -355,6 +355,7 @@ var cam_pick := Vector2i.ZERO
 var payment_pick := Vector3i.ZERO
 var payment_label := false
 var shared_pick := false
+var torque_pick := -1
 var pair_pan := Vector2.ZERO
 var pair_progress := 0.0
 var pair_shift := Vector2.ZERO
@@ -2189,6 +2190,7 @@ func abort_drag():
 	payment_pick = Vector3i.ZERO
 	payment_label = false
 	shared_pick = false
+	torque_pick = -1
 	hud.cut_cam.district_menu = false
 	connected_drag = 0
 	priority_drag = false
@@ -3997,7 +3999,9 @@ func act(action, hand_fitted := false, both := false):
 		"shift":
 			shifts += 1
 			state.shift(not state.drive,island.pending_input())
-			hud.notify("Speed   2:1" if state.drive else "Torque   1:1")
+			if not state.drive and not region and state.jobs.size()==1 and state.jobs.keys()[0]<4:
+				hud.notify("Torque   •   Shaft max %.1f → %.1f N·m"%[state.shaft_capacity(true),state.shaft_capacity(false)])
+			else: hud.notify("Speed   2:1" if state.drive else "Torque   1:1")
 			play_sound(SHIFT)
 		"drive","hand":
 			if state.drive == (action == "drive"): return
@@ -4321,6 +4325,10 @@ func _input(event):
 					return
 				dragging = not blocked and (not ledger or start.x < 850)
 				var hit = hud.target(start)
+				if is_same(hit,"lift_torque") and not blocked:
+					dragging = false
+					torque_pick = hud.torque_lift(state)
+					return
 				if not region and is_same(hit,"shift") and not blocked and not ledger and not inspecting and state.shared_restart():
 					shared_pick = true
 					return
@@ -4477,6 +4485,12 @@ func _input(event):
 				wheel_sample = wheel_vector(start)
 				if winding: grab_crank()
 			else:
+				if torque_pick>=0:
+					var lift := torque_pick
+					torque_pick = -1
+					if start.distance_to(event.position)<8 and is_same(hud.target(event.position),"lift_torque") and lift==hud.torque_lift(state):
+						act("shift")
+					return
 				if payment_label:
 					payment_label = false
 					var payment := payment_pick

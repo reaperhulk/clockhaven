@@ -963,16 +963,52 @@ func bench_return(s) -> String:
 		return "Overview [R] shows the gear and the mill roof" if s.levels[0] else "Overview [R] shows the copper gear and its socket"
 	return ""
 
+# Only recommend the main clutch if it beats keeping Speed and
+# winding every remaining click. Compare both at the same shaft.
+func torque_lift(s) -> int:
+	if not s.drive or not s.levels[0] or s.jobs.size()!=1 or s.planned_job()>=0: return -1
+	if game.region or game.inspecting or game.ledger or game.placing or game.winding or game.panning or game.seating>=0: return -1
+	var id: int = s.jobs.keys()[0]
+	if id>=4 or s.overloaded(): return -1
+	update_workshop_times(s,id)
+	return id if best_workshop_action==2 else -1
+
+func torque_cue(s) -> Array:
+	var id := torque_lift(s)
+	if id<0 or not selector_visible(): return []
+	var p := selector_center()
+	var radius := selector_radius()+5.
+	var mount: Vector2 = game.screen_point(game.mount_point(id))
+	var save := workshop_rows[0].y-workshop_rows[2].y
+	var benefit := duration_text(save)+" sooner" if is_finite(save) else "Avoid a stall"
+	var detail := "%.1f → %.1f N·m max  •  %s"%[s.shaft_capacity(true),s.shaft_capacity(false),benefit]
+	var width := maxf(244.,ThemeDB.fallback_font.get_string_size(detail,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+26)
+	var side := -1 if mount.x>=p.x else 1
+	for dir in [side,-side]:
+		var start: Vector2 = p+Vector2.RIGHT*dir*radius
+		var end: Vector2 = start+Vector2(dir*44,44)
+		var rect := Rect2(end-Vector2(width if dir<0 else 0.,32),Vector2(width,68))
+		var span := rect.expand(start).grow(5)
+		if not Rect2(12,108,1256,588).encloses(span) or not forecast_clear(rect): continue
+		if workshop_area.intersects(span) or span.grow(880/game.zoom).has_point(mount): continue
+		if pins.values().any(func(box): return span.intersects(box)): continue
+		if hits.values().any(func(box): return span.intersects(box)): continue
+		return [{"rect":rect,"start":start,"end":end,"text":"Tap copper for Torque",
+			"detail":detail,
+			"tint":MINT,"lift":id}]
+	return []
+
 func draw_bench_cues(s):
-	if s.levels[0]>1: return
-	for cue in bench_cues(s):
+	var cues := torque_cue(s) if s.jobs else bench_cues(s)
+	for cue in cues:
 		var rect: Rect2 = cue.rect
 		bench_boxes.append(rect)
 		var color: Color = cue.tint
 		draw_line(cue.start,cue.end,INK,5.,true)
 		draw_line(cue.start,cue.end,color,2.,true)
 		draw_circle(cue.start,3.5,color,true,-1.,true)
-		panel(rect.position.x,rect.position.y,rect.size.x,rect.size.y,INK,color,14)
+		if cue.has("lift"): mark_selector()
+		panel(rect.position.x,rect.position.y,rect.size.x,rect.size.y,INK,color,14,"lift_torque" if cue.has("lift") else null)
 		label(rect.position.x,rect.position.y+29,cue.text,19,color,true,rect.size.x)
 		if cue.detail: label(rect.position.x,rect.position.y+54,cue.detail,15,WHITE,false,rect.size.x)
 
