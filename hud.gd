@@ -3652,7 +3652,7 @@ func workshop_notice(s,id: int) -> String:
 	if id==1 and s.levels[1]==1:
 		return "Brassworks   •   Tune the press [D]" if not game.region and not game.north.browsing else "Brassworks   •   Drag brass down for Auto"
 	if id==0 and s.levels[0]==2:
-		if s.spring_unlocked(): return "Gearmill 2   •   Drag Wind down for Long pull or Burst"
+		if s.spring_unlocked(): return "Drag Wind ↓ to boost Brassworks"
 		return "Gearmill 2   •   More torque for Brassworks"
 	return s.NAMES[id]+"  •  Level "+str(s.levels[id])
 
