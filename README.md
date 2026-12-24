@@ -4,6 +4,15 @@
 
 A miniature clockwork kingdom built with Godot 4.8. Turn a winding bench into an island city, power five sky districts and use the Eternal Sun to awaken Northreach.
 
+## When everything slows down
+
+Open the **N·m control below Wind** while looking at the city or a district. It says **More torque** under heavy load. Compare starting torque with the load on the same shaft. The drum has its own number because the local gears change the leverage.
+
+- **Shift to Torque [X]** from Speed to double starting torque on the main shaft. Under heavy load that can also make the shaft turn faster.
+- **Reduction** gives one drum more torque. **Wind** adds a short push. The panel warns if winding alone cannot restart the shaft.
+- **Upgrade Gearmill** for +2 N·m per level, or move a finished bridge gear from brass production to torque. The upgrade adds load until it finishes, so restart a stalled shaft first.
+- **Visit Tideforge** after the Great Bell. Each of its four lifts adds 3 N·m permanently to the motor.
+
 ## Explore the kingdom
 Read [Building a working city](CITY.md) for the layout rules, machine types and inspection checks. [Lighting and geometry](LIGHTING.md) describes the asset bake and comparison tools.
 
@@ -96,6 +105,8 @@ The two columns measure time from now until this lift finishes and until you can
 **Choose a district after the Great Bell.** In Overview, with no orders or lifts running, drag a spare bridge pair onto its district tab at the bottom right. Hold there to compare the same number of lifts with that pair in the other district. Tideforge adds 3 N·m of motor torque per lift. Cloudspire increases brass per turn more quickly. Running both bridges together can earn gears that a single district cannot.
 
 Release on the tab to restore every remaining level, or slide up and release on a project to stop there. Esc or dropping outside cancels. The estimates include saving and assume no further input. Each project takes its normal price at engagement and passes its finishing pair to the next lift. Wind or shift while watching. **0** in Overview stops future orders and keeps a paid lift. Ordering a different build also ends the sequence. You can return for the remaining projects at any time.
+
+**Equip a district run.** From the same tab, slide up to either equipment card to order all remaining lifts. Bearings move the existing free set onto this district and halve lift friction. Brassworks 4 casts a set, or you can borrow the imported jack’s rollers. Bearings stay fitted when you stop. Skyport 3 can deliver a counterweight to the Tidal wheel or Trade fleet. You pay 20% extra for that lift only. The weight halves the suspended load after landing. Compare the savings against the time needed to fund the delivery. A queued delivery survives a save and a ratio change. Press **0** before payment to cancel the run without paying for freight.
 
 **Watch the power return.** When a lift finishes, a teal or gold highlight runs from the working pair to the city hub over three quarters of a shaft turn. Teal marks motor torque from Tideforge. Gold marks extra brass per turn from Cloudspire. The percentage compares this lift with the previous trade level at the same press setting. The live rate also depends on load and speed.
 

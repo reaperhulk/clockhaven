@@ -119,6 +119,7 @@ func run():
 		quit()
 		return
 	check_districts()
+	check_suppliers()
 	if "--district-logic" in OS.get_cmdline_user_args():
 		quit()
 		return
@@ -136,6 +137,11 @@ func run():
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
+	await torque_steps()
+	await supply_drag()
+	if "--torque" in OS.get_cmdline_user_args():
+		quit()
+		return
 	var s = game.state
 	setup(s)
 	s.brass = 1795.
@@ -530,3 +536,166 @@ func record_returns(folder: String):
 		assert(frame.save_png(folder.path_join("%03d.png"%i))==OK)
 	assert(s.projects==[3,3,1,1,0] and game.island.districts.returning==Vector2i.ZERO)
 	print("PASS: two live lifts at 30 frames/s")
+
+func torque_click(p: Vector2):
+	button(p,true)
+	button(p,false)
+
+func torque_steps():
+	var original = game.state
+	var s := State.new()
+	s.levels = [2,2,0,0]
+	s.projects[0] = 2
+	s.brass = 800.
+	s.muted = true
+	s.shift(true)
+	assert(s.invest(1,2,2))
+	game.state = s
+	game.island.populate(s)
+	game.fly_to(1)
+	settle()
+	var view: Vector3 = game.focus
+	var tool = game.hud.production.torque
+	var tab: Vector2 = tool.TAB.get_center()
+	assert(s.overloaded() and tool.slow(s))
+	torque_click(tab)
+	button(tool.row(1).get_center(),true)
+	button(tool.row(0).get_center(),false)
+	assert(s.drive and s.couplings[0]==2 and not tool.opened)
+	await capture("torque-alert")
+	torque_click(tab)
+	assert(tool.opened)
+	await capture("torque-stalled",tool.row(0).get_center())
+	var cap := s.shaft_capacity(true)
+	torque_click(tool.row(0).get_center())
+	assert(not tool.opened and not s.drive and s.shaft_capacity(false)>cap)
+	game._process(.2)
+	assert(s.speed>0 and not s.overloaded())
+	torque_click(tab)
+	await capture("torque-options",tool.row(1).get_center())
+	var before := s.drum_capacity(1,2)
+	torque_click(tool.row(1).get_center())
+	assert(s.couplings[0]==1 and s.drum_capacity(1,1)>before)
+	s.spare_in_mill = true
+	torque_click(tab)
+	torque_click(tool.row(2).get_center())
+	assert(s.spring_burst and s.queued_winds)
+	game._process(.55)
+	torque_click(tab)
+	await capture("torque-boost",tool.row(3).get_center())
+	var price := s.cost(0)
+	var balance := s.brass
+	torque_click(tool.row(3).get_center())
+	assert(s.jobs.has(0) and s.jobs.has(4) and s.brass==balance-price)
+	assert(game.region==1 and game.focus==view)
+	s.bridge_gears = [4]
+	var before_gear := s.stall_torque()
+	torque_click(tab)
+	await capture("torque-transfer",tool.row(4).get_center())
+	torque_click(tool.row(4).get_center())
+	assert(s.stall_torque()==before_gear+2 and not s.bridge_yield())
+	var base := s.stall_torque()
+	s.advance_offline(60.)
+	assert(s.stall_torque()==base+s.MILL_TORQUE)
+	game.state = original
+	game.island.populate(original)
+	game.act("home")
+	settle()
+	print("PASS: remote torque controls, wind, reduction, shaft and mill")
+
+func check_suppliers():
+	var checks := 0
+	for id in [3,4]:
+		for supply in [State.Supply.BEARINGS,State.Supply.AIRSHIP]:
+			for slot in [1,2]:
+				for fast in [false,true]:
+					for bank in [0.,50000.]:
+						var s := State.new()
+						setup(s)
+						s.levels[1] = 4
+						s.brass = bank
+						s.shift(fast)
+						var path := s.district_path(id,slot,4,supply)
+						assert(not s.order and not s.bearing_site and s.district_delivery<0)
+						assert(s.start_district(id,slot,4,supply))
+						assert(s.brass==bank)
+						if supply==State.Supply.BEARINGS: assert(s.bearing_site==id)
+						else: assert(s.district_delivery==id-1)
+						var saved = restore(s)
+						var elapsed := 0.
+						assert(is_finite(path.finish))
+						while elapsed<path.finish+.2 and not s.complete(id):
+							s.advance(.25)
+							elapsed += .25
+						assert(s.complete(id) and absf(elapsed-path.finish)<.251)
+						saved.advance_offline(elapsed)
+						assert(saved.complete(id) and absf(saved.brass-s.brass)<.05)
+						assert(not saved.district_run and saved.district_delivery<0)
+						checks += 1
+	var t := State.new()
+	setup(t)
+	t.projects[2] = 2
+	t.brass = 8500.
+	assert(not t.start_district(3,1,4,State.Supply.BEARINGS))
+	assert(t.start_district(3,1,4,State.Supply.AIRSHIP))
+	assert(t.order_price()==10200 and not t.invest(3,2))
+	var unpaid = restore(t)
+	var hypothetical = t.stage_trial(3,2)
+	assert(hypothetical.jobs[6].has("flight") and not hypothetical.brass)
+	var path := t.compare_plan()
+	assert(path.funding[0]>0 and is_finite(path.times[0]))
+	t.cancel_order()
+	assert(t.brass==8500. and not t.order and t.district_delivery<0)
+	unpaid.brass = 10200.
+	unpaid.advance(.01)
+	assert(unpaid.jobs[6].has("flight") and unpaid.brass<10)
+	var flight = restore(unpaid)
+	flight.stop_district()
+	flight.advance_offline(2.)
+	assert(flight.jobs[6].airlift and not flight.airlift(3))
+	flight.advance_offline(300.)
+	assert(flight.projects[2]==3 and not flight.order)
+	print("PASS: ",checks," district supply forecasts, paid flights and cancellation")
+
+func supply_drag():
+	var original = game.state
+	var s := State.new()
+	setup(s)
+	s.levels[1] = 4
+	s.brass = 40000
+	game.state = s
+	game.island.populate(s)
+	game.act("home")
+	game._process(1.)
+	var menu = game.hud.cut_cam
+	var tab: Vector2 = menu.district_tab(3).get_center()
+	var air: Vector2 = menu.supply_box(s.Supply.AIRSHIP).get_center()
+	var bearing: Vector2 = menu.supply_box(s.Supply.BEARINGS).get_center()
+	pull(3,2,true)
+	move(tab)
+	move(air)
+	await capture("district-air",air)
+	button(air,false)
+	assert(s.district_delivery==2 and not s.bearing_site and s.order==3)
+	game.fit_project(3,0,1)
+	assert(s.ordered_slot==1 and s.district_delivery==2 and s.district_run==3)
+	game.uncouple()
+	assert(not s.order and s.district_delivery<0)
+	pull(3,2,true)
+	move(tab)
+	move(bearing)
+	await capture("district-bearings",bearing)
+	button(bearing,false)
+	assert(s.order==3 and s.bearing_site==3 and s.district_delivery<0)
+	game._process(.1)
+	assert(game.island.districts.collar_site==3)
+	torque_click(game.hud.production.torque.TAB.get_center())
+	await capture("district-torque")
+	torque_click(game.hud.production.torque.row(5).get_center())
+	settle()
+	assert(game.region==3 and s.district_run==3)
+	game.state = original
+	game.island.populate(original)
+	game.act("home")
+	settle()
+	print("PASS: district supplier drops and Tideforge torque shortcut")

@@ -2692,7 +2692,7 @@ func lift_times(s, region: int) -> Vector2:
 	if s.brass>=target or s.hand_remaining(region)>1e-7: target = 0
 	var key := [region,show_next,s.rollers_at_payment,s.star_rollers,s.sun_rollers,s.sun_die,s.bank_stop(),s.twin_press,s.bearing_site,mill_option(s,region),target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
 		s.order,s.workshop_order,s.ordered_slot,s.payment_shift,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
-		s.brass>=s.PROJECT_COSTS[region-1][s.projects[region-1]],s.overloaded()]
+		s.brass>=s.project_price(region),s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
 		var comparison = s.compare_drop(region,show_next)
 		mill_routes.clear()
@@ -2864,7 +2864,7 @@ func project_summary(s, region: int) -> String:
 	var k := region-1
 	var step: int = s.projects[k]
 	return "%s   •   %d brass   •   Then +%.1f%% brass/turn" % [
-		s.PROJECTS[k][step],s.PROJECT_COSTS[k][step],s.yield_bonus(region)]
+		s.PROJECTS[k][step],s.project_price(region),s.yield_bonus(region)]
 
 func tool_hint(s, region: int, price: int) -> String:
 	var part := tool_name(s,region)
@@ -3853,7 +3853,8 @@ func world():
 		var turned := minf(total,game.island.starter_credit(s))
 		gear_text = "Turn   %d° / %d°" % [floori(turned*degrees+.0001),roundi(total*degrees)]
 	elif not starter: gear_text += "   ·   X"
-	label(691,80,gear_text,15,FAINT)
+	if starter or not s.levels[0] or game.fit_shift: label(691,80,gear_text,15,FAINT)
+	else: production.torque.header(self)
 	if not starter and s.levels[0]: production.header(self,false)
 	for i in 5:
 		var x: int = [874,946,1005,1094,1182][i]
@@ -4352,7 +4353,7 @@ func world():
 		var k: int = game.region-1
 		var stop := roundi(100*(s.hand_start(game.region)+s.HAND_LIMIT))
 		if not s.jobs.has(k+4):
-			var price: int = s.PROJECT_COSTS[k][s.projects[k]]
+			var price: int = s.project_price(k+1)
 			goal = "%s   •   %d brass" % [s.PROJECTS[k][s.projects[k]],price]
 			if s.order == game.region:
 				var work := floori(100*s.prepared[k]/s.hand_stop(game.region)*s.HAND_LIMIT+0.000001)
@@ -4803,6 +4804,10 @@ func world():
 				help = "Pay per lift   •   Slide up to stop earlier   •   Esc cancels"
 				if not limit:
 					goal = "Release outside to cancel"
+				elif cut_cam.supply_at(game,game.pointer):
+					var air: bool = cut_cam.supply_at(game,game.pointer)==s.Supply.AIRSHIP
+					goal = "All lifts   •   "+("Fly a counterweight" if air else "Move bearings")
+					help = "Pay at the heavy lift   •   Esc cancels" if air else "One set   •   Stays fitted after the run"
 				elif not cut_cam.district_drop(game,game.pointer):
 					goal = "Stop after "+s.PROJECTS[id-1][limit-1]
 					help = "Pay per lift   •   No shared gear   •   [0] Stop orders"
@@ -4846,7 +4851,7 @@ func world():
 		elif option:
 			var action := "Drag to hub" if game.spare_pair and not docked else "Release to fit"
 			if not s.jobs.has(game.region+3):
-				var price: int = s.PROJECT_COSTS[game.region-1][s.projects[game.region-1]]
+				var price: int = s.project_price(game.region)
 				if not game.spare_pair or docked:
 					action = "Release to build" if s.brass>=price else "Release to plan"
 					if s.brass<price and s.planned_job()>=0 and game.region!=s.order: action = "Replace plan"
@@ -4945,7 +4950,9 @@ func world():
 			help = "Through "+s.PROJECTS[id-1][s.district_limit-1]+"   •   [0] Stop future orders"
 			if not s.order and s.projects[id-1]+1==s.district_limit:
 				help = "Last lift   •   "+("Adds %s N·m motor torque"%amount(s.TIDE_TORQUE) if id==3 else "Increases brass per turn")
-			if s.overloaded(): help = "Stalled   •   Check torque in "+s.REGIONS[id]
+			if s.district_delivery>=0:
+				help = "Airship at "+s.PROJECTS[id-1][s.district_delivery]+"   •   [0] Stop orders"
+			if s.overloaded(): help = "Stalled   •   Open More torque below Wind"
 		elif s.pair_mode>=0:
 			goal = "%s   •   %s then %s"%[cut_cam.TITLES[s.pair_mode],s.job_name(s.order+3),s.job_name(10-s.order)]
 			help = "Saving %d / %d brass   •   [0] Cancel"%[int(s.brass),s.order_price()]
@@ -5168,7 +5175,7 @@ func branch_status(i: int) -> String:
 		if game.turning_rim==i and not s.couplings[i-1]: verb = "By hand"
 		return "%s  %d%%" % [verb,floori(100*s.progress(i+3)+0.000001)]
 	if i==2 and s.star_resume: return "After "+s.NAMES[s.workshop_order]
-	var price: int = s.PROJECT_COSTS[i-1][s.projects[i-1]]
+	var price: int = s.project_price(i)
 	if s.pair_mode>=0:
 		if i==s.order: return "First  ·  %d left"%maxi(0,ceili(s.order_price()-s.brass))
 		if i==7-s.order: return ["When funded","At the mark","After first lift"][s.pair_mode]

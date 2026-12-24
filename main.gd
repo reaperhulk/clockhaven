@@ -2003,8 +2003,9 @@ func release_map_pair(p: Vector2):
 		if not limit:
 			abort_drag()
 			return
-		var quote := state.district_path(id,spare_pair,limit)
-		var armed := is_finite(quote.get("finish",INF)) and state.start_district(id,spare_pair,limit)
+		var supply := hud.cut_cam.supply_at(self,p)
+		var quote := state.district_path(id,spare_pair,limit,supply)
+		var armed := is_finite(quote.get("finish",INF)) and state.start_district(id,spare_pair,limit,supply)
 		abort_drag()
 		if armed:
 			island.sample_builds(state)
@@ -2072,6 +2073,7 @@ func dawn_drop(p: Vector2) -> bool:
 func abort_drag():
 	hud.production.rollers.cross_from = -1
 	hud.production.pressed = -1
+	hud.production.torque.close()
 	hud.production.spring_fork.held = false
 	hud.production.spring_fork.moving = false
 	hud.production.rollers.held = false
@@ -3214,7 +3216,7 @@ func quote_shortfall(price: int):
 
 func uncouple():
 	if not region and state.district_run and not state.order:
-		state.district_run = 0
+		state.stop_district()
 		hud.notify("Last order   •   Current lift continues")
 		save()
 		return
@@ -3290,6 +3292,12 @@ func lift_notice(id: int) -> String:
 	return state.job_name(id)+" engaged"
 
 func fit_project(district: int, step: int, slot: int, timed := false):
+	if state.district_run==district and state.order==district and step==state.projects[district-1] and slot in [1,2]:
+		state.ordered_slot = slot
+		hud.quote_age = INF
+		play_sound(SHIFT)
+		save()
+		return
 	if not state.invest(district,step,slot):
 		var cost: int = state.PROJECT_COSTS[district-1][state.projects[district-1]]
 		if state.brass < cost and step == state.projects[district-1]:

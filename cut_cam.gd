@@ -150,9 +150,56 @@ func stop_box(step: int, first: int) -> Rect2:
 	var width := 836./(4-first)
 	return Rect2(222+(step-first)*width,565,width-4,65)
 
+# Only a deliberate drop on a supplier reserves equipment. The tab and
+# individual project stops always keep the player's existing setup.
+var supplied := {}
+
+func supply_box(kind: int) -> Rect2:
+	return Rect2(204+440*(kind-1),396,432,112)
+
+func supply_at(g,p: Vector2) -> int:
+	if not district_menu or not district_offer(g): return 0
+	for kind in [g.state.Supply.BEARINGS,g.state.Supply.AIRSHIP]:
+		if supply_box(kind).has_point(p) and g.state.can_supply(g.connected_drag,4,kind): return kind
+	return 0
+
+func draw_supply(h,id: int,kind: int,chosen: int):
+	var s = h.game.state
+	var b := supply_box(kind)
+	var flight: bool = kind==s.Supply.AIRSHIP
+	var tip := "Skyport 3 unlocks airlifts" if flight else "Brassworks 4 casts bearings"
+	var title := "Airship   •   Half the weight" if flight else "Bearings   •   Half the friction"
+	if s.bearing_site==id and not flight: tip = "Already fitted to "+s.REGIONS[id]
+	var result := ""
+	var tint: Color = h.GOLD if chosen==kind else h.MINT
+	if supplied.has(kind):
+		var plan: Dictionary = supplied[kind]
+		if flight:
+			var step: int = s.heavy_step(id,4)
+			tip = "+%d brass at %s"%[s.freight_price(s.PROJECT_COSTS[id-1][step]),s.PROJECTS[id-1][step]]
+		elif s.bearing_site: tip = "Move set from "+s.REGIONS[s.bearing_site]+"   •   Free"
+		elif s.lends_race(): tip = "Borrow from Skyport   •   Slower jack"
+		else: tip = "Fit from Brassworks   •   Free"
+		if is_finite(plan.finish):
+			result = "All lifts   %s   •   %s brass left"%[h.duration_text(plan.finish),h.balance(plan.brass)]
+		else:
+			result = "Stall at "+plan.stop
+			tint = h.CORAL
+	else:
+		tint = h.FAINT
+		if flight and s.deployment_ready(0): tip = "No heavy lift remaining"
+	h.panel(b.position.x,396,432,112,h.INK,tint,16)
+	var icon := b.position+Vector2(38,55)
+	if flight: h.production.rollers.weight(h,icon)
+	else: h.production.rollers.bearing(h,icon,h.production.rollers.phase(s,s.bearing_site))
+	var x := b.position.x+77
+	h.label(x,428,title,19,tint,true)
+	h.label(x,459,tip,16,h.WHITE)
+	h.label(x,488,result,16,tint)
+
 func limit_at(g,p: Vector2) -> int:
 	if not district_menu or not district_offer(g): return 0
-	if district_drop(g,p): return 4
+	if district_drop(g,p) or supply_at(g,p): return 4
 	for step in range(g.map_project,4):
 		if stop_box(step,g.map_project).has_point(p): return step+1
 	return 0
@@ -164,13 +211,20 @@ func draw_district(h):
 	var slot: int = g.spare_pair
 	var selected := limit_at(g,g.pointer)
 	var limit := selected if selected else 4
-	var stamp := [id,slot,limit,s.drive,s.projects.duplicate(),s.bridge_gears.duplicate(),s.press_cam,s.twin_press,s.queued_winds]
+	var chosen := supply_at(g,g.pointer)
+	var stamp := [id,slot,limit,s.bearing_site,s.levels.duplicate(),s.drive,s.projects.duplicate(),s.bridge_gears.duplicate(),s.press_cam,s.twin_press,s.queued_winds]
 	if run_stamp!=stamp or Time.get_ticks_msec()>=run_until:
 		run_stamp = stamp
 		run_until = Time.get_ticks_msec()+300
-		forecast = s.district_path(id,slot,limit)
+		supplied.clear()
+		for kind in [s.Supply.NONE,s.Supply.BEARINGS,s.Supply.AIRSHIP]:
+			if s.can_supply(id,4,kind):
+				supplied[kind] = s.district_path(id,slot,limit if not kind else 4,kind)
 		var other_limit: int = s.projects[6-id]+limit-g.map_project
 		other_path = s.district_path(7-id,slot,other_limit) if other_limit<=4 else {}
+	forecast = supplied[chosen]
+	draw_supply(h,id,s.Supply.BEARINGS,chosen)
+	draw_supply(h,id,s.Supply.AIRSHIP,chosen)
 	var possible := is_finite(forecast.get("finish",INF))
 	var color: Color = h.GOLD if possible else h.CORAL
 	var x := 204

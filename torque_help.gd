@@ -1,0 +1,199 @@
+extends RefCounted
+## Compare at the same shaft. A drum's starting torque is a separate
+## measurement, after the local reduction and the other running lifts.
+const TAB := Rect2(682,69,172,26)
+const PANEL := Rect2(382,104,516,527)
+var opened := false
+var down := -1
+var offer := []
+
+func row(i: int) -> Rect2:
+	return Rect2(399,219+68*i,482,62)
+
+func slow(s) -> bool:
+	if not s.jobs and not s.north_left: return false
+	return s.steady_speed(s.drive)<s.FREE_SPEED*.26
+
+func header(h):
+	var s = h.game.state
+	var low := slow(s)
+	var color: Color = h.CORAL if s.overloaded() else h.GOLD if low else h.MINT
+	var hover := TAB.has_point(h.mouse)
+	var text := "Speed" if s.drive else "Torque"
+	if low or hover: text = "More torque"
+	if not low and not hover: text += " [X]"
+	h.panel(TAB.position.x,TAB.position.y,TAB.size.x,TAB.size.y,h.PANEL,color if low or hover or opened else h.EDGE,8)
+	h.label(682,87,"%s   %s N·m"%[text,("%.1f"%s.shaft_capacity(s.drive)).trim_suffix(".0")],14,color,false,157)
+	h.draw_polyline(PackedVector2Array([Vector2(835,80),Vector2(840,85),Vector2(845,80)]),color,2,true)
+
+func drum(g) -> int:
+	var s = g.state
+	var best := 0
+	var load := -1.
+	for id in s.jobs:
+		if id<4 or s.couplings[id-4]!=2: continue
+		var force: float = s.lift_weight(id)
+		if force>load or (force==load and g.region==id-3):
+			load = force
+			best = id-3
+	return best
+
+func mill_ready(s) -> bool:
+	return s.available(0) and not s.overloaded() and s.planned_job()<0 and not s.district_run and not s.indexing_star() and not s.sun_pair() and not s.payment_shift and s.opening_next<0
+
+# Recheck every offer on release. A roof can take payment or a drum
+# can change stages between mouse down and mouse up.
+func action(g,i: int) -> Array:
+	var s = g.state
+	match i:
+		0:
+			if s.drive: return ["hand"]
+		1:
+			var site := drum(g)
+			if site: return ["reduce",site,s.projects[site-1]]
+		2:
+			if not s.spring_burst and (s.wind_slots() or s.spring_unlocked()):
+				return ["wind",s.spring_unlocked()]
+		3:
+			if mill_ready(s): return ["mill",s.levels[0],s.brass>=s.cost(0)]
+		4:
+			if s.sun_pair() or s.pair_mode==1: return []
+			for seat in [0,4]:
+				var index: int = s.bridge_gears.find(seat)
+				if index>=0 and s.bridge_price(index)==0: return ["gear",index,seat]
+		5:
+			if s.region_open(3) and not s.complete(3) and g.region!=3: return ["visit3"]
+	return []
+
+func apply(g,a: Array):
+	var s = g.state
+	match a[0]:
+		"hand","visit3": g.act(a[0])
+		"reduce": g.fit_pair(a[1],1)
+		"wind":
+			if a[1]: s.spring_pull(true)
+			else:
+				for click in s.wind_slots(): g.act("wind")
+		"mill": g.act(0)
+		"gear":
+			if s.fit_bridge_gear(a[1],3):
+				g.hud.production.gears.fitted(g,3)
+				g.play_sound(g.SEAT)
+	g.hud.quote_age = INF
+	g.hud.workshop_age = INF
+	g.hud.production.stamp.clear()
+	g.hud.production.investment_key.clear()
+	g.save()
+
+func close():
+	opened = false
+	down = -1
+	offer = []
+
+func input(g,event) -> bool:
+	if event is InputEventKey and event.pressed:
+		close()
+		return event.keycode==KEY_ESCAPE
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			down = -1
+			var start: Vector2 = event.position
+			for i in 6:
+				if row(i).has_point(start): down = i
+			offer = action(g,down)
+		else:
+			var chosen := offer
+			var valid := down>=0 and not chosen.is_empty() and row(down).has_point(event.position) and chosen==action(g,down)
+			close()
+			if valid: apply(g,chosen)
+	return true
+
+func option(h,i: int,title: String,detail: String,tag: String):
+	var box := row(i)
+	var active := not action(h.game,i).is_empty()
+	var tint: Color = h.GOLD if active and box.has_point(h.mouse) else h.MINT if active else h.FAINT
+	var x := box.position.x
+	var y := box.position.y
+	h.panel(x,y,482,62,h.PANEL,tint if active else h.EDGE,11)
+	h.label(x+14,y+25,title,18,h.WHITE,true)
+	h.label(x+304,y+25,tag,16,tint,false,170)
+	h.label(x+14,y+49,detail,15,h.WHITE if active else h.FAINT)
+
+func draw(h):
+	var g = h.game
+	var s = g.state
+	var cap: float = s.shaft_capacity(s.drive)
+	var load: float = s.gravity()
+	var color: Color = h.CORAL if s.overloaded() else h.GOLD if slow(s) else h.MINT
+	h.panel(382,104,516,527,h.INK,color,18)
+	h.label(403,138,"More torque",25,h.GOLD,true)
+	h.label(773,137,"Close  [Esc]",16,h.WHITE,false,110)
+	var demand := "%.2f N·m to start"%load if load>0 else "Friction only"
+	h.label(403,169,"Main shaft   •   %.2f N·m max   •   %s"%[cap,demand],18,color)
+	var diagnosis := "The local gears change how much reaches each drum."
+	var site := drum(g)
+	if slow(s):
+		diagnosis = "Wind for a short boost or upgrade the motor below."
+		if s.overloaded(): diagnosis = "Change gearing or disconnect a load to restart."
+		if site and s.lift_weight(site+3)>0 and s.drum_capacity(site,1)>s.lift_weight(site+3):
+			diagnosis = "Try Reduction to give the "+s.REGIONS[site]+" drum more torque."
+		if s.drive and s.steady_speed(false)>s.steady_speed(true)*s.ratio(true):
+			diagnosis = "Shift to Torque to restart now." if s.overloaded() else "Shift to Torque to turn faster under this load."
+
+	h.label(403,197,diagnosis,16,h.WHITE)
+	var shift := "Speed doubles free rpm and halves starting torque."
+	if s.drive: shift = "Under this load   •   "+h.rpm_text(s.steady_speed(true)*s.ratio(true)*60./TAU)+" → "+h.rpm_text(s.steady_speed(false)*60./TAU)+" at steady speed"
+	option(h,0,"Shift to Torque  [X]" if s.drive else "Torque 1:1 engaged",shift,"%.1f → %.1f N·m"%[cap,s.shaft_capacity(false)] if s.drive else "1:1 ratio")
+	if site:
+		var need: float = s.lift_weight(site+3)
+		var tag := "%.1f → %.1f N·m"%[s.drum_capacity(site,2),s.drum_capacity(site,1)]
+		var tip := "Drum needs %.2f N·m to start   •   Trades rpm for torque"%need
+		if not need: tip = "Trade drum rpm for more torque and less shaft drag."
+		if s.cam_slot(site)==1: tip = "Shift now instead of waiting for the cam"
+		option(h,1,s.REGIONS[site]+"   •   Reduction",tip,tag)
+	else:
+		option(h,1,"Reduction","Use the large gear pair on a lift for more drum torque.","No Overdrive")
+	var burst: bool = s.spring_unlocked()
+	var peak: float = s.stall_torque()*(1.+s.spring_assist(burst))/s.ratio(s.drive)
+	var detail := "Temporary boost   •   Space winds one click"
+	if s.spring_burst: detail = "Wait for the spring to discharge before winding again."
+	elif peak<=load: detail = "Winding alone cannot restart this load."
+	elif burst: detail = "Spend the spring in one motor turn for a stronger push."
+	option(h,2,"Wind for Burst" if burst else "Wind the spring",detail,"Up to %.1f N·m"%peak)
+	var mill: int = s.levels[0]
+	var title := "Gearmill %d   •   +2 N·m motor"%(mill+1)
+	var status := "%d brass"%s.cost(0)
+	var tip := "Permanent upgrade   •   Adds load during construction"
+	if mill>=5:
+		title = "Gearmill 5"
+		status = "Maximum"
+		tip = "Each mill level adds 2 N·m to the motor."
+	elif s.jobs.has(0): status = "Building"
+	elif s.workshop_order==0: status = "Planned"
+	elif s.overloaded(): tip = "Restart the shaft to build this upgrade."
+	elif not mill_ready(s): tip = "Finish or cancel your current order first."
+	else: status = ("Build   " if s.brass>=s.cost(0) else "Plan   ")+status
+	option(h,3,title,tip,status)
+	var gear := action(g,4)
+	var bonus := "+2 N·m motor"
+	var info := "Brassworks 2 unlocks bridge gear forging."
+	if gear:
+		bonus = "+3 N·m motor" if s.precision_gear(gear[1]) else "+2 N·m motor"
+		info = "Fit a spare bridge gear to the Gearmill for free."
+		if gear[2]: info = "Trade the +%d%% base brass bonus for torque."%(20 if s.precision_gear(gear[1]) else 15)
+	elif s.sun_pair() or s.indexing_star() or s.pair_mode==1:
+		info = "The bridge gear is committed to an automatic order."
+	elif s.bridge_gears:
+		info = "Already contributing %.0f N·m to the motor."%s.bridge_torque()
+		bonus = "Fitted" if s.bridge_torque() else "Automatic"
+	elif s.early_press(): info = "Drag the blank at the top left to Gearmill to forge it."
+	elif s.levels[3]: info = "Run both bridges together to cut a gear."
+	option(h,4,"Bridge gear to Gearmill",info,bonus)
+	var hint := "Raise the Great Bell to open Tideforge."
+	if s.complete(3): hint = "All four Tideforge lifts are powering the motor."
+	elif s.region_open(3): hint = "Next   •   "+s.job_name(6)+" adds permanent motor torque"
+	var tag := "Visit" if action(g,5) else "Complete" if s.complete(3) else "Here" if s.region_open(3) else "Locked"
+	option(h,5,"Tideforge   •   +3 N·m per lift",hint,tag)
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if not PANEL.has_point(h.mouse) or h.mouse.y<151 else Input.CURSOR_ARROW)
+	for i in 6:
+		if row(i).has_point(h.mouse) and action(g,i): Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)

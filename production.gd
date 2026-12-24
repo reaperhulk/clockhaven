@@ -6,6 +6,8 @@ const KEY_CITY := Rect2(682,30,172,39)
 const KEY_MAP := Rect2(384,28,58,51)
 const CARD := Rect2(32,105,510,318)
 const FILL := Rect2(367,359,154,46)
+const TORQUE := 24
+var torque = preload("res://torque_help.gd").new()
 var dies = preload("res://bench_die.gd").new()
 var spring_fork = preload("res://spring_fork.gd").new()
 var press_view = preload("res://press_view.gd").new()
@@ -128,7 +130,7 @@ func reserve_target(s) -> Array:
 	if s.levels[0]>=2 and not s.levels[1]: return ["Brassworks",s.cost(1)]
 	for r in range(1,6):
 		if s.region_open(r) and not s.complete(r):
-			return [s.job_name(r+3),s.PROJECT_COSTS[r-1][s.projects[r-1]]]
+			return [s.job_name(r+3),s.project_price(r)]
 	for i in range(1,4):
 		if not s.levels[i] and s.available(i): return [s.NAMES[i],s.cost(i)]
 	return []
@@ -156,6 +158,7 @@ func hit(g,p: Vector2) -> int:
 	if not opened and rollers.visible_on_map(g):
 		if rollers.TRAY.has_point(p): return 8
 		if rollers.air_visible(g.state) and rollers.AIR_TRAY.has_point(p): return 9
+	if not map and torque.TAB.has_point(p) and not g.fit_shift: return TORQUE
 	if (MAP if map else CITY).has_point(p): return 0
 	if (KEY_MAP if map else KEY_CITY).has_point(p): return 1
 	if opened and Rect2(CARD.position,Vector2(510,extent(g.state))).has_point(p):
@@ -173,6 +176,7 @@ func hit(g,p: Vector2) -> int:
 
 func input(g,event) -> bool:
 	if not available(g):
+		torque.close()
 		opened = false
 		dies.held = false
 		spring_fork.held = false
@@ -181,6 +185,7 @@ func input(g,event) -> bool:
 		rollers.held = false
 		gears.slot = -1
 		return false
+	if torque.opened: return torque.input(g,event)
 	if spring_fork.moving: return spring_fork.move_input(self,g,event)
 	if dies.held: return dies.input(g,event)
 	if spring_fork.held: return spring_fork.input(self,g,event)
@@ -314,6 +319,11 @@ func input(g,event) -> bool:
 	if down<0: return false
 	var s = g.state
 	if id!=down: return true
+	if id==TORQUE:
+		if start.distance_to(event.position)<10:
+			opened = false
+			torque.opened = true
+		return true
 	if id==21:
 		if start.distance_to(event.position)<10: press_view.enter(g)
 		return true
@@ -377,6 +387,9 @@ func header(h,map: bool):
 func draw(h):
 	if not available(h.game):
 		opened = false
+		return
+	if torque.opened:
+		torque.draw(h)
 		return
 	if hit(h.game,h.mouse)>=0: Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 	if not opened:

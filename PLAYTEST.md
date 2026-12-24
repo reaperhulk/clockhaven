@@ -2,6 +2,12 @@
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
+## Get the city moving again
+
+- Try the Windmill on Speed and Overdrive. When it slows or stops, where do you look first? Can you restart from this view and tell which gear changed?
+- Open **More torque** below Wind. Can you explain why the shaft and the drum have different N·m readings? Which option would you use for a short push, and which would you invest in for the rest of the game?
+- After the Bell, try the Tideforge shortcut. Drag a pair onto the Tideforge tab and compare the airship and bearings with an unequipped run. Would your decision change if you had to save for the weight?
+
 ## Sunwheel investment
 
 - Arrive with Brassworks 2 and an unfinished gear. Before ordering Terraces, drag that gear through the Brassworks cog and hold over Overdrive. Can you tell what it costs in lift time and how much extra brass you expect if you leave it running?

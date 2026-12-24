@@ -119,6 +119,10 @@ var latched_slot := 0
 var pair_mode := -1
 var district_run := 0
 var district_limit := 0
+# Only the next heavy drum gets a delivery. The job owns the flight
+# once funded, so stopping future orders never cancels paid freight.
+var district_delivery := -1
+enum Supply { NONE, BEARINGS, AIRSHIP }
 var order := 0
 var ordered_slot := 0
 var payment_shift := false
@@ -916,7 +920,7 @@ func assembling(id: int) -> bool:
 func order_price() -> int:
 	if workshop_order>=0: return cost(workshop_order)
 	if not order: return 0
-	return lift_price(order+3)+(lift_price(10-order) if pair_mode==1 else 0)
+	return project_price(order)+(lift_price(10-order) if pair_mode==1 else 0)
 
 # A sequencing cam rides on the working drum. Its removal at the
 # completion angle releases the normal brass order, including offline.
@@ -1014,29 +1018,58 @@ func release_cam():
 		jobs[10-order].erase("release_order")
 		jobs[10-order].erase("cut_index")
 
+func heavy_step(region: int,limit: int) -> int:
+	if not deployment_ready(0): return -1
+	for step in range(projects[region-1],limit):
+		var spec: Array = LIFTS[region-1][step]
+		if holding(spec[1])>0 or (spec.size()>2 and holding(spec[3])>0): return step
+	return -1
+
+func delivery_due(region: int) -> int:
+	if district_run!=region or district_delivery<0 or projects[region-1]!=district_delivery: return 0
+	return freight_price(PROJECT_COSTS[region-1][district_delivery])
+
+func project_price(region: int) -> int:
+	return lift_price(region+3)+delivery_due(region)
+
+func can_supply(region: int,limit: int,supply: int) -> bool:
+	match supply:
+		Supply.NONE: return true
+		Supply.BEARINGS: return bearing_site!=region and race_socket(region) and race_price()==0
+		Supply.AIRSHIP: return heavy_step(region,limit)>=0
+	return false
+
+func stop_district():
+	district_run = 0
+	district_delivery = -1
+
 # The winding drum carries one district's sequence. Each stop orders
 # just the next job, and only a powered, connected finish can index it.
-func start_district(region: int, slot: int, limit := 4) -> bool:
+func start_district(region: int, slot: int, limit := 4, supply := Supply.NONE) -> bool:
 	if region not in [3,4] or not jobs.is_empty() or planned_job()>=0: return false
-	if limit<=projects[region-1] or limit>PROJECTS[region-1].size() or not stage(region,slot): return false
+	if limit<=projects[region-1] or limit>PROJECTS[region-1].size(): return false
+	if not can_supply(region,limit,supply) or not stage(region,slot): return false
+	if supply==Supply.BEARINGS: fit_race(region)
+	if supply==Supply.AIRSHIP: district_delivery = heavy_step(region,limit)
 	district_limit = limit
 	district_run = region
 	return true
 
 func next_district(region: int):
-	district_run = 0
+	var delivery := district_delivery
+	stop_district()
 	var limit := district_limit
 	if projects[region-1]>=limit or planned_job()>=0 or not jobs.is_empty(): return
-	start_district(region,couplings[region-1],limit)
+	if start_district(region,couplings[region-1],limit): district_delivery = delivery
 
-func district_path(region: int, slot: int, limit := 4) -> Dictionary:
+func district_path(region: int, slot: int, limit := 4, supply := Supply.NONE) -> Dictionary:
 	var trial = simulation_copy()
-	if not trial.start_district(region,slot,limit): return {}
+	if not trial.start_district(region,slot,limit,supply): return {}
 	var total := 0
 	var elapsed := 0.
 	var stops := []
 	for step in range(projects[region-1],limit):
-		total += PROJECT_COSTS[region-1][step]
+		total += trial.order_price()
 		var path := lift_path(trial,region+3)
 		elapsed += path.finish
 		if not is_finite(elapsed): return {"finish":INF,"stop":PROJECTS[region-1][step],"stops":stops}
@@ -1047,7 +1080,7 @@ func district_path(region: int, slot: int, limit := 4) -> Dictionary:
 func stage(region: int, slot: int) -> bool:
 	if region < 1 or region > 5 or not region_open(region) or complete(region): return false
 	if jobs.has(region+3) or slot not in [1,2]: return false
-	district_run = 0
+	stop_district()
 	star_resume = 0
 	release_cam()
 	if order!=region and (payment_shift or order in [1,2]): cancel_order()
@@ -1092,7 +1125,7 @@ func toggle_payment(region: int) -> bool:
 	return true
 
 func cancel_order(engaging := false):
-	if not engaging: district_run = 0
+	if not engaging: stop_district()
 	var resume := star_resume
 	star_resume = 0
 	opening_next = -1
@@ -1534,11 +1567,14 @@ func peak_weight(id: int) -> float:
 	if job.get("handoff",0.)>0: return lift_weight(id,maxf(job.drag,job.next_drag))
 	return lift_weight(id)
 
+static func freight_price(price: int) -> int:
+	return ceili(price*.2)
+
 func airlift_cost(region: int) -> int:
 	var id := region+3
 	if region not in [3,4,5] or not deployment_ready(0) or not jobs.has(id): return 0
 	if jobs[id].has("flight") or jobs[id].get("airlift",false) or peak_weight(id)<=0: return 0
-	return ceili(lift_price(id)*.2)
+	return freight_price(lift_price(id))
 
 func airlift(region: int) -> bool:
 	var price := airlift_cost(region)
@@ -2026,9 +2062,10 @@ func invest(region: int, step: int, slot := 1) -> bool:
 	var index := region-1
 	if step != projects[index]: return false
 	var price: int = PROJECT_COSTS[index][step]
-	if brass < price or not fit(region,slot): return false
+	var delivery := delivery_due(region)
+	if brass < price+delivery or not fit(region,slot): return false
 	var mode := pair_mode if region==order and slot==ordered_slot and brass>=order_price() else -1
-	if district_run!=region: district_run = 0
+	if district_run!=region: stop_district()
 	if order == region or pair_mode>=0: cancel_order(true)
 	brass -= price
 	if region==1 and rollers_at_payment:
@@ -2037,6 +2074,9 @@ func invest(region: int, step: int, slot := 1) -> bool:
 	engage(region+3,LIFTS[index][step])
 	jobs[region+3].left -= prepared[index]
 	change_cam(region+3)
+	if delivery:
+		district_delivery = -1
+		airlift(region)
 	prepared[index] = 0.0
 	match mode:
 		0: stage(7-region,slot)
@@ -3129,7 +3169,7 @@ func stage_trial(region: int, slot: int):
 	if jobs.has(id):
 		if not trial.fit(region,slot): return null
 	else:
-		var price: int = PROJECT_COSTS[region-1][projects[region-1]]
+		var price := project_price(region)
 		# An unfunded drop replaces the old plan. A paid drop leaves
 		# another district's queued order free to load the motor.
 		if brass<price and trial.order!=region: trial.cancel_order()
@@ -3905,7 +3945,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["district_run","district_limit","star_resume","forge_site","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["district_run","district_limit","district_delivery","star_resume","forge_site","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3940,7 +3980,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	return restore_config(cfg,now)
 
 func restore_config(cfg: ConfigFile,now: float) -> float:
-	district_run = 0
+	stop_district()
 	district_limit = 0
 	star_resume = 0
 	opening_next = -1
@@ -4060,7 +4100,9 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		workshop_order = -1
 	if district_run not in [3,4] or not region_open(district_run) or district_limit<=projects[district_run-1] or district_limit>PROJECTS[district_run-1].size() or pair_mode>=0 or not (
 			(order==district_run and jobs.is_empty()) or (planned_job()<0 and jobs.size()==1 and jobs.has(district_run+3))):
-		district_run = 0
+		stop_district()
+	elif district_delivery!=heavy_step(district_run,district_limit) or (jobs.has(district_run+3) and district_delivery==projects[district_run-1]):
+		district_delivery = -1
 	if star_resume not in [1,2] or not indexing_star() or workshop_order not in [1,2]: star_resume = 0
 	if indexing_star() and not star_resume and not jobs.has(5) and order!=2: bridge_gears[0] = WINDMILL_CLUTCH
 	if opening_next not in [0,1] or levels[0]!=1 or levels[1] or not available(opening_next) or not (workshop_order==1-opening_next or (workshop_order<0 and jobs.has(1-opening_next))):
