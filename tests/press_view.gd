@@ -71,6 +71,15 @@ func run():
 	game._process(s.funding_seconds(s.drive)+.1)
 	assert(s.jobs.has(0))
 	await capture("funded")
+	for step in [3,2,1,5,6,4]:
+		var a: Vector2 = view.stop(game,0)
+		var dest := a.lerp(view.stop(game,3),s.knob_position(step)/3.)
+		pull(view.knob(game),dest)
+		game._process(.01)
+		assert(s.bank_stop()==step,str([step,s.bank_stop()]))
+		assert(view.knob(game).distance_to(dest)<1.)
+		if step==2: await capture("half")
+		if step==5: await capture("extra-quarter")
 	pull(view.knob(game),view.stop(game,1))
 	assert(s.press_cam==1 and not s.twin_press)
 	game._process(.3)
@@ -129,6 +138,9 @@ func run():
 	settle()
 	assert(view.active and view.pick(game,view.knob(game))==view.CAM)
 	await capture("late")
+	key(KEY_D)
+	settle()
+	await tune_bank(panel)
 	report_captures()
 	print("PASS: direct press adjustments, cam reserve and camera return")
 	quit()
@@ -178,3 +190,61 @@ func film(s,view):
 	assert(switched)
 	print("PASS: press film")
 	quit()
+
+func tune_bank(panel):
+	var s = game.state.get_script().new()
+	s.muted = true
+	s.levels = [3,1,0,0]
+	game.state = s
+	assert(s.stage(1,1))
+	game.island.populate(s)
+	game.fly_to(1)
+	settle()
+	var focus: Vector3 = game.focus
+	var src: Vector2 = panel.CITY.get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	var times := []
+	var previous := -1
+	for i in [0,2,4,6,1,3,5]:
+		click(src,true,false)
+		motion.position = src+Vector2.DOWN*36
+		game._input(motion)
+		assert(panel.selecting() and panel.tuning)
+		motion.position = panel.mark(i)
+		game._input(motion)
+		assert(panel.tune_at(motion.position)==i and s.bank_stop()==previous)
+		var quote: String = panel.tune_quote(game.hud,4,i)
+		if i in [0,2,4]: await capture("reserve-"+str(i))
+		assert((panel.tuned_balance<ceili(175.*i/4.))==(i>=4))
+		click(motion.position,false)
+		assert(s.bank_stop()==i and game.focus==focus)
+		previous = i
+		var cfg := ConfigFile.new()
+		for k in s.SAVE_KEYS: cfg.set_value("town",k,s.get(k))
+		var disk := ConfigFile.new()
+		assert(disk.parse(cfg.encode_to_text())==OK)
+		var saved = s.get_script().new()
+		saved.restore_config(disk,0.)
+		assert(saved.bank_stop()==i)
+		var trial = s.simulation_copy()
+		var finish: float = trial.lift_path(trial,4).finish
+		var ready: float = finish+trial._wait_for_price(330)
+		times.append([finish,ready])
+		assert(game.hud.duration_text(finish) in quote and game.hud.duration_text(ready) in quote)
+		var run = s.simulation_copy()
+		var elapsed: float = run.funding_seconds(run.drive)+.0001
+		run.advance(elapsed)
+		assert(run.jobs.has(4) and run.press_limit()==ceili(175.*i/4.))
+		for frame in 1000:
+			if not run.jobs: break
+			assert(run.twin_press==(run.brass<run.press_limit()-1e-7))
+			run.advance(.043)
+			elapsed += .043
+		assert(not run.jobs and absf(elapsed-finish)<.044)
+		run.advance(ready-elapsed)
+		saved.advance_offline(ready)
+		assert(saved.projects[0]==1 and absf(saved.brass-330.)<.01 and absf(run.brass-saved.brass)<.001)
+	assert(times[0][0]<times[1][0] and times[1][0]<times[2][0])
+	assert(times[0][1]>times[1][1] and times[1][1]>times[2][1])
+	print("Terraces finish and Roof spires funded ",times)

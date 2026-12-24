@@ -2668,7 +2668,7 @@ func lift_times(s, region: int) -> Vector2:
 	# stay the same. Invalidate as soon as the next target changes.
 	var target: int = s.next_tool_price(region) if s.order==region else 0
 	if s.brass>=target or s.hand_remaining(region)>1e-7: target = 0
-	var key := [region,show_next,s.press_cam,s.twin_press,s.bearing_site,mill_option(s,region),target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
+	var key := [region,show_next,s.bank_stop(),s.twin_press,s.bearing_site,mill_option(s,region),target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
 		s.order,s.workshop_order,s.ordered_slot,s.payment_shift,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
 		s.brass>=s.PROJECT_COSTS[region-1][s.projects[region-1]],s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
@@ -3438,7 +3438,7 @@ func preview_dock(s):
 	if not preview_space(area):
 		area.position.x = 881
 		if not preview_space(area): return
-	var key := ["dock",s.drive,s.press_cam,s.twin_press,s.queued_winds,s.seated[0],s.seated[1],s.levels[0],s.levels[1]]
+	var key := ["dock",s.drive,s.bank_stop(),s.twin_press,s.queued_winds,s.seated[0],s.seated[1],s.levels[0],s.levels[1]]
 	if preview_age>=.25 or key!=preview_key:
 		dock_times.clear()
 		for site in 2:
@@ -4841,7 +4841,10 @@ func world():
 		elif not s.accepts_wind():
 			goal = "Winding the Gearmill"
 			help = "You can fit the spare copper gear now"
-	if s.spring_unlocked() and production.KEY_CITY.has_point(mouse) and not game.dragging:
+	if s.levels[1] and production.CITY.has_point(mouse) and not game.dragging and not production.opened and (s.jobs or s.planned_job()>=0):
+		help = "Drag brass down to set when the press switches to Single"
+		help_tint = MINT
+	elif s.spring_unlocked() and production.KEY_CITY.has_point(mouse) and not game.dragging:
 		help = "Burst engaged   •   Refill after discharge" if s.spring_burst else "Drag Wind down for 3 turns or a stronger 1-turn burst"
 		if not s.spring_burst and s.speed==0 and s.overloaded() and s.gravity()*s.ratio(s.drive)<s.stall_torque()*(1.+s.spring_assist(true)):
 			help = "Drag Wind down to Burst   •   Enough torque to restart"
@@ -4854,7 +4857,7 @@ func world():
 
 # Compare just the next lift on each side, excluding hand assistance.
 func branch_sequence(s) -> String:
-	var key := [s.projects[2],s.projects[3],s.drive,s.press_cam,s.twin_press,s.bearing_site,s.queued_winds,s.rewinds,s.levels.duplicate()]
+	var key := [s.projects[2],s.projects[3],s.drive,s.bank_stop(),s.twin_press,s.bearing_site,s.queued_winds,s.rewinds,s.levels.duplicate()]
 	if branch_age<0.1 and branch_key==key: return branch_tip
 	branch_key = key
 	branch_age = 0

@@ -1807,18 +1807,42 @@ const TWIN_LOAD := .14
 # is filled. It follows the heaviest purchase still on the shaft.
 enum PressCam { MANUAL, LIFT, MATCH, EXTRA }
 var press_cam := PressCam.MANUAL
+var bank_quarters := 4
 var twin_press := false:
 	get:
 		if press_cam==PressCam.MANUAL: return twin_press
 		return brass<press_limit()-1e-7
 	set(value):
 		press_cam = PressCam.MANUAL
+		bank_quarters = 4
 		twin_press = value
 
 func set_press_cam(cam: int) -> bool:
 	if not levels[1] or cam<PressCam.LIFT or cam>PressCam.EXTRA: return false
+	bank_quarters = 4
 	press_cam = cam as PressCam
 	return true
+
+# Intermediate notches use the same brass counter as Bank 1x. Keep
+# the original four cam IDs so earlier saves retain their settings.
+func set_bank(quarters: int) -> bool:
+	if quarters not in range(7): return false
+	if quarters==0: return set_press_cam(PressCam.LIFT)
+	if quarters==6: return set_press_cam(PressCam.EXTRA)
+	if not set_press_cam(PressCam.MATCH): return false
+	bank_quarters = quarters
+	return true
+
+func bank_stop() -> int:
+	match press_cam:
+		PressCam.LIFT: return 0
+		PressCam.MATCH: return bank_quarters
+		PressCam.EXTRA: return 6
+	return -1
+
+static func knob_position(stop: int) -> float:
+	if stop<0: return 0.
+	return 1.+stop*.25 if stop<=4 else 2.+(stop-4)*.5
 
 func press_cost() -> int:
 	if north_left>0: return North.price(self,north_site)
@@ -1832,7 +1856,7 @@ func press_limit() -> float:
 	if jobs.is_empty() and north_left<=0: return INF
 	if press_cam==PressCam.LIFT: return 0.
 	var price := press_cost()
-	return price+ceili(.5*price) if press_cam==PressCam.EXTRA else price
+	return ceili(price*.25*bank_stop()) if press_cam else price
 
 func press_drag() -> float:
 	return TWIN_LOAD*stall_torque()/FREE_SPEED
@@ -3504,7 +3528,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3598,6 +3622,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	if not is_finite(last_strike) or last_strike>output_angle: last_strike = 0.
 	if early_press(): matching_angle = 0. if bridge_gears else sectors()*SECTOR_ANGLE
 	if not levels[1] or press_cam not in range(4): press_cam = PressCam.MANUAL
+	if press_cam!=PressCam.MATCH or bank_quarters not in range(1,6): bank_quarters = 4
 	if guide not in range(4) or (learned_charts & (1<<guide))==0: guide = -1
 	# Older saves recorded the output stroke but not the initial
 	# crank angle. Reconstruct once so a later shift cannot move it.

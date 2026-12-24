@@ -1872,7 +1872,16 @@ Opening replays in `tests/campaign.gd` use a five-second winding cadence, no bea
 | Direct, 27 lifts | 812 | 872 | 817 | 805 |
 | Workshops, 34 lifts | 875 | 871 | 846 | 849 |
 
-The two reserve settings finish within three seconds on the workshop route. That is too small a margin to recommend either as a universal strategy. The larger decision is how much to invest in workshop capacity before pressing on.
+The other notches allow finer control. The same replay runs all seven settings without changing the cam between lifts.
+
+| Route | 0% | 25% | 50% | 75% | 100% | 125% | 150% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct | 872 | 857 | 842 | 828 | 817 | 807 | 805 |
+| Workshops | 871 | 861 | 852 | 848 | 846 | 847 | 849 |
+
+With Gearmill 3 and Brassworks 1, the Terraces replay in `tests/press_view.gd` starts in Torque with Reduction and no extra winding. At 0% the lift takes 28.5 seconds and Roof spires becomes affordable after 47.5 seconds. At 50% the lift takes 29.4 seconds and the next purchase is affordable after 45.6 seconds. At 100% the lift ends before the press reaches its reserve, so 125% and 150% produce the same outcome for this lift.
+
+The two original bank settings finish within three seconds on the workshop route. That is too small a margin to recommend either as a universal strategy. The larger decision is how much to invest in workshop capacity before pressing on.
 
 ### Two ways to supply the Great Bell
 

@@ -16,7 +16,7 @@ var active := false
 var grip := NONE
 var start := Vector2.ZERO
 var pointer := Vector2.ZERO
-var initial_cam := 0
+var initial_cam := 0.
 var initial_twin := false
 
 func accessible(g) -> bool:
@@ -79,8 +79,11 @@ func detent(g) -> int:
 	var offset := pointer-start
 	if absf(offset.y)>64 or absf(offset.x)<18: return NONE
 	var pitch := stop(g,1).x-stop(g,0).x
-	var index := roundi(initial_cam+offset.x/pitch)
-	return index if index in range(4) and index!=initial_cam else NONE
+	var position := initial_cam+offset.x/pitch
+	if position<-.5 or position>3.5: return NONE
+	if position<.5: return 0 if initial_cam!=0. else NONE
+	var step := clampi(roundi((position-1.)*4 if position<=2. else 4+(position-2.)*2),0,6)
+	return step+1 if step!=g.state.bank_stop() else NONE
 
 func change_die() -> bool:
 	var offset := pointer-start
@@ -123,7 +126,7 @@ func input(g,event) -> bool:
 		grip = pick(g,pointer)
 		start = pointer
 		initial_seat = wheel_seat(s)
-		initial_cam = s.press_cam
+		initial_cam = s.knob_position(s.bank_stop())
 		initial_twin = s.twin_press
 		return true
 	var held := grip
@@ -150,7 +153,7 @@ func input(g,event) -> bool:
 		if index==0:
 			var fitted: bool = s.twin_press
 			s.twin_press = fitted
-		else: s.set_press_cam(index)
+		else: s.set_bank(index-1)
 		g.play_sound(g.SEAT)
 		g.save()
 	return true
@@ -216,7 +219,9 @@ func draw(h):
 	if grip!=NONE or hover!=NONE: Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 	var actual: bool = s.twin_press
 	var chosen: int = detent(g) if grip==CAM else NONE
-	var mode: int = chosen if chosen>=0 else s.press_cam
+	var bank: int = chosen-1 if chosen>=0 else s.bank_stop()
+	var mode: int = 0 if bank<0 else 1 if bank==0 else 3 if bank==6 else 2
+	var cam_title: String = panel.bank_name(bank)
 	var mode_color: Color = h.GOLD if chosen>=0 else h.MINT
 	var note := "Drag the teal die "+("up for Single" if actual else "down for Twin")
 	if s.early_press() and grip in [NONE,STOCK,WHEEL] and hover not in [CAM,DIE]:
@@ -229,7 +234,7 @@ func draw(h):
 		note = "Press X for Torque to restart" if s.drive and s.steady_speed(false)>0 else "Return to the lift and reduce the load"
 	if grip==DIE:
 		note = "Release for manual "+("Single" if initial_twin else "Twin") if change_die() else "Pull "+("up" if initial_twin else "down")+" to switch dies"
-	if grip==CAM: note = "Release to fit "+panel.CAM_NAMES[mode] if chosen>=0 else "Slide to another notch"
+	if grip==CAM: note = "Release to fit "+cam_title if chosen>=0 else "Slide to another notch"
 	h.panel(308,30,719,52,h.INK,h.EDGE,14)
 	h.label(308,63,note,20,h.WHITE,true,719)
 	var id: int = panel.active_id(g)
@@ -270,20 +275,21 @@ func draw(h):
 		h.panel(469,655,342,37,h.INK,h.EDGE,12)
 		for i in 4:
 			var det := stop(g,i)
-			h.label(det.x-40,680,["Manual","Lift","1×","1½×"][i],16,h.GOLD if i==chosen else h.WHITE,true,80)
+			h.label(det.x-40,680,["Manual","Lift","1×","1½×"][i],16,h.GOLD if [-1,0,4,6][i]==bank else h.WHITE,true,80)
 	var detail := ["Hold the selected die","Switch to Single when a lift starts","Save the lift price, then switch to Single","Save 1½ times the lift price, then switch to Single"]
 	h.panel(35,471,309,133,h.INK,h.EDGE,16)
 	h.label(35,506,h.balance(s.brass)+" brass",21,h.GOLD,true,309)
 	h.label(35,537,"Now   "+h.amount(s.rate())+"/s   •   "+("Speed" if s.drive else "Torque")+" [X]",17,h.MINT,false,309)
 	h.label(35,575,"Wind   [Space]   •   %d%%"%roundi(100*s.reserve/s.CAPACITY),16,h.WHITE,false,309)
 	h.panel(936,471,309,133,h.INK,h.EDGE,16)
-	h.label(936,506,panel.CAM_NAMES[mode],21,mode_color,true,309)
+	h.label(936,506,cam_title,21,mode_color,true,309)
 	h.label(936,537,"Slide the brass knob",17,h.WHITE,false,309)
 	h.label(936,575,"Left for manual   •   Right for Auto",15,h.GOLD,false,309)
 	if s.early_press() and grip!=CAM: draw_jig(h,hover)
 	h.panel(294,695,692,77,h.INK,h.EDGE,16)
 	var stalled: bool = s.overloaded() and grip==NONE
 	var message: String = detail[mode]
+	if mode==2 and bank!=4: message = "Save %d%% of the lift price, then switch to Single"%(bank*25)
 	if stalled:
 		message = "Stalled   •   %.1f N·m available   •   %.1f N·m needed"%[s.shaft_capacity(s.drive),s.gravity()]
 	h.label(294,726,message,18,h.CORAL if stalled else mode_color,true,692)
@@ -291,7 +297,7 @@ func draw(h):
 	if mode:
 		line = "Twin while saving for the next lift"
 		if s.jobs:
-			var target: int = [0,0,s.press_cost(),ceili(1.5*s.press_cost())][mode]
+			var target: int = ceili(.25*bank*s.press_cost())
 			line = "Reserve met   •   Single" if s.brass>=target else "%s / %s brass   •   Twin"%[h.balance(s.brass),h.balance(target)]
 	if stalled:
 		line = "Torque delivers %.1f N·m at the shaft"%s.shaft_capacity(false) if s.drive else "Wind the spring or use Reduction at the drum"

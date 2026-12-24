@@ -5,7 +5,7 @@ const State = preload("res://kingdom.gd")
 const DIRECT = [0,0,1,0,1,4,4,4,2,2,2,5,5,5,3,6,6,6,6,7,7,7,7,8,8,8,8]
 const TRADE = [0,0,1,0,1,0,1,0,1,1,4,4,4,2,2,2,2,2,5,5,5,3,7,7,7,7,6,6,6,6,8,8,8,8]
 
-static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), savings := false, bearings := false, cam := -1, cargo := false, forge := 0) -> int:
+static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), savings := false, bearings := false, cam := -1, cargo := false, forge := 0, bank := -1) -> int:
 	var elapsed := 0
 	var next_wind := 0
 	var fitted := false
@@ -36,9 +36,10 @@ static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), 
 			if paid and bearings and task>=6 and s.bearing_site!=task-3 and (s.bearing_site or s.brass>=s.race_price()):
 				assert(s.fit_race(task-3))
 			if cargo and paid and task>=6: s.airlift(task-3)
-			if cam>=0 and not fitted and s.levels[1]:
+			if (cam>=0 or bank>=0) and not fitted and s.levels[1]:
 				fitted = true
-				if cam: assert(s.set_press_cam(cam))
+				if bank>=0: assert(s.set_bank(bank))
+				elif cam: assert(s.set_press_cam(cam))
 				else: s.twin_press = true
 			if savings and s.levels[0]: s.twin_press = not paid or s.brass<budget
 			s.advance(1.0)
@@ -625,6 +626,13 @@ func _initialize():
 		var runs := []
 		for cam in 4: runs.append(campaign(route,5,false,State.new(),false,false,cam))
 		print("Press after Brassworks | ",route.size()," lifts | Twin / Lift / Bank / Extra ",runs)
+		var tuned := []
+		for step in 7:
+			var trial := State.new()
+			tuned.append(campaign(route,5,false,trial,false,false,-1,false,0,step))
+			assert(trial.bank_stop()==step)
+		assert(tuned[0]==runs[1] and tuned[4]==runs[2] and tuned[6]==runs[3])
+		print("Reserve 0 to 150% | ",route.size()," lifts | ",tuned)
 		assert(runs.min()>=720)
 		if route==DIRECT: assert(runs[3]<runs[0] and runs[3]<runs[2])
 		else: assert(runs[2]<runs[0] and runs[2]<runs[3])

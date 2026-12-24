@@ -78,6 +78,9 @@ func build(city, root: Node3D):
 		for j in maxi(i,1):
 			var x := center+(j-(i-1)*.5)*.023 if i else center
 			city.box(frame,Vector3(x,.549,.374),Vector3(.012 if i else .06,.028 if i else .012,.008),city.GOLD)
+	for stop in [1,2,3,5]:
+		var pos := preload("res://kingdom.gd").knob_position(stop)
+		city.box(frame,Vector3((pos-1.5)*NOTCH,.545,.374),Vector3(.008,.014,.008),city.GOLD)
 	selector = city.joint(frame,Vector3(-1.5*NOTCH,.492,.382))
 	city.drum(selector,BACK*.010,.036,.020,city.GOLD,-1,16).rotation.x = PI/2
 	city.drum(selector,BACK*.026,.024,.012,"279b99",-1,12).rotation.x = PI/2
@@ -130,7 +133,7 @@ func stamp(city, head: Node3D, x: float, width: float, pigment):
 	for side in [-1,1]:
 		city.drum(head,Vector3(x+side*width*.23,-DIE+.039,.065),.012,.008,city.DARK,-1,8).rotation.x = PI/2
 
-func clutch(twin: bool, delta: float, cam := 0):
+func clutch(twin: bool, delta: float, cam := 0.):
 	set_knob(move_toward(setting,cam,absf(delta)*12.))
 	extension = move_toward(extension,1. if twin else 0.,absf(delta)*6.)
 

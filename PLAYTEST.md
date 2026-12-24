@@ -867,3 +867,7 @@ Open Sunwheel with Brassworks 2. Fit a pair before you can afford Terraces. Drag
 ### Who gets the first spare?
 
 On a fresh bench, drag the center gear over each site before releasing. Can you tell what waiting for the press buys you? Try Gearmill 2 first. Plan Brassworks and pull **Wind** down. Compare the two spring pairs while saving, then again halfway through construction. Does the change in load affect which pair you pick? On a second start, fit the press first and try automatic die changes instead.
+
+### Tune the press from Sunwheel
+
+Plan Terraces. Drag the brass balance down past the three Auto choices. Find the earliest finish for Terraces and then the earliest funding for Roof spires. Did you prefer the same setting for both? Release at 50% and watch the balance as it approaches 88 brass during the paid lift. Can you tell when the press releases the second die? Try the same adjustment on the Brassworks knob with **D** in the city.

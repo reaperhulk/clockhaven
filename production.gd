@@ -60,7 +60,7 @@ var investment_key := []
 var investment_time := INF
 
 func build_time(s,site: int) -> float:
-	var key := [site,s.levels[site],s.drive,s.press_cam,s.twin_press,s.queued_winds,int(s.reserve),int(s.speed*4)]
+	var key := [site,s.levels[site],s.drive,s.bank_stop(),s.twin_press,s.queued_winds,int(s.reserve),int(s.speed*4)]
 	if investment_key!=key:
 		investment_key = key
 		var trial = s.simulation_copy()
@@ -95,7 +95,7 @@ func completion(s,id: int,twin: bool,fast: bool,record := false,cam := 0) -> flo
 func forecasts(g,id: int):
 	if id==-1: return
 	var s = g.state
-	var key := [id,selecting(),s.press_cam,s.bearing_site,s.north_site,s.twin_press,s.drive,s.couplings.duplicate(),s.queued_winds,s.jobs.size(),s.planned_job()]
+	var key := [id,selecting(),s.bank_stop(),s.bearing_site,s.north_site,s.twin_press,s.drive,s.couplings.duplicate(),s.queued_winds,s.jobs.size(),s.planned_job()]
 	if stamp==key and Time.get_ticks_msec()<refresh: return
 	stamp = key
 	refresh = Time.get_ticks_msec()+400
@@ -219,7 +219,7 @@ func input(g,event) -> bool:
 				if delta.x < -16 and -delta.x>absf(delta.y) and gears.blank(g):
 					pressed = FEED
 					gears.feed_until = 0
-				elif delta.y>12: begin_selector(event.position)
+				elif delta.y>12: begin_selector(event.position,false,g.state.levels[1]>0 and active_id(g)>=0)
 			pick = event.position
 			return true
 		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
@@ -308,7 +308,7 @@ func header(h,map: bool):
 	var rate: String = h.amount(s.rate())+"/s"
 	if not map:
 		var mode := "Twin" if s.twin_press else "Single"
-		if s.press_cam: mode = "Auto "+mode
+		if s.press_cam: mode = ("Auto " if s.bank_quarters==4 else "%d%% "%(s.bank_stop()*25))+mode
 		rate = mode+"   "+rate
 		if h.roof_timer>0: rate = "Copper  +%.1f brass"%h.roof_credit
 	h.label(x,70 if map else 80,rate,14 if map else 15,h.MINT,false,box.size.x-14)
@@ -355,7 +355,7 @@ func draw(h):
 	h.label(295,140,"%.1f rpm   •   %s/turn"%[s.speed*s.ratio(s.drive)*60/TAU,h.amount(s.yield_per_turn())],16,h.MINT,false,226)
 	var note := "Twin stamps 75% more per turn and slows the shaft."
 	if s.levels[1]: note = "Drag the balance down to automate the press"
-	if s.press_cam: note = "Auto   •   "+CAM_NAMES[s.press_cam]+"   •   Choose a die for manual control"
+	if s.press_cam: note = "Auto   •   "+bank_name(s.bank_stop())+"   •   Choose a die for manual control"
 	if s.early_press():
 		note = "Forge your first gear at the city press [D]"
 		if gears.early(s): note = "Drag the bridge gear to compare both workshops"
@@ -468,7 +468,9 @@ func die_hit(g,p: Vector2) -> bool:
 	if absf(local.x)<.36 and local.y>=.345 and local.y<=.535 and local.z>=.36 and local.z<=.415: return true
 	return absf(local.x)<.31 and local.y>=.56 and local.y<=1.32 and local.z>=.25 and local.z<=.41
 
-func begin_selector(p: Vector2, world := false):
+func begin_selector(p: Vector2, world := false, track := false):
+	tuning = track
+	tuned_key.clear()
 	pressed = SELECT
 	opened = false
 	pick = p
@@ -483,6 +485,11 @@ func choice(twin: bool) -> Rect2:
 
 func drop(g,p: Vector2):
 	if start.distance_to(p)<18: return
+	var step := tune_at(p)
+	if step>=0 and g.state.set_bank(step):
+		g.play_sound(g.SEAT)
+		g.save()
+		return
 	for twin in [false,true]:
 		if not choice(twin).has_point(p) or (not g.state.press_cam and twin==g.state.twin_press): continue
 		g.state.twin_press = twin
@@ -554,7 +561,7 @@ func draw_selector(h):
 	Input.set_default_cursor_shape(Input.CURSOR_DRAG)
 	h.draw_line(start,pick,h.GOLD,2,true)
 	h.draw_circle(start,6,h.GOLD)
-	h.panel(anchor.x-304,anchor.y,608,346 if s.levels[1] else 202,h.INK,h.EDGE,16)
+	h.panel(anchor.x-304,anchor.y,608,442 if tuning else 346 if s.levels[1] else 202,h.INK,h.EDGE,16)
 	h.label(anchor.x-294,anchor.y+27,heading+"   •   "+("Speed" if s.drive else "Torque"),18,h.WHITE,true,588)
 	var hint := "Drag to choose   •   Release outside to cancel"
 	for i in 2:
@@ -591,7 +598,8 @@ func draw_selector(h):
 			h.draw_rect(Rect2(px+6,y+10,6,29-height),h.FAINT)
 			h.draw_rect(Rect2(px,y+39-height,18,10),h.MINT if j else h.GOLD)
 	if s.levels[1]: hint = draw_cams(h,id,hint,fork)
-	h.label(anchor.x-294,anchor.y+(332 if s.levels[1] else 188),hint,16,h.WHITE,false,588)
+	if tuning: draw_track(h,id,hint)
+	else: h.label(anchor.x-294,anchor.y+(332 if s.levels[1] else 188),hint,16,h.WHITE,false,588)
 
 const CAM_NAMES := ["Manual","Lift first","Bank 1×","Bank 1½×"]
 
@@ -609,7 +617,7 @@ func draw_cams(h,id: int,hint: String,fork: bool) -> String:
 		var box := cam_box(cam)
 		var x := box.position.x
 		var y := box.position.y
-		var active: bool = cam==s.press_cam
+		var active: bool = cam==s.press_cam and s.bank_quarters==4
 		var hover := box.has_point(pick)
 		var color: Color = h.GOLD if hover else h.MINT if active else h.EDGE
 		h.panel(x,y,192,82,h.PANEL,color,11)
@@ -628,3 +636,80 @@ func draw_cams(h,id: int,hint: String,fork: bool) -> String:
 			estimate = "%s   •   %s left"%[h.duration_text(times[k]),h.balance(balances[k])] if is_finite(times[k]) else "Check drive"
 		h.label(x,y+68,estimate,15,h.GOLD,false,192)
 	return hint
+
+func bank_name(step: int) -> String:
+	match step:
+		-1: return CAM_NAMES[0]
+		0: return CAM_NAMES[1]
+		4: return CAM_NAMES[2]
+		6: return CAM_NAMES[3]
+	return "Bank %d%%"%(step*25)
+
+# Extend the balance pull past the three presets to tune the changeover.
+# Keep the track fixed for the drag, even if a lift finishes under it.
+var tuning := false
+var tuned_key := []
+var tuned_until := 0
+var tuned_line := ""
+var tuned_balance := INF
+
+func mark(step: int) -> Vector2:
+	return anchor+Vector2(-246+82*step,367)
+
+func tune_at(p: Vector2) -> int:
+	if not tuning or absf(p.y-mark(0).y)>32: return -1
+	var step := roundi((p.x-mark(0).x)/82.)
+	return step if step in range(7) else -1
+
+func tune_quote(h,id: int,step: int) -> String:
+	var s = h.game.state
+	var key := [id,step,s.drive,s.queued_winds,s.planned_job(),s.jobs.keys(),s.press_cost(),s.projects.duplicate(),s.levels.duplicate()]
+	if key==tuned_key and Time.get_ticks_msec()<tuned_until: return tuned_line
+	tuned_key = key
+	tuned_until = Time.get_ticks_msec()+180
+	var trial = s.simulation_copy()
+	trial.set_bank(step)
+	tuned_balance = INF
+	if id<0:
+		tuned_line = "Twin while saving   •   Switch at %d%% of the lift price"%(step*25)
+		return tuned_line
+	var finish: float = trial.workshop_elapsed(id).y if id<4 else trial.lift_path(trial,id).finish
+	tuned_line = "Check load and coupling"
+	if not is_finite(finish): return tuned_line
+	if (s.jobs.size()==1 and s.planned_job()<0) or (not s.jobs and s.pair_mode<0):
+		tuned_balance = trial.brass
+	tuned_line = "Finish %s   •   %s brass left"%[h.duration_text(finish),h.balance(trial.brass)]
+	if trial.jobs or trial.planned_job()>=0: return tuned_line
+	var next := reserve_target(trial)
+	if next:
+		var funds: float = finish+trial._wait_for_price(next[1])
+		if is_finite(funds):
+			tuned_line = "Finish %s   •   %s funded in %s"%[h.duration_text(finish),next[0],h.duration_text(funds)]
+	return tuned_line
+
+func draw_track(h,id: int,hint: String):
+	var s = h.game.state
+	var selected := tune_at(pick)
+	var step := selected
+	for cam in range(1,4):
+		if cam_box(cam).has_point(pick): step = [0,0,4,6][cam]
+	var text := "Slide here to set the reserve   •   % of lift price"
+	if step>=0:
+		text = tune_quote(h,id,step)
+		var price: int = s.press_cost()
+		if not price and s.planned_job()>=0: price = s.lift_price(s.planned_job())
+		var threshold := ceili(price*step*.25)
+		hint = "Release for "+bank_name(step)
+		if not step: hint += "   •   Single during lifts"
+		elif tuned_balance<threshold: hint += "   •   Twin through this lift"
+		elif price: hint += "   •   Single at %d brass"%threshold
+	h.label(anchor.x-294,anchor.y+332,text,16,h.WHITE,true,588)
+	h.draw_line(mark(0),mark(6),h.EDGE,5,true)
+	for i in 7:
+		var p := mark(i)
+		var fitted: bool = s.bank_stop()==i
+		var tint: Color = h.GOLD if i==step else h.MINT if fitted else h.FAINT
+		h.draw_circle(p,11 if i==step or fitted else 6,tint)
+		if fitted: h.draw_circle(p,5,h.INK)
+		h.label(p.x-40,p.y+29,"%d%%"%(i*25),15,tint,false,80)
+	h.label(anchor.x-294,anchor.y+426,hint,16,h.WHITE,false,588)

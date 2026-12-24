@@ -2679,7 +2679,7 @@ func turn_gears(state, input: float, shafts: Array):
 			g[0].rotation.y = fmod(angle*g[1]+g[2],TAU)
 
 func tick(delta, state, rewind_travel := 0.0):
-	press.clutch(state.twin_press,delta,state.press_cam)
+	press.clutch(state.twin_press,delta,state.knob_position(state.bank_stop()))
 	time += delta
 	RenderingServer.global_shader_parameter_set("world_time",time)
 	kick = move_toward(kick,0,absf(delta)*6)
