@@ -443,6 +443,7 @@ func sample_weights(state):
 func sample_builds(state):
 	if ballast or state.deployment_ready(0): sample_weights(state)
 	var equipped: int = state.bearing_site if state.bearing_site>=3 else 0
+	if state.star_rollers: equipped = 2
 	if collar_site!=equipped: sync_collar(equipped)
 	# This spindle stays keyed to the buried socket through both
 	# strokes. Lower it completely before the pier spreads over the lid.

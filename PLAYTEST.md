@@ -871,3 +871,7 @@ On a fresh bench, drag the center gear over each site before releasing. Can you 
 ### Tune the press from Sunwheel
 
 Plan Terraces. Drag the brass balance down past the three Auto choices. Find the earliest finish for Terraces and then the earliest funding for Roof spires. Did you prefer the same setting for both? Release at 50% and watch the balance as it approaches 88 brass during the paid lift. Can you tell when the press releases the second die? Try the same adjustment on the Brassworks knob with **D** in the city.
+
+### Run Starwatch on an imported jack
+
+Raise Skyport with Gearmill 4 and just one press. Plan the Observatory. Drag the rollers over the gears and compare payment and finish times. When would you move them? Try waiting for payment, then fit the rollers and drag again to see the Brassworks 2 offer. Can you tell what you keep if the press finishes first? Did you have a reason to spend the brass now or save it for the Orrery?

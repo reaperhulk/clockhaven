@@ -13,6 +13,10 @@ Read [Building a working city](CITY.md) for the layout rules, machine types and 
 
 An imported jack uses an extra bearing. Build Brassworks 2 later to remove that drag. Finish the press before the dock takes payment to save 90 brass on the jack. You can also keep the single press all the way to the Eternal Sun.
 
+**Move the rollers while watching Starwatch.** With an imported jack and one press, plan a Starwatch lift. Drag **Skyport rollers** from the upper left onto either gear pair or its time card. Keeping the rollers at Skyport earns brass faster. Moving them to Starwatch halves friction at the lift drum. You can wait for payment before moving them. Return them to the bridge hub to keep the ratio and speed up saving again.
+
+The rollers normally return after each lift. During either of the first two projects, fit them to Starwatch and drag again to the **Brassworks 2** card to order a new press. Keep them there until the press finishes recutting the jack and they stay for the remaining Starwatch lifts. Check the two finish times before buying. Winding or changing gears can still let the lift overtake the press.
+
 **Change how the spring releases.** Once the spring gearbox is fitted, drag **Wind** down in the city, a district or the map. The two gear pairs compare the current job with and without a full winding. Hover over a pair while dragging to see how many seconds it saves. Release on **Long pull** to spread the assist over three motor turns. Release on **Burst** to triple the spring assist for one turn. Those spans assume a full spring. If the spring is already full you can put that stored work into Burst without winding again. Wait for Burst to discharge before refilling. Release outside the gears or press **Esc** to cancel.
 
 Try watching the Tidal wheel. The axle is light and the wheel is heavy. Compare the times again when the second cam engages. Tapping **Wind** or pressing **Space** still winds one click.

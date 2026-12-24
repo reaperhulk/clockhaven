@@ -437,7 +437,7 @@ func choice_tip(s) -> String:
 		amount(s.shaft_capacity(s.drive)), "Torque" if s.drive else "Speed", amount(s.shaft_capacity(not s.drive))]
 
 func dock_reward(s,site: int) -> String:
-	if site==0: return "%s max   •   Extra bearing   •   Dock %d brass"%[mill_reward(s),s.COSTS[2]+s.JACK_PRICE]
+	if site==0: return "%s max   •   Movable rollers   •   Dock %d brass"%[mill_reward(s),s.COSTS[2]+s.JACK_PRICE]
 	return "+%s/s   •   Cut jack locally   •   Dock %d brass"%[amount(s.gain(1)),s.COSTS[2]]
 
 func bell_reward(s,site: int) -> String:
@@ -452,6 +452,8 @@ func workshop_return(s, i: int) -> Array:
 	if i==0: title += "   •   "+mill_reward(s)+" max"
 	var payback := duration_text(price/gain)
 	if i==0 and s.levels[0]==3 and not s.spring_unlocked(): return [title,"Unlock Burst   •   Payback in %s without winding"%payback]
+	if i==1 and s.separate_bearing() and not s.complete(2):
+		return [title,"Finish first to keep Starwatch rollers" if s.star_rollers else "Move rollers to Starwatch before recutting"]
 	if i==1 and s.separate_bearing(): return [title,"Remove bearing drag   •   Payback in %s without winding"%payback]
 	return [title,"Payback after construction   •   %s without winding" % payback]
 
@@ -2668,7 +2670,7 @@ func lift_times(s, region: int) -> Vector2:
 	# stay the same. Invalidate as soon as the next target changes.
 	var target: int = s.next_tool_price(region) if s.order==region else 0
 	if s.brass>=target or s.hand_remaining(region)>1e-7: target = 0
-	var key := [region,show_next,s.bank_stop(),s.twin_press,s.bearing_site,mill_option(s,region),target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
+	var key := [region,show_next,s.star_rollers,s.bank_stop(),s.twin_press,s.bearing_site,mill_option(s,region),target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
 		s.order,s.workshop_order,s.ordered_slot,s.payment_shift,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
 		s.brass>=s.PROJECT_COSTS[region-1][s.projects[region-1]],s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
@@ -3642,6 +3644,7 @@ func brass_tip(s) -> Array[String]:
 func workshop_notice(s,id: int) -> String:
 	if id==0 and s.levels[0]==4 and not s.spare_in_mill: return "Gearmill 4   •   Drag Wind down for a torque burst"
 	if id==2 and s.levels[2]==3: return "Skyport   •   Counterweights for heavy lifts"
+	if id==1 and s.levels[1]==2 and s.star_rollers: return "Rollers fitted to Starwatch"
 	if id==1 and s.levels[1]==2 and s.early_press(): return "Brassworks 2   •   Forge a bridge gear [D]"
 	if id==1 and s.levels[1]==4 and not s.bearing_site:
 		return "Brassworks 4   •   Free bearings after the Bell" if not s.levels[3] else "Free bearings   •   Open the brass balance"
@@ -3686,7 +3689,9 @@ func world():
 	panel(331,28,77,65,PANEL,MINT if s.complete(5) else EDGE,15,"kingdom")
 	label(331,55,"Map",18,GOLD,true,77)
 	label(331,79,"[K]",15,MINT,false,77)
-	if production.gears.blank(game):
+	if production.rollers.jack_ready(game):
+		production.rollers.jack_tray(self)
+	elif production.gears.blank(game):
 		production.gears.blank_crest(self)
 	elif production.gears.early(s) and not production.opened:
 		production.gears.crest(self)
@@ -3830,7 +3835,7 @@ func world():
 						var detail := ""
 						if dock:
 							detail = "Income  ·  Gear press"
-							if i==0: detail = "Torque  ·  Import jack" if s.spring_unlocked() else "Burst  ·  Import jack"
+							if i==0: detail = "Torque  ·  Rollers" if s.spring_unlocked() else "Burst  ·  Rollers"
 						elif fork: detail = "Lv. 4  ·  Free bearings" if i==1 else "Lv. 3  ·  Airlift + income"
 						var hover: bool = (occupied or choosing or s.region_open(5) or (destination>=0 and i!=destination and not fork)) and s.levels[i]>0
 						pin(pos+Vector3.UP*h,workshop_pin(s,i),i,s.brass>=s.cost(i),
@@ -3900,7 +3905,7 @@ func world():
 	if destination>=0 and s.dock_routes():
 		help = "Mill adds torque   •   Press builds a cheaper dock" if s.spring_unlocked() else "Mill unlocks Burst   •   Press builds a cheaper dock"
 	elif destination==2 and s.imported_jack():
-		help = "Dock includes a %d brass jack   •   Brassworks 2 makes it locally"%s.JACK_PRICE
+		help = "Imported jack +%d   •   Move rollers to Starwatch"%s.JACK_PRICE
 	elif destination>=0 and s.bell_routes():
 		help = "Skyport for airlifts   •   Brassworks for free bearings"
 	elif destination>=0:
@@ -6666,6 +6671,9 @@ func _draw():
 	hits.clear()
 	if production.spring_fork.held and production.available(game):
 		production.spring_fork.draw(production,self)
+		return
+	if production.pressed==production.JACK and production.available(game):
+		production.rollers.draw_jack(self)
 		return
 	if production.pressed==production.CATCH and production.available(game):
 		production.draw_catch(self)

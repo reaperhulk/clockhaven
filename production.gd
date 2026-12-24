@@ -14,6 +14,7 @@ var opened := false
 var pressed := -1
 const CATCH := -3
 const FEED := -4
+const JACK := -5
 const DIAL := Vector2(453,60)
 var catch_site := -1
 var catch_rank := -1
@@ -145,6 +146,7 @@ func cell(i: int) -> Rect2:
 
 func hit(g,p: Vector2) -> int:
 	var map: bool = g.north.browsing
+	if rollers.JACK_TRAY.has_point(p) and rollers.jack_ready(g): return 22
 	if gears.box(self,g).has_point(p): return 20
 	if not opened and rollers.visible_on_map(g):
 		if rollers.TRAY.has_point(p): return 8
@@ -184,6 +186,9 @@ func input(g,event) -> bool:
 			pressed = CANCELLED
 			return true
 	if press_view.input(g,event): return true
+	if pressed==JACK:
+		rollers.jack_input(self,g,event)
+		return true
 	if pressed==FEED:
 		if event is InputEventMouseMotion: pick = event.position
 		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE: pressed = CANCELLED
@@ -255,6 +260,12 @@ func input(g,event) -> bool:
 		if id<0 and not opened and not event.shift_pressed and die_hit(g,event.position):
 			start = event.position
 			begin_selector(start,true)
+			return true
+		if id==22:
+			pressed = JACK
+			rollers.jack_step = g.state.projects[1]
+			rollers.jack_until = 0
+			rollers.pointer = event.position
 			return true
 		if id==20:
 			gears.begin(g.state,gears.box(self,g),event.position)

@@ -1973,6 +1973,10 @@ After Sunwheel, Gearmill 4 can power an imported jack. Brassworks 2 cuts the scr
 
 With 410 brass on hand, the Torque times become 19.1 s and 23.8 s. The earlier mill upgrade has time to help with the heavy lift. An imported jack runs on a separate bearing until a local press can recut it for the shared shaft. Only the first dock carries the import charge. Payment fixes the price, including the reserve used by the automatic press.
 
+The imported jack gives the player one movable set of rollers. A plain journal adds drag at Skyport while the rollers halve viscous drag on the Starwatch drum. The load still requires the same starting torque. With Gearmill 4, Brassworks 1, a stationary motor, no brass, Torque and Overdrive, the simulated Observatory reaches payment at 77.1 s with the rollers at Skyport or 81.1 s with them at Starwatch. The respective finish times are 126.4 s and 111.6 s. Moving the rollers just after payment saves about 19 s over leaving them at Skyport throughout. Reduction has a smaller gain. Compare both pairs before committing.
+
+A press finishing with the rollers at Starwatch frees them for subsequent Starwatch projects. If the lift finishes first, they return to Skyport. A remote Brassworks 2 order is offered on the first two lifts after transfer. Its forecast includes the expense and simultaneous load. A missed deadline at release costs nothing. A later change in drive can still change which project wins. The passive routes below leave the rollers at Skyport.
+
 The longer decision depends on reinvestment. Simulated seconds to the Eternal Sun below use the same five-second winding cadence and transferable bearings on both routes. Each run starts from scratch. In the last two columns the second workshop upgrade comes immediately after the first dock.
 
 | Press setting | Mill only | Press only | Mill then press | Press then mill |

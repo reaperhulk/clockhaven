@@ -65,6 +65,7 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	map = game.north
+	await roller_replay()
 	for site in 2:
 		var s = preload("res://kingdom.gd").new()
 		game.state = s
@@ -105,3 +106,158 @@ func run():
 	report_captures()
 	print("PASS: dock routes, projected costs and both physical sockets")
 	quit()
+
+func roll_to(p: Vector2):
+	var move := InputEventMouseMotion.new()
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	move.position = p
+	game._input(move)
+
+func roller_replay():
+	var s = game.state.get_script().new()
+	game.state = s
+	s.muted = true
+	s.levels = [4,1,1,0]
+	s.projects = [3,1,0,0,0]
+	assert(s.stage(2,2))
+	game.island.populate(s)
+	game.fly_to(2)
+	settle()
+	game._process(4.)
+	settle()
+	var r = game.hud.production.rollers
+	roller_sweep(s,r)
+	assert(r.jack_ready(game),str([game.region,s.order,game.bridge_connecting(),s.levels,game.inspecting,game.north.browsing]))
+	var start: Vector2 = r.JACK_TRAY.get_center()
+	var line = game.island.districts.lines[2]
+	var hub: Vector2 = r.jack_hub(game)
+	var a: Vector2 = game.screen_point(line.wheels[0][1].global_position)
+	var b: Vector2 = game.screen_point(line.wheels[1][1].global_position)
+	var focus: Vector3 = game.focus
+	var cash: float = s.brass
+	print("Roller targets ",hub,a,b)
+	await capture("roller-offer")
+	click(start,true,false)
+	roll_to(a)
+	assert(r.jack_target(game,a)==1)
+	r.compare_jack(s)
+	assert(r.jack_quotes[0].x<r.jack_quotes[1].x)
+	await capture("roller-plan")
+	key(KEY_ESCAPE)
+	click(a,false)
+	assert(not s.star_rollers and s.ordered_slot==2)
+	pull(start,a)
+	assert(s.star_rollers and s.ordered_slot==1)
+	var cancelled = s.simulation_copy()
+	cancelled.cancel_order()
+	assert(not cancelled.star_rollers)
+	var transfer = s.simulation_copy()
+	click(start,true,false)
+	roll_to(r.RECUT.get_center())
+	await capture("roller-buy")
+	click(r.RECUT.get_center(),false)
+	assert(s.jobs.has(1) and s.brass==cash-s.cost(1) and s.order==2)
+	assert(game.focus==focus and game.region==2)
+	await capture("roller-recut")
+	game._process(28.)
+	assert(s.levels[1]==2 and s.star_rollers and not s.separate_bearing())
+	game.state = transfer
+	s = transfer
+	game.island.populate(s)
+	var local = s.simulation_copy()
+	assert(local.place_rollers(0) and local.buy(1))
+	local.advance_offline(30.)
+	assert(local.levels[1]==2 and not local.star_rollers)
+	var recut = s.simulation_copy()
+	recut.brass = recut.cost(1)
+	var forecast: Vector2 = r.recut_times(recut)
+	assert(forecast.is_finite() and forecast.x<forecast.y)
+	assert(recut.buy(1))
+	recut.advance_offline(30.)
+	assert(recut.star_rollers and not recut.separate_bearing() and not recut.place_rollers(0))
+	recut.advance_offline(forecast.y-30.+.25)
+	assert(recut.projects[1]==2 and recut.star_rollers)
+	pull(start,hub)
+	assert(not s.star_rollers and s.ordered_slot==1 and s.brass==cash)
+	game._process(s.funding_seconds(false)+.1)
+	assert(s.jobs.has(5))
+	var before := [s.speed,s.brass,s.shafts[1],s.output_angle]
+	click(start,true,false)
+	roll_to(b)
+	await capture("roller-paid")
+	click(b,false)
+	assert(s.star_rollers and s.couplings[1]==2 and game.focus==focus)
+	assert(before==[s.speed,s.brass,s.shafts[1],s.output_angle])
+	game._process(.12)
+	assert(game.island.jack_bushing.visible and not game.island.jack_bearing.visible)
+	assert(game.island.districts.collar_site==2)
+	await capture("roller-drum")
+	var cfg := ConfigFile.new()
+	for k in s.SAVE_KEYS: cfg.set_value("town",k,s.get(k))
+	var disk := ConfigFile.new()
+	assert(disk.parse(cfg.encode_to_text())==OK)
+	var saved = s.get_script().new()
+	saved.restore_config(disk,0.)
+	assert(saved.star_rollers)
+	var t: float = saved.winding_finish(2)
+	saved.advance_offline(t+.001)
+	game._process(t-.04)
+	var last: float = s.brass
+	click(start,true,false)
+	roll_to(r.RECUT.get_center())
+	await capture("roller-late")
+	click(r.RECUT.get_center(),false)
+	assert(not s.jobs.has(1) and s.brass==last)
+	click(start,true,false)
+	roll_to(hub)
+	game._process(.041)
+	click(hub,false)
+	assert(s.projects[1]==2 and not s.star_rollers and not s.jobs)
+	assert(absf(saved.brass-s.brass)<.01)
+	assert(s.stage(2,1) and s.place_rollers(1))
+	s.advance_offline(300.)
+	assert(s.complete(2) and not s.star_rollers)
+	print("PASS: Skyport roller pickup, transfer, paid shift, cancellation and offline")
+
+func roller_sweep(original,r):
+	var count := 0
+	var savings := 0.
+	for step in 3:
+		for fast in [false,true]:
+			for funded in [false,true]:
+				for cam in [false,true]:
+					var s = original.simulation_copy()
+					s.projects[1] = step
+					s.brass = 0.
+					s.shift(fast)
+					if cam:
+						assert(s.set_bank(2))
+						s.queue_wind()
+					if funded:
+						s.brass = s.lift_price(5)
+						assert(s.invest(2,step,2))
+						s.advance(.25)
+					r.jack_until = 0
+					r.compare_jack(s)
+					if not funded: assert(r.jack_quotes[0].x<r.jack_quotes[2].x)
+					if funded and not fast and step==1 and not cam:
+						savings = r.jack_quotes[0].y-r.jack_quotes[2].y
+						assert(savings>15.)
+					for slot in 3:
+						var trial = s.simulation_copy()
+						var torque: float = trial.stall_torque()
+						assert(trial.place_rollers(slot))
+						assert(trial.stall_torque()==torque)
+						var q: Vector2 = r.jack_quotes[slot]
+						assert(q.is_finite())
+						if not funded:
+							trial.advance(q.x-.001)
+							assert(trial.order==2)
+							trial.advance(.002)
+							assert(trial.jobs.has(5) and trial.star_rollers==(slot!=0))
+						trial.advance_offline(q.y-q.x-(.001 if funded else .002))
+						assert(trial.jobs.has(5),str([step,fast,funded,cam,slot,q]))
+						trial.advance(.002)
+						assert(trial.projects[1]==step+1 and not trial.star_rollers)
+						count += 1
+	print("PASS: ",count," imported roller forecasts, Observatory saved ",savings," s")

@@ -1010,7 +1010,7 @@ func stage(region: int, slot: int) -> bool:
 	if region < 1 or region > 5 or not region_open(region) or complete(region): return false
 	if jobs.has(region+3) or slot not in [1,2]: return false
 	release_cam()
-	if order!=region and payment_shift: cancel_order()
+	if order!=region and (payment_shift or order==2): cancel_order()
 	workshop_order = -1
 	spare_reserved = false
 	if test_slot: test_clutch(0)
@@ -1051,7 +1051,8 @@ func toggle_payment(region: int) -> bool:
 	payment_shift = true
 	return true
 
-func cancel_order():
+func cancel_order(engaging := false):
+	if not engaging and order==2 and separate_bearing(): star_rollers = false
 	release_cam()
 	if payment_shift: shift(payment_from_speed)
 	payment_shift = false
@@ -1348,7 +1349,8 @@ func airlift(region: int) -> bool:
 	return true
 
 func lift_damping(id: int,resistance: float) -> float:
-	return damping(resistance)*(RACE_DRAG if bearing_site>=3 and id==bearing_site+3 else 1.)
+	var rolling := (id==5 and star_rollers) or (bearing_site>=3 and id==bearing_site+3)
+	return damping(resistance)*(RACE_DRAG if rolling else 1.)
 
 func hoist_speed(region: int, slot: int) -> float:
 	var id := region+3
@@ -1473,6 +1475,23 @@ const JACK_PRICE := 90
 
 func imported_jack() -> bool:
 	return not levels[2] and levels[0]>=4 and levels[1]<2
+
+# The imported screw still runs on a plain journal when its rollers
+# travel to Starwatch. The recut keeps them on whichever shaft holds them.
+var star_rollers := false
+
+func roller_transfer() -> bool:
+	return separate_bearing() and not complete(2) and (order==2 or jobs.has(5))
+
+# Returning the rollers to the jack leaves the ratio alone. Dropping
+# them on a pair selects that pair, including on an unpaid order.
+func place_rollers(slot: int) -> bool:
+	if not roller_transfer() or slot not in [0,1,2]: return false
+	if slot:
+		if order==2: ordered_slot = slot
+		elif couplings[1]!=slot and not fit(2,slot): return false
+	star_rollers = slot!=0
+	return true
 
 func separate_bearing() -> bool:
 	return levels[2]>0 and levels[1]==1
@@ -1731,7 +1750,7 @@ func invest(region: int, step: int, slot := 1) -> bool:
 	var price: int = PROJECT_COSTS[index][step]
 	if brass < price or not fit(region,slot): return false
 	var mode := pair_mode if region==order and slot==ordered_slot and brass>=order_price() else -1
-	if order == region or pair_mode>=0: cancel_order()
+	if order == region or pair_mode>=0: cancel_order(true)
 	brass -= price
 	engage(region+3,LIFTS[index][step])
 	jobs[region+3].left -= prepared[index]
@@ -2006,7 +2025,7 @@ func drag() -> float:
 	var works := 0.85*mini(2,levels[1]) + 0.16*maxi(0,levels[1]-2)
 	# The imported jack runs on its own bearings. When the second
 	# press comes online it recuts the jack for the shared arbor.
-	if separate_bearing(): works += .69
+	if separate_bearing(): works += .69 + (.90 if star_rollers else 0.)
 	var bearings: float = (0.2 + works + 1.48*levels[2] + 2.6*levels[3])/FREE_SPEED
 	return extra + bearings*(0.4 if guide==Chart.SCALES else 1.0)
 
@@ -3396,6 +3415,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				if id < 4: levels[id] += 1
 				else:
 					projects[id-4] += 1
+					if id==5 and (separate_bearing() or complete(2)): star_rollers = false
 					finished_stamps[id] = jobs[id].get("stamped",0.)
 				jobs.erase(id)
 				if waiting:
@@ -3519,6 +3539,7 @@ func rewind(choice := -1) -> void:
 		reserve = 0
 		spring_burst = false
 		spare_in_mill = false
+		star_rollers = false
 		queued_winds = 0
 		brass = 0
 		levels.fill(0)
@@ -3528,7 +3549,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3565,6 +3586,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 func restore_config(cfg: ConfigFile,now: float) -> float:
 	spring_burst = false
 	spare_in_mill = false
+	star_rollers = false
 	spare_reserved = false
 	pair_mode = -1
 	precision_mask = 0
@@ -3609,6 +3631,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	payment_from_speed = false
 	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))
+	if not levels[2] or complete(2) or (separate_bearing() and not roller_transfer()): star_rollers = false
 	var limit := GEAR_TURNS.size() if levels[3] else int(early_press())
 	for index in bridge_gears.size():
 		if bridge_gears[index]==WINDMILL_CLUTCH and not clutch_available(index): bridge_gears[index] = 0
