@@ -58,6 +58,7 @@ func socket(pos: Vector2) -> int:
 	return 0
 
 func wheel_seat(s) -> int:
+	if s.sun_pair(): return -1
 	if s.clutch_fitted(): return s.clutch_output()
 	return s.bridge_gears[0] if s.bridge_gears else 0
 
@@ -234,6 +235,7 @@ func draw(h):
 		elif s.strike_at: note = "Milling scrap   •   Extra drag until impact" if s.milling_scrap else "The next downstroke will stamp four teeth"
 		elif not s.bridge_gears: note = "Drag brass or scrap to the ring   •   %d / 12 teeth"%(4*s.sectors())
 		elif not wheel_seat(s): note = "Drag the finished gear from the punch to either workshop"
+		elif s.sun_pair(): note = "Sunwheel has the gear   •   Leave the press to move it"
 		elif s.indexing_star(): note = "Starwatch has the gear   •   Leave the press to move it"
 		elif s.clutch_fitted(): note = "Windmill auto   •   Drag to the other workshop for manual control"
 		else: note = "Drag the gear between workshops   •   Free to move"

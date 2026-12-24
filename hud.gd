@@ -5026,7 +5026,10 @@ func world():
 		goal = "Bridge gear   •   "+("Gearmill   +2 N·m" if seat==3 else "Brassworks   +15% brass per turn")
 		help = "Drag to the other roof for "+("+15% brass per turn" if seat==3 else "+2 N·m")
 		help_tint = MINT
-		var center: Vector2 = production.gears.projected(game,seat)
+		if s.sun_pair():
+			goal = "Queued   •   "+s.PROJECTS[0][s.projects[0]+1]+" in "+PAIRS[s.sun_pair()-1]
+			help = "Drag to change the pair or return the gear to a workshop"
+		var center: Vector2 = production.gears.pickup_center(game)
 		var radius := maxf(19.,222./game.zoom)
 		var outline := PackedVector2Array()
 		for i in 49:

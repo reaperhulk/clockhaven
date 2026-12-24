@@ -17,6 +17,7 @@ func routing() -> bool:
 	return from_blank and slot==0
 
 func begin_blank(g,p: Vector2):
+	queue_step = -1
 	sun_site = 0
 	sun_step = g.state.projects[0] if ready_for_pair(g) else -1
 	star_step = -1
@@ -42,6 +43,7 @@ func box(panel,g) -> Rect2:
 func begin(g,b: Rect2,p: Vector2):
 	var s = g.state
 	sun_site = 0
+	queue_step = s.projects[0] if queue_view(g) else -1
 	star_refresh = 0
 	star_step = s.projects[1] if star_view(g) else -1
 	sun_step = s.projects[0] if ready_for_pair(g) else -1
@@ -73,12 +75,16 @@ var hover_hit := false
 var hover_until := 0
 
 func pickup(g,p: Vector2,preview := false) -> bool:
-	if routing() or not city(g) or p.y<110 or p.y>704 or g.state.bridge_gears[0] not in [3,4]: return false
-	var id: int = g.state.bridge_gears[0]-3
-	if g.state.jobs.has(id) or g.state.workshop_order==id or g.state.seated[id]>0: return false
-	var part = g.island.roof_coupling
+	if routing() or p.y<110 or p.y>704: return false
+	var queued: bool = g.state.sun_pair()!=0
+	if queued:
+		if not queue_view(g): return false
+	elif not city(g) or g.state.bridge_gears[0] not in [3,4]: return false
+	var id: int = -1 if queued else g.state.bridge_gears[0]-3
+	if not queued and (g.state.jobs.has(id) or g.state.workshop_order==id or g.state.seated[id]>0): return false
+	var part = g.island.star_coupling if queued else g.island.roof_coupling
 	if not is_instance_valid(part) or not part.is_visible_in_tree(): return false
-	var center := projected(g,id+3)
+	var center := pickup_center(g)
 	if p.distance_to(center)>maxf(16,232./g.zoom): return false
 	for rect in g.hud.hits.values()+g.hud.pins.values():
 		if rect.has_point(p): return false
@@ -95,6 +101,10 @@ func pickup(g,p: Vector2,preview := false) -> bool:
 	var local: Vector3 = part.to_local(hit)
 	hover_hit = local.y>=0 and local.y<=.19 and Vector2(local.x,local.z).length()<=.263
 	return hover_hit
+
+func pickup_center(g) -> Vector2:
+	if g.state.sun_pair(): return g.screen_point(g.island.star_coupling.to_global(Vector3.UP*.064))
+	return projected(g,g.state.bridge_gears[0])
 
 func projected(g,site: int) -> Vector2:
 	return g.screen_point(g.island.coupling_point(g.state,site-3))
@@ -121,7 +131,7 @@ func roof(g,site: int) -> Vector2:
 	return p if roof_hits[site][1] else Vector2.INF
 
 func socket(g,site: int) -> Vector2:
-	if pairing(g): return Vector2(225 if site==3 else 1055,211)
+	if pairing(g) or queueing(g): return Vector2(225 if site==3 else 1055,211)
 	if star_offer(g):
 		var hub: Vector2 = g.screen_point(g.island.districts.lines[2].origin)
 		# Leave the 3D pickup exposed when the camera swings behind the dome.
@@ -235,6 +245,43 @@ var sun_step := -1
 var sun_paths := {}
 var sun_paid := false
 
+var queue_step := -1
+var queue_times := [Vector2.INF,Vector2.INF]
+var manual_times := {}
+
+func queue_view(g) -> bool:
+	return g.region==1 and g.state.can_queue_sun() and not g.inspecting and not g.north.browsing and not g.hud.production.opened
+
+func queueing(g) -> bool:
+	return slot==0 and queue_step>=0 and g.state.projects[0]==queue_step and queue_view(g)
+
+func draw_queue(h):
+	var s = h.game.state
+	var pair := draw_pair_tags(h)
+	var name: String = s.PROJECTS[0][queue_step+1]
+	var price: int = s.PROJECT_COSTS[0][queue_step+1]
+	var title := "Drop on a pair to queue %s   •   Pay %d brass at start"%[name,price]
+	if pair: title = "Queue %s in %s   •   Pay %d brass at start"%[name,h.PAIRS[pair-1],price]
+	h.panel(141,12,998,102,h.INK,h.GOLD,16)
+	h.label(141,41,title,21,h.GOLD,true,998)
+	var first: Vector2 = queue_times[0]
+	var note: String = "Gear returns to the press after "+s.job_name(4)
+	if s.bridge_gears[0]:
+		var cost := "Give up 2 N·m" if s.bridge_gears[0]==3 else "Give up 15% brass"
+		note = "%s until %s finishes in %s"%[cost,s.job_name(4),span(h,first.x)]
+	if not is_finite(first.x): note = "Removing the gear stalls "+s.job_name(4)
+	var warning: bool = pair!=0 and not is_finite(queue_times[pair-1].y)
+	note += "   •   Drop on a workshop for manual orders"
+	if warning:
+		note = "This setup stalls   •   "
+		if is_finite(queue_times[2-pair].y): note += "Choose "+h.PAIRS[2-pair]+" instead"
+		else: note += "Keep the gear on Gearmill or shift the main drive to Torque"
+	h.label(141,69,note,16,h.CORAL if warning else h.WHITE,false,998)
+	for i in 2:
+		var eta: Vector2 = queue_times[i]
+		var line: String = "%s   •   %s"%[h.PAIRS[i],name+" in "+span(h,eta.y) if is_finite(eta.y) else "Stalled"]
+		h.label(141+i*499,99,line,18,h.CORAL if not is_finite(eta.y) else h.GOLD if pair==i+1 else h.MINT,true,499)
+
 func ready_for_pair(g) -> bool:
 	var s = g.state
 	var usable: bool = early(s) or (blank(g) and not s.forge_site)
@@ -244,7 +291,8 @@ func pairing(g) -> bool:
 	return slot==0 and sun_step>=0 and g.state.projects[0]==sun_step and ready_for_pair(g)
 
 func pair_drop(g,p: Vector2,outlines := [],tags := []) -> int:
-	if not sun_site or not pairing(g) or target(g,p) or p.y<115: return 0
+	if not queueing(g) and (not sun_site or not pairing(g)): return 0
+	if target(g,p) or p.y<115: return 0
 	var line = g.island.districts.lines[1]
 	var nearest := 0
 	var distance := INF
@@ -450,6 +498,7 @@ func fitted(g,site: int):
 
 func valid_drag(g) -> bool:
 	if routing() and not blank(g): return false
+	if queue_step>=0 and not queueing(g): return false
 	if sun_step>=0 and not pairing(g): return false
 	return from_press==early(g.state) and (star_step<0 or star_offer(g))
 
@@ -489,6 +538,14 @@ func input(g,event) -> bool:
 					g.save()
 				slot = -1
 				return true
+			if pair and queueing(g):
+				slot = -1
+				if g.state.queue_sun(pair):
+					fitted(g,0)
+					g.hud.notify("%s queued   •   %s"%[g.state.PROJECTS[0][queue_step+1],g.hud.PAIRS[pair-1]])
+					g.play_sound(g.SEAT)
+					g.save()
+				return true
 			if site==g.state.STAR_INDEX:
 				slot = -1
 				if g.state.index_star():
@@ -524,11 +581,12 @@ func crest(h):
 	var name := "Bridge gear ready"
 	if seat: name = "Gearmill   +2 N·m" if seat==3 else "Brassworks   +15%"
 	if s.clutch_fitted(): name = "Auto   +2 N·m" if s.clutch_output()==3 else "Auto   +15% brass"
+	if s.sun_pair(): name = "Next   •   "+s.PROJECTS[0][s.projects[0]+1]
 	if s.indexing_star(): name = "Auto   •   "+s.job_name(5)
 	h.panel(b.position.x,b.position.y,b.size.x,b.size.y,h.INK,color,16)
-	var part = g.island.star_coupling if s.indexing_star() else g.island.roof_coupling
+	var part = g.island.star_coupling if s.indexing_star() or s.sun_pair() else g.island.roof_coupling
 	var phase := 0.
-	if seat in [3,4,s.STAR_INDEX] and is_instance_valid(part) and part.visible:
+	if (s.sun_pair() or seat in [3,4,s.STAR_INDEX]) and is_instance_valid(part) and part.visible:
 		phase = -part.global_rotation.y
 	h.cog(Vector2(x-32,y),20,color,phase,12)
 	h.label(x,y-4,name,21,h.WHITE,true)
@@ -538,6 +596,8 @@ func crest(h):
 	if b!=CREST: hint = "Drag to compare torque and brass production"
 	if s.clutch_available(0) and not s.clutch_fitted(): hint = "Drag for Auto   •   "+location
 	if star_view(g) and not s.indexing_star(): hint = "Drag to run Starwatch"
+	if queue_view(g): hint = "Drag to queue "+s.PROJECTS[0][s.projects[0]+1]
+	if s.sun_pair(): hint = h.PAIRS[s.sun_pair()-1]+"   •   Drag to change"
 	if s.indexing_star(): hint = "Drag to take gear back"
 	h.label(x,y+19,hint,16,color)
 
@@ -650,6 +710,10 @@ func compare(h,price: int,enough: bool):
 	refresh = Time.get_ticks_msec()+300
 	last_ready = enough
 	last_job = id
+	if queueing(h.game):
+		queue_times = [s.sun_times(1),s.sun_times(2)]
+		for site in [3,4]:
+			manual_times[site] = [s.sun_times(1,site).y,s.sun_times(2,site).y]
 	if routing():
 		for site in [3,4]:
 			var trial = s.simulation_copy()
@@ -737,17 +801,18 @@ func draw(h):
 	var enough: bool = s.brass>=price
 	var action := "Free transfer" if slot<s.bridge_gears.size() and s.bridge_gears[slot] else "Free to fit"
 	if price: action = "Release to spend %d brass"%price if enough else "Need %d more brass"%ceili(price-s.brass)
-	if not routing() and not star_offer(g): h.panel(300,36,680,68,h.INK,h.GOLD,16)
+	if not queueing(g) and not routing() and not star_offer(g): h.panel(300,36,680,68,h.INK,h.GOLD,16)
 	var prefix := "Precision gear" if s.precision_gear(slot) else "Bridge gear"
-	if not routing() and not star_offer(g): h.label(300,65,"%s %d   •   "%[prefix,slot+1]+action,21,h.GOLD,true,680)
+	if not queueing(g) and not routing() and not star_offer(g): h.label(300,65,"%s %d   •   "%[prefix,slot+1]+action,21,h.GOLD,true,680)
 	var hint := "Drop on a district to fit   •   Move it again for free   •   Esc cancels"
 	if early(s): hint = "Drop on a workshop   •   All times from now without winding   •   Esc cancels"
 	if city(g): hint = "Drop on a roof or its forecast   •   No extra winding   •   Esc cancels"
 	if s.clutch_available(slot): hint = "Windmill for Auto   •   Gear for manual   •   No winding assumed   •   Esc cancels"
-	if not routing() and not star_offer(g): h.label(300,90,hint,16,h.WHITE,false,680)
+	if not queueing(g) and not routing() and not star_offer(g): h.label(300,90,hint,16,h.WHITE,false,680)
 	compare(h,price,enough)
 	var hover := target(g,pointer)
-	if routing(): forge_header(h,hover)
+	if queueing(g): draw_queue(h)
+	elif routing(): forge_header(h,hover)
 	elif star_offer(g): draw_star(h,hover)
 	for site in [3,4]:
 		var p := socket(g,site)
@@ -781,6 +846,12 @@ func draw(h):
 			h.label(x,y+55,info,17,h.WHITE,false,380)
 			h.draw_line(Vector2(x+28,y+69),Vector2(x+352,y+69),h.EDGE,1.5)
 			h.label(x,y+102,preview[4][0],22,h.GOLD,true,380)
+			if queueing(g):
+				h.label(x,y+131,"Order "+s.PROJECTS[0][queue_step+1]+" immediately by hand",16,h.WHITE,false,380)
+				for i in 2:
+					var t: float = manual_times[site][i]
+					h.label(x+190*i,y+164,h.PAIRS[i]+"   "+(span(h,t) if is_finite(t) else "Stalled"),16,h.MINT if is_finite(t) else h.CORAL,true,190)
+				continue
 			h.label(x,y+132,preview[4][1],18,h.WHITE,false,380)
 			if preview[4].size()>2: h.label(x,y+164,preview[4][2],17,h.MINT,true,380)
 			continue
@@ -789,6 +860,7 @@ func draw(h):
 		h.label(x,y+109,"Steady output   %.1f → %.1f/s"%[s.forecast(s.drive),preview[3]],17,h.MINT,false,380)
 		h.label(x,y+136,preview[4],16,color,false,380)
 	if s.clutch_available(slot): draw_clutch(h,hover)
+	if queueing(g) and (hover or pair_drop(g,pointer)): return
 	if star_offer(g) and hover: return
 	if routing() and (hover in [3,4] or (s.forge_site and STOP.has_point(pointer))): return
 	h.cog(pointer,18,h.GOLD,0.,12)

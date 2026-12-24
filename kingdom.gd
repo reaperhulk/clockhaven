@@ -227,6 +227,7 @@ func plan_workshop(id: int) -> bool:
 	if id<0 or id>=4 or starting() or not available(id) or brass>=cost(id): return false
 	if star_resume and not jobs.has(5): bridge_gears[0] = WINDMILL_CLUTCH
 	cancel_order()
+	if sun_pair(): jobs[4].erase("next_pair")
 	spare_reserved = id==1 and spare_press()
 	workshop_order = id
 	return true
@@ -1402,7 +1403,34 @@ func clutch_output() -> int:
 		if id<4 or couplings[id-4]: return 3
 	return 4
 
+# The running lift holds the bridge gear until its last stroke. Keep
+# the original seat so the spring can return it on release, even offline.
+func can_queue_sun() -> bool:
+	return early_press() and bridge_gears.size()==1 and projects[0]<2 and jobs.has(4) and planned_job()<0
+
+func sun_pair() -> int:
+	return jobs[4].get("next_pair",0) if jobs.has(4) else 0
+
+func queue_sun(pair: int) -> bool:
+	if not can_queue_sun() or pair not in [1,2]: return false
+	jobs[4].next_pair = pair
+	return true
+
+# The manual comparison assumes the player orders the next lift at the
+# exact handoff, with the gear staying on that workshop throughout.
+func sun_times(pair: int,workshop := 0) -> Vector2:
+	var trial = simulation_copy()
+	if workshop:
+		if not can_queue_sun() or workshop not in [3,4]: return Vector2.INF
+		trial.fit_bridge_gear(0,workshop)
+	elif not trial.queue_sun(pair): return Vector2.INF
+	var first: float = trial.lift_path(trial,4).finish
+	if workshop and is_finite(first): trial.stage(1,pair)
+	if not is_finite(first) or trial.order!=1: return Vector2(first,INF)
+	return Vector2(first,first+trial.lift_path(trial,4).finish)
+
 func gear_count(site: int) -> int:
+	if bridge_gears and bridge_gears[0]==site and sun_pair(): return 0
 	return bridge_gears.count(site)+int(clutch_fitted() and clutch_output()==site)
 
 func fit_bridge_gear(index: int,site: int) -> bool:
@@ -1415,6 +1443,9 @@ func fit_bridge_gear(index: int,site: int) -> bool:
 		brass -= price
 		bridge_gears.append(site)
 		matching_angle = 0.
+	elif index==0 and sun_pair():
+		jobs[4].erase("next_pair")
+		bridge_gears[0] = site
 	elif bridge_gears[index]!=site:
 		if index==0 and indexing_star(): star_resume = 0
 		bridge_gears[index] = site
@@ -3719,7 +3750,10 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 						branch_stop[id-6] = output_angle
 						branch_pair[id-6] = couplings[id-4]
 					finished_stamps[id] = jobs[id].get("stamped",0.)
+				var next_pair := sun_pair() if id==4 else 0
 				jobs.erase(id)
+				# A later explicit purchase takes priority over the detent.
+				if next_pair and planned_job()<0: stage(1,next_pair)
 				if id==5: next_star_lift()
 				if district_run and id==district_run+3: next_district(district_run)
 				if opening_next>=0 and id==1-opening_next:
@@ -3973,6 +4007,8 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		if bridge_gears[index]==WINDMILL_CLUTCH and not clutch_available(index): bridge_gears[index] = 0
 	if bridge_gears.size()>limit or not bridge_gears.all(func(site): return site in [0,3,4,WINDMILL_CLUTCH,STAR_INDEX]):
 		bridge_gears = []
+	if jobs.has(4) and (not can_queue_sun() or jobs[4].get("next_pair",0) not in [1,2]):
+		jobs[4].erase("next_pair")
 	precision_mask &= ((1<<bridge_gears.size())-1) & 6
 	if not limit or not is_finite(matching_angle) or matching_angle<0 or bridge_gears.size()==GEAR_TURNS.size() or matching_angle>=TAU*GEAR_TURNS[bridge_gears.size()]:
 		matching_angle = 0.

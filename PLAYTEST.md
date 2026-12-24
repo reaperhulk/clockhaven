@@ -8,6 +8,12 @@ Open **Display → Start a fresh playtest**. Your regular save stays intact. The
 - Move back through Gearmill and compare the same pair. Release on the wheels. Watch for the last four teeth. Did you see the lift start and the workshop bonus arrive at different times?
 - On another run, save the unfinished gear for the Windmill. Does its heavier load change your choice? Try releasing over a workshop without touching the wheels. Check that this saves your brass.
 
+## Leave the next lift to Sunwheel
+
+- Get a finished gear onto Brassworks before Terraces finishes. Can you leave to work in the city and have Roof spires start by itself? Which bonus would you be giving up and for how long?
+- Queue Overdrive while Terraces runs in Reduction. Check which pair is actually turning. Try changing your mind by lifting the gear off the spindle. Did you know when you would be charged?
+- During Roof spires, switch the main drive to Speed and compare both pairs for the Windmill. Would you choose the same ratio twice? Was there a reason to stay and place the order yourself?
+
 ## The Great Bell fork
 
 - Let a lift finish in Overview. Which gear pair carried the work? Follow the light to the hub. Without opening a panel, can you tell which reward changes motor torque and which changes brass per turn?

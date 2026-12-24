@@ -1985,8 +1985,9 @@ func drive_coupling(state):
 	present_bearings(state)
 	# Attach to the pickup cap, not the independent hand key. The cap
 	# ends at .18, above the enamel index (.176) and studs (.17).
-	if state.indexing_star() and districts.lines.has(2):
-		var head: Node3D = districts.lines[2].head
+	var pickup := 1 if state.sun_pair() else 2 if state.indexing_star() else 0
+	if pickup and districts.lines.has(pickup):
+		var head: Node3D = districts.lines[pickup].head
 		if not is_instance_valid(star_coupling):
 			star_coupling = mount_casting(head,press.jig.coupling(true))
 		elif star_coupling.get_parent()!=head:
@@ -1994,7 +1995,7 @@ func drive_coupling(state):
 		star_coupling.position = UP*.18
 		star_coupling.show()
 	elif is_instance_valid(star_coupling): star_coupling.hide()
-	var id: int = state.bridge_gears[0]-3 if state.early_press() and state.bridge_gears else -1
+	var id: int = state.bridge_gears[0]-3 if state.early_press() and state.bridge_gears and not state.sun_pair() else -1
 	if state.removable_spare() and not state.seated[0]: id = 0
 	if id not in [0,1]:
 		if is_instance_valid(roof_coupling): roof_coupling.hide()

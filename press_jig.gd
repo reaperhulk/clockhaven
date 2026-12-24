@@ -102,7 +102,7 @@ func build(city,press):
 	punch.visible = false
 
 func sample(s):
-	var show: bool = s.early_press() and (not s.bridge_gears or not s.bridge_gears[0])
+	var show: bool = s.early_press() and not s.sun_pair() and (not s.bridge_gears or not s.bridge_gears[0])
 	if bed.visible!=show:
 		bed.visible = show
 		punch.visible = show

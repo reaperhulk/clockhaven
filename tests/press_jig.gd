@@ -159,6 +159,7 @@ func check_feeds():
 		print("Sunwheel Speed ",fast," | gear, Terraces, Windmill | brass ",routes[0]," mixed ",routes[1]," scrap ",routes[7])
 
 func run():
+	check_sun_queue()
 	check_cut_lifts()
 	check_supply_orders()
 	check_star_orders()
@@ -173,6 +174,11 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	map = game.north
+	await queue_lift()
+	if "--queue-only" in OS.get_cmdline_user_args():
+		report_captures()
+		quit()
+		return
 	await feed_from_sunwheel()
 	await route_blank()
 	await check_pairs()
@@ -1148,3 +1154,132 @@ func cut_lift():
 	game.fly_to(0)
 	settle()
 	print("PASS: order while cutting in Sunwheel")
+
+func sun_start(step: int,seat: int,bank: float):
+	var s := State.new()
+	s.levels = [2,2,0,0]
+	s.muted = true
+	s.projects[0] = step
+	s.bridge_gears = [seat]
+	s.brass = s.lift_price(4)+bank
+	assert(s.invest(1,step,1))
+	return s
+
+func check_sun_queue():
+	var runs := 0
+	for step in 2:
+		for seat in [0,3,4]:
+			for bank in [0.,650.]:
+				for pair in [1,2]:
+					var s = sun_start(step,seat,bank)
+					var eta: Vector2 = s.sun_times(pair)
+					assert(not s.sun_pair() and s.brass==bank and s.queue_sun(pair))
+					assert(not s.bridge_torque() and not s.bridge_yield())
+					var saved = restore(s)
+					assert(saved.sun_pair()==pair)
+					assert(s.fit_bridge_gear(0,seat if seat else 3) and not s.sun_pair())
+					var live = saved.simulation_copy()
+					var elapsed := 0.
+					while elapsed<260. and live.projects[0]<step+2:
+						live.advance(.05)
+						elapsed += .05
+						if not live.speed and live.overloaded(): break
+					assert(not live.sun_pair() and live.bridge_gears==[seat])
+					assert(live.projects[0]>=step+1 and live.couplings[0]==pair)
+					if is_finite(eta.y): assert(absf(eta.y-elapsed)<.06,str([step,seat,bank,pair,eta,elapsed]))
+					else: assert(live.overloaded())
+					saved.advance_offline(elapsed)
+					assert(saved.projects==live.projects and absf(saved.brass-live.brass)<.01)
+					assert(not saved.sun_pair() and not saved.order and saved.bridge_gears==[seat])
+					if seat==4 and not bank: print("Sunwheel step ",step," pair ",pair," finishes ",eta)
+					runs += 1
+	var diverted = sun_start(0,4,0.)
+	assert(diverted.queue_sun(2) and diverted.plan_workshop(0))
+	assert(not diverted.sun_pair() and diverted.workshop_order==0 and diverted.bridge_yield()>0)
+	var mill = sun_start(1,3,650.)
+	assert(mill.queue_sun(1) and mill.queue_sun(2))
+	for site in [3,4]:
+		for pair in [1,2]:
+			var quote: Vector2 = mill.sun_times(pair,site)
+			var manual = mill.simulation_copy()
+			assert(manual.fit_bridge_gear(0,site))
+			manual.advance_offline(quote.x+.001)
+			assert(manual.projects[0]==2 and not manual.order and manual.invest(1,2,pair))
+			manual.advance_offline(quote.y-quote.x-.05)
+			assert(manual.projects[0]==2)
+			manual.advance_offline(.1)
+			assert(manual.projects[0]==3)
+	assert(mill.sun_pair()==2)
+	mill.shift(true)
+	var fast: Vector2 = mill.sun_times(2)
+	mill.advance_offline(300.)
+	assert(not is_finite(fast.y) and mill.overloaded() and mill.jobs.has(4))
+	assert(mill.fit(1,1))
+	mill.advance_offline(300.)
+	assert(mill.complete(1))
+	print("Windmill Speed + Overdrive ",fast)
+	print("PASS: ",runs," Sunwheel gear queues, saved and live")
+
+func queue_lift():
+	var original = game.state
+	var s = sun_start(0,4,0.)
+	game.state = s
+	game.island.populate(s)
+	game.fly_to(1)
+	settle()
+	var gear = game.hud.production.gears
+	var src: Vector2 = gear.CREST.get_center()
+	var line = game.island.districts.lines[1]
+	var p: Vector2 = game.screen_point(line.wheels[1][0].global_position)
+	await capture("queue-offer")
+	click(src,true,false)
+	assert(gear.queueing(game))
+	drag_stock(p)
+	await capture("queue-pair")
+	assert(gear.pair_drop(game,p)==2)
+	key(KEY_ESCAPE)
+	click(p,false)
+	assert(not s.sun_pair())
+	pull(src,p)
+	assert(s.sun_pair()==2 and not s.bridge_yield() and s.couplings[0]==1)
+	game._process(.2)
+	await capture("queue-live")
+	var part = game.island.star_coupling
+	assert(part.visible and part.get_parent()==line.head and not game.island.roof_coupling.visible)
+	var hub: Vector2 = gear.pickup_center(game)
+	assert(gear.pickup(game,hub))
+	click(hub,true,false)
+	assert(gear.queueing(game))
+	var roof: Vector2 = gear.socket(game,4)
+	drag_stock(roof)
+	click(roof,false)
+	assert(not s.sun_pair() and s.bridge_yield()>0 and not part.visible)
+	pull(src,p)
+	assert(s.sun_pair()==2)
+	click(src,true,false)
+	var t: float = s.sun_times(2).x
+	game._process(t+.001)
+	click(p,false)
+	assert(s.projects[0]==1 and not s.sun_pair() and s.bridge_yield()>0)
+	assert((s.order==1 and s.ordered_slot==2) or (s.jobs.has(4) and s.couplings[0]==2))
+	await capture("queue-release")
+	s = sun_start(1,3,0.)
+	game.state = s
+	game.island.populate(s)
+	game._process(.02)
+	click(src,true,false)
+	drag_stock(p)
+	await capture("queue-windmill")
+	key(KEY_ESCAPE)
+	click(p,false)
+	s.shift(true)
+	click(src,true,false)
+	drag_stock(p)
+	await capture("queue-stall")
+	click(p,false)
+	assert(s.sun_pair()==2)
+	game.state = original
+	game.island.populate(original)
+	game.reset_view()
+	settle()
+	print("PASS: Sunwheel queue pickup, cancellation and release")

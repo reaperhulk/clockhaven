@@ -23,6 +23,10 @@ Each site takes payment when it starts. Select **Cancel** beside the second site
 
 **Choose a tool for Sunwheel.** Gearmill 3 with one Brassworks lets you switch between making brass and lifting faster. Brassworks 2 lets you forge a gear that can move between the mill and the press.
 
+**Leave Sunwheel running.** While Terraces or Roof spires is rising, drag the finished bridge gear from the upper left onto Reduction or Overdrive. This sets the *next* lift. The current pair stays engaged. The gear leaves its workshop until the current lift finishes, then returns and orders one more lift, including while away. Brass comes out when that lift starts. The workshop cards compare finishing both lifts if you stay and order the second one immediately by hand.
+
+Drag the gear off the turning spindle to change the next pair or put it back on a workshop to cancel. Planning an unpaid roof upgrade also releases the gear. Watch the Windmill forecast before choosing Overdrive. If it stalls, shift the lift to Reduction.
+
 **Order with a tool.** Once the bridge is seated, use the Gearmill route to start Terraces or Roof spires. Drag between the Overdrive wheels or drag the rollers from the upper left. Drop on the small wheel to stamp brass or the large wheel to lift faster. You pay the normal project price. If you are still saving, the press keeps making full batches and the tool engages at payment. To start without a tool, drag a gear pair to the hub.
 
 **Move the rollers yourself.** During an existing order, drag the rollers from the upper left onto Reduction or the wheel marked **Lift** to halve drum friction. Drop them on the hub to put them back on the press. Borrowing them reduces brass per turn by 25%, so try waiting until the lift is paid for. Compare when the lift finishes and when the next one is funded. The rollers return after each lift. Building Brassworks 2 replaces this setup with a gear press.
