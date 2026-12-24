@@ -6534,6 +6534,8 @@ func controls_menu():
 		tip = "Drag the brass dial to the site or press C to run Speed until payment, then switch to Torque."
 	elif game.first_roof_fit():
 		tip = "Drag through both centers to order both sites. X shifts on release. Esc cancels."
+	elif production.gears.star_view(game):
+		tip = "Drag the gear to the Starwatch hub for automatic orders. Drag it back to a workshop to stop after this order."
 	elif production.gears.ready_for_pair(game):
 		tip = "Drag the top-left gear through a workshop cog to a Sunwheel pair to order a lift. Esc cancels."
 	elif game.region==1 and (game.state.can_stamp() or game.state.can_start_feed()):

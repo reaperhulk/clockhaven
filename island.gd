@@ -1942,6 +1942,7 @@ func drive_jack(state):
 
 var coupling_mesh: ArrayMesh
 var roof_coupling: MeshInstance3D
+var star_coupling: MeshInstance3D
 
 func coupling_point(state,id: int) -> Vector3:
 	var root: Node3D = spindle if id==0 else works_carrier
@@ -1955,6 +1956,17 @@ func coupling_seat(state,id: int) -> Vector3:
 	return wheel.position+UP*(.46*.21*.8)
 
 func drive_coupling(state):
+	# Attach to the pickup cap, not the independent hand key. The cap
+	# ends at .18, above the enamel index (.176) and studs (.17).
+	if state.indexing_star() and districts.lines.has(2):
+		var head: Node3D = districts.lines[2].head
+		if not is_instance_valid(star_coupling):
+			star_coupling = mount_casting(head,press.jig.coupling(true))
+		elif star_coupling.get_parent()!=head:
+			star_coupling.reparent(head,false)
+		star_coupling.position = UP*.18
+		star_coupling.show()
+	elif is_instance_valid(star_coupling): star_coupling.hide()
 	var id: int = state.bridge_gears[0]-3 if state.early_press() and state.bridge_gears else -1
 	if id not in [0,1]:
 		if is_instance_valid(roof_coupling): roof_coupling.hide()

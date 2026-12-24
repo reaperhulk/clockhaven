@@ -234,6 +234,7 @@ func draw(h):
 		elif s.strike_at: note = "Milling scrap   •   Extra drag until impact" if s.milling_scrap else "The next downstroke will stamp four teeth"
 		elif not s.bridge_gears: note = "Drag brass or scrap to the ring   •   %d / 12 teeth"%(4*s.sectors())
 		elif not wheel_seat(s): note = "Drag the finished gear from the punch to either workshop"
+		elif s.indexing_star(): note = "Starwatch has the gear   •   Leave the press to move it"
 		elif s.clutch_fitted(): note = "Windmill auto   •   Drag to the other workshop for manual control"
 		else: note = "Drag the gear between workshops   •   Free to move"
 	if s.overloaded():

@@ -47,11 +47,14 @@ func teeth(m: Metal,finished: bool,count: int,y: float):
 
 # The twelve stamped teeth engage twelve matching dogs. A raised
 # enamel pointer marks the phase of the keyed assembly.
-func coupling() -> ArrayMesh:
+func coupling(on_pickup := false) -> ArrayMesh:
 	var m := Metal.new(true)
 	var brass := Color("f6ad4e")
 	var dark := Color("113c49")
 	var mint := Color("50f8e4")
+	if on_pickup:
+		m.ring(0,.047,.037,.074,brass,32)
+		m.ring(0,.058,.080,.012,mint,12)
 	m.ring(BORE,.079,.010,.020,brass,32)
 	m.ring(BORE,.257,.026,.012,dark,48)
 	teeth(m,true,12,.046)

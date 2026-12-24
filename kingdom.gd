@@ -1057,6 +1057,7 @@ func toggle_payment(region: int) -> bool:
 func cancel_order(engaging := false):
 	opening_next = -1
 	if not engaging and order==1: return_feed()
+	if not engaging and order==2 and indexing_star(): bridge_gears[0] = WINDMILL_CLUTCH
 	if not engaging and order==2 and separate_bearing(): star_rollers = false
 	release_cam()
 	if payment_shift: shift(payment_from_speed)
@@ -1276,6 +1277,47 @@ func bridge_price(index: int) -> int:
 # Sunwheel drives one automatic clutch. Keep its setting separate
 # from its output so a forecast or offline step can cross many lifts.
 const WINDMILL_CLUTCH := 6
+
+# The same gear can index the three Starwatch lifts instead of driving
+# either roof. A notch trips only when a lift finishes. It carries the
+# last engaged ratio forward and never overwrites another purchase.
+const STAR_INDEX := 7
+
+func indexing_star() -> bool:
+	return not bridge_gears.is_empty() and bridge_gears[0]==STAR_INDEX
+
+func can_index_star() -> bool:
+	return early_press() and clutch_available(0) and levels[2]>0 and projects[1]<2 and (planned_job()<0 or order==2)
+
+func index_star() -> bool:
+	if not can_index_star() or indexing_star(): return false
+	if not jobs.has(5) and order!=2:
+		if brass>=lift_price(5):
+			if not invest(2,projects[1],1): return false
+		elif not stage(2,1): return false
+	bridge_gears[0] = STAR_INDEX
+	return true
+
+func next_star_lift():
+	if not indexing_star(): return
+	if complete(2) or planned_job()>=0 or not stage(2,maxi(1,couplings[1])):
+		bridge_gears[0] = WINDMILL_CLUTCH
+
+# Reuse the live handoffs for a cumulative quote, including the dome
+# cam and the money still needed for each individual order.
+func star_times(manual_orders := false) -> Array:
+	var trial = simulation_copy()
+	var times := []
+	if not trial.indexing_star() and not trial.index_star(): return times
+	if manual_orders: trial.fit_bridge_gear(0,WINDMILL_CLUTCH)
+	var elapsed := 0.
+	for step in range(projects[1],PROJECTS[1].size()):
+		if trial.order!=2 and not trial.jobs.has(5):
+			if not manual_orders or trial.planned_job()>=0 or not trial.stage(2,maxi(1,trial.couplings[1])): break
+		elapsed += trial.lift_path(trial,5).finish
+		times.append(elapsed)
+		if not is_finite(elapsed): break
+	return times
 
 func clutch_available(index: int) -> bool:
 	return index==0 and not bridge_gears.is_empty() and complete(1)
@@ -3578,6 +3620,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 					if id==5 and (separate_bearing() or complete(2)): star_rollers = false
 					finished_stamps[id] = jobs[id].get("stamped",0.)
 				jobs.erase(id)
+				if id==5: next_star_lift()
 				if opening_next>=0 and id==1-opening_next:
 					workshop_order = opening_next
 					opening_next = -1
@@ -3819,8 +3862,9 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	if not levels[2] or complete(2) or (separate_bearing() and not roller_transfer()): star_rollers = false
 	var limit := GEAR_TURNS.size() if levels[3] else int(early_press())
 	for index in bridge_gears.size():
+		if bridge_gears[index]==STAR_INDEX and (index!=0 or not early_press() or not clutch_available(index) or not levels[2] or complete(2) or (not jobs.has(5) and order!=2)): bridge_gears[index] = 0
 		if bridge_gears[index]==WINDMILL_CLUTCH and not clutch_available(index): bridge_gears[index] = 0
-	if bridge_gears.size()>limit or not bridge_gears.all(func(site): return site in [0,3,4,WINDMILL_CLUTCH]):
+	if bridge_gears.size()>limit or not bridge_gears.all(func(site): return site in [0,3,4,WINDMILL_CLUTCH,STAR_INDEX]):
 		bridge_gears = []
 	precision_mask &= ((1<<bridge_gears.size())-1) & 6
 	if not limit or not is_finite(matching_angle) or matching_angle<0 or bridge_gears.size()==GEAR_TURNS.size() or matching_angle>=TAU*GEAR_TURNS[bridge_gears.size()]:

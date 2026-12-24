@@ -917,3 +917,7 @@ Take Brassworks 2 into Sunwheel. Order Terraces and drag the unfinished gear. Wh
 ### One roof, two pairs
 
 Forge a gear before ordering Terraces. From Sunwheel, find the quickest way to finish Terraces and the quickest way to afford Roof spires. Are they the same? Try one in a single drag. Did you know when you were committing brass? Check the choices again at the Windmill. What changed your mind about the best pair?
+
+### Leave Starwatch running
+
+Take a forged gear to Starwatch. Before dropping it, compare the Orrery times and explain what you give up by letting the hub take over. Start the sequence, shift the gears and leave to work on the city. Which pair is turning when you return? Move the gear to a roof while the Observatory rises. Can you tell what will still finish and which order you just stopped? Reattach it before the dome finishes and watch for its return after the Orrery.

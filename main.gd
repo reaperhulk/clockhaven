@@ -3300,7 +3300,7 @@ func sound_load_change(before: float) -> bool:
 func sound_bell():
 	play_sound(BELL)
 
-func finish_builds(before: Array):
+func finish_builds(before: Array,star_advanced := false):
 	record_splits()
 	var previous := island.districts.stage
 	island.districts.refresh(state,true)
@@ -3309,7 +3309,13 @@ func finish_builds(before: Array):
 	var bell_complete: bool = before.has(3) and not state.jobs.has(3)
 	var destination := -1
 	for id in before:
-		if state.jobs.has(id): continue
+		if state.jobs.has(id):
+			if id==5 and star_advanced:
+				if connected_drag==2 or winding_hub==2:
+					abort_drag()
+					moved = true
+				hud.notify("Starwatch   •   "+state.job_name(5)+" engaged")
+			continue
 		if id < 4:
 			hud.notify(hud.workshop_notice(state,id))
 		else:
@@ -3475,6 +3481,7 @@ func _process(delta):
 	# an unlimited flick, and multiple packets still share one budget.
 	refill_rim(delta)
 	var before := state.jobs.keys()
+	var star_step: int = state.projects[1]
 	var paired := state.pair_mode>=0
 	var planned := state.planned_job()
 	var second := state.opening_next
@@ -3587,7 +3594,9 @@ func _process(delta):
 	# one frame. The job count alone would miss the handoff.
 	var passed := second>=0 and state.opening_next<0 and state.jobs.has(second)
 	if passed: before.append(second)
-	if before.size() != state.jobs.size(): finish_builds(before)
+	var star_advanced: bool = state.projects[1]!=star_step
+	if star_advanced and not before.has(5): before.append(5)
+	if before.size() != state.jobs.size() or star_advanced: finish_builds(before,star_advanced)
 	if state.bridge_gears.size()>blanks and state.precision_gear(blanks):
 		hud.notify("Precision gear   •   Open brass to fit")
 	elif state.bridge_gears.size()>blanks and not blanks and state.early_press() and state.bridge_gears[0] in [3,4]:

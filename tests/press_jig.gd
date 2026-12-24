@@ -159,6 +159,7 @@ func check_feeds():
 		print("Sunwheel Speed ",fast," | gear, Terraces, Windmill | brass ",routes[0]," mixed ",routes[1]," scrap ",routes[7])
 
 func run():
+	check_star_orders()
 	check_pair_quotes()
 	check_routed_scrap()
 	check_feeds()
@@ -246,6 +247,7 @@ func run():
 	assert(restore(s).bridge_gears==[4] and not s.fit_bridge_gear(1,3))
 	await remote_gear(s)
 	await windmill(s)
+	await run_star(s)
 	s.projects[0] = 3
 	s.projects[1] = 3
 	s.levels[2] = 3
@@ -806,3 +808,110 @@ func check_pair_quotes():
 					t += .1
 				assert(absf(path.ready-t)<.101,str([key,step,paid,t,path.ready]))
 	print("PASS: all 24 roof and pair quotes match replay through next purchase")
+
+func run_star(s):
+	var gear = game.hud.production.gears
+	game.fly_to(2)
+	settle()
+	if game.bridge_connecting(): assert(not gear.star_view(game))
+	game._process(8.)
+	settle()
+	var src: Vector2 = gear.CREST.get_center()
+	s.brass = 10000
+	click(src,true,false)
+	assert(gear.star_offer(game),str([s.levels,s.projects,s.planned_job(),s.bridge_gears,game.region,game.bridge_connecting(),gear.star_step,gear.slot,game.inspecting]))
+	var drum: Vector2 = gear.star_drum(game)
+	assert(drum.is_finite())
+	drag_stock(drum)
+	await capture("star-offer")
+	key(KEY_ESCAPE)
+	click(drum,false)
+	assert(s.brass==10000 and s.clutch_fitted() and not s.order)
+	pull(src,drum)
+	assert(s.jobs.has(5) and s.indexing_star() and s.brass==8000)
+	var wheel = game.island.star_coupling
+	var head = game.island.districts.lines[2].head
+	assert(wheel.visible and wheel.get_parent()==head)
+	assert(is_equal_approx(wheel.position.y+wheel.mesh.get_aabb().position.y,.18))
+	var prior = wheel.global_basis
+	game._process(.25)
+	assert(wheel.global_basis.is_equal_approx(head.global_basis) and not prior.is_equal_approx(wheel.global_basis))
+	await capture("star-start")
+	var t: Array = s.star_times()
+	click(src,true,false)
+	var stale: Vector2 = gear.socket(game,3)
+	game._process(t[0]+.01)
+	click(stale,false)
+	assert(s.projects[1]==1 and s.jobs.has(5) and s.indexing_star())
+	click(src,true,false)
+	await capture("star-dome")
+	click(gear.AUTO.get_center(),false)
+	assert(s.clutch_fitted() and s.jobs.has(5) and not wheel.visible)
+	pull(src,gear.STAR_TRACK.get_center())
+	assert(s.indexing_star())
+	game._process(s.star_times()[0]+.01)
+	assert(s.projects[1]==2 and s.indexing_star() and s.jobs.has(5))
+	await capture("star-orrery")
+	game._process(s.star_times()[0]+.01)
+	settle()
+	assert(s.complete(2) and s.clutch_fitted() and not wheel.visible)
+	print("PASS: route gear through Starwatch, stop, reattach and return to Windmill")
+
+func star_start(amount: int):
+	var s := State.new()
+	s.levels = [2,2,1,0]
+	s.projects[0] = 3
+	s.bridge_gears = [s.WINDMILL_CLUTCH]
+	s.brass = amount
+	return s
+
+func check_star_orders():
+	for cash in [0,2000,10000]:
+		for pair in [1,2]:
+			for speed in [false,true]:
+				var s = star_start(cash)
+				s.shift(speed)
+				assert(s.stage(2,pair))
+				var quote: Array = s.star_times()
+				var hands: Array = s.star_times(true)
+				if cash==2000 and pair==1 and not speed:
+					assert(absf(hands.back()-195.9)<.1 and absf(quote.back()-222.4)<.1)
+				assert(s.brass==cash and s.clutch_fitted() and s.index_star())
+				assert(not s.index_star() and not s.bridge_torque() and not s.bridge_yield())
+				var total: int = 0
+				var elapsed := 0.
+				var income := 0.
+				var offline = s.simulation_copy()
+				for i in quote.size():
+					if not is_finite(quote[i]):
+						s.advance(1000.)
+						assert(s.projects[1]==i and s.indexing_star())
+						break
+					while s.projects[1]==i and elapsed<quote[i]+.3:
+						income += s.advance(.25)
+						elapsed += .25
+					assert(s.projects[1]==i+1 and absf(elapsed-quote[i])<.251)
+					if i<2:
+						s = restore(s)
+						assert(s.indexing_star() and (s.order==2 or s.jobs.has(5)))
+						assert((s.ordered_slot if s.order else s.couplings[1])==pair)
+				if s.complete(2):
+					for cost in s.PROJECT_COSTS[1]: total += cost
+					assert(s.clutch_fitted() and not s.jobs and not s.order)
+					assert(absf(cash+income-total-s.brass)<.01)
+					offline.advance_offline(elapsed)
+					assert(offline.complete(2) and offline.clutch_fitted())
+					assert(absf(offline.brass-s.brass)<.01 and absf(offline.shafts[1]-s.shafts[1])<.001)
+	var queued = star_start(0)
+	assert(queued.index_star() and queued.order==2)
+	queued.cancel_order()
+	assert(queued.clutch_fitted() and not queued.order)
+	assert(queued.index_star() and queued.fit_bridge_gear(0,4))
+	queued.advance_offline(1000.)
+	assert(queued.projects[1]==1 and not queued.order)
+	var busy = star_start(2000)
+	busy.prepared[1] = busy.LIFTS[1][0][0]*.6
+	assert(busy.index_star() and busy.plan_workshop(2))
+	busy.advance_offline(1000.)
+	assert(busy.projects[1]==1 and busy.levels[2]==2 and busy.clutch_fitted())
+	print("PASS: Starwatch handoffs, costs, ratios, saves, cancel and manual orders")
