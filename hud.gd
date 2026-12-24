@@ -870,6 +870,13 @@ func bench_cues(s) -> Array:
 		# outwards. A near-vertical throw needs a label above or below.
 		var size := Vector2(width,height)
 		var boxes := [Rect2(end-Vector2(0. if direction>0 else width,height*.5),size)]
+		if planned:
+			# With a shift forecast and roof focus stacked on the left,
+			# keep the instruction beside the spindle and below the stack.
+			var below: float = workshop_area.end.y+12
+			boxes.append(Rect2(Vector2(boxes[0].position.x,below),size))
+			for side in [1,-1]:
+				boxes.append(Rect2(p+Vector2(0,side*(reach+height*.5))-size*.5,size))
 		if not winding and not planned:
 			var away: Vector2 = targets[1-i].direction_to(p)
 			for axis in [Vector2.RIGHT*direction,Vector2.DOWN*signf(away.y),Vector2.UP*signf(away.y)]:
