@@ -3972,7 +3972,8 @@ func world():
 						detail,GOLD if earned and i==4 else MINT)
 			production.rollers.pin_ship(self)
 			production.rollers.pin_spindle(self)
-			preview_workshop(s)
+			production.spring_fork.guide_spare(self)
+			if not coupling_hover: preview_workshop(s)
 			workshop_forecast(s,s.workshop_order if s.workshop_order>=0 else live)
 			roof_button()
 			draw_bench_cues(s)
@@ -4033,6 +4034,7 @@ func world():
 		goal = "Either upgrade opens Sunwheel" if s.levels[1] else "Sunwheel   •   Fit two gears, one or both at Brassworks"
 		help = "Drag the center gear to either site   •   Hover over it to compare"
 		if choice_cues.size()<2: help = choice_tip(s)
+		if production.spring_fork.offer(game): help = "Drag center to build   •   Roof to Brassworks saves %d brass"%s.SPARE_DISCOUNT
 		if workshop_area.has_area() and not preview_key.is_empty() and is_same(preview_key[0],"routes"):
 			goal = "Either opens Sunwheel   •   Skyport needs a jack" if s.levels[1] else "Fit a mill and a press, or two presses"
 			help = "Steady output in %s   •   Times assume no extra winding"%("Speed" if s.drive else "Torque")
@@ -5013,6 +5015,10 @@ func world():
 		help_tint = MINT
 	elif recovery:
 		help = recovery
+		help_tint = MINT
+	if coupling_hover and production.spring_fork.offer(game):
+		goal = "Drag the roof gear to Brassworks   •   Save %d brass"%s.SPARE_DISCOUNT
+		help = "Keep torque and Wind   •   Burst returns at Gearmill 4"
 		help_tint = MINT
 	if not (production.opened or game.dragging or game.panning or game.placing or game.connected_drag or aiming_pivot()) and production.gears.pickup(game,mouse,true):
 		coupling_hover = true
@@ -6892,6 +6898,9 @@ func _draw():
 	hits.clear()
 	if production.dies.held and production.available(game) and production.dies.ready(game):
 		production.dies.draw(self)
+		return
+	if production.spring_fork.moving and production.available(game):
+		production.spring_fork.draw_move(self)
 		return
 	if production.spring_fork.held and production.available(game):
 		production.spring_fork.draw(production,self)

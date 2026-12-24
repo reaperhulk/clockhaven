@@ -176,10 +176,12 @@ func input(g,event) -> bool:
 		opened = false
 		dies.held = false
 		spring_fork.held = false
+		spring_fork.moving = false
 		pressed = -1
 		rollers.held = false
 		gears.slot = -1
 		return false
+	if spring_fork.moving: return spring_fork.move_input(self,g,event)
 	if dies.held: return dies.input(g,event)
 	if spring_fork.held: return spring_fork.input(self,g,event)
 	if pressed==1 and g.state.spring_unlocked() and not g.state.spring_burst:
@@ -267,6 +269,7 @@ func input(g,event) -> bool:
 			return true
 		if id<0 and not event.shift_pressed and dies.begin(g,event.position):
 			return true
+		if id<0 and not event.shift_pressed and spring_fork.pickup(g,event.position): return true
 		if id<0 and not opened and not event.shift_pressed and rollers.cargo_hit(g,event.position):
 			id = 9
 		if id<0 and not event.shift_pressed and rollers.pickup(g,event.position):

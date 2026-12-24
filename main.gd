@@ -2073,6 +2073,7 @@ func abort_drag():
 	hud.production.rollers.cross_from = -1
 	hud.production.pressed = -1
 	hud.production.spring_fork.held = false
+	hud.production.spring_fork.moving = false
 	hud.production.rollers.held = false
 	hud.production.gears.slot = -1
 	hud.production.press_view.grip = -1
@@ -3643,6 +3644,7 @@ func _process(delta):
 	# Pose the sliding faces before the overview copies their transforms.
 	if connected_drag: preview_clutch(delta)
 	island.tick(delta,state)
+	if hud.production.spring_fork.moving: hud.production.spring_fork.carry(hud.production,self)
 	if hud.production.press_view.active: hud.production.press_view.pose(self)
 	north.sunline.mosaic.sync_sun(island,state)
 	if roof_focused: follow_focus()

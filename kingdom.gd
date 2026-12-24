@@ -1746,6 +1746,18 @@ func sunwheel_partner() -> int:
 func spare_press() -> bool:
 	return not levels[1] and (spare_reserved or (levels[0]==1 and not jobs.has(0)))
 
+# A spare bolted to the spring can still be used to build the first
+# press. Reserving it disengages the fork. Payment consumes the part.
+func removable_spare() -> bool:
+	return spare_in_mill and levels[0] in [2,3] and not levels[1] and not spare_reserved and jobs.is_empty() and planned_job() in [-1,1] and available(1)
+
+func move_spare() -> bool:
+	if not removable_spare() or spring_burst: return false
+	spare_reserved = true
+	workshop_order = 1
+	if brass>=cost(1): return buy(1,true)
+	return true
+
 func bench_choice() -> bool:
 	return levels[0]==1 and levels[1]<2 and jobs.is_empty() and planned_job()<0
 

@@ -137,3 +137,127 @@ func draw(panel,h):
 	h.label(axis-294,298,tip,16,h.GOLD,false,588)
 	h.draw_circle(pointer,9,h.INK)
 	h.draw_circle(pointer,7,h.GOLD,false,3,true)
+
+var moving := false
+var spare_rank := -1
+var lift_basis := Basis.IDENTITY
+var bids := Vector2.ZERO
+var with_burst := INF
+
+func source(g) -> Vector2:
+	return g.screen_point(g.island.coupling_point(g.state,0))
+
+func bearing(g) -> Vector2:
+	return g.screen_point(g.mount_point(1))
+
+func offer(g) -> bool:
+	var s = g.state
+	if not s.removable_spare() or s.spring_burst or s.seated[0] or g.region or g.north.browsing: return false
+	if moving and s.levels[0]!=spare_rank: return false
+	if g.inspecting or g.placing or g.panning or g.roof_focused or g.hud.production.opened or g.hud.production.press_view.active: return false
+	if g.flight and g.flight.is_running(): return false
+	if not is_instance_valid(g.island.roof_coupling): return false
+	var safe := Rect2(32,145,1216,511)
+	var a := source(g)
+	var b := bearing(g)
+	return safe.has_point(a) and safe.has_point(b) and a.distance_to(b)>110 and a.distance_to(g.screen_point(g.bench_source()))>g.pickup_radius()+26
+
+func radius(g) -> float:
+	return clampf(270./g.zoom,20,46)
+
+func pickup(g,p: Vector2) -> bool:
+	if not offer(g) or p.distance_to(source(g))>radius(g): return false
+	if g.on_band(p) or g.on_socket(p) or g.on_knob(p): return false
+	for rect in g.hud.hits.values():
+		if rect.has_point(p): return false
+	var cap = g.island.roof_coupling
+	if not cap.is_visible_in_tree(): return false
+	var hit := preload("res://orbit_pick.gd").new().pick(g.island,g.camera,source(g))
+	if not hit.is_finite() or cap.to_local(hit).length()>.32: return false
+	lift_basis = cap.global_basis
+	pointer = p
+	spare_rank = g.state.levels[0]
+	moving = true
+	refresh = 0
+	return true
+
+# A lifted spare has no motor. Preserve the orientation at pickup while
+# carrying it in the same orthographic plane as the center gear.
+func carry(panel,g):
+	if not offer(g):
+		moving = false
+		panel.pressed = panel.CANCELLED
+		return
+	var p: Vector2 = bearing(g) if g.mount_at(pointer)==1 else pointer
+	var pose: Vector3 = g.camera.project_position(p,23.)
+	g.island.roof_coupling.global_transform = Transform3D(lift_basis,pose-Vector3.UP*.064)
+
+func move_input(panel,g,event) -> bool:
+	if event is InputEventMouseMotion: pointer = event.position
+	if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+		moving = false
+		panel.pressed = panel.CANCELLED
+	if event is InputEventMouseButton:
+		var drop: bool = not event.pressed and event.button_index==MOUSE_BUTTON_LEFT and offer(g) and g.mount_at(event.position)==1
+		moving = false
+		if drop and g.state.move_spare():
+			panel.stamp.clear()
+			panel.investment_key.clear()
+			g.hud.workshop_age = INF
+			if g.state.jobs.has(1): g.island.populate(g.state,1)
+			else: g.island.sample_builds(g.state)
+			g.hud.notify("Spare fitted   •   Burst returns at Gearmill 4" if g.state.jobs.has(1) else "Spare reserved   •   [0] Return to Gearmill")
+			g.play_sound(g.SEAT)
+			g.save()
+		elif not event.pressed and offer(g) and event.position.distance_to(source(g))<=radius(g):
+			g.hud.notify("Drag the roof gear to Brassworks to save %d brass"%g.state.SPARE_DISCOUNT)
+	return true
+
+func guide_spare(h):
+	var g = h.game
+	if not offer(g) or g.dragging or g.winding: return
+	var a := source(g)
+	for rect in h.hits.values():
+		if rect.has_point(a): return
+	var over: bool = h.mouse.distance_to(a)<=radius(g)
+	h.ring(a,radius(g),h.GOLD if over else h.MINT)
+	if over: h.coupling_hover = true
+
+func compare_spare(s):
+	var keep = s.simulation_copy()
+	if keep.workshop_order!=1 and not keep.buy(1): keep.plan_workshop(1)
+	var swap = s.simulation_copy()
+	swap.move_spare()
+	with_burst = quote(keep,1,true)
+	bids = Vector2(keep.workshop_elapsed(1).y,swap.workshop_elapsed(1).y)
+
+func draw_move(h):
+	var g = h.game
+	if not offer(g): return
+	var s = g.state
+	var a := source(g)
+	var b := bearing(g)
+	var aimed: bool = g.mount_at(pointer)==1
+	if Time.get_ticks_msec()>=refresh:
+		refresh = Time.get_ticks_msec()+180
+		compare_spare(s)
+	var tint: Color = h.GOLD if aimed else h.MINT
+	var price: int = s.FIRST_PRESS-s.SPARE_DISCOUNT
+	h.panel(249,31,782,90,h.INK,tint,16)
+	h.label(249,66,"Fit Brassworks for %d brass   •   Burst returns at Gearmill 4"%price,22,tint,true,782)
+	var tip := "Drop on the empty bearing   •   Esc cancels"
+	if aimed: tip = "Release to fit" if s.brass>=price else "Release to reserve   •   Pay at %d brass"%price
+	h.label(249,99,tip,17,h.WHITE,false,782)
+	h.ring(a,radius(g),h.MINT)
+	h.ring(b,g.bearing_radius(),tint)
+	if not aimed:
+		h.ring(pointer,radius(g),tint)
+		var dir := pointer.direction_to(b)
+		var gap: float = g.bearing_radius()+4
+		if pointer.distance_to(b)>radius(g)+3+gap:
+			h.fit_arrow(PackedVector2Array([pointer+dir*(radius(g)+3),b-dir*gap]),true)
+	h.panel(229,675,822,83,h.INK,h.EDGE,16)
+	h.label(229,708,"Brassworks ready   •   Keep the roof gear to use Burst",17,h.WHITE,true,822)
+	h.label(229,738,"Keep   %d brass   •   %s"%[s.FIRST_PRESS,h.duration_text(bids.x)],17,h.WHITE,false,274)
+	h.label(503,738,"Keep + one Burst   •   "+h.duration_text(with_burst),17,h.GOLD,false,274)
+	h.label(777,738,"Move   %d brass   •   %s"%[price,h.duration_text(bids.y)],17,tint,false,274)

@@ -90,6 +90,11 @@ func run():
 	var panel = game.hud.production
 	var fork = panel.spring_fork
 	var origin: Vector2 = panel.KEY_CITY.get_center()
+	await transfer_press(fork)
+	if "--transfer" in OS.get_cmdline_user_args():
+		report_captures()
+		quit()
+		return
 	await opening_fork(panel,origin)
 	for burst in [false,true]:
 		var s := State.new()
@@ -257,3 +262,99 @@ func opening_fork(panel,origin: Vector2):
 		s.levels[3] = 1
 		s.rewind()
 		assert(not s.spare_in_mill)
+
+func transfer_press(fork):
+	var s = first_mill()
+	game.state = s
+	s.muted = true
+	assert(s.plan_workshop(0))
+	s.workshop_elapsed(0)
+	game.island.populate(s)
+	game.reset_view()
+	settle()
+	s.brass = 4.
+	await capture("spare-roof")
+	var a: Vector2 = fork.source(game)
+	var b: Vector2 = fork.bearing(game)
+	assert(fork.offer(game))
+	var cap = game.island.roof_coupling
+	assert(cap.visible and cap.get_parent()==game.island.spindle)
+	assert(cap.rotation.is_equal_approx(game.island.mill_wheels[0].rotation))
+	var blocked = s.simulation_copy()
+	assert(blocked.spring_pull(true) and not blocked.move_spare())
+	assert(blocked.workshop_order<0 and blocked.spare_in_mill and not blocked.spare_reserved)
+	game.hud.mouse = a
+	await capture("spare-hover")
+	click(a,true,false)
+	assert(fork.moving)
+	move_fork(a.lerp(b,.46))
+	game._process(.02)
+	assert(cap.global_basis.is_equal_approx(fork.lift_basis))
+	assert(game.screen_point(cap.to_global(Vector3.UP*.064)).distance_to(fork.pointer)<1.)
+	await capture("spare-moving")
+	if not output: fork.compare_spare(s)
+	for option in 3:
+		var swap := option==1
+		var live = s.simulation_copy()
+		assert(live.move_spare() if swap else live.plan_workshop(1))
+		if option==2: assert(live.spring_pull(true))
+		var elapsed := 0.
+		while not live.levels[1] and elapsed<40:
+			live.advance_offline(.05)
+			elapsed += .05
+		assert(absf(elapsed-[fork.bids.x,fork.bids.y,fork.with_burst][option])<.12)
+		print("Press ready in %.2fs with "%elapsed, ["no pull","spare","one Burst"][option])
+	move_fork(b)
+	game._process(.01)
+	assert(cap.global_basis.is_equal_approx(fork.lift_basis))
+	await capture("spare-drop")
+	key(KEY_ESCAPE)
+	click(b,false)
+	assert(not fork.moving and s.spring_unlocked() and s.workshop_order<0)
+	game._process(.02)
+	assert(s.plan_workshop(1) and s.cost(1)==38)
+	var cash: float = s.brass
+	click(a,true,false)
+	click(b,false)
+	assert(s.workshop_order==1 and s.spare_reserved and s.cost(1)==26 and s.brass==cash)
+	assert(not s.move_spare() and not s.spring_pull(true))
+	var pending_start = reload_town(s)
+	var pending = reload_town(s)
+	assert(pending.cost(1)==26 and not pending.spring_unlocked())
+	pending.advance_offline(60.)
+	assert(pending.levels[1]==1 and not pending.spare_in_mill)
+	game._process(.01)
+	await capture("spare-reserved")
+	key(KEY_0)
+	game._process(.02)
+	assert(cap.visible and s.spring_unlocked() and s.cost(1)==38)
+	s.brass = 40.
+	click(a,true,false)
+	game._process(.01)
+	await capture("spare-funded")
+	if not output: fork.compare_spare(s)
+	assert(fork.with_burst<fork.bids.y)
+	key(KEY_ESCAPE)
+	click(b,false)
+	game._process(0.)
+	s.brass = 37.
+	assert(s.plan_workshop(1))
+	click(a,true,false)
+	assert(fork.moving)
+	game._process(1.)
+	assert(s.jobs.has(1) and not fork.moving)
+	click(b,false)
+	assert(s.spring_unlocked() and s.brass<5)
+	s = pending_start
+	game.state = s
+	s.cancel_order()
+	s.brass = 33
+	game.island.populate(s)
+	game._process(0.)
+	click(a,true,false)
+	move_fork(b)
+	click(b,false)
+	assert(s.jobs.has(1) and s.brass==7 and not s.spare_in_mill and not s.spring_unlocked())
+	game._process(.2)
+	await capture("spare-paid")
+	print("PASS: transfer the spring spare into the first press")
