@@ -4790,7 +4790,20 @@ func world():
 				else:
 					goal = "%s   •   %s"%[s.job_name(id+3),PAIRS[option-1]]
 					help = "Near hub to fit   •   Other hub to queue after "+first
-			if cut_cam.enabled(game):
+			if cut_cam.district_menu:
+				cut_cam.draw_district(self)
+				var limit := cut_cam.limit_at(game,game.pointer)
+				goal = "Release for "+s.REGIONS[id]+"   •   All lifts"
+				help = "Pay per lift   •   Slide up to stop earlier   •   Esc cancels"
+				if not limit:
+					goal = "Release outside to cancel"
+				elif not cut_cam.district_drop(game,game.pointer):
+					goal = "Stop after "+s.PROJECTS[id-1][limit-1]
+					help = "Pay per lift   •   No shared gear   •   [0] Stop orders"
+				if not is_finite(cut_cam.forecast.get("finish",INF)) and limit:
+					goal = "Route stalled"
+					help = "Release to cancel"
+			elif cut_cam.enabled(game):
 				cut_cam.draw(self)
 				var route := cut_cam.target(game,game.pointer)
 				if cut_cam.opening(game) and (route>=0 or not drop):
@@ -4807,6 +4820,9 @@ func world():
 					help = "%d brass at start   •   Times include both lifts"%s.lift_price(id+3)
 				elif not drop and not game.queue_drop(game.pointer):
 					help = "Drop on the Windmill to time the cut, or pick a route"
+			if s.district_run and s.district_run!=id and s.projects[s.district_run-1]+1<s.district_limit:
+				help = "Starting here stops future "+s.REGIONS[s.district_run]+" orders"
+				help_tint = GOLD
 		elif option and option==s.couplings[id-1]: goal += "   •   Already fitted"
 		elif drop: goal += "   •   Release to fit"
 		elif option: goal += "   •   Drag to hub"
@@ -4917,11 +4933,20 @@ func world():
 			elif s.clutch_available(0) and s.bridge_gears.size()<3:
 				help = "Open brass and drag the first gear to Auto for timed cuts"
 	if not game.region and not game.dragging and not game.inspecting and not game.ledger:
-		if s.pair_mode>=0:
+		if s.district_run:
+			var id: int = s.district_run
+			goal = "Auto   •   %s   •   %d/%d"%[s.job_name(id+3),s.projects[id-1]+1,s.district_limit]
+			help = "Through "+s.PROJECTS[id-1][s.district_limit-1]+"   •   [0] Stop future orders"
+			if not s.order and s.projects[id-1]+1==s.district_limit:
+				help = "Last lift   •   "+("Adds %s N·m motor torque"%amount(s.TIDE_TORQUE) if id==3 else "Increases brass per turn")
+			if s.overloaded(): help = "Stalled   •   Check torque in "+s.REGIONS[id]
+		elif s.pair_mode>=0:
 			goal = "%s   •   %s then %s"%[cut_cam.TITLES[s.pair_mode],s.job_name(s.order+3),s.job_name(10-s.order)]
 			help = "Saving %d / %d brass   •   [0] Cancel"%[int(s.brass),s.order_price()]
-		elif s.clutch_fitted() and s.bridge_gears.size()<3 and s.jobs.is_empty() and game.map_buildable(3) and game.map_buildable(4):
-			help = "Drag a bridge pair to the Windmill to plan both lifts"
+		elif s.clutch_fitted() and s.bridge_gears.size()<3 and s.jobs.is_empty() and game.map_buildable(3) and game.map_buildable(4) and mini(s.projects[2],s.projects[3])<3:
+			help = "Pair → district tab for auto   •   Windmill for a gear"
+		elif s.jobs.is_empty() and ((game.map_buildable(3) and s.projects[2]<3) or (game.map_buildable(4) and s.projects[3]<3)):
+			help = "Drag a bridge pair to its tab to restore the district"
 	cut_cam.gauge(self)
 	if game.panning or game.orbiting() or aiming_pivot():
 		goal = "Shift + click to set the orbit pivot"
@@ -5088,6 +5113,13 @@ func district_tabs(s):
 		var i: int = options[j]
 		var x := 884+width*j
 		var open: bool = s.region_open(i)
+		if game.connected_drag==i and cut_cam.district_offer(game):
+			var b := cut_cam.district_tab(i)
+			var hot := b.has_point(game.pointer)
+			panel(b.position.x,b.position.y,b.size.x,b.size.y,INK,GOLD if hot else MINT,13)
+			label(x,742,"Restore "+s.REGIONS[i],15,GOLD,true,width-8)
+			label(x,759,"Drop for all %d lifts"%(s.PROJECTS[i-1].size()-s.projects[i-1]),14,WHITE,false,width-8)
+			continue
 		panel(x,724,width-8,41,PANEL, MINT if game.region==i else EDGE,13,"visit"+str(i) if open else null)
 		var count := "   %d/%d" % [s.projects[i-1],s.PROJECTS[i-1].size()]
 		if not open:

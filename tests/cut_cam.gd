@@ -61,7 +61,57 @@ func check_precision():
 	assert(gear.fit_bridge_gear(1,4) and gear.stall_torque()==base and is_equal_approx(gear.bridge_yield(),.35))
 	print("PASS: precision at %.3fs, %.2f brass, manual transfer and offline"%[timed.finish,timed.brass])
 
+func check_districts():
+	var checked := 0
+	for id in [3,4]:
+		for step in 3:
+			for slot in [1,2]:
+				for cash in [0,50000]:
+					for fast in [false,true]:
+						var s := State.new()
+						setup(s)
+						s.brass = cash
+						s.projects[id-1] = step
+						s.shift(fast)
+						var path := s.district_path(id,slot)
+						assert(not s.order and s.brass==cash and not s.district_run)
+						assert(s.start_district(id,slot))
+						var saved = restore(s)
+						assert(saved.district_run==id and saved.ordered_slot==slot)
+						if not is_finite(path.finish):
+							s.advance_offline(3000.)
+							assert(not s.complete(id) and s.overloaded())
+							continue
+						saved.advance_offline(path.finish+.000001)
+						assert(saved.complete(id) and not saved.district_run and not saved.order and not saved.jobs)
+						assert(absf(saved.brass-path.brass)<.01)
+						var t := 0.
+						for at in path.stops:
+							var index: int = s.projects[id-1]
+							while s.projects[id-1]==index and t<at+.5:
+								s.advance(.25)
+								t += .25
+							assert(s.projects[id-1]==index+1 and absf(t-at)<.251,str([id,slot,cash,step,t,path]))
+						assert(not s.district_run and not s.jobs and not s.order and s.complete(id))
+						assert(s.stall_torque()==path.torque and is_equal_approx(s.branch_rate(),path.rate))
+						checked += 1
+	assert(checked==48)
+	var sample := State.new()
+	setup(sample)
+	assert(sample.start_district(3,1))
+	sample.advance(.01)
+	sample = restore(sample)
+	assert(sample.district_run==3 and sample.jobs.has(6))
+	assert(sample.stage(4,1) and not sample.district_run)
+	sample.advance_offline(500.)
+	assert(sample.projects==[3,3,1,1,0])
+	print("PASS: ",checked," district runs with release times, handoffs and offline costs")
+
 func run():
+	check_districts()
+	if "--district-logic" in OS.get_cmdline_user_args():
+		quit()
+		return
 	check_plans()
 	check_payoff()
 	check_precision()
@@ -83,6 +133,45 @@ func run():
 	game.act("home")
 	game._process(1.)
 	await capture("invitation")
+	var tab: Vector2 = game.hud.cut_cam.district_tab(3).get_center()
+	pull(3,1,true)
+	move(tab)
+	await capture("priority-tide",tab)
+	assert(game.hud.cut_cam.district_drop(game,tab))
+	var stop: Vector2 = game.hud.cut_cam.stop_box(1,0).get_center()
+	move(stop)
+	await capture("priority-towers",stop)
+	button(stop,false)
+	assert(s.district_limit==2)
+	assert(s.district_run==3 and s.order==3 and not s.jobs)
+	var partial = restore(s)
+	partial.advance_offline(600.)
+	assert(partial.projects==[3,3,2,0,0] and not partial.district_run and not partial.order)
+	game.uncouple()
+	assert(not s.district_run and not s.order)
+	pull(3,1,true)
+	move(tab)
+	move(Vector2(505,312))
+	button(Vector2(505,312),false)
+	assert(not s.order and not s.district_run and not game.hud.cut_cam.district_menu)
+	var east: Vector2 = game.hud.cut_cam.district_tab(4).get_center()
+	pull(4,1,true)
+	move(east)
+	await capture("priority-trade",east)
+	button(east,false)
+	assert(s.district_run==4 and s.order==4)
+	var saved = s.simulation_copy()
+	game._process(s.funding_seconds(false)+.1)
+	assert(s.jobs.has(7))
+	await capture("priority-building")
+	game.uncouple()
+	assert(not s.district_run and s.jobs.has(7))
+	saved.cancel_order()
+	game.state = saved
+	s = saved
+	game.island.populate(s)
+	game.act("home")
+	game._process(.01)
 	pull(3,1,true)
 	var mill: Vector2 = game.hud.cut_cam.hub(game)
 	assert(mill.is_finite())
@@ -144,6 +233,21 @@ func run():
 	await capture("fit")
 	button(gear.socket(game,3),false)
 	assert(s.bridge_gears[1]==3 and s.bridge_torque()==3)
+	# A funded handoff can complete one level and start the next under
+	# the same job id, without any idle frame for the renderer to observe.
+	game.hud.production.opened = false
+	s.brass = 50000.
+	var route: Dictionary = s.district_path(3,1)
+	assert(s.start_district(3,1))
+	game._process(.1)
+	assert(s.jobs.has(6))
+	game._process(route.stops[0]-.11)
+	game._process(.02)
+	assert(s.projects[2]==2 and s.jobs.has(6) and s.district_run==3)
+	await capture("priority-handoff")
+	game._process(route.finish-route.stops[0])
+	assert(s.complete(3) and not s.district_run and not s.order)
+	await capture("priority-complete")
 	print("PASS: Windmill precision cam")
 	quit()
 
@@ -266,6 +370,28 @@ func sun_time(s,mode: int,seat: int) -> float:
 	assert(trial.complete(5))
 	return elapsed
 
+# Compare whole districts, a two-lift head start, and the shared
+# precision route above from the exact same Bell checkpoint.
+func district_sun(s,first: int,limit: int) -> float:
+	var trial = s.simulation_copy()
+	var elapsed := 0.
+	for id in [first,7-first,first]:
+		if trial.complete(id): continue
+		var to: int = limit if id==first and not trial.projects[id-1] else 4
+		var path: Dictionary = trial.district_path(id,1,to)
+		assert(is_finite(path.finish) and trial.start_district(id,1,to))
+		elapsed += path.finish+.00001
+		trial.advance(path.finish+.00001)
+		assert(trial.projects[id-1]==to and not trial.district_run and not trial.order and not trial.jobs)
+		assert(absf(trial.brass-path.brass)<.02)
+	assert(trial.region_open(5) and trial.bridge_gears==s.bridge_gears)
+	for step in 4:
+		elapsed += trial._wait_for_price(trial.lift_price(8))
+		assert(trial.invest(5,step,1))
+		elapsed += trial.lift_path(trial,8).finish
+	assert(trial.complete(5))
+	return elapsed
+
 func check_payoff():
 	const Campaign = preload("res://tests/campaign.gd")
 	for cam in [-1,0]:
@@ -274,5 +400,13 @@ func check_payoff():
 		var quick := sun_time(s,0,0)
 		var torque := sun_time(s,1,3)
 		var brass := sun_time(s,1,4)
+		var runs := []
+		for id in [3,4]:
+			for limit in [2,4]:
+				runs.append(district_sun(s,id,limit))
+		# With the standard press, two trade stops beat committing
+		# to the fleet. Twin makes the whole torque route faster.
+		assert(runs[2]<runs[1] and runs[2]<runs[3] if cam<0 else runs[1]<runs[2] and runs[1]<runs[0])
+		print("Districts to Sun ",runs," cam ",cam)
 		print("Bell ",bell," cam ",cam," then Sun ",[quick,torque,brass])
 		assert(brass<torque and torque<quick if cam<0 else torque<quick and quick<brass)

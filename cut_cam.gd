@@ -127,3 +127,72 @@ func gauge(h):
 	var x := clampf(p.x-87,10,1096)
 	h.panel(x,p.y+52,174,32,h.INK,tint,11)
 	h.label(x,p.y+74,note,16,tint,true,174)
+
+# Only the matching tab accepts a sequence. Keeping it outside the
+# playfield prevents a missed hub or a moving lift from buying a series.
+func district_offer(g) -> bool:
+	var id: int = g.connected_drag
+	return not g.region and id in [3,4] and g.map_project>=0 and g.spare_pair>0 and g.map_ready(id) and g.state.jobs.is_empty() and g.map_project<g.state.PROJECTS[id-1].size()-1
+
+func district_tab(id: int) -> Rect2:
+	return Rect2(884+176*(id-3),724,168,41)
+
+func district_drop(g,p: Vector2) -> bool:
+	return district_offer(g) and p.distance_to(g.start)>=9 and district_tab(g.connected_drag).has_point(p)
+
+var district_menu := false
+var run_stamp := []
+var run_until := 0
+var forecast := {}
+var other_path := {}
+
+func stop_box(step: int, first: int) -> Rect2:
+	var width := 836./(4-first)
+	return Rect2(222+(step-first)*width,565,width-4,65)
+
+func limit_at(g,p: Vector2) -> int:
+	if not district_menu or not district_offer(g): return 0
+	if district_drop(g,p): return 4
+	for step in range(g.map_project,4):
+		if stop_box(step,g.map_project).has_point(p): return step+1
+	return 0
+
+func draw_district(h):
+	var g = h.game
+	var s = g.state
+	var id: int = g.connected_drag
+	var slot: int = g.spare_pair
+	var selected := limit_at(g,g.pointer)
+	var limit := selected if selected else 4
+	var stamp := [id,slot,limit,s.drive,s.projects.duplicate(),s.bridge_gears.duplicate(),s.press_cam,s.twin_press,s.queued_winds]
+	if run_stamp!=stamp or Time.get_ticks_msec()>=run_until:
+		run_stamp = stamp
+		run_until = Time.get_ticks_msec()+300
+		forecast = s.district_path(id,slot,limit)
+		var other_limit: int = s.projects[6-id]+limit-g.map_project
+		other_path = s.district_path(7-id,slot,other_limit) if other_limit<=4 else {}
+	var possible := is_finite(forecast.get("finish",INF))
+	var color: Color = h.GOLD if possible else h.CORAL
+	var x := 204
+	h.panel(x,516,872,182,h.INK,color,18)
+	var cost: String = "%d brass total"%forecast.price if possible else "Stall at "+forecast.stop
+	var title := "%s   •   %s   •   %s"%[s.REGIONS[id],h.PAIRS[slot-1],cost]
+	h.label(x,550,title,22,color,true,872)
+	for step in range(g.map_project,4):
+		var b := stop_box(step,g.map_project)
+		var i: int = step-g.map_project
+		var tint: Color = color if step+1==selected else h.MINT if step<limit else h.FAINT
+		h.panel(b.position.x,b.position.y,b.size.x,b.size.y,h.PANEL,tint,10)
+		h.label(b.position.x,591,s.PROJECTS[id-1][step],17,tint,true,b.size.x)
+		var t := "Later" if step>=limit else "Stopped"
+		if i<forecast.stops.size(): t = h.duration_text(forecast.stops[i])
+		h.label(b.position.x,616,t,16,h.WHITE,false,b.size.x)
+	if not possible:
+		h.label(x,670,"Choose an earlier stop or try Reduction",18,h.WHITE,false,872)
+		return
+	var reward := "At finish   •   %.1f N·m motor   •   %.1f brass/s   •   %s brass left"%[forecast.torque,forecast.rate,h.balance(forecast.brass)]
+	h.label(x,657,reward,18,h.GOLD,false,872)
+	var comparison := "One district at a time   •   No shared turns for bridge gears"
+	if is_finite(other_path.get("finish",INF)):
+		comparison = "Same pair at %s   •   %s   •   %.1f N·m   •   %.1f brass/s"%[s.REGIONS[7-id],h.duration_text(other_path.finish),other_path.torque,other_path.rate]
+	h.label(x,683,comparison,16,h.WHITE,false,872)

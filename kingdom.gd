@@ -117,6 +117,8 @@ var latched_slot := 0
 # One pre-fitted clutch can wait for funds. No brass is reserved. The player
 # may spend elsewhere, replace the order or pull the shaft off at any time.
 var pair_mode := -1
+var district_run := 0
+var district_limit := 0
 var order := 0
 var ordered_slot := 0
 var payment_shift := false
@@ -1011,9 +1013,40 @@ func release_cam():
 		jobs[10-order].erase("release_order")
 		jobs[10-order].erase("cut_index")
 
+# The winding drum carries one district's sequence. Each stop orders
+# just the next job, and only a powered, connected finish can index it.
+func start_district(region: int, slot: int, limit := 4) -> bool:
+	if region not in [3,4] or not jobs.is_empty() or planned_job()>=0: return false
+	if limit<=projects[region-1] or limit>PROJECTS[region-1].size() or not stage(region,slot): return false
+	district_limit = limit
+	district_run = region
+	return true
+
+func next_district(region: int):
+	district_run = 0
+	var limit := district_limit
+	if projects[region-1]>=limit or planned_job()>=0 or not jobs.is_empty(): return
+	start_district(region,couplings[region-1],limit)
+
+func district_path(region: int, slot: int, limit := 4) -> Dictionary:
+	var trial = simulation_copy()
+	if not trial.start_district(region,slot,limit): return {}
+	var total := 0
+	var elapsed := 0.
+	var stops := []
+	for step in range(projects[region-1],limit):
+		total += PROJECT_COSTS[region-1][step]
+		var path := lift_path(trial,region+3)
+		elapsed += path.finish
+		if not is_finite(elapsed): return {"finish":INF,"stop":PROJECTS[region-1][step],"stops":stops}
+		stops.append(elapsed)
+	return {"finish":elapsed,"stops":stops,"price":total,"brass":trial.brass,
+		"torque":trial.stall_torque(),"rate":trial.branch_rate()}
+
 func stage(region: int, slot: int) -> bool:
 	if region < 1 or region > 5 or not region_open(region) or complete(region): return false
 	if jobs.has(region+3) or slot not in [1,2]: return false
+	district_run = 0
 	star_resume = 0
 	release_cam()
 	if order!=region and (payment_shift or order in [1,2]): cancel_order()
@@ -1058,6 +1091,7 @@ func toggle_payment(region: int) -> bool:
 	return true
 
 func cancel_order(engaging := false):
+	if not engaging: district_run = 0
 	var resume := star_resume
 	star_resume = 0
 	opening_next = -1
@@ -1943,6 +1977,7 @@ func invest(region: int, step: int, slot := 1) -> bool:
 	var price: int = PROJECT_COSTS[index][step]
 	if brass < price or not fit(region,slot): return false
 	var mode := pair_mode if region==order and slot==ordered_slot and brass>=order_price() else -1
+	if district_run!=region: district_run = 0
 	if order == region or pair_mode>=0: cancel_order(true)
 	brass -= price
 	if region==1 and rollers_at_payment:
@@ -3660,6 +3695,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 					finished_stamps[id] = jobs[id].get("stamped",0.)
 				jobs.erase(id)
 				if id==5: next_star_lift()
+				if district_run and id==district_run+3: next_district(district_run)
 				if opening_next>=0 and id==1-opening_next:
 					workshop_order = opening_next
 					opening_next = -1
@@ -3692,6 +3728,7 @@ func available(i: int) -> bool:
 func buy(i: int, hand_fitted := false) -> bool:
 	if not available(i) or brass < cost(i):
 		return false
+	if district_run: cancel_order()
 	if opening_next==i: opening_next = -1
 	if i==0 and levels[0]==1 and not levels[1] and not jobs.has(1): spare_in_mill = true
 	if i==1 and spare_press(): spare_in_mill = false
@@ -3807,7 +3844,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["star_resume","forge_site","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["district_run","district_limit","star_resume","forge_site","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3842,6 +3879,8 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	return restore_config(cfg,now)
 
 func restore_config(cfg: ConfigFile,now: float) -> float:
+	district_run = 0
+	district_limit = 0
 	star_resume = 0
 	opening_next = -1
 	spring_burst = false
@@ -3955,6 +3994,9 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		pair_mode = -1
 	if workshop_order>=0 and (order or workshop_order>=4 or starting() or not available(workshop_order)):
 		workshop_order = -1
+	if district_run not in [3,4] or not region_open(district_run) or district_limit<=projects[district_run-1] or district_limit>PROJECTS[district_run-1].size() or pair_mode>=0 or not (
+			(order==district_run and jobs.is_empty()) or (planned_job()<0 and jobs.size()==1 and jobs.has(district_run+3))):
+		district_run = 0
 	if star_resume not in [1,2] or not indexing_star() or workshop_order not in [1,2]: star_resume = 0
 	if indexing_star() and not star_resume and not jobs.has(5) and order!=2: bridge_gears[0] = WINDMILL_CLUTCH
 	if opening_next not in [0,1] or levels[0]!=1 or levels[1] or not available(opening_next) or not (workshop_order==1-opening_next or (workshop_order<0 and jobs.has(1-opening_next))):

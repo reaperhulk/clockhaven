@@ -1998,6 +1998,21 @@ func release_map_pair(p: Vector2):
 	var tap := not moved and start.distance_to(p)<9
 	var slot := map_drop(p)
 	var project := map_project
+	if not tap and hud.cut_cam.district_menu:
+		var limit := hud.cut_cam.limit_at(self,p)
+		if not limit:
+			abort_drag()
+			return
+		var quote := state.district_path(id,spare_pair,limit)
+		var armed := is_finite(quote.get("finish",INF)) and state.start_district(id,spare_pair,limit)
+		abort_drag()
+		if armed:
+			island.sample_builds(state)
+			hud.notify(state.REGIONS[id]+"   •   Orders through "+state.PROJECTS[id-1][limit-1])
+			play_sound(LATCH)
+			save()
+		else: hud.notify("Drive would stall   •   No orders placed")
+		return
 	var route: int = -1 if tap else hud.cut_cam.target(self,p)
 	if route>=0 and hud.cut_cam.opening(self):
 		var plan := state.pair_route(id,spare_pair,route)
@@ -2145,6 +2160,7 @@ func abort_drag():
 	payment_pick = Vector3i.ZERO
 	payment_label = false
 	shared_pick = false
+	hud.cut_cam.district_menu = false
 	connected_drag = 0
 	map_project = -1
 	if placing: island.preview_roof(0,0)
@@ -2291,6 +2307,7 @@ func update_drag(p: Vector2):
 			if Geometry2D.get_closest_point_to_segment(hub,pointer,p).distance_to(hub)<=radius:
 				plan_fit_shift()
 	pointer = p
+	if connected_drag and hud.cut_cam.district_drop(self,p): hud.cut_cam.district_menu = true
 	if connected_drag and start.distance_to(p)>=(8 if region else 9): moved = true
 	if placing:
 		var site := mount_at(p)
@@ -3195,6 +3212,11 @@ func quote_shortfall(price: int):
 	hud.notify("Need %d more brass   •   %s" % [need,hint])
 
 func uncouple():
+	if not region and state.district_run and not state.order:
+		state.district_run = 0
+		hud.notify("Last order   •   Current lift continues")
+		save()
+		return
 	if (region and state.order == region) or (not region and state.planned_job()>=0):
 		if seating>=0: abort_drag()
 		state.cancel_order()
@@ -3300,7 +3322,7 @@ func sound_load_change(before: float) -> bool:
 func sound_bell():
 	play_sound(BELL)
 
-func finish_builds(before: Array,star_advanced := false):
+func finish_builds(before: Array,star_advanced := false,run := 0):
 	record_splits()
 	var previous := island.districts.stage
 	island.districts.refresh(state,true)
@@ -3310,11 +3332,11 @@ func finish_builds(before: Array,star_advanced := false):
 	var destination := -1
 	for id in before:
 		if state.jobs.has(id):
-			if id==5 and star_advanced:
-				if connected_drag==2 or winding_hub==2:
+			if (id==5 and star_advanced) or (run and id==run+3):
+				if connected_drag==id-3 or winding_hub==id-3:
 					abort_drag()
 					moved = true
-				hud.notify("Starwatch   •   "+state.job_name(5)+" engaged")
+				if id==5: hud.notify("Starwatch   •   "+state.job_name(5)+" engaged")
 			continue
 		if id < 4:
 			hud.notify(hud.workshop_notice(state,id))
@@ -3482,6 +3504,8 @@ func _process(delta):
 	refill_rim(delta)
 	var before := state.jobs.keys()
 	var star_step: int = state.projects[1]
+	var run: int = state.district_run
+	var run_step: int = state.projects[run-1] if run else 0
 	var paired := state.pair_mode>=0
 	var planned := state.planned_job()
 	var second := state.opening_next
@@ -3594,9 +3618,16 @@ func _process(delta):
 	# one frame. The job count alone would miss the handoff.
 	var passed := second>=0 and state.opening_next<0 and state.jobs.has(second)
 	if passed: before.append(second)
+	var run_advanced: bool = run and state.projects[run-1]!=run_step
+	if run_advanced and not before.has(run+3): before.append(run+3)
 	var star_advanced: bool = state.projects[1]!=star_step
 	if star_advanced and not before.has(5): before.append(5)
-	if before.size() != state.jobs.size() or star_advanced: finish_builds(before,star_advanced)
+	if before.size() != state.jobs.size() or star_advanced or run_advanced:
+		finish_builds(before,star_advanced,run if run_advanced else 0)
+	if run_advanced:
+		var restored: String = state.PROJECTS[run-1][state.projects[run-1]-1]
+		var gain := "%.1f N·m motor"%state.stall_torque() if run==3 else "%.1f brass per turn"%state.yield_per_turn()
+		hud.notify(restored+" complete   •   "+gain)
 	if state.bridge_gears.size()>blanks and state.precision_gear(blanks):
 		hud.notify("Precision gear   •   Open brass to fit")
 	elif state.bridge_gears.size()>blanks and not blanks and state.early_press() and state.bridge_gears[0] in [3,4]:

@@ -8,6 +8,12 @@ Open **Display → Start a fresh playtest**. Your regular save stays intact. The
 - Move back through Gearmill and compare the same pair. Release on the wheels. Watch for the last four teeth. Did you see the lift start and the workshop bonus arrive at different times?
 - On another run, save the unfinished gear for the Windmill. Does its heavier load change your choice? Try releasing over a workshop without touching the wheels. Check that this saves your brass.
 
+## The Great Bell fork
+
+- In Overview, drag a Tideforge gear pair over the Tideforge tab and hold. Which district would you choose for a heavier lift? For more brass? Check the forecast for two lifts and then four.
+- Stop at Lift towers or Mooring masts. Try winding from the other side of the city. Did you notice when the second lift started and what the first one earned?
+- Start another sequence. Press **0** in Overview during a paid lift. Check that the current lift finishes without spending on another. Would you now prefer to share power for a bridge gear?
+
 ## Frostmere
 
 1. Follow the link from the final star chart. Can you tell which site can start the drive and which neighboring building would be useful next?
