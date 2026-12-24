@@ -563,6 +563,7 @@ func torque_steps():
 	button(tool.row(0).get_center(),false)
 	assert(s.drive and s.couplings[0]==2 and not tool.opened)
 	await capture("torque-alert")
+	await trace_cam(1)
 	torque_click(tab)
 	assert(tool.opened)
 	await capture("torque-stalled",tool.row(0).get_center())
@@ -646,6 +647,7 @@ func torque_steps():
 	game._process(1.)
 	assert(star.speed>0 and not star.overloaded() and tool.lift.warning(star,tool)==50)
 	await capture("torque-ahead")
+	await trace_cam(2)
 	torque_click(tab)
 	await capture("torque-cam",target)
 	assert(tool.opened and tool.lift.paths.has(9))
@@ -763,3 +765,94 @@ func supply_drag():
 	game.act("home")
 	settle()
 	print("PASS: district supplier drops and Tideforge torque shortcut")
+
+func trace_cam(site: int):
+	var s = game.state
+	var lift = game.hud.production.torque.lift
+	var line = game.island.districts.lines[site]
+	var yaw: float = game.yaw
+	var pitch: float = game.pitch
+	var clear := 0
+	for tilt in [.35,.7,1.2]:
+		game.pitch = tilt
+		for i in 12:
+			game.yaw = yaw+i*TAU/12
+			game.update_camera()
+			var pick: Vector2 = lift.anchor(game,1,true)
+			var drop: Vector2 = lift.anchor(game,2,false)
+			if not pick.is_finite() or not drop.is_finite() or pick.distance_to(drop)<44: continue
+			button(pick,true)
+			assert(lift.aimed(game,drop),str([tilt,i,pick,drop,game.hud.target(pick)]))
+			game.abort_drag()
+			button(pick,false)
+			clear += 1
+	game.yaw = yaw
+	game.pitch = pitch
+	game.update_camera()
+	assert(clear>=35,str(clear))
+	print("Cam gesture views ",site," ",clear,"/36")
+	var a: Vector2 = lift.anchor(game,1,true)
+	var b: Vector2 = lift.anchor(game,2,false)
+	var key := "trace-"+str(site)
+	var step: int = s.projects[site-1]
+	var copy = s.simulation_copy()
+	game.state = copy
+	await capture(key+"-offer",a)
+	button(a,true)
+	assert(lift.held,str([a,b,game.hud.target(a),game.port_at(a),game.spare_pair,game.connected_drag]))
+	move(a.lerp(b,.5))
+	await capture(key+"-pull")
+	move(b)
+	await capture(key+"-drop")
+	assert(lift.aimed(game,b),str([a,b,game.port_at(b),game.hub_hit(b,2,true)]))
+	var path = lift.paths[9]
+	var quoted: float = lift.chime_torque
+	var leave := InputEventKey.new()
+	leave.keycode = KEY_ESCAPE
+	leave.pressed = true
+	game._input(leave)
+	button(b,false)
+	assert(copy.drive and copy.couplings[site-1]==2 and not copy.cam_slot(site))
+	button(a,true)
+	move(b)
+	button(b,false)
+	assert(not copy.drive and copy.cam_slot(site)==(2 if site==1 else 1))
+	assert(copy.brass==s.brass and copy.projects[site-1]==step)
+	await capture(key+"-armed")
+	var motor: float = copy.output_angle
+	copy.advance(path.seconds-.05)
+	game._process(0.)
+	assert(copy.output_angle>motor)
+	var k := site-1
+	assert(copy.couplings[k]==site)
+	var idle: float = copy.turns[k][1-k]
+	for frame in 16:
+		var from: float = copy.shafts[k]
+		var first: float = line.wheels[k][0].rotation.y
+		var second: float = line.wheels[1-k][0].rotation.y
+		game._process(.01)
+		var before := angle_difference(first,line.wheels[k][0].rotation.y)
+		var after := angle_difference(second,line.wheels[1-k][0].rotation.y)
+		var motion: float = copy.shafts[k]-from
+		assert(motion>0 and absf(before*copy.gearing(site)+after*copy.gearing(3-site)-motion)<.00001,str([frame,before,after,motion]))
+		assert(absf(angle_difference(line.drums[0].rotation.z,-copy.shafts[k]))<.00001)
+		if frame<4: assert(after==0 and copy.turns[k][1-k]==idle)
+		if frame>6: assert(before==0 and after>0)
+	assert(copy.couplings[k]==3-site and not copy.cam_slot(site))
+	assert(absf(quoted-copy.drum_capacity(site,3-site))<.001)
+	await capture(key+"-handoff")
+	# A chime passed while holding the spare invalidates the old offer.
+	if site==2:
+		var late = s.simulation_copy()
+		game.state = late
+		game._process(0.)
+		button(a,true)
+		assert(lift.held)
+		move(b)
+		late.advance(12.)
+		assert(late.phase_index(5)==1 and not lift.aimed(game,b))
+		button(b,false)
+		assert(late.drive and not late.cam_slot(2) and late.couplings[1]==2)
+	game.state = s
+	await capture(key+"-reset")
+	print("PASS: physical cam drag ",site)

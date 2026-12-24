@@ -8,6 +8,8 @@ A miniature clockwork kingdom built with Godot 4.8. Turn a winding bench into an
 
 Open the **N·m control below Wind** while looking at the city or a district. It says **More torque** under heavy load. Compare starting torque with the load on the same shaft. The drum has its own number because the local gears change the leverage. Overdrive divides available shaft torque by 1.5. Reduction multiplies it by 1.5.
 
+**Set a cam on the gears.** While raising the Windmill tower or Observatory lanterns, drag the spare pair onto the working pair. Follow the teal arrow if the shaft is struggling. Hold over the other gear to compare the two stages, then release to engage Torque and arm the shift. Esc cancels a drag. Dropping on the central hub still fits a single pair immediately.
+
 **Read a moving lift.** A warning such as **Stall at 50%** below Wind predicts where a moving lift will stop if you leave the gears alone. Open it to compare finish times. For the Windmill, try Torque and Reduction to raise the tower, then set Overdrive at 40% to stamp brass as the sails rise. The Observatory reverses the problem. Keep Overdrive through the light lanterns and set Reduction at 50% for the heavy dome. Either timed choice sets the main shaft to Torque now. The local cam changes gears at the chime, even across a save.
 
 - **Shift to Torque [X]** from Speed to double starting torque on the main shaft. Under heavy load that can also make the shaft turn faster.

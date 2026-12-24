@@ -1961,6 +1961,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		else: clockwise_arrow(center,radius,-1.76)
 	var outlines := [pair_outline(line,0),pair_outline(line,1),hub]
 	var sequence: bool = game.cam_drop(game.pointer)
+	var trace: bool = production.torque.lift.preview(game)
 	var candidate: int = game.spare_pair if game.spare_pair else (game.pair_drop(game.pointer) if game.connected_drag else 0)
 	if game.connected_drag:
 		# The idle pressure plate follows the pull. Torque transfers on release.
@@ -1997,6 +1998,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		if restart or after==i+1 or (suggested and not stuck): tint = MINT
 		if game.cam_project>=0 and game.spare_pair==2-i:
 			tint = MINT if is_finite(lift_paths[0][game.spare_pair-1].change_finish) else CORAL
+		if trace: tint = MINT if i==region-1 else GOLD
 		var outline: PackedVector2Array = outlines[i]
 		if teach and not game.connected_drag:
 			first_pair_arrow(tip,outline,source,hub)
@@ -2017,10 +2019,16 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var payment: bool = selected==i+1 and not game.connected_drag and payment_offer(s,region)
 		if payment: hit = "payment_pair"
 		if after==i+1 or (timed and not suggested): hit = "cam"+str(i+1)
-		panel(x,y,142,72,Color("402433") if stuck and current else INK,tint,12,hit)
+		panel(x,y,142,72,Color("402433") if stuck and current and not trace else INK,tint,12,hit)
 		var title: String = ["1   Reduction","2   Overdrive"][i]
 		if armed: title = PAIRS[i]+"   ✓"
 		label(x,y+21,title,14,tint,false,142)
+		if trace:
+			var stage := 0 if i==region-1 else 1
+			var load: String = s.LIFTS[region-1][s.projects[region-1]][4+stage]
+			label(x,y+41,("Then  ·  " if stage else "Start  ·  ")+load,14,WHITE,false,142)
+			label(x,y+60,duration_text(production.torque.lift.stage_seconds(stage)),14,tint,false,142)
+			continue
 		if sequence:
 			var second: bool = game.spare_pair!=i+1
 			var path = lift_paths[0][game.spare_pair-1]
@@ -2505,6 +2513,10 @@ func stages(s, region: int):
 	if first_pair(s) and not game.connected_drag and not game.port_at(mouse):
 		# Keep the timing table available on hover. Start with the two
 		# concrete payoffs on the gears and the physical gesture.
+		return
+	if production.torque.lift.preview(game):
+		panel(23,107,301,290,INK,GOLD,16)
+		production.torque.lift.draw_sequence(self,s,spec)
 		return
 	panel(area.position.x,area.position.y,area.size.x,area.size.y,INK,EDGE,16)
 	if first_pair(s) and s.test_slot:
@@ -5091,6 +5103,11 @@ func world():
 		if s.forge_site: goal = "Drag the gear to change roofs or stop after this piece"
 		help = "For a faster cut, drag brass left   •   30 brass per piece"
 		help_tint = MINT
+	var advice: Array = production.torque.lift.guide(self)
+	if advice:
+		goal = advice[0]
+		help = advice[1]
+		help_tint = advice[2]
 	label(393,740,goal,16 if planning else 17,GOLD,false,475)
 	label(391,762,help,14,help_tint,false,480)
 

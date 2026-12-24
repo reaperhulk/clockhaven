@@ -3,6 +3,7 @@ extends RefCounted
 ## A running motor may still stop before it reaches that cam.
 const BOTH := Rect2(399,652,236,58)
 const CAM := Rect2(643,652,238,58)
+var chime_torque := 0.
 var brass := 0.
 var trade := 0
 var stamp := []
@@ -60,9 +61,12 @@ func refresh(s,tool,preview := false):
 			"gear":
 				trade = (20 if s.precision_gear(a[1]) else 15) if a[2] else 0
 				if not trial.fit_bridge_gear(a[1],3): continue
+		var sample = trial.simulation_copy() if i==9 else null
 		paths[i] = trial.lift_path(trial,id)
-
-		if i==9: brass = trial.finished_stamps.get(id,0.)-s.jobs[id].get("stamped",0.)
+		if i==9 and is_finite(paths[i].finish):
+			brass = trial.finished_stamps.get(id,0.)-s.jobs[id].get("stamped",0.)
+			sample.advance(paths[i].seconds+.000001)
+			chime_torque = sample.drum_capacity(site,sample.couplings[site-1])
 
 # Close the main clutch first, then the local pair. Replacing a cam
 # never moves the shaft. The light load triggers the actual switch.
@@ -129,3 +133,129 @@ func draw(h):
 		var caption: String = ["No brass cost","Timed Reduction","Timed Overdrive"][timed]
 		h.label(643,676,caption,16,h.GOLD,true,238)
 		h.label(643,698,outcome(h,current) if timed else "Both gears shift now",16,h.WHITE,false,238)
+
+# Pull a spare wheel to the engaged pair to set both stages. The hub
+# remains the immediate fit target. Store the offer at pickup so a cam
+# crossing during the gesture cannot alter the following stage.
+var held := []
+
+func offer(g) -> Array:
+	var site_id: int = g.region
+	if site_id not in [1,2] or not g.state.can_set_cam(site_id) or g.state.cam_slot(site_id): return []
+	return g.hud.production.torque.action(g,9)
+
+func pickup(g):
+	held = offer(g) if g.spare_pair else []
+
+func aimed(g,p: Vector2) -> bool:
+	if not held or held!=offer(g) or not g.spare_pair or g.connected_drag!=g.region: return false
+	if not Rect2(0,105,1280,599).has_point(p) or p.distance_to(g.start)<16: return false
+	var slot: int = 3-g.spare_pair
+	return g.port_at(p)==slot and not g.hub_hit(p,slot,true)
+
+# An oblique view can put the winding ring over one of the two wheels.
+# Pick only a center that wins the same hit test as the gesture.
+func anchor(g,slot: int,pick: bool) -> Vector2:
+	var line = g.island.districts.lines[g.region]
+	var center: Vector2 = g.screen_point(line.ports[slot-1])
+	var candidates := [center]
+	for i in 2:
+		candidates.append(g.screen_point(line.wheels[slot-1][i].global_position))
+	# When a floating label covers both axles during an orbit, try
+	# exposed spokes before withholding the cue for this frame.
+	var radius: float = 208./g.zoom
+	for direction in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+		candidates.append(center+direction*radius)
+	for pos in candidates:
+		if not Rect2(24,130,1232,548).has_point(pos): continue
+		if g.port_at(pos)!=slot or g.hub_hit(pos,slot,true): continue
+		if pick and (g.on_key(pos) or g.hud.torque_panel().has_point(pos)): continue
+		if pick and g.hud.target(pos) in ["cam1","cam2","restart","payment_pair","connecting"]: continue
+		return pos
+	return Vector2.INF
+
+func guide(h) -> Array:
+	var g = h.game
+	if g.region not in [1,2] or g.inspecting or g.ledger or g.turning_rim or g.winding or g.panning or g.placing or g.bridge_connecting(): return []
+	var s = g.state
+	var action := offer(g)
+	if not action: return []
+	var pulling: bool = g.connected_drag!=0
+	if pulling and (action!=held or g.hub_drop(g.pointer)): return []
+	var target: int = s.couplings[g.region-1]
+	var spare := 3-target
+	var hover: bool = g.port_at(h.mouse)==spare and not g.hub_hit(h.mouse,spare)
+	if not pulling and not hover and not s.overloaded() and warning(s,h.production.torque)<0: return []
+	var a := anchor(g,spare,true)
+	var b := anchor(g,target,false)
+	var visible := a.is_finite() and b.is_finite() and a.distance_to(b)>=44
+	if not visible and not pulling: return []
+	refresh(s,h.production.torque)
+	if not paths.has(9) or is_inf(paths[9].finish): return []
+	var ready := aimed(g,g.pointer)
+	var tint: Color = h.GOLD if ready else h.MINT
+	if visible:
+		var dir := a.direction_to(b)
+		var start := a+dir*16
+		var end := b-dir*18
+		if not pulling or not ready:
+			h.draw_line(start,end,h.INK,6,true)
+			h.draw_dashed_line(start,end,tint,2,5,true,true)
+			var head := PackedVector2Array([end-dir*9+dir.orthogonal()*5,end,end-dir*9-dir.orthogonal()*5])
+			h.draw_polyline(head,h.INK,6,true)
+			h.draw_polyline(head,tint,2,true)
+		for point in [a,b]:
+			var radius := 14. if point==a else 16.
+			h.draw_circle(point,radius,h.INK,false,5,true)
+			h.draw_circle(point,radius,tint,false,2,true)
+	var result := outcome(h,paths[9])
+	if brass>0: result += "   •   +%s brass"%h.amount(roundf(brass))
+	var goal: String = "Drag "+h.PAIRS[spare-1]+" onto "+h.PAIRS[target-1]
+	var job: Dictionary = s.jobs[site+3]
+	var point := roundi(100.*(1.-job.handoff/job.angle))
+	var sequence := "Reduction → Overdrive" if action[0]=="rig" else "Overdrive → Reduction"
+	var tip := "Torque   •   "+sequence+" at %d%%   •   "%point+result
+	if not visible:
+		tip = "Zoom out to see both pairs   •   Esc cancels"
+	if ready:
+		goal = "Release to set the cam   •   "+result
+		tip = "Torque   •   "+sequence+" at %d%%   •   Esc cancels"%point
+	return [goal,tip,tint]
+
+func preview(g) -> bool:
+	return aimed(g,g.pointer) and valid(g)
+
+func valid(g) -> bool:
+	refresh(g.state,g.hud.production.torque)
+	return paths.has(9) and is_finite(paths[9].finish)
+
+func stage_seconds(stage: int) -> float:
+	return paths[9].seconds if stage==0 else paths[9].finish-paths[9].seconds
+
+func draw_sequence(h,s,spec: Array):
+	var path = paths[9]
+	var id := site+3
+	var first := 1 if site==1 else 2
+	var point := roundi(100.*(1.-s.jobs[id].handoff/s.jobs[id].angle))
+	h.label(40,137,"Torque   •   Shift at %d%%"%point,19,h.GOLD,true)
+	h.label(40,161,"Drum",14,h.FAINT)
+	h.label(137,161,"Available",14,h.FAINT,false,91)
+	h.label(228,161,"Needs",14,h.FAINT,false,85)
+	for stage in 2:
+		var y := 187+stage*54
+		var slot := first if stage==0 else 3-first
+		var need: float = s.lift_weight(id,spec[1+stage*2])
+		var available: float = s.drum_capacity(site,slot,false) if stage==0 else chime_torque
+		h.label(40,y,spec[4+stage],16,h.WHITE,true)
+		h.label(40,y+19,h.PAIRS[slot-1],14,h.GOLD)
+		h.label(137,y,"%.2f"%available,16,h.MINT if available>need else h.CORAL,false,91)
+		h.label(228,y,"%.2f"%need if need else "Light",16,h.WHITE,false,85)
+		h.label(137,y+19,h.duration_text(stage_seconds(stage)),14,h.FAINT,false,91)
+	h.label(23,288,"Starting torque in N·m",14,h.FAINT,false,301)
+	h.draw_line(Vector2(41,301),Vector2(305,301),h.EDGE,2)
+	h.label(40,327,"As fitted",16,h.WHITE)
+	h.label(159,327,outcome(h,current),16,h.CORAL if is_inf(current.finish) else h.WHITE,false,142)
+	h.label(40,354,"Timed shift",16,h.MINT,true)
+	h.label(159,354,h.duration_text(path.finish),17,h.MINT,true,142)
+	var reward := "+%s brass from stamping"%h.amount(roundf(brass)) if brass>0 else "Reduction lifts the dome"
+	h.label(23,381,reward,15,h.GOLD,false,301)

@@ -2180,6 +2180,7 @@ func abort_drag():
 	pair_progress = 0.0
 	pair_shift = Vector2.ZERO
 	spare_pair = 0
+	hud.production.torque.lift.held = []
 	cam_project = -1
 	restart_pick = 0
 	cam_pick = Vector2i.ZERO
@@ -4200,7 +4201,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and (priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit()):
+		if event.keycode==KEY_ESCAPE and (hud.production.torque.lift.held or priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit()):
 			abort_drag()
 			moved = true
 			return
@@ -4445,6 +4446,7 @@ func _input(event):
 						if releasing and state.order==region and is_same(hit,"pair"):
 							payment_pick = payment_target()
 						spare_pair = slot if not releasing else 0
+						hud.production.torque.lift.pickup(self)
 						if spare_pair and state.can_pair_cam(region): cam_project = state.projects[4]
 						restart_pick = region if spare_pair==1 and state.can_tap_reduction(region) else 0
 						if slot or at_hub:
@@ -4503,6 +4505,8 @@ func _input(event):
 				if connected_drag:
 					var slot := pair_drop(event.position)
 					var docked := hub_drop(event.position)
+					var lift = hud.production.torque.lift
+					var rig: Array = lift.held if lift.aimed(self,event.position) and lift.valid(self) else []
 					var timed := cam_drop(event.position)
 					var detach: bool = releasing and docked
 					var cross: int = hud.production.rollers.cross_drop(self,event.position)
@@ -4511,7 +4515,8 @@ func _input(event):
 					var restart := restart_pick
 					var tap: bool = not moved and event.position.distance_to(start) < 8
 					abort_drag()
-					if timed: fit_project(region,state.projects[region-1],spare,true)
+					if rig: hud.production.torque.apply(self,rig)
+					elif timed: fit_project(region,state.projects[region-1],spare,true)
 					elif cross>=0: hud.production.rollers.cross_release(self,cross)
 					elif detach and not tap: uncouple()
 					elif tap and payment.x:
