@@ -1371,7 +1371,7 @@ The second route uses Gearmill 2 and Brassworks 2. With Torque selected and no s
 
 The center gear also forecasts the Windmill lift and time to open Skyport. The lift isolates the value of torque. The Skyport clock counts saving and building from the current moment, including a second press after the Windmill if needed. It keeps the selected drive and uses Reduction throughout Sunwheel. With 3.5 brass at Gearmill 2, no press and an empty spring in Torque, building two presses takes about 32 seconds to lift the Windmill and 199 seconds overall. Building the press then the mill cuts that lift to 27 seconds but takes 222 seconds to open Skyport. The placement test checks ten forecasts against live simulation in 50 ms steps.
 
-The first Brassworks roof pair establishes two parallel shafts. Levels three through five reuse those bearings. Each adds 0.16 to the load coefficient before division by the free speed. At the old value of 0.85, the added drag outweighed the extra production in 93 of 590 steady-rate purchase checks. The campaign test now covers 782 quotes across both main ratios, all legal workshop levels and a fixed district configuration for each combination. It checks the gain after construction with no spring or active lift. A purchase can still take time to pay for itself.
+The first Brassworks roof pair establishes two parallel shafts. Levels three through five reuse those bearings. Each adds 0.16 to the load coefficient before division by the free speed. At the old value of 0.85, the added drag outweighed the extra production in 93 of 590 steady-rate purchase checks. The campaign test now covers 886 quotes across both main ratios, all legal workshop levels and a fixed district configuration for each combination. It checks the gain after construction with no spring or active lift. A purchase can still take time to pay for itself.
 
 Each mill upgrade adds 2 N·m of stall torque. The preview shows the extra capacity beside the estimated change in steady brass production. Actual operating torque depends on speed and load.
 
@@ -1830,7 +1830,7 @@ These timings omit search and decision time. The ordering reverses under the two
 
 ## One bearing set for the outer districts
 
-The Great Bell opens a new use for 4,900 brass, the price of the Floodgates. Drag the roller bearings from the kingdom map or brass panel to Tideforge or Cloudspire. The same set can move between both districts for free and transfer to Meridian once both are complete. A new era resets it.
+After the Great Bell, Brassworks 4 supplies a bearing set. Without it, a set costs 4,900 brass, the price of the Floodgates. Drag the roller bearings from the kingdom map or brass panel to Tideforge or Cloudspire. The same set can move between both districts for free and transfer to Meridian once both are complete. A new era resets it.
 
 The fitted drum loses half as much torque to friction at the same speed. Gravity, remaining travel and shaft angles stay unchanged. A stationary overloaded lift still needs a lower ratio or more motor torque. Both lifts share a shaft, so transferring the bearings may affect both completion times. The drag shows before and after times for each running lift. An idle lift assumes Reduction and includes time to raise the purchase price. Esc cancels before payment.
 
@@ -1838,7 +1838,7 @@ The one-second direct route in `tests/campaign.gd` pays for each lift first and 
 
 ## Carrying bearings into Northreach
 
-The first Forge or Mint beacon opens a new socket. Transfer the Great Bell bearings free or buy the same set for 4,900 brass. Drag from the map during restoration or from the brass readout, including while inspecting a lift.
+The first Forge or Mint beacon opens a new socket. Transfer the Great Bell bearings free or fit the set for the first time at the same workshop price. Drag from the map during restoration or from the brass readout, including while inspecting a lift.
 
 The Forge halves friction in the Northreach line and its active lift. The Mint adds the base trade value of a second blank to each of its six impressions and reflects an extra 0.45 N·m per rad/s of table speed into the line. It leaves the physical blank count, polish and die bonuses unchanged. Moving the bearings preserves angular velocity and position. Both options depend on the existing drive.
 
@@ -1873,3 +1873,16 @@ Opening replays in `tests/campaign.gd` use a five-second winding cadence, no bea
 | Workshops, 34 lifts | 875 | 871 | 846 | 849 |
 
 The two reserve settings finish within three seconds on the workshop route. That is too small a margin to recommend either as a universal strategy. The larger decision is how much to invest in workshop capacity before pressing on.
+
+### Two ways to supply the Great Bell
+
+After the Starwatch orrery, Skyport 3 opens the sky lanes and qualifies the city to build the Bell. Brassworks 4 can cast it without the sky lanes. Brassworks also supplies one movable bearing set for free, even if completed after the Bell. It never refunds bearings already bought. Neither workshop excludes the other.
+
+The campaign test compares the direct route with a city that builds two extra Brassworks upgrades and stops at Skyport 2. Both wind every five seconds while saving and equip each outer lift after payment as soon as possible.
+
+| Press policy | Skyport 3 | Brassworks 4 |
+| --- | ---: | ---: |
+| Single | 15m 46s | 15m 51s |
+| Twin after Brassworks 1 | 13m 00s | 12m 45s |
+
+These are simulated times to the Eternal Sun. The slim timing difference leaves room to choose between a working air route and a reusable tool. The foundry route keeps the sky carrier dormant until the player adds Skyport 3.

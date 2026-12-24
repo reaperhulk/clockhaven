@@ -283,6 +283,7 @@ func draw(h):
 		heading = ("Ready   •   " if s.brass>=price else "Save for ")+"%s   •   %d brass"%target
 	h.label(52,441,heading,18,h.GOLD,true,468)
 	var tip := "Drag right to invest   •   Income gain without spring power"
+	if s.bell_routes(): tip = "Skyport 3 for income   •   Brassworks 4 for free bearings"
 	for j in options.size():
 		if not row(j).has_point(h.mouse): continue
 		var site := options[j]

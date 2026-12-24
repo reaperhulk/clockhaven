@@ -1017,11 +1017,16 @@ func race_socket(region: int) -> bool:
 	if region in [1,2]: return complete(5) and north[region]==3
 	return region in [3,4,5] and region_open(region) and not complete(region)
 
+# The fourth press stamps a matched race as a by-product. Existing
+# owners still have just one set, with no refund or duplicate.
+func race_price() -> int:
+	return 0 if bearing_site or levels[1]>=4 else RACE_PRICE
+
 func fit_race(region: int) -> bool:
 	if region==bearing_site or not race_socket(region): return false
-	if not bearing_site:
-		if brass<RACE_PRICE: return false
-		brass -= RACE_PRICE
+	var price := race_price()
+	if brass<price: return false
+	brass -= price
 	bearing_site = region
 	return true
 
@@ -1133,6 +1138,18 @@ func region_open(region: int) -> bool:
 func deployment_ready(slot: int) -> bool:
 	return levels[2]>=3 if slot==0 else region_open(slot)
 
+# A local casting replaces the airship delivery for the Bell only.
+# Sky lane deployment still requires the physical Skyport carrier.
+func bell_supplied() -> bool:
+	return levels[2]>=3 or levels[1]>=4
+
+func bell_routes() -> bool:
+	return complete(2) and not levels[3] and not bell_supplied() and jobs.is_empty() and planned_job()<0
+
+func bell_supplier() -> int:
+	if bell_supplied(): return 3
+	return 1 if levels[1]==3 else 2
+
 func requirement(i: int) -> String:
 	if levels[i]:
 		return ""
@@ -1144,7 +1161,7 @@ func requirement(i: int) -> String:
 			if levels[1] < 2: return "Brassworks Lv. 2"
 		3:
 			if projects[1] < 3: return "Starwatch orrery"
-			if levels[2] < 3: return "Skyport Lv. 3"
+			if not bell_supplied(): return "Skyport 3 or Brassworks 4"
 	return ""
 
 # Once the first workshop has taken payment, its partner can use
@@ -1182,7 +1199,7 @@ func return_site() -> int:
 	if levels[1]<2: return 1
 	if not levels[2]: return 2
 	if not complete(2): return -1
-	return 2 if levels[2]<3 else 3
+	return bell_supplier()
 
 func next_goal() -> String:
 	if not levels[0]: return "Wind for your first Gearmill"
@@ -1194,7 +1211,7 @@ func next_goal() -> String:
 	if levels[1] < 2: return "Brassworks 2 unlocks the Skyport"
 	if not levels[2]: return "Skyport opens Starwatch"
 	if projects[1] < 3: return "Starwatch  •  "+PROJECTS[1][projects[1]]
-	if levels[2] < 3: return "Skyport %d / 3   •   Unlock the Great Bell"%levels[2]
+	if not bell_supplied(): return "Bell   •   Skyport 3 or Brassworks 4"
 	if not levels[3]: return "Great Bell → Tideforge + Cloudspire"
 	if not complete(3) and not complete(4): return "Explore Tideforge or Cloudspire"
 	for i in range(3,6):
@@ -2429,7 +2446,7 @@ func followup_job(region: int) -> int:
 	if region==1 and not levels[2]:
 		return 1 if levels[1]<2 else 2
 	if region==2 and not levels[3]:
-		return 2 if levels[2]<3 else 3
+		return bell_supplier()
 	if region in [3,4]:
 		var other := 7-region
 		return 8 if complete(other) else other+3

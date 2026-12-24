@@ -1151,11 +1151,11 @@ func check_returns():
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
-	for j in 5:
+	for j in 7:
 		var s = preload("res://kingdom.gd").new()
 		game.state = s
 		s.muted = true
-		s.levels = [3,1 if j==0 else 2,maxi(0,j-1),0]
+		s.levels = [3,1 if j==0 else 2,maxi(0,j-1),0] if j<5 else [3,j-2,1,0]
 		s.projects = [3,3 if j>=2 else 0,0,0,0]
 		s.brass = 2
 		game.hud.timer = 0
@@ -1163,7 +1163,7 @@ func check_returns():
 		game.fly_to(0)
 		settle()
 		game._process(.1)
-		var site: int = [1,2,2,2,3][j]
+		var site: int = [1,2,2,2,3,1,3][j]
 		assert(s.return_site()==site and s.available(site))
 		var price: int = s.cost(site)
 		var title := "%s   •   %d brass"%[s.next_goal(),price]
@@ -1176,6 +1176,9 @@ func check_returns():
 		await photo("return-%d"%j)
 		if gallery:
 			assert(game.hud.pins.has(site))
+			if s.bell_routes():
+				assert(game.hud.pins.has(1) and game.hud.pins.has(2))
+				assert(not game.hud.pins[1].intersects(game.hud.pins[2]))
 			assert(not game.hud.pins[site].grow(5).has_point(end))
 		for paid in [false,true]:
 			if paid: s.brass = price

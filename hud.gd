@@ -435,6 +435,10 @@ func choice_tip(s) -> String:
 	return "Drag to either   •   Shaft max %s N·m   •   X for %s (%s N·m)" % [
 		amount(s.shaft_capacity(s.drive)), "Torque" if s.drive else "Speed", amount(s.shaft_capacity(not s.drive))]
 
+func bell_reward(s,site: int) -> String:
+	if site==1: return "Press %d/4   •   Cast Bell + bearings"%(s.levels[1]+1)
+	return "Skyport %d/3   •   Deliver Bell by air"%(s.levels[2]+1)
+
 func workshop_return(s, i: int) -> Array:
 	var gain: float = s.gain(i)
 	var price: int = s.cost(i)
@@ -445,6 +449,8 @@ func workshop_return(s, i: int) -> Array:
 
 func workshop_pin(s, i: int) -> String:
 	var title := "%s  ·  %d" % [s.NAMES[i],s.cost(i)]
+	if i in [1,2] and s.bell_routes():
+		return "%s %d  ·  %d brass"%[s.NAMES[i],s.levels[i]+1,s.cost(i)]
 	if i in [0,1] and s.sunwheel_choice():
 		title += " brass\n"
 		title += "Heavier lifts  ·  "+mill_reward(s)+" max" if not i else "Earn faster  ·  +%s brass/s"%amount(s.gain(i))
@@ -1045,6 +1051,19 @@ func first_fit_guide(carry := false):
 		for i in 2:
 			fit_arrow(right if i else left,false)
 			socket_outline(placement_outline(i),false,game.state.brass>=game.state.cost(i))
+		return
+	if game.state.bell_routes():
+		if not carry and (not game.offer_driver() or game.dragging): return
+		if carry and game.mount_at(game.pointer)>=0: return
+		# Both roofs are on the same side of the drive. At low angles
+		# their arrows can coincide, so keep both sockets outlined.
+		var press := fit_path(1,carry)
+		var sky := fit_path(2,carry)
+		if press and sky and press[0].direction_to(press[1]).dot(sky[0].direction_to(sky[1]))<.88:
+			fit_arrow(press,carry)
+			fit_arrow(sky,carry)
+		for site in [1,2]:
+			socket_outline(placement_outline(site),false,game.state.brass>=game.state.cost(site))
 		return
 	var path := first_fit_path(carry)
 	if path.is_empty(): return
@@ -3502,6 +3521,9 @@ func brass_tip(s) -> Array[String]:
 		"Drag brass down to change dies   •   Click for upgrades"]
 
 func workshop_notice(s,id: int) -> String:
+	if id==1 and s.levels[1]==4 and not s.bearing_site:
+		return "Brassworks 4   •   Free bearings after the Bell" if not s.levels[3] else "Free bearings   •   Open the brass balance"
+	if id==3 and not s.race_price(): return "Open the brass balance to fit your free bearings"
 	if id==3: return "Great Bell   •   Open the brass balance to fit roller bearings"
 	if id==0 and s.levels[0]==1:
 		return "%s brass per turn   •   Drag brass down"%amount(s.yield_per_turn())
@@ -3675,9 +3697,13 @@ func world():
 							choice_cue(s,i)
 							continue
 						var occupied: bool = live>=0 or s.workshop_order>=0
-						var hover: bool = (occupied or choosing or s.region_open(5) or (destination>=0 and i!=destination)) and s.levels[i]>0
+						var fork: bool = i in [1,2] and s.bell_routes()
+						var detail := ""
+						if fork: detail = "Lv. 4  ·  Free bearings" if i==1 else "Lv. 3  ·  Airship + income"
+						var hover: bool = (occupied or choosing or s.region_open(5) or (destination>=0 and i!=destination and not fork)) and s.levels[i]>0
 						pin(pos+Vector3.UP*h,workshop_pin(s,i),i,s.brass>=s.cost(i),
-							game.screen_point(game.mount_point(i)),maxf(32,1500/game.zoom) if hover else 0.0,(i==2 and s.levels[2]>0) or (i==3 and destination==3))
+							game.screen_point(game.mount_point(i)),maxf(32,1500/game.zoom) if hover else 0.0,
+							fork or (i==2 and s.levels[2]>0) or (i==3 and destination==3),0,detail)
 			for i in range(1,6):
 				if s.region_open(i):
 					if s.jobs.has(i+3) and (game.panning or (game.dragging and game.moved and not game.winding)):
@@ -3738,7 +3764,9 @@ func world():
 	var help := stroke_tip(s) if s.starting() else "Drag the drive gear onto a site   •   Fit early to plan"
 	if s.starting() and game.island.taps_pending() and game.island.starter_slack(s)>0.0001:
 		help = "Turn clockwise to catch the ratchet   •   Your progress is held"
-	if destination>=0:
+	if destination>=0 and s.bell_routes():
+		help = "Skyport for income   •   Brassworks for free bearings"
+	elif destination>=0:
 		help = "Drag the drive gear to the ring   •   Fit early to plan"
 	if s.sunwheel_choice() and not game.region:
 		goal = "Either upgrade opens Sunwheel" if s.levels[1] else "Sunwheel   •   Fit two gears, one or both at Brassworks"
@@ -3912,6 +3940,8 @@ func world():
 			help = "Drag the center to build   •   Turn the rim to lift the airship"
 		elif s.seated[2]>0 and s.jobs.is_empty():
 			help = "Airship held at %d%%   •   Turn the roof wheel to continue" % hand_percent(2)
+		elif s.bell_routes():
+			help = "Skyport for income   •   Brassworks for free bearings"
 		elif destination==2:
 			help = "Drag to the roof to fit   •   Turn its wheel to lift the airship"
 		elif s.levels[2]<3 and s.jobs.is_empty():
@@ -3971,7 +4001,9 @@ func world():
 				var preview := workshop_return(s,site)
 				goal = preview[0]
 				help = preview[1]
-				if site==destination:
+				if s.bell_routes() and site in [1,2]:
+					help = bell_reward(s,site)
+				elif site==destination:
 					goal = "%s   •   %d brass"%[s.next_goal(),s.cost(site)]
 					help = "Drag the drive gear here   •   +%s brass/s"%amount(s.gain(site))
 	if game.roof_focused and live<0 and s.planned_job()<0:
@@ -4013,12 +4045,17 @@ func world():
 			if mount==0 and s.levels[0]:
 				goal = "Gearmill   •   %d brass   •   +%s/s   •   %s max" % [price,amount(gain),mill_reward(s)]
 			help = "Release to fit   •   Move away to cancel" if price<=s.brass else ("Replace plan" if s.planned_job()>=0 and s.workshop_order!=mount else "Release to plan")+"   •   %d more brass" % ceili(price-s.brass)
-			if mount==destination:
+			if s.bell_routes() and mount in [1,2]:
+				help = "Release to "+("build" if price<=s.brass else "plan")+"   •   "+bell_reward(s,mount)
+			elif mount==destination:
 				goal = "%s   •   %d brass"%[s.next_goal(),price]
 			var tint := MINT if price<=s.brass else GOLD
 			if mount in [1,2] and not s.levels[mount]:
 				var feed = game.island.feeds[mount]
 				draw_dashed_line(game.screen_point(feed[0].global_position),game.screen_point(feed[4].move_toward(feed[5],game.island.BEARING_RADIUS-game.island.FEED_INSET)),tint,2.0,6.0,true,true)
+		elif s.bell_routes():
+			goal = s.next_goal()
+			help = "Fit either roof   •   Skyport for income or Brassworks for bearings"
 		elif destination>=0:
 			goal = s.next_goal()
 			help = "Drop on the ring to build" if s.brass>=s.cost(destination) else "Drop on the dashed ring to plan"

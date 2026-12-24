@@ -228,6 +228,23 @@ func bearings(s,panel):
 	game.fly_to(4)
 	settle()
 	await capture("bearing-close")
+	# Cast locally with the airship still moored. The bearing tray
+	# must be usable with an empty wallet, including on the city map.
+	s.bearing_site = 0
+	s.levels = [3,4,2,1]
+	s.jobs.clear()
+	s.brass = 0
+	game.island.populate(s)
+	key(KEY_K)
+	settle()
+	assert(r.visible_on_map(game) and r.ready(s))
+	await capture("cast-tray")
+	s.brass = 0
+	click(r.TRAY.get_center(),true,false)
+	motion.position = r.socket(game,4)
+	game._input(motion)
+	click(motion.position,false,false)
+	assert(s.bearing_site==4 and s.brass==0 and game.island.districts.collar_site==4)
 	print("PASS: bearing transfer")
 
 func select_die(panel,twin: bool,shot := "",cancel := false):

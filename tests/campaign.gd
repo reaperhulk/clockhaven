@@ -27,7 +27,7 @@ static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), 
 						var plan = s.simulation_copy()
 						if next==task: plan.levels[next] += 1
 						budget = plan.cost(next)
-			if paid and bearings and task>=6 and s.bearing_site!=task-3 and (s.bearing_site or s.brass>=s.RACE_PRICE):
+			if paid and bearings and task>=6 and s.bearing_site!=task-3 and (s.bearing_site or s.brass>=s.race_price()):
 				assert(s.fit_race(task-3))
 			if cam>=0 and not fitted and s.levels[1]:
 				fitted = true
@@ -382,7 +382,7 @@ func check_upgrades():
 	for mill in range(1,6):
 		for works in range(6 if mill>=2 else 1):
 			for sky in range(6 if works>=2 else 1):
-				for bell in range(2 if sky>=3 else 1):
+				for bell in range(2 if sky>=3 or (sky and works>=4) else 1):
 					s.levels = [mill,works,sky,bell]
 					s.projects = [3 if works>=2 or (mill>=3 and works) else 0,3 if sky else 0,0,0,0]
 					for fast in [false,true]:
@@ -393,7 +393,7 @@ func check_upgrades():
 							assert(gain>0,"Lost output at %s upgrading %s, fast=%s" % [s.levels,s.NAMES[id],fast])
 							if id==1: smallest = minf(smallest,gain)
 							count += 1
-	assert(count==782,str(count))
+	assert(count==886,str(count))
 	print("PASS: ",count," steady workshop quotes, minimum Brassworks gain ",smallest)
 
 # Predict the complete lift, including the second cam, then replay it
@@ -606,6 +606,7 @@ func _initialize():
 	assert(extreme > 780 and absf(rapid-extreme) < 5)
 	transmission()
 	check_press_cam()
+	check_bell_routes()
 	for route in [DIRECT,TRADE]:
 		var runs := []
 		for cam in 4: runs.append(campaign(route,5,false,State.new(),false,false,cam))
@@ -628,7 +629,7 @@ func _initialize():
 	print("Campaign seconds | direct ",direct," | trade ",trade," | hands-off ",idle," | assisted ",active)
 	assert(direct in range(810,991) and trade in range(720,1000))
 	assert(active < direct and idle > direct and idle < 1100)
-	print("PASS: shaft load, concurrent construction, offline integration and sixteen fresh campaigns")
+	print("PASS: shaft load, concurrent construction, offline integration and twenty fresh campaigns")
 	quit()
 
 func check_press_cam():
@@ -692,3 +693,35 @@ func check_press_cam():
 			assert(s.twin_press and bulk.twin_press and s.jobs.is_empty() and s.north_site<0)
 			assert(absf(s.brass-bulk.brass)<1e-4 and absf(s.output_angle-bulk.output_angle)<1e-6)
 	print("PASS: press cam payment, cancellation, save and 12 offline paths")
+
+func check_bell_routes():
+	var s := State.new()
+	s.levels = [3,3,1,0]
+	s.projects = [3,2,0,0,0]
+	s.brass = 10000
+	assert(not s.available(3) and not s.bell_routes())
+	s.projects[1] = 3
+	assert(s.bell_routes() and s.return_site()==1 and not s.available(3))
+	assert(s.buy(1) and not s.available(3))
+	s.advance_offline(100)
+	assert(s.available(3) and not s.deployment_ready(0) and s.return_site()==3)
+	assert(s.buy(3))
+	var cfg := ConfigFile.new()
+	for key in s.SAVE_KEYS: cfg.set_value("town",key,s.get(key))
+	var loaded := State.new()
+	loaded.restore_config(cfg,0.)
+	loaded.advance_offline(100)
+	assert(loaded.region_open(3) and loaded.region_open(4) and not loaded.deployment_ready(0))
+	loaded.brass = 0
+	assert(loaded.fit_race(4) and loaded.fit_race(3) and loaded.brass==0)
+	assert(not loaded.fit_race(3) and not loaded.fit_race(5))
+	# The two extra press lifts can replace the last Skyport lift.
+	# Compare exactly the same winding, die and bearing policy.
+	var cast := DIRECT.slice(0,8)+[1,1,2,2]+DIRECT.slice(11)
+	for cam in [-1,0]:
+		var air := campaign(DIRECT,5,false,State.new(),false,true,cam)
+		var foundry := State.new()
+		var local := campaign(cast,5,false,foundry,false,true,cam)
+		print("Bell supply | cam ",cam," | air ",air," | cast ",local)
+		assert(foundry.bearing_site==5 and not foundry.deployment_ready(0))
+		assert(local>=720 and (local>air if cam<0 else local<air))

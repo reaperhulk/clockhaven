@@ -14,7 +14,7 @@ func unlocked(s) -> bool:
 
 func ready(s) -> bool:
 	if s.bearing_site==5 and not s.complete(5): return false
-	return s.bearing_site!=0 or s.brass>=s.RACE_PRICE
+	return s.bearing_site!=0 or s.brass>=s.race_price()
 
 const TRAY := Rect2(891,110,356,63)
 
@@ -31,10 +31,11 @@ func assignment(site: int) -> String:
 func tray(h):
 	var s = h.game.state
 	var site: int = s.bearing_site
-	var line := "Drag to fit   •   %d brass"%s.RACE_PRICE
+	var line := "Drag to fit   •   %d brass"%s.race_price()
 	if site==5: line = "Fitted to Meridian"
 	elif site: line = "Drag to transfer   •   "+s.REGIONS[site]
-	elif not ready(s): line = "Need %d more brass"%ceili(s.RACE_PRICE-s.brass)
+	elif not s.race_price(): line = "Made at Brassworks   •   Drag to fit"
+	elif not ready(s): line = "Need %d more brass"%ceili(s.race_price()-s.brass)
 	var title := "Bearings   •   Half lift friction"
 	if s.complete(5):
 		title = "Bearings   •   "+assignment(site)
@@ -66,17 +67,19 @@ func row(h,area: Rect2):
 	var available := ready(s)
 	h.panel(51,y,470,58,h.PANEL,h.GOLD if available else h.EDGE,12)
 	bearing(h,Vector2(85,y+29),phase(s,site))
-	var title := "Roller bearings   •   %d brass"%s.RACE_PRICE
+	var title := "Roller bearings   •   %d brass"%s.race_price()
 	var help := "Drag to a lift   •   Halve friction   •   Move for free"
 	if site:
 		title = "Bearings   •   "+s.REGIONS[site]
 		help = "Half friction until the Sun rises" if site==5 else "Drag to transfer   •   One lift gets half friction"
+	elif not s.race_price():
+		title = "Bearings   •   Made at Brassworks"
 	elif not available:
-		help = "Save %d more   •   One lift gets half friction"%ceili(s.RACE_PRICE-s.brass)
+		help = "Save %d more   •   One lift gets half friction"%ceili(s.race_price()-s.brass)
 	if s.complete(5):
 		if site: title = "Bearings   •   "+assignment(site)
 		if available: help = "Drag to choose faster lifts or more brass"
-		else: help = "Save %d more for the Forge or Mint"%ceili(s.RACE_PRICE-s.brass)
+		else: help = "Save %d more for the Forge or Mint"%ceili(s.race_price()-s.brass)
 	h.label(118,y+24,title,17,h.GOLD,true)
 	h.label(118,y+46,help,15,h.MINT if available else h.FAINT)
 
@@ -185,9 +188,10 @@ func draw(h):
 		h.panel(p.x-148,p.y+54,296,62,h.INK,color,12)
 		h.label(p.x-148,p.y+79,s.REGIONS[site]+"   •   "+s.job_name(site+3),17,color,true,296)
 		h.label(p.x-148,p.y+102,prices[site],15,h.WHITE,false,296)
-	var title := "Move bearings for free" if s.bearing_site else "Fit for %d brass"%s.RACE_PRICE
+	var title := "Move bearings for free" if s.bearing_site else "Fit for %d brass"%s.race_price()
+	if not s.bearing_site and not s.race_price(): title = "Fit the Brassworks bearings for free"
 	if hover and hover!=s.bearing_site:
-		title = "Move to "+s.REGIONS[hover] if s.bearing_site else "Fit to %s   •   %d brass left"%[s.REGIONS[hover],floori(s.brass-s.RACE_PRICE)]
+		title = "Move to "+s.REGIONS[hover] if s.bearing_site else "Fit to %s   •   %d brass left"%[s.REGIONS[hover],floori(s.brass-s.race_price())]
 	h.panel(241,29,798,49,h.INK,h.GOLD,12)
 	h.label(241,60,title+"   •   Times include funding   •   Esc cancels",17,h.WHITE,false,798)
 	h.label(321,103,"Before   →   After fitting   •   Drop on a ring or its label",16,h.WHITE,false,638)
@@ -216,7 +220,7 @@ func northern_quote(h,site: int) -> Array:
 func draw_north(h,hover: int,refresh: bool):
 	var g = h.game
 	var s = g.state
-	var cost := "Move free" if s.bearing_site else "%d brass"%s.RACE_PRICE
+	var cost := "Move free" if s.bearing_site else "Made at Brassworks" if not s.race_price() else "%d brass"%s.race_price()
 	h.panel(241,29,798,66,h.INK,h.GOLD,12)
 	h.label(241,56,"One set of bearings   •   "+cost+"   •   Drop on a ring or card",18,h.WHITE,true,798)
 	h.label(241,80,"Rates exclude winding   •   Lift forecasts include stored winds   •   Esc cancels",15,h.MINT,false,798)

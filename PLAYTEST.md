@@ -799,3 +799,9 @@ On chord five, try tuning Reed and Flute together. Can you tell what to do when 
 1. Once you have Gearmill 2 and Brassworks 1, compare the two ways to open Sunwheel. Which would you order and why?
 2. Set Bank 1×, start a lift and watch from another district. When did the second die disengage? What changed on the shaft?
 3. Try Lift first on your next purchase. Was the earlier finish worth having less brass on hand? Could you switch back to manual control?
+
+### Supplying the Great Bell
+
+1. Finish the Starwatch orrery and return to the workshops before finishing both roofs. Which upgrade would you choose to reach the Bell? What do you expect to see change?
+2. Try casting locally with Brassworks 4 and Skyport 2. After raising the Bell, find the bearings and fit them to the first outer district. Did you expect a charge?
+3. Move the bearings during a lift. What happened to the two districts? Did you want to return to the Skyport?

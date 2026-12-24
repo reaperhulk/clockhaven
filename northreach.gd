@@ -2259,7 +2259,7 @@ func bench_hint(s) -> Array[String]:
 		elif s.accepts_wind(): tip = "Press Space to wind the spring and speed up the lift"
 		return [status,tip]
 	if s.complete(2):
-		return [s.next_goal(),"Select Workshops and fit the drive gear to the Skyport" if s.levels[2]<3 else "Select Workshops and fit the drive gear to the Great Bell"]
+		return [s.next_goal(),"Workshops   •   Skyport for income or Brassworks for bearings" if not s.bell_supplied() else "Select Workshops and fit the drive gear to the Great Bell"]
 	if s.complete(1):
 		return [s.next_goal(),"Select Workshops and upgrade the Brassworks" if s.levels[1]<2 else "Select Workshops and build the Skyport"]
 	if s.levels[0]<2:
