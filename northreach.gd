@@ -3168,6 +3168,9 @@ func input(game, event):
 				return
 			if not back or start.distance_to(pointer)>=9: return
 		if hand_down or assist.held:
+			if assist.try_shift(game):
+				hand_down = false
+				return
 			var slot := latch_target(game)
 			if slot:
 				if s.latch(slot):
@@ -4161,7 +4164,12 @@ func overlay(h):
 	h.panel(22,698,1236,89,h.INK,h.EDGE,20)
 	var latch_view: bool = live>=0 and live==i and detail and not following and not busy and level<2 and s.north_left>0 and (s.latch_work>0 or assist.available(game))
 	var choosing_latch: bool = latch_view and assist.held and s.latch_ready()
-	if latch_view: draw_latch(h,i)
+	var rescue: bool = not following and not busy and assist.offer_shift(game)
+	if rescue:
+		suggested = N.Shift.NONE
+		recommend_main = timing.fast!=s.drive
+		recommend_slot = timing.slot if timing.slot!=s.couplings[4] else 0
+	if latch_view and (not rescue or s.latch_ready() or assist.blocked_by(s)<0): draw_latch(h,i)
 	if live==i and not following:
 		var hand = assist.timing
 		if detail and not busy and recovery==N.Shift.NONE and hand.sample_age>0 and hand.saved>=.05 and hand.same_stage(s):
@@ -4218,7 +4226,9 @@ func overlay(h):
 		h.panel(1139,711,105,63,h.PANEL,h.EDGE,12,"cancel" if cancel else "spring")
 		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
 	var show_lift: bool = (selected==i if detail else hovered==i) and hint_age<=0 and not governor_hover
-	if choosing_latch and dragging_latch(game):
+	if rescue and not (choosing_latch and dragging_latch(game) and pointer.x<600):
+		assist.draw_shift(h)
+	elif choosing_latch and dragging_latch(game):
 		var target_slot := latch_target(game)
 		var next_name: String = N.STAGES[level+1]
 		var weighted: bool = latch_offer.weight>=0
@@ -4477,13 +4487,18 @@ func draw_governor(h,s,site: int):
 
 var timing
 
-func running_tip(h, i: int) -> String:
-	var s = h.game.state
-	var key := ["running",i,s.north[i],s.north_left>0,s.north_delivery,s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.primed,N.balanced(s,i),N.force(s,i)]
-	if quote_age<=0 or quote_key!=key:
+# The hand target and keyboard tip share the same four simulations.
+func running_plan(s, i: int, fresh := false):
+	var key := ["running",s.get_instance_id(),i,s.north[i],s.north_left>0,s.north_delivery,s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.primed,N.balanced(s,i),N.force(s,i),s.stall_torque()]
+	if fresh or quote_age<=0 or quote_key!=key:
 		timing = s.north_timing()
 		quote_key = key
 		quote_age = .25
+	return timing
+
+func running_tip(h, i: int) -> String:
+	var s = h.game.state
+	running_plan(s,i)
 	if not timing.worth_shifting(): return ""
 	var keys := PackedStringArray()
 	if timing.fast!=s.drive: keys.append("X for Speed" if timing.fast else "X for Torque")

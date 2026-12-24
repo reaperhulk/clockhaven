@@ -204,6 +204,7 @@ func reset_samples():
 	tracking = false
 
 func release():
+	rescue_site = -1
 	timing.close_stroke()
 	at_hub = false
 	held = false
@@ -232,6 +233,11 @@ func press(game,p: Vector2) -> bool:
 	else:
 		axle = pin_at(game,p)
 		if axle<0: return false
+	if offer_shift(game):
+		rescue_site = game.state.north_site
+		rescue_stage = game.state.north[rescue_site]
+		rescue_fast = game.north.timing.fast
+		rescue_slot = game.north.timing.slot
 	shaft = game.state.shafts[4]
 	previous = local(game,p)
 	held = true
@@ -362,6 +368,84 @@ func blocked_by(s) -> float:
 	var motor: float = s.shaft_capacity(s.drive)/s.gearing(s.couplings[4])
 	return N.force(s,s.north_site)-motor-2*s.HAND_TORQUE
 
+# Pull the same wheel down to engage the high-torque pair. Leave the
+# four queue targets to the left free for next-stage latches.
+const RESCUE := Rect2(607,704,418,60)
+var rescue_fast := false
+var rescue_slot := 0
+var rescue_site := -1
+var rescue_stage := -1
+
+func offer_shift(game, fresh := false) -> bool:
+	var s = game.state
+	var i: int = s.north_site
+	if i<0 or s.north_left<=0 or not available(game) or at_hub or s.north[i]==0: return false
+	if not s.drive and s.couplings[4]==1: return false
+	if held and (i!=rescue_site or s.north[i]!=rescue_stage): return false
+	var plan = game.north.running_plan(s,i,fresh)
+	if not plan.worth_shifting(): return false
+	if held and (plan.fast!=rescue_fast or plan.slot!=rescue_slot): return false
+	# A short-lived spring boost can win a time comparison. Only call
+	# it a recovery when the unassisted drive can carry this load.
+	return target_capacity(s,plan)>maxf(N.forecast(s,s.couplings[4]).x,N.force(s,i))
+
+func target_capacity(s,plan) -> float:
+	return s.stall_torque()/s.ratio(plan.fast)/s.gearing(plan.slot)
+
+func shift_target(game) -> bool:
+	var map = game.north
+	var s = game.state
+	return held and rescue_site>=0 and rescue_site==s.north_site and rescue_stage==s.north[rescue_site] and RESCUE.has_point(map.pointer) and map.pointer.distance_to(map.start)>50
+
+func try_shift(game) -> bool:
+	if not shift_target(game) or not offer_shift(game,true): return false
+	var s = game.state
+	release()
+	if s.drive!=rescue_fast: game.shifts += 1
+	s.shift(rescue_fast,game.island.pending_input())
+	s.couplings[4] = rescue_slot
+	game.play_sound(game.SHIFT)
+	game.save()
+	return true
+
+func draw_shift(h):
+	var game = h.game
+	var s = game.state
+	var i: int = s.north_site
+	var load := N.force(s,i)
+	var base := N.forecast(s,s.couplings[4]).x
+	var plan = game.north.timing
+	var capacity := target_capacity(s,plan)
+	var active := shift_target(game)
+	var color: Color = h.GOLD if active else h.MINT
+	var status := "Slowing"
+	if N.stalled(s): status = "Stalled"
+	elif base>load: status = "Heavy load"
+	elif torque(s)>0: status = "Hand drive"
+	elif s.steady_speed(s.drive)>0: status = "Spring boost"
+	var name := "%s   •   %s %d%%"%[N.NAMES[i],N.STAGES[s.north[i]],int(100*N.fraction(s,i))]
+	h.label(314,721,name,17,h.GOLD,true,290)
+	h.label(314,741,"%.1f N·m steady   •   %.1f load"%[base,load],15,h.WHITE,false,290)
+	if blocked_by(s)>=0: status = "Stalled even with +%.0f N·m by hand"%(2*s.HAND_TORQUE)
+	elif is_finite(plan.current): status += "   •   "+h.duration_text(plan.current)+" left"
+	h.label(314,760,status,15,h.FAINT,false,290)
+	var who := "rim" if lens(game) else "gear"
+	var action := "Release for " if active else "Drag "+who+" here for "
+	var shifts := PackedStringArray()
+	if s.drive!=plan.fast: shifts.append("Speed" if plan.fast else "Torque")
+	if s.couplings[4]!=plan.slot: shifts.append("Reduction" if plan.slot==1 else "Overdrive")
+	var pair := " + ".join(shifts)
+	h.panel(RESCUE.position.x,RESCUE.position.y,RESCUE.size.x,RESCUE.size.y,h.PANEL if active else h.INK,color,14)
+	h.cog(Vector2(636,734),18,color,0.,20)
+	h.label(660,729,action+pair,17,color,true,354)
+	h.label(660,751,"%.1f N·m steady   •   Finish in "%capacity+h.duration_text(plan.best),16,h.WHITE,false,354)
+	if held and not s.latch_ready() and game.north.pointer.y>675:
+		var a := center(game)
+		var b: Vector2 = game.north.pointer
+		var end := a.lerp(b,clampf((696.-a.y)/maxf(1.,b.y-a.y),0.,1.))
+		h.draw_line(a,end,h.INK,5,true)
+		h.draw_dashed_line(a,end,color,2,7,true,true)
+
 func guide(h):
 	var game = h.game
 	if not held: axle = -1 if lens(game) else pin_at(game,game.north.pointer)
@@ -369,9 +453,10 @@ func guide(h):
 	var r := radius(game)
 	if held:
 		var push := torque(game.state)
-		var deficit := blocked_by(game.state) if lens(game) else -1.
+		var deficit := blocked_by(game.state)
 		var tint: Color = h.MINT if waiting else (h.GOLD if push>0 else h.FAINT)
-		if deficit>=0: tint = h.GOLD
+		var shifting := shift_target(game) and offer_shift(game)
+		if deficit>=0 or shifting: tint = h.GOLD
 		var x := p.x+r+28 if lens(game) else p.x-92
 		var y := p.y-18 if lens(game) else p.y-r-56
 		if at_hub:
@@ -381,8 +466,13 @@ func guide(h):
 			x = p.x-r-206 if p.x<640 else p.x+r+22
 			y = p.y-18
 		h.panel(x,y,184,37,h.INK,tint,12)
-		if deficit>=0:
-			var line := "Need more torque" if deficit<.01 else "%.2f N·m short"%deficit
+		if shifting:
+			var s = game.state
+			var from := N.forecast(s,s.couplings[4]).x
+			var to := target_capacity(s,game.north.timing)
+			h.label(x,y+25,"%.1f → %.1f N·m"%[from,to],16,h.GOLD,false,184)
+		elif deficit>=0:
+			var line := "Hand power too low" if deficit<.01 else "Still %.2f N·m short"%deficit
 			h.label(x,y+25,line,16,h.GOLD,false,184)
 		elif waiting:
 			draw_turn(h,p,r,sense(game)>0,true)

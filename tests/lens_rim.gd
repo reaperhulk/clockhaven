@@ -178,7 +178,16 @@ func rescue():
 		await capture("blocked" if fast else "restart")
 		click(p,false,false)
 	assert(s.shafts[4]>stopped)
-	key(KEY_1)
+	key(KEY_X)
+	var grip: Vector2 = game.screen_point(rim_contact(map.sites[3].rim,.76))
+	var target: Vector2 = map.assist.RESCUE.get_center()
+	click(grip,true,false)
+	move_to(target)
+	assert(map.assist.shift_target(game))
+	await capture("rim-shift")
+	var before: float = s.north_left
+	click(target,false,false)
+	assert(not s.drive and s.couplings[4]==1 and not map.assist.held and s.north_left==before)
 	game._process(90)
 	assert(s.north[3]==3)
 

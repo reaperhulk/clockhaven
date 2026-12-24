@@ -274,6 +274,63 @@ func test_limit():
 		await capture("blocked" if fast else "rescue")
 		click(p,false,false)
 		assert(map.assist.torque(s)==0)
+	await rescue_drag(s)
+
+func rescue_drag(s):
+	var assist = map.assist
+	var dest: Vector2 = assist.RESCUE.get_center()
+	# Below the hand limit, then barely moving with Speed + Reduction.
+	for slot in [2,1]:
+		s.shift(true)
+		s.couplings[4] = slot
+		s.speed = 0.
+		game._process(.12)
+		assert(N.stalled(s)==(slot==2))
+		assert(assist.offer_shift(game))
+		var current: float = s.north_seconds(slot)
+		var best: float = s.north_seconds(1,false)
+		assert(best+2.<current and is_finite(best))
+		await capture("forge-stopped" if slot==2 else "forge-heavy")
+		var p: Vector2 = game.screen_point(contact(1,-.5))
+		click(p,true,false)
+		move_to(dest)
+		assert(assist.shift_target(game))
+		var gap := Vector2(dest.x,assist.RESCUE.position.y-3)
+		move_to(gap)
+		click(gap,false,false)
+		assert(s.drive and s.couplings[4]==slot and not assist.held)
+		# A ratio change while holding cannot commit a stale proposal.
+		click(p,true,false)
+		move_to(dest)
+		key(KEY_X)
+		key(KEY_1)
+		click(dest,false,false)
+		assert(not s.drive and s.couplings[4]==1 and not assist.held)
+		if slot==1:
+			s.latch_work = s.LATCH_WORK
+			assert(s.latch(1))
+		s.shift(true)
+		s.couplings[4] = slot
+		var angle: float = s.shafts[4]
+		var remaining: float = s.north_left
+		var balance: float = s.brass
+		var work: float = s.latch_work
+		var pending: int = s.latched_slot
+		click(p,true,false)
+		if slot==2:
+			move_to(dest)
+			await capture("forge-shift")
+		click(dest,false,false)
+		assert(not s.drive and s.couplings[4]==1 and not assist.held)
+		assert(s.shafts[4]==angle and s.north_left==remaining and s.brass==balance)
+		assert(s.latch_work==work and s.latched_slot==pending and not assist.offer_shift(game))
+		print("Forge shift ",slot," | ",current," → ",s.north_seconds(1)," s")
+		game._process(.35)
+		assert(s.shafts[4]>angle and s.north_left<remaining)
+		await capture("forge-moving-%d"%slot)
+	var eta: float = s.north_seconds(1)
+	game._process(eta+.001)
+	assert(s.north[1]==2 and s.north_site==1 and s.couplings[4]==1 and not s.latched_slot)
 
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
