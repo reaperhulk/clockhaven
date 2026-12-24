@@ -843,3 +843,7 @@ Upgrade to Gearmill 4. Find the spring ratios while watching Tideforge. At the s
 ### Forging before the Bell
 
 Build Brassworks 2. Can you find the new tool and tell when it will accept the next piece? Make one gear. Before fitting it, predict which workshop will help your next project and why. Watch the brass rate and rpm as you move it. Did you ever choose to switch back? After the Bell, where did the gear go?
+
+### Choosing the next start
+
+With a forged gear, start the Terraces in Sunwheel. Stay there and drag the top-left cog. Which workshop finishes the Terraces sooner? Which lets you start the roof spires sooner? Try the comparison again with the Windmill. Does your choice change when the next purchase is already covered?

@@ -129,7 +129,7 @@ func reserve_target(s) -> Array:
 	return []
 
 func extent(s) -> int:
-	return body_height(s)+(68 if s.levels[3] else 0)+(68 if rollers.unlocked(s) else 0)+(68 if rollers.air_visible(s) else 0)
+	return body_height(s)+(68 if s.levels[3] or gears.early(s) else 0)+(68 if rollers.unlocked(s) else 0)+(68 if rollers.air_visible(s) else 0)
 
 func body_height(s) -> int:
 	if s.jobs or s.planned_job()>=0 or s.north_site>=0: return 360
@@ -319,7 +319,7 @@ func draw(h):
 		return
 	if hit(h.game,h.mouse)>=0: Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 	if not opened:
-		gears.row(h,gears.box(self,h.game))
+		if h.game.north.browsing: gears.row(h,gears.box(self,h.game))
 		if rollers.visible_on_map(h.game):
 			rollers.tray(h)
 			if rollers.air_visible(h.game.state): rollers.air_row(h,rollers.AIR_TRAY)
@@ -337,7 +337,8 @@ func draw(h):
 	if s.levels[1]: note = "Drag the balance down to automate the press"
 	if s.press_cam: note = "Auto   •   "+CAM_NAMES[s.press_cam]+"   •   Choose a die for manual control"
 	if s.early_press():
-		note = "Forge your first bridge gear   •   Tune press [D]" if not s.bridge_gears else "Move the bridge gear   •   Tune press [D]"
+		note = "Forge your first gear at the city press [D]"
+		if gears.early(s): note = "Drag the bridge gear to compare both workshops"
 	h.label(52,168,note,16,h.WHITE)
 	var title_line := "Choose more brass per second or more rpm for faster lifts"
 	if id!=-1:

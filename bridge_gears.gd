@@ -1,32 +1,41 @@
 extends RefCounted
 ## A blank can finish cutting while it is being dragged. Keep the same
 ## slot and only ever charge the lower, live price on release.
+const CREST := Rect2(23,24,301,73)
 const TRAY := Rect2(402,110,476,63)
 var slot := -1
 var ceiling := 0
 var origin := Vector2.ZERO
 var pointer := Vector2.ZERO
+var from_press := false
+
+func early(s) -> bool:
+	return s.early_press() and not s.bridge_gears.is_empty()
 
 func box(panel,g) -> Rect2:
-	if not g.state.levels[3]: return Rect2()
+	if early(g.state):
+		if not panel.opened: return TRAY if g.north.browsing else CREST
+	elif not g.state.levels[3]: return Rect2()
 	if panel.opened: return Rect2(51,105+panel.body_height(g.state),470,58)
 	if g.north.browsing and not g.north.detail and not g.state.complete(5): return TRAY
 	return Rect2()
 
 func begin(s,b: Rect2,p: Vector2):
 	var index := floori((p.x-b.position.x-5)/47.)
-	if index not in range(3):
+	if early(s): index = 0
+	elif index not in range(3):
 		index = s.bridge_gears.find(0)
 		if index<0: index = mini(2,s.bridge_gears.size())
 	ceiling = s.bridge_price(index)
 	if ceiling<0: return
 	refresh = 0
+	from_press = early(s)
 	slot = index
 	origin = p
 	pointer = p
 
 func socket(g,site: int) -> Vector2:
-	if not g.north.browsing or g.north.detail or g.state.complete(5):
+	if early(g.state) or not g.north.browsing or g.north.detail or g.state.complete(5):
 		return Vector2(335 if site==3 else 945,340)
 	var p: Vector2 = g.screen_point(g.region_point(site))
 	var other: Vector2 = g.screen_point(g.region_point(7-site))
@@ -38,11 +47,14 @@ func socket(g,site: int) -> Vector2:
 func target(g,p: Vector2) -> int:
 	for site in [3,4]:
 		var center := socket(g,site)
-		if p.distance_to(center)<=54 or Rect2(center+Vector2(-190,54),Vector2(380,158)).has_point(p): return site
+		if p.distance_to(center)<=54 or Rect2(center+Vector2(-190,54),Vector2(380,190 if early(g.state) else 158)).has_point(p): return site
 	return 0
 
 func input(g,event) -> bool:
 	if slot<0: return false
+	if from_press!=early(g.state):
+		slot = -1
+		return true
 	if event is InputEventMouseMotion: pointer = event.position
 	if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE: slot = -1
 	if event is InputEventMouseButton:
@@ -58,9 +70,30 @@ func input(g,event) -> bool:
 			slot = -1
 	return true
 
+func crest(h):
+	var g = h.game
+	var s = g.state
+	var seat: int = s.bridge_gears[0]
+	var b := box(h.production,g)
+	var color: Color = h.GOLD if b.has_point(h.mouse) or not seat else h.MINT
+	var y := b.get_center().y
+	var x := b.position.x+65
+	var name := "Bridge gear ready"
+	if seat: name = "Gearmill   +2 N·m" if seat==3 else "Brassworks   +15%"
+	h.panel(b.position.x,b.position.y,b.size.x,b.size.y,h.INK,color,16)
+	h.cog(Vector2(x-32,y),20,color)
+	h.label(x,y-4,name,21,h.WHITE,true)
+	var location: String = g.elapsed() if g.playtest else s.REGIONS[g.region]
+	var hint := "Drag gear   •   "+location
+	if b!=CREST: hint = "Drag to compare torque and brass production"
+	h.label(x,y+19,hint,16,color)
+
 func row(h,b: Rect2):
 	if not b.has_area(): return
 	var s = h.game.state
+	if early(s):
+		crest(h)
+		return
 	var n: int = s.bridge_gears.size()
 	var ready: bool = s.bridge_gears.has(0)
 	var y := b.get_center().y
@@ -105,33 +138,60 @@ func duration(h,s,id: int) -> String:
 	var t: float = h.production.completion(s,id,s.twin_press,s.drive,false,s.press_cam)
 	return h.duration_text(t) if is_finite(t) else "stalled"
 
+# Advance each alternative until the same order is complete. Faster
+# lifting can leave less in the bank for the next machine.
+func workshop_result(h,trial,id: int) -> Array:
+	if id<0:
+		var next: Array = h.production.reserve_target(trial)
+		if not next: return ["No lift ordered",""]
+		if trial.brass>=next[1]: return [next[0]+" funded",h.balance(trial.brass)+" brass available"]
+		var wait: float = trial._wait_for_price(next[1])
+		return [next[0]+" in "+h.duration_text(wait) if is_finite(wait) else "Shaft stalled",h.balance(next[1])+" brass needed"]
+	var name: String = trial.job_name(id)
+	var finish: float = trial.workshop_elapsed(id).y if id<4 else trial.lift_path(trial,id).finish
+	if not is_finite(finish): return [name+" stalled","Reduce the load or shift to Torque"]
+	var result := [name+" in "+h.duration_text(finish),h.balance(trial.brass)+" brass at finish"]
+	if id in [4,5] and not trial.jobs and trial.planned_job()<0:
+		var next: int = trial.followup_job(id-3)
+		if next>=0:
+			var wait: float = trial._wait_for_price(trial.lift_price(next))
+			var title: String = trial.job_name(next)
+			if next in [1,2]: title += " "+str(trial.levels[next]+1)
+			if is_finite(wait): result.append(title+" funded in "+h.duration_text(finish+wait))
+	return result
+
 func compare(h,price: int,enough: bool):
 	var s = h.game.state
 	var id: int = h.production.active_id(h.game)
-	if id not in [6,7,8] or not s.jobs.has(id): id = -1
+	if not early(s) and (id not in [6,7,8] or not s.jobs.has(id)): id = -1
 	if Time.get_ticks_msec()<refresh and last_job==id and enough==last_ready: return
 	refresh = Time.get_ticks_msec()+300
 	last_ready = enough
 	last_job = id
-	var current := duration(h,s,id) if id>=0 and enough else ""
+	var current := duration(h,s,id) if id>=0 and enough and not early(s) else ""
 	for site in [3,4]:
 		var trial = s.simulation_copy()
 		trial.brass = maxf(trial.brass,price)
 		var changed: bool = trial.fit_bridge_gear(slot,site)
 		var outcome := "More torque helps heavy lifts" if site==3 else "More brass funds the next lift"
 		if current: outcome = s.job_name(id)+"   "+current+" → "+duration(h,trial,id)
-		comparisons[site] = [changed,trial.stall_torque(),trial.yield_per_turn(),trial.forecast(trial.drive),outcome]
+		var result := [changed,trial.stall_torque(),trial.yield_per_turn(),0. if early(s) else trial.forecast(trial.drive),outcome]
+		if early(s): result[4] = workshop_result(h,trial,id)
+		comparisons[site] = result
 
 func draw(h):
 	var g = h.game
 	var s = g.state
+	if from_press!=early(s): return
 	var price: int = s.bridge_price(slot)
 	var enough: bool = s.brass>=price
 	var action := "Free transfer" if slot<s.bridge_gears.size() and s.bridge_gears[slot] else "Free to fit"
 	if price: action = "Release to spend %d brass"%price if enough else "Need %d more brass"%ceili(price-s.brass)
 	h.panel(300,36,680,68,h.INK,h.GOLD,16)
 	h.label(300,65,"Bridge gear %d   •   "%(slot+1)+action,21,h.GOLD,true,680)
-	h.label(300,90,"Drop on a district to fit   •   Move it again for free   •   Esc cancels",16,h.WHITE,false,680)
+	var hint := "Drop on a district to fit   •   Move it again for free   •   Esc cancels"
+	if early(s): hint = "Drop on a workshop   •   All times from now without winding   •   Esc cancels"
+	h.label(300,90,hint,16,h.WHITE,false,680)
 	compare(h,price,enough)
 	var hover := target(g,pointer)
 	for site in [3,4]:
@@ -142,9 +202,17 @@ func draw(h):
 		h.cog(p,26,color)
 		var x := p.x-190
 		var y := p.y+54
-		h.panel(x,y,380,158,h.INK,color,16)
+		h.panel(x,y,380,190 if early(s) else 158,h.INK,color,16)
 		var bonus := "+2 N·m" if site==3 else "+15% base brass"
-		h.label(x,y+28,s.REGIONS[site]+"   •   "+(bonus if preview[0] else "Fitted"),21,color,true,380)
+		var name: String = s.NAMES[site-3] if early(s) else s.REGIONS[site]
+		h.label(x,y+28,name+"   •   "+(bonus if preview[0] else "Fitted"),21,color,true,380)
+		if early(s):
+			h.label(x,y+55,"%.1f N·m   •   %.1f brass / turn"%[preview[1],preview[2]],17,h.WHITE,false,380)
+			h.draw_line(Vector2(x+28,y+69),Vector2(x+352,y+69),h.EDGE,1.5)
+			h.label(x,y+102,preview[4][0],22,h.GOLD,true,380)
+			h.label(x,y+132,preview[4][1],18,h.WHITE,false,380)
+			if preview[4].size()>2: h.label(x,y+164,preview[4][2],17,h.MINT,true,380)
+			continue
 		h.label(x,y+56,"Motor torque   %.1f → %.1f N·m"%[s.stall_torque(),preview[1]],17,h.WHITE,false,380)
 		h.label(x,y+82,"Brass per turn   %.1f → %.1f"%[s.yield_per_turn(),preview[2]],17,h.WHITE,false,380)
 		h.label(x,y+109,"Steady output   %.1f → %.1f/s"%[s.forecast(s.drive),preview[3]],17,h.MINT,false,380)

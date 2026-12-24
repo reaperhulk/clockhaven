@@ -125,14 +125,121 @@ func run():
 	pull(src,view.RIGHT.get_center())
 	assert(s.stall_torque()==torque and is_equal_approx(s.yield_per_turn(),rate*1.15))
 	assert(restore(s).bridge_gears==[4] and not s.fit_bridge_gear(1,3))
+	await remote_gear(s)
 	s.projects[0] = 3
 	s.projects[1] = 3
 	s.levels[2] = 3
 	s.brass = 5000
 	assert(s.buy(3))
+	var gear = game.hud.production.gears
+	click(gear.CREST.get_center(),true,false)
+	assert(gear.slot==0)
 	s.advance_offline(90.)
+	click(gear.socket(game,3),false)
+	assert(gear.slot<0)
 	assert(s.levels[3] and s.bridge_gears==[4] and s.fit_bridge_gear(0,3))
 	assert(s.bridge_price(1)==s.GEAR_PRICES[1])
 	report_captures()
 	print("PASS: press jig, three real downstrokes and one transferable bridge gear")
 	quit()
+
+func remote_gear(s):
+	key(KEY_D)
+	settle()
+	var panel = game.hud.production
+	var gear = panel.gears
+	assert(not panel.press_view.active)
+	await compare_funding(s,gear)
+	s.projects[0] = 2
+	s.brass = 676
+	assert(s.invest(1,2,2))
+	game.island.populate(s)
+	game.fly_to(1)
+	settle()
+	assert(game.region==1 and s.jobs.has(4))
+	var pos: Vector3 = game.focus
+	var src: Vector2 = gear.box(panel,game).get_center()
+	var mill: Vector2 = gear.socket(game,3)
+	await capture("sunwheel")
+	click(src,true,false)
+	assert(gear.slot==0)
+	gear.compare(game.hud,0,true)
+	for site in [3,4]:
+		var trial = s.simulation_copy()
+		trial.fit_bridge_gear(0,site)
+		var t: float = panel.completion(trial,4,trial.twin_press,trial.drive)
+		assert(is_finite(t))
+		trial.advance_offline(t)
+		var text: Array = gear.comparisons[site][4]
+		print("Sunwheel ",site," ",text)
+		assert(game.hud.duration_text(t) in text[0] and game.hud.balance(trial.brass) in text[1])
+		var wait: float = trial.simulation_copy()._wait_for_price(trial.cost(2))
+		assert(game.hud.duration_text(t+wait) in text[2])
+		assert(trial.available(2) and trial.buy(2)==(site==4))
+	await capture("compare")
+	key(KEY_ESCAPE)
+	click(mill,false)
+	assert(s.bridge_gears==[4])
+	var cash: float = s.brass
+	pull(src,mill)
+	assert(s.bridge_gears==[3] and s.brass==cash and game.focus==pos and game.region==1)
+	click(panel.CITY.get_center(),true,false)
+	click(panel.CITY.get_center(),false)
+	assert(panel.opened)
+	await capture("card")
+	pull(gear.box(panel,game).get_center(),gear.socket(game,4))
+	assert(s.bridge_gears==[4] and panel.opened)
+	key(KEY_ESCAPE)
+	pull(src,mill)
+	assert(s.bridge_gears==[3])
+	key(KEY_K)
+	settle()
+	assert(map.browsing)
+	await capture("map")
+	pull(gear.box(panel,game).get_center(),gear.socket(game,4))
+	assert(map.browsing and s.bridge_gears==[4])
+	key(KEY_K)
+	settle()
+	s.advance_offline(180.)
+	assert(s.complete(1))
+
+# The mill wins the first race, the press wins the second. Replay
+# the full interval without winding and actually buy the roof spires.
+func compare_funding(s,gear):
+	var original = game.state
+	var trial := State.new()
+	trial.levels = [2,2,0,0]
+	trial.muted = true
+	trial.bridge_gears = s.bridge_gears.duplicate()
+	trial.brass = trial.PROJECT_COSTS[0][0]
+	assert(trial.invest(1,0,1))
+	game.state = trial
+	game.island.populate(trial)
+	game.fly_to(1)
+	settle()
+	click(gear.CREST.get_center(),true,false)
+	assert(gear.slot==0)
+	gear.compare(game.hud,0,true)
+	var done := []
+	var paid := []
+	for site in [3,4]:
+		var run = trial.simulation_copy()
+		run.fit_bridge_gear(0,site)
+		var t := 0.
+		while run.jobs and t<40.:
+			run.advance(.01)
+			t += .01
+		done.append(t)
+		while run.brass<run.PROJECT_COSTS[0][1] and t<60.:
+			run.advance(.01)
+			t += .01
+		paid.append(t)
+		assert(run.invest(1,1,1))
+		var line: String = gear.comparisons[site][4][2]
+		assert("Roof spires funded" in line and absf(float(line.split(" ")[-2])-t)<.065)
+	assert(done[0]<done[1] and paid[0]>paid[1])
+	print("Terraces done / roof spires funded ",done,paid)
+	await capture("funding")
+	key(KEY_ESCAPE)
+	click(gear.CREST.get_center(),false)
+	game.state = original
