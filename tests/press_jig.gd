@@ -77,6 +77,7 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	map = game.north
+	await feed_from_sunwheel()
 	var s = game.state
 	var view = game.hud.production.press_view
 	s.levels = [2,2,0,0]
@@ -318,3 +319,70 @@ func windmill(s):
 	settle()
 	assert(s.levels[2]==1 and s.clutch_output()==4)
 	await capture("idle")
+
+func drag_stock(p: Vector2):
+	var e := InputEventMouseMotion.new()
+	e.position = p
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT
+	game._input(e)
+
+func feed_from_sunwheel():
+	var original = game.state
+	var s := State.new()
+	game.state = s
+	s.muted = true
+	s.levels = [2,2,0,0]
+	s.brass = 5.
+	assert(s.stage(1,1))
+	game.island.populate(s)
+	game.fly_to(1)
+	settle()
+	var panel = game.hud.production
+	var src: Vector2 = panel.CITY.get_center()
+	var dst: Vector2 = panel.gears.CREST.get_center()
+	var focus: Vector3 = game.focus
+	pull(src,dst)
+	assert(not s.strike_at)
+	s.brass = 100.
+	await capture("remote-invite")
+	click(src,true,false)
+	drag_stock(dst)
+	assert(panel.pressed==panel.FEED)
+	await capture("remote-cost")
+	if output:
+		var trial = s.simulation_copy()
+		assert(trial.load_sector())
+		var quote: String = panel.gears.feed_note
+		assert(game.hud.duration_text(s.funding_seconds(s.drive)) in quote)
+		assert(game.hud.duration_text(trial.funding_seconds(s.drive)) in quote)
+	key(KEY_ESCAPE)
+	click(dst,false)
+	assert(s.brass==100. and not s.strike_at)
+	click(src,true,false)
+	drag_stock(src+Vector2.DOWN*40)
+	assert(panel.selecting())
+	key(KEY_ESCAPE)
+	click(dst,false)
+	assert(not panel.opened and not s.strike_at)
+	for i in 3:
+		var cash := s.brass
+		pull(src,dst)
+		assert(s.strike_at and s.brass==cash-s.SECTOR_PRICE)
+		pull(src,dst)
+		assert(s.brass==cash-s.SECTOR_PRICE)
+		if not i: await capture("remote-stroke")
+		var target := s.strike_at
+		for frame in 600:
+			game._process(1./60.)
+			if s.output_angle>=target: break
+			assert(s.sectors()==i)
+		assert(s.sectors()==i+1 and not s.strike_at)
+		assert(game.region==1 and game.focus==focus)
+	await capture("remote-ready")
+	pull(dst,panel.gears.socket(game,4))
+	assert(s.bridge_gears==[4] and game.region==1)
+	game.state = original
+	game.island.populate(original)
+	game.fly_to(0)
+	settle()
+	print("PASS: remote feed, die selector, cancellation and three shaft strikes")

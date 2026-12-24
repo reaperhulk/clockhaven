@@ -312,3 +312,71 @@ func draw(h):
 		h.label(x,y+136,preview[4],16,color,false,380)
 	if s.clutch_available(slot): draw_clutch(h,hover)
 	h.cog(pointer,18,h.GOLD)
+
+# The top-left blank mirrors the same three strikes as the physical jig.
+# A horizontal pull from the balance leaves the downward die selector free.
+func blank(g) -> bool:
+	return g.state.early_press() and not g.state.bridge_gears and not g.north.browsing and not g.hud.production.opened
+
+func blank_crest(h):
+	var s = h.game.state
+	var n: int = s.sectors()
+	var waiting: bool = s.strike_at>0.
+	var ready: bool = s.brass>=s.SECTOR_PRICE and not waiting
+	var color: Color = h.GOLD if ready else h.MINT
+	var p := Vector2(62,60)
+	h.panel(23,24,301,73,h.INK,color,19)
+	for i in 3:
+		var a := -PI/2+TAU*i/3.
+		var tint: Color = h.GOLD if i<n else h.MINT if i==n and waiting else h.EDGE
+		h.draw_arc(p,15,a+.06,a+TAU/3.-.06,24,tint,11,true)
+		for tooth in 4:
+			var v := Vector2.RIGHT.rotated(a+(tooth+.5)*TAU/12.)
+			h.draw_line(p+v*19,p+v*25,tint,6,true)
+	var title := "Bridge gear   %d / 3"%n if n or waiting else "+2 N·m or +15% brass"
+	h.label(100,54,title,18,color,true)
+	var hint := "Drag %d brass here"%s.SECTOR_PRICE
+	if waiting:
+		var turns: float = (s.strike_at-s.output_angle)/TAU
+		hint = "Strike in %.2f turns"%turns if s.speed>0 else "Press stopped"
+		h.draw_arc(p,30,-PI/2,-PI/2+TAU*(1.-turns/1.25),64,h.WHITE,3,true)
+	h.label(100,80,hint,17,h.WHITE)
+
+var feed_until := 0
+var feed_order := -1
+var feed_note := ""
+
+func feed_preview(h,p: Vector2):
+	var s = h.game.state
+	var loaded: bool = blank(h.game) and not s.strike_at and s.brass>=s.SECTOR_PRICE
+	var aimed := CREST.has_point(p)
+	var tint: Color = h.GOLD if aimed and loaded else h.MINT if loaded else h.CORAL
+	var note := "%s brass left after this strike"%h.balance(maxf(0,s.brass-s.SECTOR_PRICE))
+	if not blank(h.game): note = "Press closed"
+	elif s.strike_at: note = "Wait for the strike"
+	elif not loaded: note = "Need %d more brass"%ceili(s.SECTOR_PRICE-s.brass)
+	elif s.planned_job()>=0:
+		if feed_order!=s.planned_job() or Time.get_ticks_msec()>=feed_until:
+			feed_order = s.planned_job()
+			feed_until = Time.get_ticks_msec()+150
+			var trial = s.simulation_copy()
+			trial.load_sector()
+			var before: float = s.funding_seconds(s.drive)
+			var after: float = trial.funding_seconds(trial.drive)
+			feed_note = "Payment stalled"
+			if is_finite(before) and is_finite(after):
+				feed_note = "%s funded   %s → %s"%[s.job_name(feed_order),h.duration_text(before),h.duration_text(after)]
+		note = feed_note
+	# Replace the header while held so both drum forecasts remain visible.
+	h.panel(330,22,536,76,Color("091f2b"),tint,19)
+	h.label(330,53,note,18,h.WHITE,true,536)
+	h.label(330,80,"Three pieces   •   +2 N·m or +15% brass per turn",16,h.GOLD,false,536)
+	if aimed:
+		h.panel(23,24,301,73,Color("091f2b"),tint,19)
+		var action := "Release to forge" if loaded else "Cannot load"
+		h.label(100,54,action,20,tint,true)
+		h.label(100,80,"Piece %d of 3"%mini(3,s.sectors()+1),17,h.WHITE)
+		p = Vector2(62,60)
+	h.draw_circle(p,20,h.INK)
+	h.draw_circle(p,18,tint)
+	h.label(p.x-18,p.y+6,str(s.SECTOR_PRICE),16,h.INK,true,36)

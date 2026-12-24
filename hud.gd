@@ -463,7 +463,8 @@ func workshop_pin(s, i: int) -> String:
 	if i in [0,1] and s.workshop_choice():
 		title += " brass\n"
 		if s.bench_choice() and i==1:
-			return title+("Opens Sunwheel" if s.levels[1] else "Unlock Auto  ·  Save 12 brass")
+			return title+("Sunwheel  ·  Gear press" if s.levels[1] else "Unlock Auto  ·  Save 12 brass")
+		if i==1 and s.levels[1]: return title+"Gear press  ·  +%s brass/s"%amount(s.gain(i))
 		title += "Heavier lifts  ·  "+mill_reward(s)+" max" if not i else "Earn faster  ·  +%s brass/s"%amount(s.gain(i))
 	return title
 
@@ -3682,7 +3683,9 @@ func world():
 	panel(331,28,77,65,PANEL,MINT if s.complete(5) else EDGE,15,"kingdom")
 	label(331,55,"Map",18,GOLD,true,77)
 	label(331,79,"[K]",15,MINT,false,77)
-	if production.gears.early(s) and not production.opened:
+	if production.gears.blank(game):
+		production.gears.blank_crest(self)
+	elif production.gears.early(s) and not production.opened:
 		production.gears.crest(self)
 	else:
 		panel(23,24,301,73,Color("0b2030ee"),EDGE,20,"carillon" if s.levels[3] else null)
@@ -6401,6 +6404,8 @@ func controls_menu():
 	elif not game.region and game.state.levels[3] and not game.state.complete(3) and not game.state.complete(4):
 		tip = "Drag a bridge pair to its hub for one lift, a route for both, or the Windmill for a precision gear."
 		if not game.state.clutch_fitted(): tip = "To time a precision cut, open the brass balance and drag your first bridge gear to Windmill Auto."
+	elif production.gears.blank(game):
+		tip = "Drag brass left to forge a gear. Each of three pieces costs 30 brass. Press D for a close view of the press."
 	elif not game.region and game.state.workshop_catch():
 		tip = "Drag the brass dial to the site or press C to run Speed until payment, then switch to Torque."
 	elif game.first_roof_fit():

@@ -13,6 +13,7 @@ var rollers = preload("res://rollers.gd").new()
 var opened := false
 var pressed := -1
 const CATCH := -3
+const FEED := -4
 const DIAL := Vector2(453,60)
 var catch_site := -1
 var catch_rank := -1
@@ -183,6 +184,17 @@ func input(g,event) -> bool:
 			pressed = CANCELLED
 			return true
 	if press_view.input(g,event): return true
+	if pressed==FEED:
+		if event is InputEventMouseMotion: pick = event.position
+		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE: pressed = CANCELLED
+		if event is InputEventMouseButton:
+			if event.button_index!=MOUSE_BUTTON_LEFT: pressed = CANCELLED
+			elif not event.pressed:
+				pressed = -1
+				if gears.blank(g) and gears.CREST.has_point(event.position) and g.state.load_sector():
+					g.play_sound(g.SEAT)
+					g.save()
+		return true
 	if pressed==CATCH:
 		if event is InputEventMouseMotion: pick = event.position
 		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE: pressed = CANCELLED
@@ -202,7 +214,12 @@ func input(g,event) -> bool:
 		elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT: return true
 	if pressed==0 or selecting():
 		if event is InputEventMouseMotion:
-			if pressed==0 and event.position.y-start.y>12: begin_selector(event.position)
+			if pressed==0:
+				var delta: Vector2 = event.position-start
+				if delta.x < -16 and -delta.x>absf(delta.y) and gears.blank(g):
+					pressed = FEED
+					gears.feed_until = 0
+				elif delta.y>12: begin_selector(event.position)
 			pick = event.position
 			return true
 		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
@@ -316,6 +333,9 @@ func header(h,map: bool):
 func draw(h):
 	if not available(h.game):
 		opened = false
+		return
+	if pressed==FEED:
+		gears.feed_preview(h,pick)
 		return
 	if hit(h.game,h.mouse)>=0: Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 	if not opened:

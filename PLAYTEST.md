@@ -859,3 +859,7 @@ After the Bell, fit your first gear to Windmill Auto. In Overview, start Floodga
 ### Before spending at the Great Bell
 
 With Auto fitted and neither bridge started, drag a Reduction pair from Tideforge. Compare the routes. Can you tell which gets both lifts running soonest and which earns a precision gear? Drop on the Windmill. Check both footer labels, cancel with **0**, then start from Cloudspire. Does changing the first lift change your decision? Keep watching Cloudspire and wind with **Space**. When the gear arrives, choose where to fit it. What told you whether brass or lift speed was holding you back?
+
+### Forge while watching Sunwheel
+
+Open Sunwheel with Brassworks 2. Fit a pair before you can afford Terraces. Drag the brass balance left to the unfinished gear, hold, then cancel. How much later would Terraces start if you bought a piece? Fit three pieces from this view, winding between strikes if desired. Drag the finished gear to compare an earlier lift finish with an earlier payment for Roof spires. Which do you value more? Try dragging the balance down to change the die and compare again.
