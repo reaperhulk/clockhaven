@@ -6,6 +6,10 @@ Open **Display → Start a fresh playtest**. Your regular save stays intact. The
 
 Run the first Brassworks lift on Speed with one Gearmill. Before touching the crank, can you tell where to get more torque and whether winding would finish sooner? Try the highlighted copper gear. Which number doubled? Watch the shaft settle, then compare the new finish time with the prediction.
 
+## Choose a Windmill route
+
+Reach the Windmill with Gearmill 2 and Brassworks 2. Compare going straight to the hub with dragging Reduction to the Gearmill card. Which would get you to Skyport first? Wind the spring and check which torque reading changes. After paying for the Gearmill, try cancelling the Windmill. Was it clear which construction would continue?
+
 ## Take power beyond the Eternal Sun
 
 Once the Sun lights, try reaching Dawn Gate with Speed and Overdrive. Drag toward the marked gate and pause before releasing. Which stage would stall? How much torque is missing? Without leaving the city, find a route that can carry the tower. Would you pick the same gears if your priority were funding the next district?

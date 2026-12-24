@@ -26,6 +26,7 @@ var mouse := Vector2.ZERO
 var funding := Vector2.ZERO
 var payment_gain := 0.0
 var mill_routes: Array[Vector2] = []
+var mill_finish := INF
 var mill_visit := 0.0
 var rim_gain := 0.0
 var last_reserve := 0.0
@@ -2018,6 +2019,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 				draw_circle(end,16,GOLD,false,4,true)
 	for i in 2:
 		var tip: Vector2 = game.screen_point(line.ports[i])
+		var linked: bool = region==1 and s.windmill_next and not game.connected_drag
 		var tint := MINT if candidate==i+1 or (candidate==0 and selected==i+1) else GOLD
 		var restart: bool = i==0 and not game.connected_drag and s.can_tap_reduction(region)
 		var timed: bool = not restart and s.can_set_cam(region) and selected!=i+1 and not game.connected_drag
@@ -2035,6 +2037,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		if game.cam_project>=0 and game.spare_pair==2-i:
 			tint = MINT if is_finite(lift_paths[0][game.spare_pair-1].change_finish) else CORAL
 		if trace: tint = MINT if i+1==production.torque.lift.first_pair(s,region) else GOLD
+		if linked: tint = MINT if i==0 else FAINT
 		var outline: PackedVector2Array = outlines[i]
 		if teach and not game.connected_drag:
 			first_pair_arrow(tip,outline,source,hub)
@@ -2059,6 +2062,11 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var title: String = ["1   Reduction","2   Overdrive"][i]
 		if armed: title = PAIRS[i]+"   ✓"
 		label(x,y+21,title,14,tint,false,142)
+		if linked:
+			var result := "Finish "+duration_text(mill_finish) if is_finite(mill_finish) else "Stall"
+			label(x,y+41,"Queued" if i==0 else "Skip queue",14,tint,false,142)
+			label(x,y+60,result if i==0 else "Drag to hub",14,WHITE,false,142)
+			continue
 		if trace:
 			var stage := 0 if i+1==production.torque.lift.first_pair(s,region) else 1
 			var load: String = s.LIFTS[region-1][s.projects[region-1]][4+stage]
@@ -2325,12 +2333,33 @@ func stall_warning(s, region: int) -> Array:
 # At the windmill the second press can leave a level-two motor
 # driving the first heavy cam. Quote the same drum as the table.
 func mill_option(s, region: int) -> bool:
-	return region==1 and s.projects[0]==2 and s.levels[0]==2 and s.jobs.is_empty() and s.planned_job()<0
+	return region==1 and s.can_link_mill()
+
+func mill_drop(p: Vector2) -> bool:
+	return game.region==1 and game.connected_drag==1 and game.spare_pair==1 and not game.releasing \
+		and hits.has("mill_detour") and hits.mill_detour.has_point(p) and p.distance_to(game.start)>16 and game.state.can_link_mill()
+
+func mill_queue(s):
+	var paid: bool = s.jobs.has(0)
+	var fraction: float = s.progress(0) if paid else clampf(s.brass/s.cost(0),0.,1.)
+	var progress := "Building   %d%%"%floori(fraction*100) if paid else "%d / %d brass"%[floori(s.brass),s.cost(0)]
+	panel(23,107,301,191,INK,MINT,16)
+	label(40,135,"Gearmill 3",18,GOLD,true)
+	label(157,135,progress,15,WHITE,false,158)
+	draw_rect(Rect2(40,148,266,5),EDGE)
+	draw_rect(Rect2(40,148,266*fraction,5),MINT)
+	var shaft: float = (s.stall_torque()+s.MILL_TORQUE)/s.ratio(s.drive)
+	label(23,177,mill_drum_tip(s),14,MINT,false,301)
+	label(23,201,"%.1f shaft × %.1f reduction = %.1f N·m"%[shaft,1./s.gearing(1),shaft/s.gearing(1)],14,FAINT,false,301)
+	label(23,225,"Next   •   Windmill   •   %d brass"%s.project_price(1),15,WHITE,false,301)
+	panel(42,241,263,41,PANEL,EDGE,10,"cancel_mill")
+	label(42,267,"Cancel Windmill  [0]" if paid else "Cancel both  [0]",16,GOLD,false,263)
 
 func mill_drum_tip(s) -> String:
-	var before: float = s.drum_capacity(1,1)
-	var after: float = before+s.mill_shaft_gain()/s.gearing(1)
-	return "Reduction   %.1f → %.1f N·m" % [before,after]
+	# Show the lasting gain even while the spring is discharging.
+	var before: float = s.base_shaft_capacity()/s.gearing(1)
+	var after: float = before+s.MILL_TORQUE/s.ratio(s.drive)/s.gearing(1)
+	return "Drum %.1f → %.1f N·m without spring"%[before,after]
 
 func payment_offer(s, region: int) -> bool:
 	return region>0 and s.order==region and (s.payment_shift or (not s.drive and s.jobs.is_empty() and payment_gain>=1.0))
@@ -2352,6 +2381,7 @@ func torque_panel() -> Rect2:
 	var s = game.state
 	var region: int = game.region
 	if not region or s.complete(region): return Rect2()
+	if region==1 and s.windmill_next and not game.connected_drag: return Rect2(23,107,301,191)
 	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
 	if region==1 and s.test_slot: return Rect2(23,107,301,324 if next_build(s,1) else 302)
 	var height := 290 if stages else 173
@@ -2542,6 +2572,9 @@ func timed_preview(s, spec: Array):
 	label(23,379,"Torque in N·m at each stage start",14,FAINT,false,301)
 
 func stages(s, region: int):
+	if region==1 and s.windmill_next and not game.connected_drag:
+		mill_queue(s)
+		return
 	var id := region+3
 	var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
 	var area := torque_panel()
@@ -2664,8 +2697,11 @@ func stages(s, region: int):
 	if mill_option(s,region):
 		top -= 136
 		var y := top+142
-		panel(34,y,279,133,PANEL,EDGE,7,"mill_detour")
-		label(34,y+19,"Gearmill 3   ·   %d brass   ·   Visit →" % s.cost(0),14,GOLD,false,279)
+		var carrying: bool = game.connected_drag==1 and game.spare_pair==1
+		var aimed: bool = carrying and Rect2(34,y,279,133).has_point(game.pointer)
+		panel(34,y,279,133,PANEL,MINT if carrying else EDGE,7,"mill_detour")
+		var action := "Fit first" if carrying else "Visit →"
+		label(34,y+19,"Gearmill 3   ·   %d brass   ·   %s" % [s.cost(0),action],14,GOLD,false,279)
 		label(34,y+39,mill_drum_tip(s),14,MINT,false,279)
 		label(43,y+63,"Motor only",13,FAINT)
 		label(131,y+63,"Windmill",13,FAINT,false,86)
@@ -2677,7 +2713,8 @@ func stages(s, region: int):
 				var t := mill_routes[i][j]
 				var tint := MINT if t+.05<mill_routes[1-i][j] else WHITE
 				label(131+j*86,row,duration_text(t) if is_finite(t) else "Stall",14,tint if is_finite(t) else CORAL,false,86)
-		label(34,y+124,"Includes saving   ·   No hand assists",13,FAINT,false,279)
+		var hint := "Release to queue both" if aimed else "Drag Reduction here for Mill first"
+		label(34,y+124,hint,14,MINT,false,279)
 	if cue:
 		var gain := purchase_gain(s,region)
 		var extra := 50 if is_finite(gain) else 30
@@ -2750,12 +2787,13 @@ func lift_times(s, region: int) -> Vector2:
 	# stay the same. Invalidate as soon as the next target changes.
 	var target: int = s.next_tool_price(region) if s.order==region else 0
 	if s.brass>=target or s.hand_remaining(region)>1e-7: target = 0
-	var key := [region,show_next,s.rollers_at_payment,s.star_rollers,s.sun_rollers,s.sun_die,s.bank_stop(),s.twin_press,s.bearing_site,mill_option(s,region),target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
+	var key := [region,show_next,s.rollers_at_payment,s.star_rollers,s.sun_rollers,s.sun_die,s.bank_stop(),s.twin_press,s.bearing_site,mill_option(s,region),s.windmill_next,target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
 		s.order,s.workshop_order,s.ordered_slot,s.payment_shift,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
 		s.brass>=s.project_price(region),s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
 		var comparison = s.compare_drop(region,show_next)
 		mill_routes.clear()
+		if region==1 and s.windmill_next: mill_finish = s.lift_path(s.simulation_copy(),4).finish
 		if mill_option(s,region):
 			for upgrade in [false,true]: mill_routes.append(s.windmill_route(upgrade))
 		quote = comparison.times
@@ -3418,8 +3456,8 @@ func choice_cue(s,i: int) -> bool:
 		var result: Vector2 = s.bench_output(i,s.drive!=(game.placing and game.fit_shift))
 		output = "%s brass/s  ·  %s N·m"%[amount(result.x),amount(result.y)]
 	elif s.levels[1]:
-		output = "+%s brass/s  ·  %s"%[amount(s.gain(i)),mill_reward(s) if i==0 else "Forge gear"]
-		detail = "Stamp brass or lift faster" if i==0 else "+15%% brass or +%s N·m"%amount(s.GEAR_TORQUE*s.spring_multiplier()/s.ratio(s.drive))
+		output = "+%s brass/s  ·  %s"%[amount(s.gain(i)),"+%s N·m"%amount(s.MILL_TORQUE/s.ratio(s.drive)) if i==0 else "Forge gear"]
+		detail = "Stamp brass or lift faster" if i==0 else "+15%% brass or +%s N·m"%amount(s.GEAR_TORQUE/s.ratio(s.drive))
 	choice_cues[i] = {"rect":box,"text":title,"detail":detail,"output":output}
 	draw_line(start,end,Color(INK,opacity),6,true)
 	draw_line(start,end,color,2,true)
@@ -3489,7 +3527,7 @@ func preview_sunwheel(s):
 	if flat:
 		label(x+15,top_y+52,"Fit either",14,FAINT)
 		label(x+130,top_y+52,"Brass",14,FAINT,false,60)
-		label(x+194,top_y+52,"Max N·m",14,FAINT,false,76)
+		label(x+194,top_y+52,"Base N·m",14,FAINT,false,76)
 		label(x+270,top_y+52,"Brass/s",14,FAINT,false,84)
 	else:
 		label(x+15,top_y+52,"Fit in order" if not s.levels[1] else "Fit either",14,FAINT)
@@ -5141,6 +5179,15 @@ func world():
 		goal = advice[0]
 		help = advice[1]
 		help_tint = advice[2]
+	if game.region==1 and not game.ledger and not game.inspecting:
+		if mill_drop(game.pointer):
+			goal = "Gearmill 3 → Windmill   •   Reduction"
+			help = "Release to queue both   •   Pay %d then %d brass"%[s.cost(0),s.project_price(1)]
+			help_tint = MINT
+		elif s.windmill_next and not game.connected_drag and not game.winding:
+			goal = "Gearmill 3   •   +2 N·m permanent motor torque"
+			help = "Windmill starts in Reduction once funded"
+			help_tint = MINT
 	label(393,740,goal,16 if planning else 17,GOLD,false,475)
 	label(391,762,help,14,help_tint,false,480)
 
@@ -5238,6 +5285,7 @@ func district_tabs(s):
 # Surface the second hoist while the player is still working on the first.
 func branch_status(i: int) -> String:
 	var s = game.state
+	if i==1 and s.windmill_next: return "After Gearmill"
 	if s.jobs.has(i+3):
 		var verb := "Lifting" if s.couplings[i-1] else "Paused"
 		if i==s.parked_bridge(): verb = "Waiting"
@@ -6728,6 +6776,10 @@ func controls_menu():
 	elif not game.region and game.state.levels[3] and not game.state.complete(3) and not game.state.complete(4):
 		tip = "Drag a bridge pair to its hub for one lift, a route for both, or the Windmill for a precision gear."
 		if not game.state.clutch_fitted(): tip = "To time a precision cut, open the brass balance and drag your first bridge gear to Windmill Auto."
+	elif game.region==1 and game.state.windmill_next:
+		tip = "Press 0 to cancel unpaid orders. A Gearmill already under construction will finish."
+	elif mill_option(game.state,game.region):
+		tip = "Drag Reduction to Gearmill 3 to upgrade before the Windmill, or to the hub to build directly."
 	elif production.gears.blank(game):
 		tip = "Drag the gear to a roof to mill scrap and fit it. Drag brass left to stamp a piece for 30 brass."
 	elif not game.region and game.state.workshop_catch():

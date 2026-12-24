@@ -3246,6 +3246,13 @@ func quote_shortfall(price: int):
 	hud.notify("Need %d more brass   •   %s" % [need,hint])
 
 func uncouple():
+	if state.windmill_next and region in [0,1]:
+		var paid: bool = state.jobs.has(0)
+		state.cancel_order()
+		island.sample_builds(state)
+		hud.notify("Windmill removed   •   Gearmill continues" if paid else "Both removed   •   No brass spent")
+		save()
+		return
 	if not region and state.district_run and not state.order:
 		state.stop_district()
 		hud.notify("Last order   •   Current lift continues")
@@ -3947,6 +3954,9 @@ func act(action, hand_fitted := false, both := false):
 		"sun":
 			if state.complete(5): north.enter(self,state.North.resume_site(state)>=0)
 			return
+		"cancel_mill":
+			if state.windmill_next: uncouple()
+			return
 		"mill_detour":
 			if hud.mill_option(state,region):
 				fly_to(0)
@@ -4522,6 +4532,15 @@ func _input(event):
 					release_map_pair(event.position)
 					return
 				if connected_drag:
+					if hud.mill_drop(event.position):
+						abort_drag()
+						if state.link_mill():
+							if state.jobs.has(0): island.populate(state,0)
+							else: island.sample_builds(state)
+							play_sound(LATCH)
+							hud.notify("Gearmill first   •   Windmill queued")
+							save()
+						return
 					var slot := pair_drop(event.position)
 					var docked := hub_drop(event.position)
 					var lift = hud.production.torque.lift

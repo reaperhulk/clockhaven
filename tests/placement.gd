@@ -319,8 +319,10 @@ func windmill_choice():
 		s.shift(fast)
 		for charge in [0.0,s.CAPACITY]:
 			s.reserve = charge
-			var before := s.drum_capacity(1,1)
 			var line: String = game.hud.mill_drum_tip(s)
+			assert(s.reserve==charge and line.contains("without spring"))
+			s.reserve = 0.
+			var before := s.drum_capacity(1,1)
 			s.levels[0] += 1
 			assert(not game.hud.mill_option(s,1))
 			assert(line.contains("%.1f → %.1f N·m"%[before,s.drum_capacity(1,1)]),line)

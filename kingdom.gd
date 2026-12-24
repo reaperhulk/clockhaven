@@ -136,6 +136,7 @@ var star_resume := 0
 # The opening spare can trace both sockets. Only the first order owns
 # the spare or spends brass. The second waits for the first roof.
 var opening_next := -1
+var windmill_next := false
 var spare_reserved := false
 # Once the clutch engages, each added roof wheel keeps the angle at
 # which the player left it, relative to the common output shaft.
@@ -1086,7 +1087,7 @@ func stage(region: int, slot: int) -> bool:
 	stop_district()
 	star_resume = 0
 	release_cam()
-	if order!=region and (payment_shift or order in [1,2]): cancel_order()
+	if windmill_next or (order!=region and (payment_shift or order in [1,2])): cancel_order()
 	workshop_order = -1
 	spare_reserved = false
 	if test_slot: test_clutch(0)
@@ -1132,6 +1133,7 @@ func cancel_order(engaging := false):
 	var resume := star_resume
 	star_resume = 0
 	opening_next = -1
+	windmill_next = false
 	if not engaging and order==1: return_feed()
 	if not engaging and order==2 and indexing_star(): bridge_gears[0] = WINDMILL_CLUTCH
 	if not engaging and order==2 and separate_bearing(): star_rollers = false
@@ -2115,7 +2117,7 @@ func invest(region: int, step: int, slot := 1) -> bool:
 	if brass < price+delivery or not fit(region,slot): return false
 	var mode := pair_mode if region==order and slot==ordered_slot and brass>=order_price() else -1
 	if district_run!=region: stop_district()
-	if order == region or pair_mode>=0: cancel_order(true)
+	if order == region or pair_mode>=0 or (region==1 and windmill_next): cancel_order(true)
 	brass -= price
 	if region==1 and rollers_at_payment:
 		rollers_at_payment = false
@@ -3234,6 +3236,16 @@ func dock_quote(site: int, fast: bool) -> float:
 		if not is_finite(elapsed): return INF
 	return elapsed
 
+# The Reduction pair is parked until Gearmill 3 actually engages.
+# Avoid reserving either price or moving a shaft on credit.
+func can_link_mill() -> bool:
+	return projects[0]==2 and levels[0]==2 and jobs.is_empty() and planned_job()<0 and available(0)
+
+func link_mill() -> bool:
+	if not can_link_mill() or not (buy(0,true) or plan_workshop(0)): return false
+	windmill_next = true
+	return true
+
 # Compare two motor-only routes from the same Windmill footing.
 # Keep the main gear, fit Reduction, then build the first Skyport.
 # The copy carries any brass, spring charge and momentum between lifts.
@@ -3911,6 +3923,9 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				if next_pair and planned_job()<0: stage(1,next_pair)
 				if id==5: next_star_lift()
 				if district_run and id==district_run+3: next_district(district_run)
+				if id==0 and windmill_next:
+					windmill_next = false
+					if planned_job()<0 and projects[0]==2: stage(1,1)
 				if opening_next>=0 and id==1-opening_next:
 					workshop_order = opening_next
 					opening_next = -1
@@ -3968,7 +3983,9 @@ func buy(i: int, hand_fitted := false) -> bool:
 	if workshop_order==i:
 		if payment_shift: shift(false)
 		var next := opening_next
+		var linked := windmill_next and i==0
 		cancel_order()
+		windmill_next = linked
 		opening_next = next
 	return true
 
@@ -4066,7 +4083,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["district_run","district_limit","district_delivery","star_resume","forge_site","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","twin_until","dawn_return","tower_cam","lens_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["windmill_next","district_run","district_limit","district_delivery","star_resume","forge_site","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","twin_until","dawn_return","tower_cam","lens_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -4108,6 +4125,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	district_limit = 0
 	star_resume = 0
 	opening_next = -1
+	windmill_next = false
 	spring_burst = false
 	spare_in_mill = false
 	return_feed()
@@ -4238,6 +4256,8 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		district_delivery = -1
 	if star_resume not in [1,2] or not indexing_star() or workshop_order not in [1,2]: star_resume = 0
 	if indexing_star() and not star_resume and not jobs.has(5) and order!=2: bridge_gears[0] = WINDMILL_CLUTCH
+	if windmill_next and (levels[0]!=2 or projects[0]!=2 or jobs.has(4) or order or not (jobs.has(0) or workshop_order==0)):
+		windmill_next = false
 	if opening_next not in [0,1] or levels[0]!=1 or levels[1] or not available(opening_next) or not (workshop_order==1-opening_next or (workshop_order<0 and jobs.has(1-opening_next))):
 		opening_next = -1
 	if workshop_order!=1 or levels[1]: spare_reserved = false
