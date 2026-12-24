@@ -450,9 +450,10 @@ func workshop_return(s, i: int) -> Array:
 	if gain<=0: return [s.NAMES[i],"No extra income at this load"]
 	var title := "%s   •   %d brass   •   +%s/s" % [s.NAMES[i],price,amount(gain)]
 	if i==0: title += "   •   "+mill_reward(s)+" max"
-	if i==0 and s.levels[0]==3: return [title,"Unlock Burst   •   Triple spring assist for one turn"]
-	if i==1 and s.separate_bearing(): return [title,"Cut a local jack   •   Remove bearing drag"]
-	return [title,"Payback after construction   •   %s without winding" % duration_text(price/gain)]
+	var payback := duration_text(price/gain)
+	if i==0 and s.levels[0]==3: return [title,"Unlock Burst   •   Payback in %s without winding"%payback]
+	if i==1 and s.separate_bearing(): return [title,"Remove bearing drag   •   Payback in %s without winding"%payback]
+	return [title,"Payback after construction   •   %s without winding" % payback]
 
 func workshop_pin(s, i: int) -> String:
 	var title := "%s  ·  %d" % [s.NAMES[i],s.cost(i)]
