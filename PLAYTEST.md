@@ -945,3 +945,9 @@ Give Starwatch the first gear. Return to the city with R before Lantern row fini
 * Start fresh and finish the Gearmill. Without opening any panels, find a way to increase brass income before buying another building. What caught your eye first?
 * Plan the mill roof and try Twin while saving. Once the roof starts lifting, drag back toward Single and hold. Which setting would you choose if your next purchase were Brassworks?
 * Release and watch the geared collars and the lift. Does the change in pace feel connected to your action? Try **X** on a second run and see if you make the same choice.
+
+### First automatic die change
+
+* Build Brassworks, then plan a second press. Stay in Overview. Can you make the press change dies by itself using the front gears?
+* Before releasing, decide whether you want to finish this lift sooner or keep more brass. Which setting will you use, and what will you buy next?
+* Watch the moment the lift takes payment and the moment it finishes. Which die is engaged each time? Try returning to manual without opening a menu.

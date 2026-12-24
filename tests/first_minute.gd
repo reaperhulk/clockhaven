@@ -602,6 +602,7 @@ func run():
 	await early_fit(1)
 	await wait_for_level(1,1)
 	await capture("07-brassworks")
+	await teach_press()
 	if OS.get_environment("CAPTURE_DIR"):
 		await compare_routes(2)
 		var expected: Vector3 = game.hud.route_rewards[1]
@@ -757,6 +758,7 @@ func fit_spare(s):
 		game._process(.2)
 		assert(s.levels[0]==1 and not s.spare_reserved)
 		await capture("press-built-%d"%rank)
+		if rank==1: await teach_press()
 	assert(s.region_open(1) and s.available(0))
 	print("PASS: spare gear opens Sunwheel with one mill and two presses")
 
@@ -836,3 +838,101 @@ func replay_pair(original):
 			game.update_camera()
 			await capture("pair-reset")
 	print("PASS: both spare routes funded, saved, finished and cancelled")
+
+func teach_press():
+	var original = game.state
+	var s = original.simulation_copy()
+	game.state = s
+	var panel = game.hud.production
+	var d = panel.dies
+	var focus: Vector3 = game.focus
+	var a: Vector2 = d.hub(game,0)
+	var b: Vector2 = d.hub(game,1)
+	var press: Vector2 = d.press_point(game)
+	assert(press.is_finite() and not s.press_cam and not s.twin_press)
+	button(a,true)
+	assert(d.held)
+	move(d.press_face(game))
+	assert(d.linking(game))
+	await capture("auto-link")
+	var yaw: float = game.yaw
+	var pitch: float = game.pitch
+	var screens := 0
+	var strips := 0
+	for tilt in [.48,.88,1.32]:
+		game.pitch = tilt
+		for i in 24:
+			game.yaw = i*TAU/24
+			game.update_camera()
+			var spot: Vector2 = d.press_point(game)
+			if not spot.is_finite() or not d.clear_path(game): continue
+			var box: Rect2 = d.tray(game,spot)
+			assert(not box.grow(48).has_point(spot))
+			for j in 2: assert(not box.grow(20).has_point(d.hub(game,j)))
+			move(spot)
+			assert(d.linking(game) and not d.aimed(game))
+			var tag: Rect2 = d.press_tag(game,spot)
+			if tag.has_area():
+				move(tag.get_center())
+				assert(d.linking(game) and not d.aimed(game))
+				move(spot)
+			screens += 1
+			if box.size.y<100:
+				if not strips: await capture("auto-strip")
+				strips += 1
+	game.yaw = yaw
+	game.pitch = pitch
+	game.update_camera()
+	print("Auto targets | ",screens," clear views, ",strips," compact")
+	assert(screens>15)
+	lift_key(KEY_ESCAPE)
+	button(press,false)
+	assert(not s.press_cam and not d.held)
+	assert(s.plan_workshop(1))
+	await capture("auto-order")
+	button(a,true)
+	assert(d.held)
+	move(press)
+	await capture("auto-quote")
+	panel.forecasts(game,1)
+	assert(d.linking(game))
+	var duration: float = panel.times[4]
+	var cash: float = panel.balances[4]
+	var before: float = s.brass
+	if s.levels[0]==1: press = d.press_tag(game,press).get_center()
+	button(press,false)
+	assert(not d.held and s.bank_stop()==0 and s.twin_press and s.brass==before)
+	assert(game.focus==focus and s.workshop_order==1)
+	game.island.tick(.2,s)
+	assert(game.island.die_position==1. and game.island.press.extension==1.)
+	await capture("auto-saving")
+	var trial = s.simulation_copy()
+	var times: Vector2 = trial.workshop_elapsed(1)
+	assert(absf(duration-times.y)<.001 and absf(cash-trial.brass)<.001)
+	s.advance_offline(times.x-.01)
+	assert(s.twin_press and s.workshop_order==1)
+	button(d.hub(game,1),true)
+	assert(d.held)
+	s.advance(.02)
+	button(d.hub(game,0),false)
+	assert(not d.held and s.bank_stop()==0)
+	assert(not s.twin_press and s.jobs.has(1))
+	game.island.sample_builds(s)
+	game.island.tick(.2,s)
+	assert(game.island.die_position==0. and game.island.press.extension==0.)
+	await capture("auto-lift")
+	var end = s.simulation_copy()
+	end.advance_offline(duration-times.x-.02)
+	assert(end.jobs.has(1) and not end.twin_press)
+	end.advance(.02)
+	assert(end.levels[1]==2 and end.twin_press and absf(end.brass-cash)<.2)
+	button(d.hub(game,0),true)
+	assert(d.held)
+	move(b)
+	button(b,false)
+	assert(s.twin_press and not s.press_cam)
+	game.state = original
+	game.island.populate(original)
+	game.island.tick(.2,original)
+	await capture("auto-return")
+	print("PASS: front gears automate the first press | %.2f s to payment, %.2f s to finish, %.2f brass left"%[times.x,duration,cash])

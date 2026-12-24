@@ -97,7 +97,7 @@ func completion(s,id: int,twin: bool,fast: bool,record := false,cam := 0) -> flo
 func forecasts(g,id: int):
 	if id==-1: return
 	var s = g.state
-	var key := [id,selecting(),s.bank_stop(),s.bearing_site,s.north_site,s.twin_press,s.drive,s.couplings.duplicate(),s.queued_winds,s.jobs.size(),s.planned_job()]
+	var key := [id,selecting(),dies.held,s.bank_stop(),s.bearing_site,s.north_site,s.twin_press,s.drive,s.couplings.duplicate(),s.queued_winds,s.jobs.size(),s.planned_job()]
 	if stamp==key and Time.get_ticks_msec()<refresh: return
 	stamp = key
 	refresh = Time.get_ticks_msec()+400
@@ -107,6 +107,8 @@ func forecasts(g,id: int):
 	for i in 4: times.append(completion(s,id,i>=2,i%2==1,true))
 	if selecting() and s.levels[1]:
 		for cam in range(1,4): times.append(completion(s,id,false,s.drive,true,cam))
+	elif dies.held and s.levels[1]:
+		times.append(completion(s,id,false,s.drive,true,s.PressCam.LIFT))
 
 func upgrades(s) -> Array[int]:
 	var ids: Array[int] = []
