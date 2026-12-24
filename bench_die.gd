@@ -30,9 +30,14 @@ func radius(g) -> float:
 	return clampf(420./g.zoom,19,hub(g,0).distance_to(hub(g,1))*.44)
 
 func begin(g,p: Vector2) -> bool:
-	if not clear_path(g) or g.on_knob(p): return false
+	if not clear_path(g): return false
 	source = int(g.state.twin_press)
 	if p.distance_to(hub(g,source))>radius(g): return false
+	# The lock tab extends past the physical roof. A projected tab can
+	# occupy the same pixels as an otherwise unobstructed die.
+	if g.on_band(p) or g.on_socket(p) or g.roof_at(p)>=0 or g.on_knob(p): return false
+	for rect in g.hud.pins.values():
+		if rect.has_point(p): return false
 	# A close roof or the winding wheel can eclipse the collar after orbiting.
 	var part = g.island.flank_wheels[source]
 	var hit := preload("res://orbit_pick.gd").new().pick(g.island,g.camera,hub(g,source))
