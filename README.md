@@ -35,6 +35,10 @@ The gear gives up its workshop bonus and places each new order when the precedin
 
 Move the gear back to a workshop or Windmill Auto to keep just the current order. Cancel an unpaid Starwatch order to stop the entire sequence. A different purchase still waiting when the lift ends takes priority. The gear returns to Windmill Auto when the sequence ends.
 
+**Supply the Great Bell while Starwatch works.** Press **R** for Overview. While Starwatch has the gear and both supplier roofs are free, drag the central drive gear toward Brassworks or Skyport. Compare the Orrery time with and without the upgrade. Extra income can pay for later lifts sooner. If you already have enough brass, the extra shaft load can slow them down instead. Brassworks 4 casts the Bell and a set of bearings. Skyport 3 unlocks airlifts and can deliver the Bell. Either route still needs the Orrery.
+
+Release on a roof to buy one level. If money is short, the supplier gets the next payment. Turn its copper wheel clockwise while saving. A running Starwatch lift keeps moving and the next order resumes at the same ratio once the roof takes payment. Press **0** in the city before payment to cancel just the roof. A shift already scheduled for lift payment takes precedence over this option.
+
 **Move the rollers while watching Starwatch.** With an imported jack and one press, plan a Starwatch lift. Drag **Skyport rollers** from the upper left onto either gear pair or its time card. Keeping the rollers at Skyport earns brass faster. Moving them to Starwatch halves friction at the lift drum. You can wait for payment before moving them. Return them to the bridge hub to keep the ratio and speed up saving again.
 
 The rollers normally return after each lift. During either of the first two projects, fit them to Starwatch and drag again to the **Brassworks 2** card to order a new press. Keep them there until the press finishes recutting the jack and they stay for the remaining Starwatch lifts. Check the two finish times before buying. Winding or changing gears can still let the lift overtake the press.

@@ -422,7 +422,7 @@ func input(g,event) -> bool:
 				if g.state.index_star():
 					fitted(g,site)
 					g.island.sync_sections(g.state)
-					g.hud.notify("Starwatch   •   Automatic orders through Orrery")
+					g.hud.notify("Auto to Orrery   •   R to supply Bell" if g.state.star_supplier(1) else "Starwatch   •   Automatic orders through Orrery")
 					g.play_sound(g.SEAT)
 					g.save()
 				return true

@@ -1745,7 +1745,7 @@ func seat_motion(p: Vector2):
 
 func offer_driver() -> bool:
 	if region or placing or inspecting or ledger or tour_time>=0 or (flight and flight.is_running()): return false
-	if state.sunwheel_partner()>=0: return true
+	if state.sunwheel_partner()>=0 or state.star_supplier(1): return true
 	var plan := not state.starting() and state.planned_job()<0 and state.jobs.is_empty()
 	for i in 4:
 		if state.available(i) and (plan or state.brass>=state.cost(i)): return true
@@ -4002,7 +4002,12 @@ func act(action, hand_fitted := false, both := false):
 			bezel.show()
 			play_sound(FINISH)
 		_:
-			if action is int and state.buy(action,hand_fitted):
+			if action is int and state.star_supplier(action) and state.brass<state.cost(action):
+				if not state.supply_star(action): return
+				island.sample_builds(state)
+				hud.notify(state.NAMES[action]+" first   •   Starwatch keeps its gear")
+				play_sound(LATCH)
+			elif action is int and state.buy(action,hand_fitted):
 				island.populate(state,action)
 				play_sound(SEAT)
 				if state.levels[action] == 0:

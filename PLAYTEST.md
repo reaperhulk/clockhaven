@@ -921,3 +921,7 @@ Forge a gear before ordering Terraces. From Sunwheel, find the quickest way to f
 ### Leave Starwatch running
 
 Take a forged gear to Starwatch. Before dropping it, compare the Orrery times and explain what you give up by letting the hub take over. Start the sequence, shift the gears and leave to work on the city. Which pair is turning when you return? Move the gear to a roof while the Observatory rises. Can you tell what will still finish and which order you just stopped? Reattach it before the dome finishes and watch for its return after the Orrery.
+
+### A second job during Starwatch
+
+Give Starwatch the first gear. Return to the city with R before Lantern row finishes. Drag the center gear and compare the Orrery times. Which supplier would you back with little brass, and which would you choose if you had already saved enough for every lift? Plan an upgrade you cannot yet afford. Wind its copper wheel by hand, cancel with 0 and check which order is still waiting. Fit an upgrade and watch the next Starwatch lift start. Did the change in income or the extra shaft load matter more?

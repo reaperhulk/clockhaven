@@ -159,6 +159,7 @@ func check_feeds():
 		print("Sunwheel Speed ",fast," | gear, Terraces, Windmill | brass ",routes[0]," mixed ",routes[1]," scrap ",routes[7])
 
 func run():
+	check_supply_orders()
 	check_star_orders()
 	check_pair_quotes()
 	check_routed_scrap()
@@ -247,6 +248,7 @@ func run():
 	assert(restore(s).bridge_gears==[4] and not s.fit_bridge_gear(1,3))
 	await remote_gear(s)
 	await windmill(s)
+	await supply_roofs(s)
 	await run_star(s)
 	s.projects[0] = 3
 	s.projects[1] = 3
@@ -475,7 +477,7 @@ func windmill(s):
 	assert(s.clutch_fitted() and s.brass>=cash and s.clutch_output()==4)
 	assert(restore(s).clutch_fitted())
 	assert(s.buy(2))
-	game.island.sync_sections(s)
+	game.island.populate(s,2)
 	settle()
 	assert(s.clutch_output()==3 and game.island.districts.clutch_seat==3)
 	click(source,true,false)
@@ -915,3 +917,96 @@ func check_star_orders():
 	busy.advance_offline(1000.)
 	assert(busy.projects[1]==1 and busy.levels[2]==2 and busy.clutch_fitted())
 	print("PASS: Starwatch handoffs, costs, ratios, saves, cancel and manual orders")
+
+func supply_roofs(original):
+	var s = original.simulation_copy()
+	game.state = s
+	game._process(8.)
+	game.fly_to(0)
+	settle()
+	s.brass = 20
+	assert(s.index_star() and s.order==2)
+	game._process(.01)
+	assert(game.offer_driver())
+	await capture("supply-city")
+	var start: Vector2 = game.screen_point(game.bench_source())
+	var press: Vector2 = game.screen_point(game.mount_point(1))
+	var sky: Vector2 = game.screen_point(game.mount_point(2))
+	click(start,true,false)
+	assert(game.placing)
+	drag_stock(press)
+	await capture("supply-press")
+	assert(game.mount_at(press)==1)
+	click(press,false)
+	assert(s.workshop_order==1 and s.star_resume==1 and s.indexing_star())
+	await capture("supply-saving")
+	var center: Vector2 = game.screen_point(game.socket_face(1))
+	var radius: float = game.guide_radius()*.8
+	var p := center+Vector2.LEFT*radius
+	click(p,true,false)
+	assert(game.seating==1)
+	for n in 22:
+		p = center+Vector2.LEFT.rotated(.1*(n+1))*Vector2(1,game.view_sine)*radius
+		drag_stock(p)
+		game._process(.05)
+	click(p,false)
+	assert(is_equal_approx(s.seated[1],s.seat_limit(1)) and s.star_resume==1)
+	await capture("supply-crank")
+	game.uncouple()
+	assert(s.order==2 and s.indexing_star() and s.workshop_order<0 and not s.star_resume)
+	pull(start,sky)
+	assert(s.workshop_order==2 and s.star_resume==1)
+	var t: float = s.simulation_copy().workshop_elapsed(2).x
+	game._process(t+.05)
+	assert(s.jobs.has(2) and s.indexing_star() and s.order==2)
+	await capture("supply-build")
+	game.state = original
+	game.island.populate(original)
+	settle()
+	print("PASS: supply a Bell roof without losing Starwatch")
+
+func check_supply_orders():
+	for site in [1,2]:
+		for amount in [0,300,2000,10000]:
+			for ratio in [1,2]:
+				var s = star_start(amount)
+				if ratio==2: assert(s.stage(2,2))
+				assert(s.index_star())
+				s.advance(.05)
+				var start: float = s.brass
+				var price: int = s.cost(site)
+				var times: Vector2 = s.supply_quote(site)
+				assert(s.brass==start and s.workshop_order<0 and not s.star_resume)
+				assert(s.supply_star(site))
+				if start<price:
+					assert(s.workshop_order==site and s.star_resume==ratio)
+					s = restore(s)
+					assert(s.indexing_star() and s.star_resume==ratio)
+				assert(times.is_finite())
+				var saved = s.simulation_copy()
+				var elapsed := 0.
+				var level: int = s.levels[site]
+				var roof := INF
+				var orrery := INF
+				while elapsed<maxf(times.x,times.y)+.2:
+					s.advance(.1)
+					elapsed += .1
+					if s.jobs.has(5): assert(s.couplings[1]==ratio)
+					if s.levels[site]>level: roof = minf(elapsed,roof)
+					if s.complete(2): orrery = minf(elapsed,orrery)
+				assert(absf(times.x-roof)<.101 and absf(times.y-orrery)<.101,str([site,amount,ratio,times,roof,orrery]))
+				saved.advance_offline(elapsed)
+				assert(saved.complete(2) and saved.clutch_fitted() and not saved.star_resume)
+				assert(absf(s.brass-saved.brass)<.01)
+	var held = star_start(2000)
+	held.prepared[1] = held.LIFTS[1][0][0]*.6
+	assert(held.index_star() and held.supply_star(2))
+	held.advance(9.)
+	assert(held.projects[1]==1 and held.workshop_order==2 and held.star_resume==1)
+	held = restore(held)
+	held.cancel_order()
+	assert(held.order==2 and held.indexing_star())
+	assert(held.supply_star(2) and held.fit_bridge_gear(0,4))
+	held.advance_offline(500.)
+	assert(not held.star_resume and held.projects[1]==1 and held.levels[2]==2)
+	print("PASS: 16 supplier routes plus interrupted lifts, cancellation and gear removal")

@@ -1101,7 +1101,7 @@ func first_fit_guide(carry := false):
 		if not carry:
 			for i in 2: socket_outline(placement_outline(i),false,game.state.brass>=game.state.cost(i))
 		return
-	if game.state.bell_routes():
+	if game.state.bell_routes() or game.state.star_supplier(1):
 		if not carry and (not game.offer_driver() or game.dragging): return
 		if carry and game.mount_at(game.pointer)>=0: return
 		# Both roofs are on the same side of the drive. At low angles
@@ -3516,7 +3516,47 @@ func opening_arrow(first: int, linked: bool):
 	draw_polyline(head,INK,7,true)
 	draw_polyline(head,tint,3,true)
 
+var supplier_times := []
+
+func preview_supplier(s):
+	reserve_controls()
+	var area := Rect2(23,109,404,176)
+	var picked: int = game.mount_at(game.pointer)
+	var clear := false
+	for x in [23,853,438]:
+		area.position.x = x
+		if preview_space(area) and not area.grow(game.drop_radius(2,Vector2.ZERO)+10).has_point(game.screen_point(game.mount_point(2))):
+			clear = true
+			break
+	if not clear: return
+	var key := ["supplier",s.projects[1],s.levels[1],s.levels[2],s.drive,s.twin_press,s.jobs.keys(),s.order,s.brass>=s.cost(1),s.brass>=s.cost(2)]
+	if preview_age>=.25 or key!=preview_key:
+		var times: Array = s.star_times()
+		supplier_times = [Vector2(0,times.back() if times else INF),s.supply_quote(1),s.supply_quote(2)]
+		preview_age = 0.
+		preview_key = key
+	workshop_area = area
+	var x := area.position.x
+	panel(x,109,404,176,INK,EDGE,16)
+	label(x+15,137,"Bell supply   ·   brass",18,GOLD,true)
+	label(x+207,137,"Built in",15,WHITE,false,91)
+	label(x+298,137,"Orrery",15,WHITE,false,94)
+	draw_line(Vector2(x+15,147),Vector2(x+389,147),EDGE,2)
+	for site in 3:
+		var y := 171+29*site
+		var tint := GOLD if picked==site and site else WHITE
+		var name := "No upgrade" if not site else "%s %d   ·   %d"%[s.NAMES[site],s.levels[site]+1,s.cost(site)]
+		var times: Vector2 = supplier_times[site]
+		label(x+15,y,name,16,tint)
+		label(x+207,y,("—" if not site else production.gears.span(self,times.x)),15,tint,false,91)
+		label(x+298,y,production.gears.span(self,times.y),16,MINT if times.y<supplier_times[0].y else tint,true,94)
+	draw_line(Vector2(x+15,242),Vector2(x+389,242),EDGE,1)
+	label(x,269,"Press 4 casts bearings   •   Skyport 3 flies cargo",15,MINT,false,404)
+
 func preview_workshop(s):
+	if game.placing and s.star_supplier(1):
+		preview_supplier(s)
+		return
 	if s.dock_routes() and not game.ledger and not game.panning:
 		preview_dock(s)
 		return
@@ -3963,7 +4003,7 @@ func world():
 	for i in 4:
 		var x: int = 42+[0,51,105,227][i]
 		var w := 45 if i<2 else 115
-		var highlight := i==2 and not recovery.is_empty()
+		var highlight: bool = i==2 and (not recovery.is_empty() or (game.region==2 and s.star_supplier(1)))
 		panel(x,724,w,41,PANEL,GOLD if highlight else EDGE,13,["wider","closer","home","inspect"][i])
 		label(x,751,["−","+","Overview","Back  [G]" if game.inspecting else "Gears  [G]"][i],17,GOLD if highlight else WHITE,false,w)
 	district_tabs(s)
@@ -4961,6 +5001,22 @@ func world():
 			help = "Drop on the small wheel to stamp brass" if grip==0 else "Drop on the large wheel to lift faster"
 			help_tint = MINT
 			production.rollers.guide_cross(self,grip)
+	if not game.inspecting and not game.ledger and not game.panning and not game.connected_drag and not game.turning_rim and not game.winding and not game.pushing_roof and game.seating<0:
+		if not game.region and s.star_supplier(1) and not game.roof_focused:
+			var site: int = game.mount_at(game.pointer) if game.placing else -1
+			if site in [1,2]:
+				goal = "%s %d   •   %d brass"%[s.NAMES[site],s.levels[site]+1,s.cost(site)]
+				help = ("Build now" if s.brass>=s.cost(site) else "Pay this roof first")+"   •   "+bell_reward(s,site)
+			elif site<0:
+				goal = "Starwatch is running   •   Supply the Great Bell"
+				help = "Drag the center gear to Brassworks or Skyport"
+				if game.placing: help = "Upgrade either roof   •   Starwatch keeps its gear"
+				help_tint = MINT
+		elif game.region==2 and s.star_resume and not s.jobs.has(5):
+			goal = "Saving for "+s.NAMES[s.workshop_order]+" before "+s.job_name(5)
+			help = "Overview [R] to help   •   Starwatch resumes at payment"
+		elif not game.region and s.star_resume and not game.placing and s.can_seat(s.workshop_order):
+			help = "Turn copper clockwise   •   Starwatch keeps its gear"
 	if production.gears.blank(game) and production.gears.CREST.has_point(mouse) and not game.dragging:
 		goal = "Drag the gear to forge and fit it from scrap"
 		if s.forge_site: goal = "Drag the gear to change roofs or stop after this piece"
@@ -5054,6 +5110,7 @@ func branch_status(i: int) -> String:
 		if s.couplings[i-1] and s.overloaded(): verb = "Stalled" if s.speed==0 else "Slowing"
 		if game.turning_rim==i and not s.couplings[i-1]: verb = "By hand"
 		return "%s  %d%%" % [verb,floori(100*s.progress(i+3)+0.000001)]
+	if i==2 and s.star_resume: return "After "+s.NAMES[s.workshop_order]
 	var price: int = s.PROJECT_COSTS[i-1][s.projects[i-1]]
 	if s.pair_mode>=0:
 		if i==s.order: return "First  ·  %d left"%maxi(0,ceili(s.order_price()-s.brass))

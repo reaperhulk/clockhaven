@@ -123,6 +123,7 @@ var payment_shift := false
 var payment_from_speed := false
 # The bench and the district clutches share one automatic purchase.
 var workshop_order := -1
+var star_resume := 0
 # The opening spare can trace both sockets. Only the first order owns
 # the spare or spends brass. The second waits for the first roof.
 var opening_next := -1
@@ -222,6 +223,7 @@ func planned_job() -> int:
 
 func plan_workshop(id: int) -> bool:
 	if id<0 or id>=4 or starting() or not available(id) or brass>=cost(id): return false
+	if star_resume and not jobs.has(5): bridge_gears[0] = WINDMILL_CLUTCH
 	cancel_order()
 	spare_reserved = id==1 and spare_press()
 	workshop_order = id
@@ -1012,6 +1014,7 @@ func release_cam():
 func stage(region: int, slot: int) -> bool:
 	if region < 1 or region > 5 or not region_open(region) or complete(region): return false
 	if jobs.has(region+3) or slot not in [1,2]: return false
+	star_resume = 0
 	release_cam()
 	if order!=region and (payment_shift or order in [1,2]): cancel_order()
 	workshop_order = -1
@@ -1055,6 +1058,8 @@ func toggle_payment(region: int) -> bool:
 	return true
 
 func cancel_order(engaging := false):
+	var resume := star_resume
+	star_resume = 0
 	opening_next = -1
 	if not engaging and order==1: return_feed()
 	if not engaging and order==2 and indexing_star(): bridge_gears[0] = WINDMILL_CLUTCH
@@ -1068,6 +1073,7 @@ func cancel_order(engaging := false):
 	pair_mode = -1
 	order = 0
 	ordered_slot = 0
+	if resume and indexing_star() and not jobs.has(5): stage(2,resume)
 
 func winding_charge() -> float:
 	return 4.0 if complete(1) else 2.0
@@ -1298,8 +1304,37 @@ func index_star() -> bool:
 	bridge_gears[0] = STAR_INDEX
 	return true
 
+# Give a Bell supplier the next payment without removing the gear
+# from Starwatch. A lift already turning can finish during this order.
+func star_supplier(id: int) -> bool:
+	return indexing_star() and id in [1,2] and not bell_supplied() and available(1) and available(2) and workshop_order<0 and (order==2 or jobs.has(5)) and not payment_shift
+
+func supply_star(id: int) -> bool:
+	if not star_supplier(id): return false
+	if brass>=cost(id): return buy(id)
+	star_resume = ordered_slot if order==2 else maxi(1,couplings[1])
+	order = 0
+	ordered_slot = 0
+	workshop_order = id
+	return true
+
+# Both clocks begin at pickup. Resolve the supplier and Orrery on
+# separate copies, since either can finish while the other is working.
+func supply_quote(id: int) -> Vector2:
+	var trial = simulation_copy()
+	if not trial.supply_star(id): return Vector2.INF
+	var times: Array = trial.star_times()
+	var finish := INF
+	if times.size()==PROJECTS[1].size()-projects[1]: finish = times.back()
+	return Vector2(trial.workshop_elapsed(id).y,finish)
+
 func next_star_lift():
 	if not indexing_star(): return
+	if star_resume:
+		if not complete(2):
+			star_resume = maxi(1,couplings[1])
+			return
+		star_resume = 0
 	if complete(2) or planned_job()>=0 or not stage(2,maxi(1,couplings[1])):
 		bridge_gears[0] = WINDMILL_CLUTCH
 
@@ -1312,7 +1347,7 @@ func star_times(manual_orders := false) -> Array:
 	if manual_orders: trial.fit_bridge_gear(0,WINDMILL_CLUTCH)
 	var elapsed := 0.
 	for step in range(projects[1],PROJECTS[1].size()):
-		if trial.order!=2 and not trial.jobs.has(5):
+		if trial.order!=2 and not trial.jobs.has(5) and not trial.star_resume:
 			if not manual_orders or trial.planned_job()>=0 or not trial.stage(2,maxi(1,trial.couplings[1])): break
 		elapsed += trial.lift_path(trial,5).finish
 		times.append(elapsed)
@@ -1347,6 +1382,7 @@ func fit_bridge_gear(index: int,site: int) -> bool:
 		bridge_gears.append(site)
 		matching_angle = 0.
 	elif bridge_gears[index]!=site:
+		if index==0 and indexing_star(): star_resume = 0
 		bridge_gears[index] = site
 		if index==0 and pair_mode==1: cancel_order()
 	else: return false
@@ -3768,7 +3804,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["forge_site","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["star_resume","forge_site","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3803,6 +3839,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	return restore_config(cfg,now)
 
 func restore_config(cfg: ConfigFile,now: float) -> float:
+	star_resume = 0
 	opening_next = -1
 	spring_burst = false
 	spare_in_mill = false
@@ -3862,7 +3899,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	if not levels[2] or complete(2) or (separate_bearing() and not roller_transfer()): star_rollers = false
 	var limit := GEAR_TURNS.size() if levels[3] else int(early_press())
 	for index in bridge_gears.size():
-		if bridge_gears[index]==STAR_INDEX and (index!=0 or not early_press() or not clutch_available(index) or not levels[2] or complete(2) or (not jobs.has(5) and order!=2)): bridge_gears[index] = 0
+		if bridge_gears[index]==STAR_INDEX and (index!=0 or not early_press() or not clutch_available(index) or not levels[2] or complete(2)): bridge_gears[index] = 0
 		if bridge_gears[index]==WINDMILL_CLUTCH and not clutch_available(index): bridge_gears[index] = 0
 	if bridge_gears.size()>limit or not bridge_gears.all(func(site): return site in [0,3,4,WINDMILL_CLUTCH,STAR_INDEX]):
 		bridge_gears = []
@@ -3915,6 +3952,8 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		pair_mode = -1
 	if workshop_order>=0 and (order or workshop_order>=4 or starting() or not available(workshop_order)):
 		workshop_order = -1
+	if star_resume not in [1,2] or not indexing_star() or workshop_order not in [1,2]: star_resume = 0
+	if indexing_star() and not star_resume and not jobs.has(5) and order!=2: bridge_gears[0] = WINDMILL_CLUTCH
 	if opening_next not in [0,1] or levels[0]!=1 or levels[1] or not available(opening_next) or not (workshop_order==1-opening_next or (workshop_order<0 and jobs.has(1-opening_next))):
 		opening_next = -1
 	if workshop_order!=1 or levels[1]: spare_reserved = false
