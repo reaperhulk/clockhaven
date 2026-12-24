@@ -60,6 +60,7 @@ var quote_age := INF
 var quote_key := []
 var quote := Vector2.ZERO
 var minted := Vector2.ZERO
+var sun_stock := 0.
 var common := Vector2.ZERO
 var next_stall := [false,false]
 var lift_paths := [[],[]]
@@ -2088,7 +2089,10 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		if s.overloaded() and engaged:
 			label(x,y+60,"%.1f N·m available" % s.drum_capacity(region,i+1),13,MINT,false,142)
 			continue
-		label(x,y+60,pair_reward(i,minted[i],times[i]) if not engaged else lift_income(minted[i],times[i]),14,GOLD,false,142)
+		if i==1 and region==1 and s.jobs.has(4) and s.can_stamp() and not game.connected_drag:
+			label(x,y+60,"Drag wheel to wheel",13,GOLD,false,142)
+		else:
+			label(x,y+60,pair_reward(i,minted[i],times[i]) if not engaged else lift_income(minted[i],times[i]),14,GOLD,false,142)
 
 	if s.overloaded() and not game.connected_drag and not game.turning_rim and not game.winding_hub:
 		var plan = s.recovery(region)
@@ -2657,6 +2661,15 @@ func stages(s, region: int):
 	else:
 		var outcome := key_result(s,region) if not game.winding_hub else ""
 		if outcome: label(23,bottom,outcome,15,MINT if is_finite(key_finish) else GOLD,false,301)
+		elif region==1 and s.jobs.has(4) and s.can_stamp() and not game.connected_drag:
+			var step: int = s.projects[0]+1
+			var price: int = s.PROJECT_COSTS[0][step]
+			var stock := balance(s.brass)
+			if sun_stock>=s.brass+1.: stock += " → "+balance(sun_stock)
+			var line: String = s.PROJECTS[0][step]+"   •   "+stock+" / %d brass"%price
+			if s.brass>=price: line = s.PROJECTS[0][step]+" funded"
+			label(23,bottom-3,line,14,GOLD,false,301)
+			production.rollers.stock_bar(self,Rect2(42,bottom+3,263,6),s.brass,sun_stock,price)
 		elif next:
 			var price: int = s.PROJECT_COSTS[region-1][s.projects[region-1]+1]
 			label(23,bottom,"Next   ·   %s   ·   %d brass"%[next,price],14,GOLD,false,301)
@@ -2682,6 +2695,11 @@ func lift_times(s, region: int) -> Vector2:
 			for upgrade in [false,true]: mill_routes.append(s.windmill_route(upgrade))
 		quote = comparison.times
 		minted = comparison.totals
+		if region==1 and s.jobs.has(4) and s.can_stamp():
+			var pair: int = s.couplings[0]
+			sun_stock = s.brass
+			if pair and is_finite(quote[pair-1]) and s.jobs.size()==1 and s.planned_job()<0:
+				sun_stock += minted[pair-1]
 		common = comparison.common
 		next_stall = comparison.next_stall
 		lift_paths = comparison.paths
@@ -4890,6 +4908,13 @@ func world():
 			outline.append(center+Vector2.from_angle(i*TAU/48.)*Vector2(1,game.view_sine)*radius)
 		draw_polyline(outline,INK,4.,true)
 		draw_polyline(outline,MINT,2.,true)
+	if game.region==1 and s.jobs.has(4) and s.can_stamp() and not (game.dragging or game.connected_drag or game.turning_rim or game.winding_hub or game.panning or production.opened):
+		var grip: int = production.rollers.wheel_at(game,mouse)
+		if grip>=0:
+			goal = "Overdrive   •   Drag across the two wheels"
+			help = "Drop on the small wheel to stamp brass" if grip==0 else "Drop on the large wheel to lift faster"
+			help_tint = MINT
+			production.rollers.guide_cross(self,grip)
 	label(393,740,goal,16 if planning else 17,GOLD,false,475)
 	label(391,762,help,14,help_tint,false,480)
 
@@ -6459,7 +6484,7 @@ func controls_menu():
 	elif game.first_roof_fit():
 		tip = "Pass through the teal hub or press X to plan a shift. Drop on the marked socket to fit, elsewhere to cancel."
 	elif game.region==1 and game.state.can_stamp():
-		tip = "Drag rollers to Stamp for brass or Lift for speed. While dragging, X shifts now and C can shift at payment."
+		tip = "Drag across the Overdrive pair. Drop on the small wheel for brass or the large wheel to lift faster."
 	elif first_pair(game.state):
 		tip = "Hover over a pair to compare times. Hold it at the hub to test the gears. Release there to fit or pull away to cancel."
 	elif game.region==3:
@@ -6710,6 +6735,9 @@ func _draw():
 		return
 	if production.pressed==production.FEED and production.available(game):
 		production.gears.feed_preview(self,production.pick)
+		return
+	if production.rollers.cross_from>=0 and production.rollers.cross_ready(game):
+		production.rollers.draw_cross(self)
 		return
 	if production.pressed==production.JACK and production.available(game):
 		production.rollers.draw_jack(self)

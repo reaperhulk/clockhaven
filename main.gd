@@ -2054,6 +2054,7 @@ func dawn_drop(p: Vector2) -> bool:
 	return dawn_visible() and p.distance_to(dawn_target())<=dawn_radius()
 
 func abort_drag():
+	hud.production.rollers.cross_from = -1
 	hud.production.pressed = -1
 	hud.production.spring_fork.held = false
 	hud.production.rollers.held = false
@@ -4077,6 +4078,10 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
+		if event.keycode==KEY_ESCAPE and hud.production.rollers.cross_from>=0:
+			abort_drag()
+			moved = true
+			return
 		if event.keycode in [KEY_QUESTION,KEY_SLASH,KEY_F1]:
 			act("controls")
 			return
@@ -4322,6 +4327,7 @@ func _input(event):
 						restart_pick = region if spare_pair==1 and state.can_tap_reduction(region) else 0
 						if slot or at_hub:
 							connected_drag = region
+							if slot==2 and region==1: hud.production.rollers.grip_pair(self,start)
 							update_drag(start)
 							return
 					if not region and not (state.starting() and state.brass<state.cost(0)) and start.distance_to(screen_point(bench_source()))<=pickup_radius():
@@ -4377,12 +4383,14 @@ func _input(event):
 					var docked := hub_drop(event.position)
 					var timed := cam_drop(event.position)
 					var detach: bool = releasing and docked
+					var cross: int = hud.production.rollers.cross_drop(self,event.position)
 					var payment := payment_pick
 					var spare := spare_pair
 					var restart := restart_pick
 					var tap: bool = not moved and event.position.distance_to(start) < 8
 					abort_drag()
 					if timed: fit_project(region,state.projects[region-1],spare,true)
+					elif cross>=0: hud.production.rollers.transfer(self,cross+2)
 					elif detach and not tap: uncouple()
 					elif tap and payment.x:
 						if port_at(event.position)==payment.y and payment==payment_target(): set_cam()

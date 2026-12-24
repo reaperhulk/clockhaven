@@ -327,6 +327,20 @@ func sun_replay():
 	assert(s.roller_engaged(1) and line.punch.is_visible_in_tree())
 	assert(is_equal_approx(s.yield_per_turn(),5.*s.main_batch()))
 	await capture("die-run")
+	assert(line.punch.mesh==line.feed_castings[1])
+	var camera: Dictionary = game.current_view()
+	game.focus = line.punch.global_position
+	game.zoom = 1.8
+	game.pitch = 1.08
+	game.automatic = false
+	game.update_camera()
+	await capture("four-dies")
+	game.focus = camera.focus
+	game.zoom = camera.zoom
+	game.pitch = camera.pitch
+	game.automatic = camera.auto
+	game.update_camera()
+	await cross_wheels(s,r)
 	click(start,true,false)
 	roll_to(r.jack_card(3).get_center())
 	r.compare_jack(s)
@@ -360,6 +374,7 @@ func sun_replay():
 	await capture("sun-paid")
 	key(KEY_ESCAPE)
 	click(r.jack_card(2).get_center(),false)
+	await check_stock(s,r)
 	s = resting
 	game.state = s
 	var count := 0
@@ -468,3 +483,65 @@ func stamp_routes(start):
 				# Twin already fills most of the next order during each lift.
 				assert(paths[2][5]-paths[3][5]>(4. if twin else 25.))
 			else: assert(paths[2][5]>paths[0][5]+3.)
+
+func cross_wheels(s,r):
+	var focus: Vector3 = game.focus
+	var before := [s.brass,s.speed,s.output_angle,s.jobs[4].left,s.jobs[4].stamped]
+	var a: Vector2 = r.wheel_center(game,0)
+	var b: Vector2 = r.wheel_center(game,1)
+	assert(r.wheel_at(game,a)==0 and r.wheel_at(game,b)==1)
+	game.hud.mouse = b
+	await capture("cross-hover")
+	click(b,true,false)
+	assert(r.cross_from==1 and game.connected_drag==1)
+	roll_to(a)
+	assert(r.cross_drop(game,a)==0 and s.sun_die)
+	await capture("cross-lift")
+	key(KEY_ESCAPE)
+	click(a,false)
+	assert(game.region==1 and s.sun_die and not s.sun_rollers)
+	pull(b,a)
+	assert(s.sun_rollers and not s.sun_die and s.couplings[0]==2)
+	await capture("cross-fitted")
+	click(a,true,false)
+	roll_to(b)
+	assert(r.cross_from==0 and r.cross_drop(game,b)==1)
+	await capture("cross-stamp")
+	click(b,false)
+	assert(s.sun_die and not s.sun_rollers and s.couplings[0]==2)
+	assert(game.focus==focus and before==[s.brass,s.speed,s.output_angle,s.jobs[4].left,s.jobs[4].stamped])
+	var hub: Vector2 = r.jack_hub(game)
+	pull(b,hub)
+	assert(s.sun_die and not s.couplings[0])
+	pull(b,hub)
+	assert(s.sun_die and s.couplings[0]==2)
+	print("PASS: direct Sunwheel transfer, escape and both clutch strokes")
+
+func check_stock(s,r):
+	for step in 2:
+		assert(s.projects[0]==step and s.jobs.has(4))
+		var trial = s.simulation_copy()
+		var finish: float = trial.lift_path(trial,4).finish
+		game._process(finish*.62)
+		game.hud.mouse = Vector2.ZERO
+		game.hud.lift_times(s,1)
+		assert(absf(game.hud.sun_stock-trial.brass)<.001)
+		assert(s.brass<game.hud.sun_stock and s.brass>0.)
+		await capture("fund-"+str(step))
+		var a: Vector2 = r.wheel_center(game,0)
+		var b: Vector2 = r.wheel_center(game,1)
+		click(b,true,false)
+		roll_to(a)
+		assert(r.cross_drop(game,a)==0)
+		assert(r.cross_drop(game,r.die_tag(game,0).get_center())==0)
+		await capture("change-"+str(step))
+		# Finishing under the pointer must retire the gesture, even if
+		# the same pair can immediately start the next project.
+		game._process(finish*.38+.02)
+		click(a,false)
+		assert(s.projects[0]==step+1 and not s.jobs and not s.order)
+		assert(r.cross_from==-1 and not s.sun_die and not s.sun_rollers)
+		if not step:
+			assert(s.stage(1,1) and s.place_rollers(3,1))
+			game._process(s.funding_seconds(s.drive)+.05)
+	print("PASS: two live funding gauges and stale wheel releases")

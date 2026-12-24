@@ -117,8 +117,10 @@ func check_outer(game):
 func check_punches(map):
 	var peak := 0.
 	var samples := 0
-	for site in [1,4,5]:
-		var line = map.lines[site]
+	for profile in [1,4,5,0]:
+		var four: bool = profile==0
+		var line = map.lines[1 if four else profile]
+		var heads: Array = line.feed_castings if four else line.stamp_castings
 		var punch: MeshInstance3D = line.punch
 		var pin: MeshInstance3D = line.positioners[1]
 		var low := INF
@@ -128,9 +130,9 @@ func check_punches(map):
 			var input := angle*16/24
 			var expected := .114+.024*(1.-cos(line.wheels[1][2]-angle))
 			for motor in [2,0]:
-				line.tick(0.,[0.,input],motor,2,angle,true,0.)
+				line.tick(0.,[0.,input],motor,2,angle,true,0.,false,four)
 				assert(punch.visible and pin.visible)
-				assert(punch.mesh==line.stamp_castings[int(motor==2)])
+				assert(punch.mesh==heads[int(motor==2)])
 				assert(punch.global_basis.is_equal_approx(line.wheels[1][1].global_basis))
 				peak = maxf(peak,absf(punch.position.y-expected))
 				low = minf(low,punch.position.y)
@@ -144,12 +146,18 @@ func check_punches(map):
 			if v.y>.113: bore = minf(bore,Vector2(v.x,v.z).length())
 		var shoulder := INF
 		for v in punch.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-			if Vector2(v.x,v.z).length()>.05: shoulder = minf(shoulder,v.y)
-			else: assert(Vector2(v.x,v.z).length()<bore*cos(PI/24))
+			var radius := Vector2(v.x,v.z).length()
+			if radius>.05: shoulder = minf(shoulder,v.y)
+			if v.y<line.STEM_LENGTH-.000001: assert(radius<bore*cos(PI/24))
+			if four: assert(radius<.182)
 		assert(low>.112 and high<line.GUIDE_TOP and low+shoulder>pin.get_aabb().end.y)
-		line.tick(1.,[0.,0.],1,1,0.,true,0.)
+		if four:
+			var gap: float = low+shoulder-pin.get_aabb().end.y
+			assert(gap>.00399)
+			print("Four-blank punch | minimum guide clearance ",gap)
+		line.tick(1.,[0.,0.],1,1,0.,true,0.,false,four)
 		assert(not punch.visible)
-		line.tick(2.,[0.,0.],2,2,0.,false,0.)
+		line.tick(2.,[0.,0.],2,2,0.,false,0.,false,four)
 		assert(not punch.visible)
 	assert(peak<.000001)
-	print("Three punches | ",samples," poses | peak travel error ",peak)
+	print("Four punch profiles | ",samples," poses | peak travel error ",peak)

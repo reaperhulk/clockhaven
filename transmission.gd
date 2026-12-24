@@ -40,6 +40,7 @@ var positioners: Array[MeshInstance3D] = []
 var selector_castings: Array
 var punch: MeshInstance3D
 var stamp_castings: Array
+var feed_castings: Array
 const PUNCH_TRAVEL := .048
 const PUNCH_SEAT := .114
 const GUIDE_TOP := .170
@@ -197,6 +198,10 @@ func build(c, ends: PackedVector3Array, pin_top: float, region: int):
 				c.wheel_meshes["punch"] = [stamp(c,Color("ffab29")),stamp(c,Color("54ebed"))]
 			punch = MeshInstance3D.new()
 			stamp_castings = c.wheel_meshes["punch"]
+			if region==1:
+				if not c.wheel_meshes.has("four_die"):
+					c.wheel_meshes["four_die"] = [feed_head(c,Color("ffab29")),feed_head(c,Color("54ebed"))]
+				feed_castings = c.wheel_meshes["four_die"]
 			punch.mesh = stamp_castings[0]
 			punch.material_override = c.metal
 			punch.visible = false
@@ -259,6 +264,28 @@ func payment_cap(c) -> ArrayMesh:
 
 # The punch's shoulder clears the index marks even at bottom dead
 # centre. At full lift the shank still overlaps the guide by 8 mm.
+func feed_head(c, enamel: Color) -> ArrayMesh:
+	var die := Metal.new()
+	die.ring(0,STEM,STEM_LENGTH/2,STEM_LENGTH,c.INK,16)
+	# The lowest shoulder is at .180 above the spindle, clearing the
+	# .176 graduation tips. Keep the rim inside the output wheel root.
+	var y := STEM_LENGTH
+	die.ring(0,.171,y+.009,.018,c.BRONZE,32)
+	die.ring(0,.181,y+.022,.008,c.GOLD,32,Metal.SEATED)
+	die.ring(0,.171,y+.031,.010,c.INK,32,Metal.SEATED)
+	die.ring(.157,.165,y+.038,.004,enamel,32,Metal.SEATED)
+	die.ring(0,.038,y+.044,.016,c.BRASS,8,Metal.SEATED)
+	die.ring(0,.024,y+.055,.006,enamel,8,Metal.SEATED)
+	for i in State.DIE_FEEDS:
+		var offset := die.radial(i*TAU/State.DIE_FEEDS,.1)
+		var first := die.vertices.size()
+		die.ring(0,.049,y+.042,.012,c.GOLD,16,Metal.SEATED)
+		die.ring(0,.039,y+.050,.004,c.BRONZE,16,Metal.SEATED)
+		die.ring(0,.032,y+.054,.004,enamel,12,Metal.SEATED)
+		die.bar(0,-.019,.019,.014,y+.058,.004,c.INK,0,false,false,true)
+		for j in range(first,die.vertices.size()): die.vertices[j] += offset
+	return die.bake()
+
 func stamp(c, enamel: Color) -> ArrayMesh:
 	var die := Metal.new(true)
 	die.ring(0,STEM,STEM_LENGTH/2,STEM_LENGTH,c.INK,16)
@@ -419,7 +446,7 @@ func approach(slot: int, fraction: float):
 	hand_on_fork = true
 	if slot: preview[slot-1] = clampf(fraction,0,1)
 
-func tick(angle: float, turns: Array, input: int, output: int, drum: float, rolling: bool, now: float, payment := false):
+func tick(angle: float, turns: Array, input: int, output: int, drum: float, rolling: bool, now: float, payment := false, four_die := false):
 	# The hand owns the slide during a drag. Afterwards the spring
 	# returns only the open faces. A coupled face always seats immediately.
 	if hand_on_fork:
@@ -449,7 +476,9 @@ func tick(angle: float, turns: Array, input: int, output: int, drum: float, roll
 			pin.rotation.y = wheels[j][1].rotation.y
 			var index := int(input==output)
 			if rolling and j==1:
-				if punch and punch.mesh!=stamp_castings[index]: punch.mesh = stamp_castings[index]
+				if punch:
+					var heads := feed_castings if four_die else stamp_castings
+					if punch.mesh!=heads[index]: punch.mesh = heads[index]
 				index = 3-index
 			elif payment: index = PAYMENT_CAP
 			var casting: ArrayMesh = selector_castings[index]

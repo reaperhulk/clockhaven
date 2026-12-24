@@ -893,3 +893,7 @@ Open Sunwheel with Gearmill 3 and a single press. Start Terraces and compare the
 ### Lift or stamp
 
 Plan Terraces with Gearmill 3 and one Brassworks. Drag the rollers to the two ends of the Overdrive pair. Which end would you use to finish Terraces first? Which gets you to the roof spires sooner? While hovering over Stamp, try X. Does your answer change? After dropping, watch for the punch and try driving the rim by hand. Can you tell when it stops paying?
+
+### Change jobs mid-lift
+
+Start Terraces with Gearmill 3 and one Brassworks. After paying, try to change jobs without leaving the lift or using the roller tray. What led you to the control? How much brass will you have when the lift finishes? Change your mind halfway through and compare the updated prediction with your final balance. Did the next roof give you a reason to slow this one down?

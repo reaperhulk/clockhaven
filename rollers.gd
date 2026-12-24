@@ -531,15 +531,53 @@ func jack_input(panel,g,event):
 					g.act(1)
 					g.hud.notify("Brassworks 2   •   Keep rollers on Starwatch")
 				else: g.hud.notify("Recut unavailable   •   No brass spent")
-			elif slot>=0 and g.state.place_rollers(slot,jack_region):
-				g.hud.quote_age = INF
-				panel.stamp.clear()
-				g.island.sample_builds(g.state)
-				var source := "Brassworks" if jack_region==1 else "Skyport"
-				if slot==3: g.hud.notify("Overdrive punch   •   Four extra batches per shaft turn")
-				else: g.hud.notify(g.state.REGIONS[jack_region]+" rollers   •   "+g.hud.PAIRS[slot-1] if slot else source+" rollers   •   Faster saving")
-				g.play_sound(g.SEAT)
-				g.save()
+			elif slot>=0: transfer(g,slot)
+
+func transfer(g,slot: int):
+	if not g.state.place_rollers(slot,jack_region): return
+	g.hud.quote_age = INF
+	g.hud.production.stamp.clear()
+	g.island.sample_builds(g.state)
+	var source := "Brassworks" if jack_region==1 else "Skyport"
+	if slot==3: g.hud.notify("Overdrive punch   •   Four extra batches per shaft turn")
+	else: g.hud.notify(g.state.REGIONS[jack_region]+" rollers   •   "+g.hud.PAIRS[slot-1] if slot else source+" rollers   •   Faster saving")
+	g.play_sound(g.SEAT)
+	g.save()
+
+# Only a deliberate crossing from one physical wheel to the other
+# moves the feed. A stroke to the hub still belongs to the clutch.
+var cross_from := -1
+
+func wheel_center(g,index: int) -> Vector2:
+	var wheel = g.island.districts.lines[1].wheels[1][index]
+	return g.screen_point(wheel.global_position)
+
+func wheel_at(g,p: Vector2) -> int:
+	if not Rect2(0,105,1280,598).has_point(p) or g.port_at(p)!=2 or g.hub_hit(p,2,true): return -1
+	var a := wheel_center(g,0)
+	var b := wheel_center(g,1)
+	var span := a.distance_to(b)
+	if span<24.: return -1
+	var j := int(p.distance_squared_to(b)<p.distance_squared_to(a))
+	var radius := maxf(13.,minf(span*.46,(374. if j==0 else 264.)/g.zoom))
+	return j if p.distance_to(b if j else a)<=radius else -1
+
+func grip_pair(g,p: Vector2):
+	if not g.state.jobs.has(4) or not g.state.can_stamp() or not jack_ready(g): return
+	cross_from = wheel_at(g,p)
+	if cross_from<0: return
+	jack_region = 1
+	jack_step = g.state.projects[0]
+	jack_until = 0
+
+func cross_ready(g) -> bool:
+	return g.region==1 and g.connected_drag==1 and g.state.jobs.has(4) and g.state.can_stamp() and jack_step==g.state.projects[0] and jack_ready(g)
+
+func cross_drop(g,p: Vector2) -> int:
+	if cross_from<0 or not cross_ready(g) or p.distance_to(g.start)<12. or g.hub_drop(p): return -1
+	var target := wheel_at(g,p)
+	if target<0 and die_tag(g,1-cross_from).has_point(p): return 1-cross_from
+	return target if target!=cross_from else -1
 
 func compare_jack(s):
 	var region := jack_region
@@ -578,18 +616,7 @@ func draw_jack(h):
 	for i in 2:
 		if i==1 and die_offer():
 			for j in 2:
-				var center: Vector2 = g.screen_point(line.wheels[i][j].global_position)
-				var color: Color = h.GOLD if hover==j+2 else h.MINT
-				var radius := maxf(16,(355 if j==0 else 235)/g.zoom)
-				h.ring(center,radius,color)
-				var tag := die_tag(g,j)
-				if not tag.has_area(): continue
-				var edge := center.clamp(tag.position,tag.end)
-				var start := center.move_toward(edge,radius)
-				h.draw_line(start,edge,h.INK,6,true)
-				h.draw_line(start,edge,color,2,true)
-				h.panel(tag.position.x,tag.position.y,88,34,h.INK,color,12)
-				h.label(tag.position.x,tag.position.y+23,"Stamp" if j else "Lift",17,color,true,88)
+				draw_feed(h,j,h.GOLD if hover==j+2 else h.MINT)
 		else: h.draw_polyline(h.pair_outline(line,i),h.GOLD if hover==i+1 else h.MINT,3,true)
 	var title := "Hub for Skyport   •   Either pair for Starwatch"
 	if hover==0: title = "Return rollers to Skyport   •   Keep the current gears"
@@ -664,3 +691,93 @@ func draw_jack(h):
 		bearing(h,jack_card(hover).position+Vector2(2,2),0.)
 	else:
 		bearing(h,Vector2(854,158) if hover==3 and region==2 else pointer,0.)
+
+func draw_feed(h,j: int,color: Color):
+	var g = h.game
+	var center := wheel_center(g,j)
+	var radius := maxf(13.,(355 if j==0 else 235)/g.zoom)
+	h.ring(center,radius,color)
+	var tag := die_tag(g,j)
+	if not tag.has_area(): return
+	var edge := center.clamp(tag.position,tag.end)
+	var start := center.move_toward(edge,radius)
+	h.draw_line(start,edge,h.INK,6,true)
+	h.draw_line(start,edge,color,2,true)
+	h.panel(tag.position.x,tag.position.y,88,34,h.INK,color,12)
+	h.label(tag.position.x,tag.position.y+23,"Stamp" if j else "Lift",17,color,true,88)
+
+func guide_cross(h,from: int):
+	var g = h.game
+	var a := wheel_center(g,from)
+	var b := wheel_center(g,1-from)
+	var axis := a.direction_to(b)
+	var length := minf(30.,a.distance_to(b)*.65)
+	var middle := a.lerp(b,.5)
+	var tip := middle+axis*length*.5
+	var tail := middle-axis*length*.5
+	var arrow := PackedVector2Array([tail,tip,tip-axis*8.+axis.orthogonal()*6.,tip,tip-axis*8.-axis.orthogonal()*6.])
+	h.draw_polyline(arrow,h.INK,7,true)
+	h.draw_polyline(arrow,h.MINT,3,true)
+	h.ring(b,maxf(13.,(235 if from==0 else 355)/g.zoom),h.MINT)
+
+# Bars share the next order's actual brass price. The bright part is
+# already in the bank and the muted part still requires shaft travel.
+func stock_bar(h,box: Rect2,bank: float,expected: float,price: float):
+	var have := clampf(bank/price,0.,1.)
+	var future := clampf(expected/price,have,1.)
+	h.draw_rect(box,h.EDGE)
+	h.draw_rect(Rect2(box.position,box.size*Vector2(future,1)),Color("a6783e"))
+	h.draw_rect(Rect2(box.position,box.size*Vector2(have,1)),h.GOLD)
+	# Match the eight steeples and six sails on the two finished roofs.
+	var count := 8 if h.game.state.projects[0]==0 else 6
+	for j in range(1,count):
+		var x := box.position.x+box.size.x*j/count
+		h.draw_rect(Rect2(x-1,box.position.y,2,box.size.y),h.INK)
+
+func draw_cross(h):
+	var g = h.game
+	var s = g.state
+	compare_jack(s)
+	var drop := cross_drop(g,g.pointer)
+	var hub := jack_hub(g)
+	var docked: bool = g.hub_drop(g.pointer)
+	var current: String = s.PROJECTS[0][jack_step]
+	var upcoming: String = s.PROJECTS[0][jack_step+1]
+	var price: float = s.PROJECT_COSTS[0][jack_step+1]
+	for j in 2:
+		var color: Color = h.GOLD if j==drop else h.MINT
+		draw_feed(h,j,color)
+		var x := 197.+449.*j
+		var q: Vector2 = jack_quotes[j+2]
+		var cash: float = jack_stock[j+2]
+		var active: bool = s.couplings[0]==2 and (s.sun_die if j else s.sun_rollers)
+		var title := "Stamp brass" if j else "Lift faster"
+		if active: title += "   •   Fitted"
+		h.panel(x,24,437,148,h.INK,color,17)
+		h.label(x+20,54,title,21,color,true)
+		var eta: String = h.duration_text(q.y) if is_finite(q.y) else "Stalled"
+		h.label(x+238,54,"Finish in "+eta if is_finite(q.y) else eta,17,h.WHITE,true,182)
+		h.label(x+20,82,upcoming+" at finish",16,h.FAINT)
+		h.label(x+224,82,"%s / %d brass"%[h.balance(cash),price],16,h.GOLD,false,196)
+		stock_bar(h,Rect2(x+20,94,397,13),s.brass,cash,price)
+		var outcome := current+" complete in "+eta if is_finite(q.y) else "Check the drive"
+		var ready: float = next_funds[j+2]
+		if is_finite(ready):
+			outcome = upcoming+" funded in "+h.duration_text(ready)
+			if ready<=q.y+.01: outcome = upcoming+" ready at finish"
+		h.label(x+20,143,outcome,18,h.WHITE,true,397)
+	h.ring(hub,maxf(29,470/g.zoom),h.GOLD if docked else h.MINT)
+	var message := "Drag to the other wheel   •   Esc cancels"
+	if docked: message = "Release to open the clutch" if g.releasing else "Release to fit Overdrive"
+	elif drop>=0:
+		message = "Release to stamp brass" if drop else "Release to lift faster"
+		if s.couplings[0]==2 and (s.sun_die if drop else s.sun_rollers): message = "Already fitted   •   Release to keep"
+	else: guide_cross(h,cross_from)
+	var source := wheel_center(g,cross_from)
+	var p: Vector2 = g.pointer
+	if p.distance_to(source)>5:
+		h.draw_line(source,p,h.INK,5,true)
+		h.draw_dashed_line(source,p,h.MINT,2,7,true,true)
+	bearing(h,p,0.)
+	h.panel(330,709,620,65,h.INK,h.GOLD,15)
+	h.label(330,749,message,19,h.WHITE,true,620)
