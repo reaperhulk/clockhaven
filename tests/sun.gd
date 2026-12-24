@@ -389,6 +389,71 @@ func city_link():
 		map.before = -1
 		game.update_camera()
 		game._process(0)
+	await dawn_routes(source,gate)
+
+func dawn_routes(source: Vector2,gate: Vector2):
+	var original = game.state
+	var map = game.north
+	for choice in [1,2]:
+		var trial = original.simulation_copy()
+		game.state = trial
+		trial.shift(true)
+		trial.couplings[4] = 2
+		trial.brass = 52000
+		button(source,true)
+		move(game.dawn.center(choice))
+		assert(game.linking_dawn and game.dawn.slot==choice)
+		move(source)
+		assert(game.dawn.slot==0)
+		move(gate)
+		game.dawn.refresh(trial)
+		if choice==1: await cage_photo("stall")
+		move(game.dawn.center(choice))
+		move(game.dawn.center(3-choice))
+		assert(game.dawn.slot==choice)
+		move(gate)
+		await cage_photo("timed" if choice==2 else "reduction")
+		var quote = game.dawn.quotes[choice]
+		var eta: float = quote.dawn_link
+		assert(quote.dawn_capacity>quote.dawn_load and quote.dawn_load==15)
+		assert(trial.brass==52000 and trial.drive and trial.north_site<0)
+		button(gate,false)
+		assert(trial.north_site==0 and trial.brass==30000 and not trial.drive)
+		assert(trial.couplings[4]==choice and trial.dawn_return==(choice==2))
+		settle()
+		game.update_camera()
+		game._process(0.)
+		if choice==2: await cage_photo("timed-link")
+		var cfg := ConfigFile.new()
+		for key in trial.SAVE_KEYS: cfg.set_value("town",key,trial.get(key))
+		var disk := ConfigFile.new()
+		assert(disk.parse(cfg.encode_to_text())==OK)
+		var saved = trial.get_script().new()
+		saved.restore_config(disk,0.)
+		assert(saved.dawn_return==trial.dawn_return)
+		saved.advance_offline(eta-.001)
+		assert(saved.north[0]==0 and saved.couplings[4]==choice)
+		var angle: float = saved.shafts[4]
+		saved.advance(.002)
+		assert(saved.north[0]==1 and saved.north_site==-1 and saved.couplings[4]==1)
+		assert(not saved.dawn_return and absf(saved.shafts[4]-angle)<.02)
+		var replay = trial.simulation_copy()
+		var elapsed := 0.
+		while replay.north[0]<3 and elapsed<300:
+			if replay.north_site<0: assert(replay.North.start(replay,0))
+			replay.advance(.05)
+			elapsed += .05
+		print("Dawn ",choice," forecast ",quote.finish," replay ",elapsed," brass ",quote.balance," actual ",replay.brass)
+		assert(replay.north[0]==3 and absf(elapsed-quote.finish)<.3)
+		if choice==2:
+			map.action(game,"overdrive")
+			assert(not trial.dawn_return and trial.couplings[4]==2)
+		map.action(game,"city")
+		settle()
+		game.state = original
+		map.before = -1
+		game.update_camera()
+		game._process(0)
 
 func check_resume():
 	var s = game.state

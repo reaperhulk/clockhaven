@@ -544,7 +544,7 @@ static func station_gain(s, i: int) -> float:
 # Show what the beacon will change at the current ratio. Use brass per
 # turn because extra bearing drag can change the steady rotation rate.
 static func reward(s, i: int) -> String:
-	if i==0: return "Open both paths"
+	if i==0: return "Open Forge and Mint"
 	if i==9: return "Light the polar sky"
 	var unlock := " + Lens weights" if i==1 else (" + Tower weights" if i==2 else "")
 	if i==3: unlock = " + Auto Reduction"

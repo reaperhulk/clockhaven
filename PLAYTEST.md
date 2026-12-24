@@ -2,6 +2,12 @@
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
+## Take power beyond the Eternal Sun
+
+Once the Sun lights, try reaching Dawn Gate with Speed and Overdrive. Drag toward the marked gate and pause before releasing. Which stage would stall? How much torque is missing? Without leaving the city, find a route that can carry the tower. Would you pick the same gears if your priority were funding the next district?
+
+Try Timed shift. Watch the local gear as the link seats. Check that the tower still waits for your order. After the beacon lights, can you tell where the new power goes?
+
 ## Get the city moving again
 
 - Try the Windmill on Speed and Overdrive. When it slows or stops, where do you look first? Can you restart from this view and tell which gear changed?

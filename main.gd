@@ -31,6 +31,7 @@ var rewind_press = null
 var bezel := ColorRect.new()
 var dragging := false
 var linking_dawn := false
+var dawn = preload("res://dawn_cam.gd").new()
 var panning := false
 var controls_open := false
 var pivot_time := 0.0
@@ -4151,11 +4152,12 @@ func _input(event):
 		if event is InputEventMouseMotion:
 			pointer = event.position
 			if pointer.distance_to(start)>=9: moved = true
+			if moved: dawn.trace(self,pointer)
 		elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 			var tap := not moved and start.distance_to(event.position)<9
 			abort_drag()
 			if tap: act("sun")
-			elif dawn_drop(event.position): north.begin(self,0)
+			elif dawn_drop(event.position): dawn.connect_gate(self)
 		elif event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
 			abort_drag()
 			moved = true
@@ -4342,6 +4344,7 @@ func _input(event):
 					return
 				if not blocked and not ledger and not inspecting and start.y>105 and start.y<705 and not (flight and flight.is_running()):
 					if is_same(hit,"sun") and dawn_visible():
+						dawn.pickup(self)
 						linking_dawn = true
 						return
 					if map_pickup(hit,start): return

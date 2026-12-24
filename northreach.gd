@@ -2377,7 +2377,8 @@ func action(game, id):
 		"wide": frame(game,not detail)
 		"reduction","overdrive":
 			var slot := 1 if id=="reduction" else 2
-			if s.complete(5) and s.couplings[4]!=slot:
+			if s.complete(5) and (s.couplings[4]!=slot or s.dawn_return):
+				s.dawn_return = false
 				s.couplings[4] = slot
 				game.play_sound(game.SHIFT)
 				game.save()
@@ -2399,6 +2400,7 @@ func action(game, id):
 				game.save()
 			elif s.north_site>=0 and s.north_left==0:
 				var restore: bool = detail and selected==s.north_site and not following
+				s.dawn_return = false
 				s.north_site = -1
 				s.north_delivery = -1
 				before = -1
@@ -3664,6 +3666,8 @@ func overlay(h):
 					help = "Aligning gear teeth   •   %.1f° to engagement"%rad_to_deg(s.north_left-N.work(s,i))
 					if N.balanced(s,i) and level==(1 if i%2 else 2):
 						help = "Counterweight fitted   •   "+help
+				if s.dawn_return and not s.latched_slot:
+					goal = "Dawn Gate   •   Link %d%%   •   Reduction at completion"%int(fraction*100)
 			elif tower_pin(game,i) and not N.can_balance(s,i):
 				preview_tower(s,i)
 				var eta: float = tower_times[slot-1]

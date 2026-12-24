@@ -37,6 +37,7 @@ var suns := 0
 const North = preload("res://north.gd")
 var north := [0,0,0,0,0,0,0,0,0,0]
 var governor := false
+var dawn_return := false
 var north_site := -1
 var north_delivery := -1
 var north_left := 0.0
@@ -2824,6 +2825,9 @@ class DistrictQuote:
 	var total := 0
 	var finish := INF
 	var balance := 0.0
+	var dawn_link := INF
+	var dawn_capacity := 0.0
+	var dawn_load := 0.0
 	var stalled_site := -1
 	var stalled_stage := -1
 	var stall_load := 0.0
@@ -2859,6 +2863,9 @@ func northern_route(sites: Array, fast: bool = drive, slot: int = couplings[4]) 
 				quote.weighted_finish = duration+weighted.finish
 				quote.weighted_balance = weighted.balance
 			if not North.start(trial,site): return quote
+			if site==0 and stage==1:
+				quote.dawn_load = North.force(trial,site)
+				quote.dawn_capacity = North.forecast(trial,trial.couplings[4]).x
 			var step := StageQuote.new()
 			trial._integrate(28800.0,WATCH_NORTH,step)
 			if not is_finite(step.seconds):
@@ -2874,6 +2881,7 @@ func northern_route(sites: Array, fast: bool = drive, slot: int = couplings[4]) 
 					quote.reduced_capacity = North.forecast(trial,1).x
 				return quote
 			duration += step.seconds
+			if site==0 and stage==0: quote.dawn_link = duration
 		if is_inf(quote.first_light): quote.first_light = duration
 	quote.finish = duration
 	quote.balance = trial.brass
@@ -3792,6 +3800,11 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			north_left -= angle*gearing(couplings[4])
 			if north_left<=1e-8:
 				var completed := north_site
+				# The cam closes after the last link tooth, before the
+				# next stroke. A hand-latched tower still owns its fork.
+				if dawn_return and completed==0:
+					couplings[4] = 1
+					dawn_return = false
 				north[completed] += 1
 				north_site = -1
 				north_left = 0
@@ -3983,6 +3996,7 @@ func rewind(choice := -1) -> void:
 		latch_work = 0.
 		latched_slot = 0
 		governor = false
+		dawn_return = false
 		north_site = -1
 		north_delivery = -1
 		north_left = 0
@@ -4012,7 +4026,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["district_run","district_limit","district_delivery","star_resume","forge_site","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","twin_until","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["district_run","district_limit","district_delivery","star_resume","forge_site","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","twin_until","dawn_return","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -4047,6 +4061,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	return restore_config(cfg,now)
 
 func restore_config(cfg: ConfigFile,now: float) -> float:
+	dawn_return = false
 	stop_district()
 	district_limit = 0
 	star_resume = 0
@@ -4154,6 +4169,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		north_delivery = -1
 		if north_left==0: north_site = -1
 	if north_site<0 or north_left<=0 or north[north_site]>=2 or not is_finite(latch_work): latch_work = 0.
+	if north_site!=0 or north[0]!=0 or couplings[4]!=2: dawn_return = false
 	latch_work = clampf(latch_work,0,LATCH_WORK)
 	if latch_work<LATCH_WORK or latched_slot not in [1,2,3,4]: latched_slot = 0
 	if not cfg.has_section_key("town","couplings"):

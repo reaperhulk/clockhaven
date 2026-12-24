@@ -4930,12 +4930,9 @@ func world():
 			dawn_guide()
 			var price: int = s.North.price(s,0)
 			var cost := "%s brass"%balance(price)
-			goal = "Dawn Gate   •   "+cost
-			help = "Drag the Sun to the marked gate   •   Click to inspect"
-			if game.linking_dawn:
-				help = "Drag to the gate   •   Release elsewhere to cancel"
-				if game.dawn_drop(game.pointer):
-					help = "Release to pay "+cost if s.brass>=price else "Release to queue   •   Need %s more brass"%amount(ceili(price-s.brass))
+			goal = "Dawn Gate   •   "+cost+" to link"
+			help = "Drag the Sun to the gate   •   Light it to open Forge and Mint"
+			if game.linking_dawn: help = "Drag to compare gears   •   Release here to inspect"
 	if s.north_site>=0:
 		var site: int = s.north_site
 		goal = "%s   •   %s"%[s.North.NAMES[site],s.North.STAGES[s.north[site]]]
@@ -6943,6 +6940,9 @@ func _draw():
 	pins = {}
 	var s = game.state
 	hits.clear()
+	if game.linking_dawn and game.moved and game.dawn_visible():
+		game.dawn.draw(self)
+		return
 	if game.priority_drag and game.moved and s.shared_drive() and not game.map_drop(game.pointer):
 		production.torque.priority.draw(self)
 		return
