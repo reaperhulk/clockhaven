@@ -268,7 +268,8 @@ func input(g,event) -> bool:
 			return true
 		if id==22:
 			pressed = JACK
-			rollers.jack_step = g.state.projects[1]
+			rollers.jack_region = g.region
+			rollers.jack_step = g.state.projects[g.region-1]
 			rollers.jack_until = 0
 			rollers.pointer = event.position
 			return true

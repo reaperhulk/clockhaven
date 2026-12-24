@@ -410,6 +410,9 @@ func draw_north(h,hover: int,refresh: bool):
 # Follow its physical shaft, independently of the later hoist kit.
 const RECUT := Rect2(885,109,363,101)
 const JACK_TRAY := Rect2(23,24,301,73)
+var jack_region := 2
+var jack_stock := []
+var next_funds := []
 var jack_step := -1
 var jack_quotes := []
 var jack_until := 0
@@ -417,21 +420,30 @@ var jack_key := []
 var recut_span := Vector2.INF
 
 func jack_ready(g) -> bool:
-	return g.region==2 and not (g.north.browsing or g.inspecting or g.bridge_connecting() or g.hud.production.opened) and g.state.roller_transfer()
+	if g.region not in [1,2] or g.north.browsing or g.inspecting or g.hud.production.opened: return false
+	var available: bool = g.state.sun_transfer() if g.region==1 else g.state.roller_transfer()
+	return available and not g.bridge_connecting()
 
 func jack_tray(h):
 	var s = h.game.state
+	var sun: bool = h.game.region==1
 	var name := "Starwatch rollers" if s.star_rollers else "Skyport rollers"
+	if sun: name = "Sunwheel rollers" if s.sun_rollers else "Brassworks rollers"
 	h.panel(23,24,301,73,h.INK,h.GOLD if JACK_TRAY.has_point(h.mouse) else h.MINT,16)
-	bearing(h,Vector2(59,60),s.shafts[1] if s.star_rollers else h.game.island.jack_driver.rotation.y)
+	var angle: float
+	if sun: angle = s.shafts[0] if s.sun_rollers else -s.output_angle*s.local_ratio(1)
+	else: angle = s.shafts[1] if s.star_rollers else h.game.island.jack_driver.rotation.y
+	bearing(h,Vector2(59,60),angle)
 	h.label(95,54,name,20,h.WHITE,true)
-	h.label(95,79,"Drag to move or recut" if recut_offer(s) else "Drag to a pair or hub",16,h.MINT)
+	var hint := "Drag to move or recut" if recut_offer(s) else "Drag to a pair or hub"
+	if sun: hint = "¾ brass   •   Drag to return" if s.sun_rollers else "Drag to halve lift friction"
+	h.label(95,79,hint,16,h.MINT)
 
 func jack_card(i: int) -> Rect2:
-	return Rect2(132+342*i,655,332,108)
+	return Rect2(132+342*i,676 if jack_region==1 else 655,332,108)
 
 func jack_hub(g) -> Vector2:
-	var line = g.island.districts.lines[2]
+	var line = g.island.districts.lines[g.region]
 	return g.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
 
 func recut_offer(s) -> bool:
@@ -447,11 +459,11 @@ func recut_times(s) -> Vector2:
 	return Vector2(press,trial.lift_path(trial,5).finish)
 
 func jack_target(g,p: Vector2) -> int:
-	if not jack_ready(g) or jack_step!=g.state.projects[1]: return -1
+	if not jack_ready(g) or g.region!=jack_region or jack_step!=g.state.projects[jack_region-1]: return -1
 	for i in 3:
 		if jack_card(i).has_point(p): return i
 	if recut_offer(g.state) and RECUT.has_point(p): return 3
-	if not Rect2(0,105,1280,550).has_point(p): return -1
+	if not Rect2(0,105,1280,jack_card(0).position.y-105).has_point(p): return -1
 	if g.hub_hit(p,g.port_at(p),true): return 0
 	var slot: int = g.port_at(p)
 	return slot if slot else -1
@@ -470,46 +482,63 @@ func jack_input(panel,g,event):
 					g.act(1)
 					g.hud.notify("Brassworks 2   •   Keep rollers on Starwatch")
 				else: g.hud.notify("Recut unavailable   •   No brass spent")
-			elif slot>=0 and g.state.place_rollers(slot):
+			elif slot>=0 and g.state.place_rollers(slot,jack_region):
 				g.hud.quote_age = INF
 				panel.stamp.clear()
 				g.island.sample_builds(g.state)
-				g.hud.notify("Starwatch rollers   •   "+g.hud.PAIRS[slot-1] if slot else "Skyport rollers   •   Faster saving")
+				var source := "Brassworks" if jack_region==1 else "Skyport"
+				g.hud.notify(g.state.REGIONS[jack_region]+" rollers   •   "+g.hud.PAIRS[slot-1] if slot else source+" rollers   •   Faster saving")
 				g.play_sound(g.SEAT)
 				g.save()
 
 func compare_jack(s):
-	var key := [s.brass>=s.cost(1),s.drive,s.order,s.payment_shift,s.spring_burst,s.queued_winds,s.projects[1],s.output_slot(2),s.cam_slot(2),s.bank_stop(),s.twin_press,s.star_rollers,s.phase_index(5),s.jobs.keys()]
+	var region := jack_region
+	var key := [region,s.brass>=s.cost(1),s.drive,s.order,s.payment_shift,s.spring_burst,s.queued_winds,s.projects[region-1],s.output_slot(region),s.cam_slot(region),s.bank_stop(),s.twin_press,s.borrowed(region),s.phase_index(region+3),s.jobs.keys()]
 	if key==jack_key and Time.get_ticks_msec()<jack_until: return
 	jack_until = Time.get_ticks_msec()+180
 	jack_key = key
 	jack_quotes.clear()
+	jack_stock.clear()
+	next_funds.clear()
 	recut_span = recut_times(s)
 	for slot in 3:
 		var trial = s.simulation_copy()
-		trial.place_rollers(slot)
-		var wait: float = trial.funding_seconds(trial.drive) if trial.order==2 else 0.
-		var finish: float = trial.lift_path(trial,5).finish
+		trial.place_rollers(slot,region)
+		var wait: float = trial.funding_seconds(trial.drive) if trial.order==region else 0.
+		var finish: float = trial.lift_path(trial,region+3).finish
+		jack_stock.append(trial.brass)
 		jack_quotes.append(Vector2(wait,finish))
+		var ready := INF
+		if region==1 and s.projects[0]<2 and is_finite(finish) and not trial.jobs and trial.planned_job()<0:
+			ready = finish+trial._wait_for_price(trial.lift_price(4))
+		next_funds.append(ready)
 
 func draw_jack(h):
+	var region := jack_region
 	var g = h.game
 	var s = g.state
-	if not jack_ready(g) or jack_step!=s.projects[1]:
+	if not jack_ready(g) or g.region!=jack_region or jack_step!=s.projects[jack_region-1]:
 		h.panel(350,28,580,62,h.INK,h.GOLD,14)
 		h.label(350,67,"Lift changed   •   Release to cancel",19,h.WHITE,true,580)
 		return
 	compare_jack(s)
 	var hover := jack_target(g,pointer)
-	var line = g.island.districts.lines[2]
+	var line = g.island.districts.lines[g.region]
 	h.ring(jack_hub(g),maxf(29,470/g.zoom),h.GOLD if hover==0 else h.MINT)
 	for i in 2:
 		h.draw_polyline(h.pair_outline(line,i),h.GOLD if hover==i+1 else h.MINT,3,true)
 	var title := "Hub for Skyport   •   Either pair for Starwatch"
 	if hover==0: title = "Return rollers to Skyport   •   Keep the current gears"
 	if hover in [1,2]: title = h.PAIRS[hover-1]+"   •   Rollers return after the lift"
-	if hover in [1,2] and (s.jobs.has(1) or s.workshop_order==1):
+	if region==2 and hover in [1,2] and (s.jobs.has(1) or s.workshop_order==1):
 		title = h.PAIRS[hover-1]+"   •   Finish Brassworks first to keep the rollers"
+	if region==1:
+		title = "Hub for Brassworks   •   Either pair for Sunwheel"
+		if hover==0: title = "Return rollers to Brassworks   •   Keep the current gears"
+		if hover in [1,2]:
+			title = h.PAIRS[hover-1]+"   •   Rollers return after lift or at Brassworks 2"
+			if s.order==1 and jack_quotes[hover].x>jack_quotes[0].x:
+				title = "Move after payment to keep full batches while saving"
 	if recut_offer(s):
 		var fee: int = s.cost(1)
 		var span := recut_span
@@ -524,19 +553,30 @@ func draw_jack(h):
 		if hover==3: title = "Release to buy Brassworks 2" if valid else "Recut unavailable   •   No brass spent"
 	h.panel(231,22,818,75,h.INK,h.GOLD,14)
 	h.label(231,53,title,21,h.WHITE,true,818)
-	h.label(231,81,"Skyport earns brass faster   •   Starwatch halves drum friction",17,h.MINT,false,818)
+	h.label(231,81,"Press for full batches   •   Lift for half friction and 25% less brass per turn" if region==1 else "Skyport earns brass faster   •   Starwatch halves drum friction",17,h.MINT,false,818)
 	for i in 3:
 		var b := jack_card(i)
-		var name: String = "Skyport" if not i else h.PAIRS[i-1]
-		if i==0 and s.output_slot(2): name += "   •   "+h.PAIRS[s.output_slot(2)-1]
-		elif i and s.order==2 and s.star_rollers and i==s.output_slot(2): name += "   •   Fitted"
+		var name: String = ("Brassworks" if region==1 else "Skyport") if not i else h.PAIRS[i-1]
+		if i==0 and s.output_slot(region): name += "   •   "+h.PAIRS[s.output_slot(region)-1]
+		elif i and (s.order==region or region==1) and s.borrowed(region) and i==s.output_slot(region): name += "   •   Fitted"
 		var color: Color = h.GOLD if hover==i else h.MINT
-		h.panel(b.position.x,655,332,108,h.PANEL if hover==i else h.INK,color,14)
-		h.label(b.position.x,685,name,19,color,true,332)
+		h.panel(b.position.x,b.position.y,332,108,h.PANEL if hover==i else h.INK,color,14)
+		h.label(b.position.x,b.position.y+30,name,19,color,true,332)
 		var q: Vector2 = jack_quotes[i]
 		var note := "Paid"
-		if s.order==2: note = "Funded in "+str(h.duration_text(q.x)) if is_finite(q.x) else "Payment stalled"
-		elif s.star_rollers==bool(i) and (not i or i==s.output_slot(2)): note = "Fitted"
-		h.label(b.position.x,715,note,16,h.FAINT,false,332)
-		h.label(b.position.x,743,"Finish in "+str(h.duration_text(q.y)) if is_finite(q.y) else "Stalled",18,h.WHITE,true,332)
-	bearing(h,Vector2(854,158) if hover==3 else pointer,0.)
+		if s.order==region: note = "Funded in "+str(h.duration_text(q.x)) if is_finite(q.x) else "Payment stalled"
+		elif s.borrowed(region)==bool(i) and (not i or i==s.output_slot(region)): note = "Fitted"
+		if region==1 and is_finite(q.y):
+			var stock: String = h.balance(jack_stock[i])+" brass at finish"
+			if s.order==1: note = "Funded in "+h.duration_text(q.x)
+			note += "   •   "+stock
+			if s.order!=1 and is_finite(next_funds[i]):
+				note = s.PROJECTS[0][s.projects[0]+1]+" funded in "+h.duration_text(next_funds[i])
+		h.label(b.position.x,b.position.y+60,note,16,h.FAINT,false,332)
+		var eta := "Finish in "+str(h.duration_text(q.y)) if is_finite(q.y) else "Stalled"
+		if region==1 and not is_finite(q.y) and s.drive and i==2: eta = "Stall   •   Try Reduction"
+		h.label(b.position.x,b.position.y+88,eta,18,h.WHITE if is_finite(q.y) else h.CORAL,true,332)
+	if hover in [0,1,2] and jack_card(hover).has_point(pointer):
+		bearing(h,jack_card(hover).position+Vector2(2,2),0.)
+	else:
+		bearing(h,Vector2(854,158) if hover==3 else pointer,0.)

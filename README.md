@@ -13,6 +13,8 @@ Read [Building a working city](CITY.md) for the layout rules, machine types and 
 
 Hold the gear over a workshop to see when it will start and finish. The last row includes the other upgrade if you start it as soon as the first finishes, without winding or changing dies. Together they cost 39 brass with the press first or 51 with the mill first. You can still choose a different second project.
 
+**Choose a tool for Sunwheel.** With Gearmill 3 and one Brassworks, order a lift in Sunwheel. Drag the rollers from the upper left onto a gear pair to halve drum friction. Drop them on the hub to put them back on the press. Borrowing them reduces brass per turn by 25%, so try waiting until the lift is paid for. Compare when the lift finishes and when the next one is funded. The rollers return after each lift. Building Brassworks 2 replaces this setup with a gear press.
+
 **Choose how to raise the Skyport.** Finish the Sunwheel windmill with Gearmill 3 and Brassworks 1, then return to the city. Drag the center gear to either roof. Gearmill 4 gives more torque and lets you import a screw jack with the dock. Brassworks 2 earns more brass and makes the jack locally. The table compares the cost and time of both builds together, assuming you fit the dock immediately and keep the same gear. If you already have one upgrade, you can go straight to the Skyport.
 
 An imported jack uses an extra bearing. Build Brassworks 2 later to remove that drag. Finish the press before the dock takes payment to save 90 brass on the jack. You can also keep the single press all the way to the Eternal Sun.

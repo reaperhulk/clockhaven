@@ -1734,6 +1734,7 @@ func drive_works(state):
 	var speeds = Transmission.trains[0][0].speeds
 	press.sample(motion*speeds[Train.PRESS],motion*speeds[Train.ARBOR+1])
 	press.jig.sample(state)
+	press.race.visible = state.levels[0]>=3 and state.levels[1]==1 and not state.sun_rollers and not state.complete(1)
 	var level: int = state.levels[1]
 	var pending: bool = state.workshop_order==1 or state.seated[1]>0
 	var count := maxi(0,level-1)+int(level>0 and (state.jobs.has(1) or pending))

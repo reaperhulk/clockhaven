@@ -885,3 +885,7 @@ Take Brassworks 2 into Sunwheel and plan Terraces. Drag the balance left. Which 
 ### Follow the first gear
 
 Once the punch finishes the twelfth tooth, fit the gear to a workshop roof. Zoom in and find the moving part that marks the upgrade. Can you move it to the other workshop directly? Compare the brass and torque forecasts again after the next lift takes payment. Does that change where you want the gear?
+
+### Try the mill route to Sunwheel
+
+Open Sunwheel with Gearmill 3 and a single press. Start Terraces and compare the roller placements while saving, then again after payment. Which gets you to the next roof sooner? During Windmill, shift to Speed. Can you tell which pair can lift the tower and how to get the rollers back? Try the second press on another run. Which route would you choose again, and why?

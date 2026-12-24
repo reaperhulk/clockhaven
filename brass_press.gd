@@ -21,6 +21,7 @@ var jig = preload("res://press_jig.gd").new()
 var riser: Node3D
 var cross: Node3D
 var stem: MeshInstance3D
+var race: MeshInstance3D
 var frame: Node3D
 var crank: Node3D
 var ram: Node3D
@@ -125,6 +126,15 @@ func build(city, root: Node3D):
 	Batch.bake_upright(ram)
 	Batch.bake_upright(frame)
 	jig.build(city,self)
+	# The removable race sits on the .067 pedestal above the press bed.
+	# Leave the .031 riser free through the center, including on return.
+	var band := preload("res://metalwork.gd").new(true)
+	band.ring(.032,.065,.02,.04,Color("279b99"),32)
+	for i in 12:
+		band.bar(i*TAU/12,.065,.072,.012,.02,.04,Color(city.GOLD))
+	race = band.attach(frame,city.metal)
+	race.position = apex-UP*(CENTER-BED)
+	race.hide()
 
 func stamp(city, head: Node3D, x: float, width: float, pigment):
 	city.box(head,Vector3(x,-DIE+.009,0),Vector3(width,.018,.122),city.BRONZE)

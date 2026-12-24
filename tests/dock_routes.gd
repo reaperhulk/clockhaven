@@ -66,6 +66,7 @@ func run():
 	game.set_process(false)
 	map = game.north
 	await roller_replay()
+	await sun_replay()
 	for site in 2:
 		var s = preload("res://kingdom.gd").new()
 		game.state = s
@@ -261,3 +262,114 @@ func roller_sweep(original,r):
 						assert(trial.projects[1]==step+1 and not trial.star_rollers)
 						count += 1
 	print("PASS: ",count," imported roller forecasts, Observatory saved ",savings," s")
+
+func sun_replay():
+	var s = game.state.get_script().new()
+	game.state = s
+	s.muted = true
+	s.levels = [3,1,0,0]
+	assert(s.stage(1,1))
+	game.island.populate(s)
+	game.fly_to(1)
+	settle()
+	game._process(4.)
+	settle()
+	var r = game.hud.production.rollers
+	assert(r.jack_ready(game))
+	var start: Vector2 = r.JACK_TRAY.get_center()
+	var line = game.island.districts.lines[1]
+	var a: Vector2 = game.screen_point(line.wheels[0][1].global_position)
+	var hub: Vector2 = r.jack_hub(game)
+	assert(game.island.press.race.visible)
+	await capture("sun-offer")
+	click(start,true,false)
+	roll_to(a)
+	assert(r.jack_target(game,a)==1)
+	await capture("sun-plan")
+	click(a,false)
+	assert(s.sun_rollers and s.ordered_slot==1)
+	var cancel = s.simulation_copy()
+	cancel.cancel_order()
+	assert(not cancel.sun_rollers)
+	game._process(.1)
+	assert(game.island.districts.collar_site==1)
+	assert(not game.island.press.race.visible)
+	await capture("sun-drum")
+	pull(start,hub)
+	assert(not s.sun_rollers and s.ordered_slot==1)
+	var resting = s.simulation_copy()
+	game._process(s.funding_seconds(s.drive)+.2)
+	assert(s.jobs.has(4))
+	click(start,true,false)
+	roll_to(r.jack_card(2).get_center())
+	await capture("sun-paid")
+	key(KEY_ESCAPE)
+	click(r.jack_card(2).get_center(),false)
+	s = resting
+	game.state = s
+	var count := 0
+	for step in 3:
+		for fast in [false,true]:
+			for paid in [false,true]:
+				var trial = s.simulation_copy()
+				trial.projects[0] = step
+				trial.shift(fast)
+				trial.brass = trial.lift_price(4) if paid else 0.
+				if paid: assert(trial.invest(1,step,1))
+				r.jack_until = 0
+				r.compare_jack(trial)
+				if paid and not fast and step<2:
+					# A quick handoff and a quick next purchase reward different choices.
+					assert(r.jack_quotes[0].y-r.jack_quotes[2].y>5.)
+					assert(r.next_funds[2]-r.next_funds[0]>.5)
+					print("Lift ",step," times ",r.jack_quotes," next ",r.next_funds," stock ",r.jack_stock)
+				if step==2 and fast and paid:
+					assert(r.jack_quotes[0].y-r.jack_quotes[1].y>10.)
+					assert(not is_finite(r.jack_quotes[2].y))
+					print("Windmill, Speed, paid ",r.jack_quotes)
+				if not paid: assert(r.jack_quotes[0].x<r.jack_quotes[1].x)
+				for slot in 3:
+					var copy = trial.simulation_copy()
+					assert(copy.place_rollers(slot,1))
+					assert(is_equal_approx(copy.main_batch(),trial.main_batch()*(.75 if slot else 1.)))
+					var cfg := ConfigFile.new()
+					for k in copy.SAVE_KEYS: cfg.set_value("town",k,copy.get(k))
+					var saved = copy.get_script().new()
+					saved.restore_config(cfg,0.)
+					assert(saved.sun_rollers==(slot!=0))
+					var end: float = r.jack_quotes[slot].y
+					if not is_finite(end):
+						saved.advance_offline(300.)
+						assert(saved.jobs.has(4) and not saved.speed)
+						continue
+					saved.advance_offline(end-.001)
+					assert(saved.jobs.has(4) and saved.sun_rollers==(slot!=0))
+					saved.advance(.002)
+					assert(not saved.sun_rollers and saved.projects[0]==step+1)
+					assert(absf(saved.brass-r.jack_stock[slot])<.05)
+					if step<2:
+						assert(is_finite(r.next_funds[slot]))
+						saved.advance_offline(r.next_funds[slot]-end-.002)
+						assert(saved.brass<saved.lift_price(4))
+						saved.advance(.002)
+						assert(saved.brass>=saved.lift_price(4))
+					count += 1
+	assert(count==34)
+	s.projects[0] = 2
+	s.shift(true)
+	s.brass = s.lift_price(4)+s.cost(1)
+	assert(s.invest(1,2,1))
+	game._process(.2)
+	click(start,true,false)
+	roll_to(r.jack_card(1).get_center())
+	await capture("sun-windmill")
+	click(r.jack_card(1).get_center(),false)
+	assert(s.sun_rollers)
+	assert(s.buy(1))
+	click(start,true,false)
+	roll_to(r.jack_card(2).get_center())
+	game._process(s.simulation_copy().workshop_elapsed(1).y+.01)
+	click(r.jack_card(2).get_center(),false)
+	assert(s.levels[1]==2 and not s.sun_rollers and s.jobs.has(4) and s.couplings[0]==1)
+	assert(not r.jack_ready(game))
+	print("PASS: ",count," Sunwheel finishes, two stalls, cancellation and press replacement")

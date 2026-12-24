@@ -433,6 +433,7 @@ func selector_tip(s) -> Array[String]:
 		"Steady %s → %s    •    Max %s → %s N·m" % [rpm[0],rpm[1],limits[0],limits[1]]]
 
 func choice_tip(s) -> String:
+	if s.levels[1] and s.sunwheel_choice(): return "Either opens Sunwheel   •   Lift rollers or gear press"
 	if s.levels[1]: return "Either opens the bridge   •   More torque or more brass per turn"
 	return "Drag to either   •   Shaft max %s N·m   •   X for %s (%s N·m)" % [
 		amount(s.shaft_capacity(s.drive)), "Torque" if s.drive else "Speed", amount(s.shaft_capacity(not s.drive))]
@@ -470,7 +471,7 @@ func workshop_pin(s, i: int) -> String:
 		if s.bench_choice() and i==1:
 			return title+("Sunwheel  ·  Gear press" if s.levels[1] else "Save 12 brass on the press")
 		if i==1 and s.levels[1]: return title+"Gear press  ·  +%s brass/s"%amount(s.gain(i))
-		title += "Heavier lifts  ·  "+mill_reward(s)+" max" if not i else "Earn faster  ·  +%s brass/s"%amount(s.gain(i))
+		title += "Rollers  ·  "+mill_reward(s)+" max" if not i else "Earn faster  ·  +%s brass/s"%amount(s.gain(i))
 	return title
 
 func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO, radius := 0.0, outboard := false, lift := 0, detail := ""):
@@ -2671,7 +2672,7 @@ func lift_times(s, region: int) -> Vector2:
 	# stay the same. Invalidate as soon as the next target changes.
 	var target: int = s.next_tool_price(region) if s.order==region else 0
 	if s.brass>=target or s.hand_remaining(region)>1e-7: target = 0
-	var key := [region,show_next,s.star_rollers,s.bank_stop(),s.twin_press,s.bearing_site,mill_option(s,region),target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
+	var key := [region,show_next,s.star_rollers,s.sun_rollers,s.bank_stop(),s.twin_press,s.bearing_site,mill_option(s,region),target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
 		s.order,s.workshop_order,s.ordered_slot,s.payment_shift,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
 		s.brass>=s.PROJECT_COSTS[region-1][s.projects[region-1]],s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
@@ -3660,6 +3661,7 @@ func brass_tip(s) -> Array[String]:
 func workshop_notice(s,id: int) -> String:
 	if id==0 and s.levels[0]==4 and not s.spare_in_mill: return "Gearmill 4   •   Drag Wind down for a torque burst"
 	if id==2 and s.levels[2]==3: return "Skyport   •   Counterweights for heavy lifts"
+	if id==0 and s.levels[0]==3 and s.levels[1]<2 and not s.complete(1): return "Gearmill 3   •   Move rollers during Sunwheel lifts"
 	if id==1 and s.levels[1]==2 and s.star_rollers: return "Rollers fitted to Starwatch"
 	if id==1 and s.levels[1]==2 and s.early_press(): return "Brassworks 2   •   Forge a bridge gear [D]"
 	if id==1 and s.levels[1]==4 and not s.bearing_site:
