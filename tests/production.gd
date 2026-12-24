@@ -814,7 +814,19 @@ func sky_rescue(r):
 	game.yaw = initial
 	game.update_camera()
 	key(KEY_ESCAPE)
+	game.fly_to(4)
+	settle()
+	assert(r.sling_ready(game))
+	await capture("sky-trade")
+	var bridge = game.island.districts.lines[4]
+	var sling: Rect2 = r.sling_box(game)
+	for point in [bridge.origin,bridge.ports[0],bridge.ports[1]]:
+		assert(not sling.grow(48).has_point(game.screen_point(point)))
+	parallel.couplings[3] = 0
+	assert(not r.sling_ready(game))
 	game.state = s
+	game.act("home")
+	settle()
 	s.brass = 0
 	var dest: Vector2 = r.air_socket(game,3)
 	pull(balloon,r.air_choice(dest,false).get_center())

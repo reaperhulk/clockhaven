@@ -151,10 +151,21 @@ const SLING_HEIGHT := 68
 
 func sling_box(g) -> Rect2:
 	var area: Rect2 = g.hud.torque_panel()
-	return Rect2(area.position.x,area.end.y-SLING_HEIGHT+6,area.size.x,SLING_HEIGHT-6)
+	var box := Rect2(area.position.x,area.end.y-SLING_HEIGHT+6,area.size.x,SLING_HEIGHT-6)
+	# Cloudspire's bridge enters from the left. Leave the hub and both
+	# fork handles accessible after a pan or a change of camera angle.
+	var line = g.island.districts.lines[g.region]
+	var hub: Vector2 = g.screen_point(line.origin)
+	var first: Vector2 = g.screen_point(line.ports[0])
+	var second: Vector2 = g.screen_point(line.ports[1])
+	for spot in [box.position,Vector2(23,632),Vector2(956,632),Vector2(956,109)]:
+		box.position = spot
+		var occupied := box.grow(48)
+		if not occupied.has_point(hub) and not occupied.has_point(first) and not occupied.has_point(second): break
+	return box
 
 func sling_ready(g) -> bool:
-	return g.region>=3 and not g.north.browsing and not g.inspecting and not g.connected_drag \
+	return g.region>=3 and g.state.couplings[g.region-1]!=0 and not g.north.browsing and not g.inspecting and not g.connected_drag \
 		and not (g.flight and g.flight.is_running()) and g.state.airlift_cost(g.region)>0
 
 func sling(h):
