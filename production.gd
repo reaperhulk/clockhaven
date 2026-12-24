@@ -6,6 +6,7 @@ const KEY_CITY := Rect2(682,30,172,39)
 const KEY_MAP := Rect2(384,28,58,51)
 const CARD := Rect2(32,105,510,318)
 const FILL := Rect2(367,359,154,46)
+var dies = preload("res://bench_die.gd").new()
 var spring_fork = preload("res://spring_fork.gd").new()
 var press_view = preload("res://press_view.gd").new()
 var gears = preload("res://bridge_gears.gd").new()
@@ -171,11 +172,13 @@ func hit(g,p: Vector2) -> int:
 func input(g,event) -> bool:
 	if not available(g):
 		opened = false
+		dies.held = false
 		spring_fork.held = false
 		pressed = -1
 		rollers.held = false
 		gears.slot = -1
 		return false
+	if dies.held: return dies.input(g,event)
 	if spring_fork.held: return spring_fork.input(self,g,event)
 	if pressed==1 and g.state.spring_unlocked() and not g.state.spring_burst:
 		if event is InputEventMouseMotion:
@@ -259,6 +262,8 @@ func input(g,event) -> bool:
 			catch_site = g.state.workshop_order
 			catch_rank = g.state.levels[catch_site]
 			catch_armed = g.state.payment_shift
+			return true
+		if id<0 and not event.shift_pressed and dies.begin(g,event.position):
 			return true
 		if id<0 and not opened and not event.shift_pressed and rollers.cargo_hit(g,event.position):
 			id = 9
@@ -525,13 +530,7 @@ func drop(g,p: Vector2):
 		return
 	for twin in [false,true]:
 		if not choice(twin).has_point(p) or (not g.state.press_cam and twin==g.state.twin_press): continue
-		g.state.twin_press = twin
-		if g.state.bench_choice():
-			var mode := "Twin" if twin else "Single"
-			var drag := "More drag" if twin else "Less drag"
-			g.hud.notify("%s   •   %s brass per turn   •   %s"%[mode,g.hud.amount(g.state.yield_per_turn()),drag])
-		g.play_sound(g.SHIFT)
-		g.save()
+		fit_die(g,twin)
 		return
 	if g.state.levels[1]:
 		for cam in range(1,4):
@@ -539,6 +538,15 @@ func drop(g,p: Vector2):
 				g.play_sound(g.SEAT)
 				g.save()
 				return
+
+func fit_die(g,twin: bool):
+	g.state.twin_press = twin
+	if g.state.bench_choice() or not g.state.levels[1]:
+		var mode := "Twin" if twin else "Single"
+		var drag := "More drag" if twin else "Less drag"
+		g.hud.notify("%s   •   %s brass per turn   •   %s"%[mode,g.hud.amount(g.state.yield_per_turn()),drag])
+	g.play_sound(g.SHIFT)
+	g.save()
 
 func save_times(s,target: Array):
 	if not target: return

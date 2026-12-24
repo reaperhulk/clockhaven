@@ -939,3 +939,9 @@ Give Starwatch the first gear. Return to the city with R before Lantern row fini
 * Stay in close view. Drag the counterweight below the readings. Compare the two cards. Which finishes the wheel first? Which funds the next project first? What did you choose?
 * Try a second run with no brass left. From Overview, use the red airship to restart the wheel for free. Did you expect that option to be there?
 * With a funded lift, drop on the ring and watch the delivery. Check whether the moment the drum starts moving matches what you see landing.
+
+### First Gearmill and die changes
+
+* Start fresh and finish the Gearmill. Without opening any panels, find a way to increase brass income before buying another building. What caught your eye first?
+* Plan the mill roof and try Twin while saving. Once the roof starts lifting, drag back toward Single and hold. Which setting would you choose if your next purchase were Brassworks?
+* Release and watch the geared collars and the lift. Does the change in pace feel connected to your action? Try **X** on a second run and see if you make the same choice.

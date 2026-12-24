@@ -3753,7 +3753,7 @@ func workshop_notice(s,id: int) -> String:
 	if id==3 and s.lends_race(): return "Open the brass balance to borrow Skyport rollers"
 	if id==3: return "Great Bell   •   Open the brass balance to fit roller bearings"
 	if id==0 and s.levels[0]==1:
-		return "%s brass per turn   •   Drag brass ↓ for Twin"%amount(s.yield_per_turn())
+		return "%s brass per turn   •   Drag copper to gold"%amount(s.yield_per_turn())
 	if id==1 and s.levels[1]==1:
 		return "Brassworks   •   Tune the press [D]" if not game.region and not game.north.browsing else "Brassworks   •   Drag brass down for Auto"
 	if id==0 and s.levels[0]==2:
@@ -3972,6 +3972,7 @@ func world():
 			workshop_forecast(s,s.workshop_order if s.workshop_order>=0 else live)
 			roof_button()
 			draw_bench_cues(s)
+			production.dies.guide(self)
 			if game.offer_driver() and not s.shared_restart():
 				var pickup: Vector2 = game.screen_point(game.bench_source())
 				ring(pickup,game.pickup_radius()-1,MINT)
@@ -6846,6 +6847,9 @@ func _draw():
 	pins = {}
 	var s = game.state
 	hits.clear()
+	if production.dies.held and production.available(game) and production.dies.ready(game):
+		production.dies.draw(self)
+		return
 	if production.spring_fork.held and production.available(game):
 		production.spring_fork.draw(production,self)
 		return

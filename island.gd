@@ -2759,7 +2759,36 @@ func turn_gears(state, input: float, shafts: Array):
 				if to_contact>0: angle = state.shafts[i]+to_contact
 			g[0].rotation.y = fmod(angle*g[1]+g[2],TAU)
 
+var die_collars: Array[MeshInstance3D] = []
+var die_position := -1.
+
+func drive_dies(s,delta: float):
+	if not s.levels[0]:
+		for collar in die_collars: collar.hide()
+		die_position = -1.
+		return
+	if die_collars.is_empty():
+		for i in 2:
+			# The enamel lip starts at .19r. Seat on the hub, outside
+			# the .072 bore, and stay inside the lip through the stroke.
+			var m := Metalwork.new(true)
+			m.ring(.076,.134,.055,.110,Color(BRONZE),24)
+			m.ring(.076,.137,.119,.018,Color(GOLD),24,Metalwork.SEATED)
+			m.ring(.077,.131,.137,.018,Color("3de4da"),24,Metalwork.SEATED)
+			for k in i+1:
+				m.bar(k*PI,.082,.126,.032,.149,.006,INK)
+			var part := mount_casting(flank_wheels[i],m.bake())
+			part.position.y = gear_height(.047*16)*.8
+			die_collars.append(part)
+	var goal := float(s.twin_press)
+	if die_position==goal: return
+	die_position = goal if die_position<0 else move_toward(die_position,goal,absf(delta)*6.)
+	for i in 2:
+		die_collars[i].show()
+		die_collars[i].scale.y = .28+.72*(die_position if i else 1.-die_position)
+
 func tick(delta, state, rewind_travel := 0.0):
+	drive_dies(state,delta)
 	press.clutch(state.twin_press,delta,state.knob_position(state.bank_stop()))
 	time += delta
 	RenderingServer.global_shader_parameter_set("world_time",time)

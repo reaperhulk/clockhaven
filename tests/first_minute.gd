@@ -315,6 +315,90 @@ func wait_for_level(id: int, level: int):
 		if game.state.levels[id]>=level: return
 	assert(false,"Opening stalled")
 
+func shift_punch():
+	var s = game.state
+	var panel = game.hud.production
+	var dies = panel.dies
+	var target := 0
+	var baseline: float = s.simulation_copy().workshop_elapsed(target).y
+	for i in 2:
+		assert(i==int(s.twin_press))
+		var a: Vector2 = dies.hub(game,i)
+		var b: Vector2 = dies.hub(game,1-i)
+		button(a,true)
+		move(b)
+		assert(dies.held and dies.aimed(game))
+		await capture("05-save-twin" if not i else "05-lift-single")
+		panel.forecasts(game,target)
+		var k := int(s.drive)+2*(1-i)
+		var cash: float = s.brass
+		button(b,false)
+		assert(i!=int(s.twin_press) and s.brass==cash)
+		var trial = s.simulation_copy()
+		var times: Vector2 = trial.workshop_elapsed(target)
+		assert(absf(panel.times[k]-times.y)<.001 and absf(panel.balances[k]-trial.brass)<.001)
+		var replay = s.simulation_copy()
+		replay.advance_offline(times.y-.001)
+		assert(replay.jobs.has(target))
+		replay.advance(.002)
+		assert(replay.levels[0]==2 and absf(replay.brass-trial.brass)<.01)
+		if not i:
+			var wait := 0.
+			while s.workshop_order==target and wait<30:
+				game._process(DT)
+				wait += DT
+			assert(s.jobs.has(target) and absf(wait-times.x)<DT+.001)
+			await capture("05-funded")
+			print("First mill | Single %.2f s | Twin %.2f s | switch at %.2f s"%[baseline,times.y,wait])
+		else:
+			assert(times.y<panel.times[k+2] and trial.brass<panel.balances[k+2])
+			print("Paid mill | Single %.2f s, %.2f brass | Twin %.2f s, %.2f brass"%[times.y,trial.brass,panel.times[k+2],panel.balances[k+2]])
+
+func slide_dies():
+	var h = game.hud
+	var d = h.production.dies
+	var s = game.state
+	var city = game.island
+	var opening: float = s.brass
+	var single: float = s.yield_per_turn()
+	assert(not s.twin_press and d.clear_path(game))
+	var aborted := false
+	for direction in [0,0,1]:
+		var a: Vector2 = d.hub(game,direction)
+		var b: Vector2 = d.hub(game,1-direction)
+		button(a,true)
+		assert(d.held,str([a,b,h.hits]))
+		move(b)
+		assert(d.aimed(game))
+		if not direction and not aborted:
+			await capture("04-slide")
+			lift_key(KEY_ESCAPE)
+			button(b,false)
+			assert(not s.twin_press and not d.held)
+			aborted = true
+			continue
+		button(b,false)
+		assert(not d.held and s.twin_press==(direction==0))
+		assert(s.brass==opening and s.bench_choice())
+		assert(is_equal_approx(s.yield_per_turn(),single*(1.75 if not direction else 1.)))
+		city.tick(.085,s)
+		assert(city.die_position>.4 and city.die_position<.6)
+		city.tick(.085,s)
+		for i in 2:
+			var cap = city.die_collars[i]
+			assert(is_equal_approx(cap.scale.y,1. if i!=direction else .28))
+			assert(cap.global_basis.y.normalized().is_equal_approx(Vector3.UP))
+			assert(cap.global_basis.x.is_equal_approx(city.flank_wheels[i].global_basis.x))
+		if not direction: await capture("04-engaged")
+	# A new press can take over while the player is still holding the collar.
+	button(d.hub(game,0),true)
+	assert(d.held)
+	s.levels[1] = 1
+	button(d.hub(game,1),false)
+	s.levels[1] = 0
+	assert(not d.held and not s.twin_press)
+	print("PASS: slide between die collars")
+
 func check_output():
 	var h = game.hud
 	var s = game.state
@@ -332,6 +416,7 @@ func check_output():
 		var earned: float = (copy.output_angle-at)*copy.yield_per_turn()/TAU
 		assert(earned>0 and absf(earned-(copy.brass-brass))<.000001)
 	assert("brass per turn" in h.workshop_notice(s,0))
+	assert(ThemeDB.fallback_font.get_string_size(h.workshop_notice(s,0),HORIZONTAL_ALIGNMENT_LEFT,-1,17).x<390)
 	var pointer_at: Vector2 = h.mouse
 	h.mouse = h.BRASS_READOUT.get_center()
 	assert(h.brass_hover(s))
@@ -434,6 +519,7 @@ func run():
 				assert("brass/s" in cue.output and "N·m" in cue.output)
 				assert(ThemeDB.fallback_font.get_string_size(cue.output,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x<cue.rect.size.x-12)
 			assert(not game.hud.pins[0].intersects(game.hud.pins[1]))
+		await slide_dies()
 		await check_output()
 		if "--spare" in OS.get_cmdline_user_args():
 			await replay_pair(s)
@@ -472,6 +558,7 @@ func run():
 		print("PASS: opening film through first upgrade plan")
 		quit()
 		return
+	await shift_punch()
 	await wait_for_level(0,2)
 	game._process(0.1)
 	assert(is_equal_approx(2.*first_batch,s.yield_per_turn()))

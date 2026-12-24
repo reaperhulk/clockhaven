@@ -7,7 +7,9 @@ A miniature clockwork kingdom built with Godot 4.8. Turn a winding bench into an
 ## Explore the kingdom
 Read [Building a working city](CITY.md) for the layout rules, machine types and inspection checks. [Lighting and geometry](LIGHTING.md) describes the asset bake and comparison tools.
 
-**Try a different die before buying anything else.** After the first Gearmill starts, drag the brass balance down. Twin punches 75% more brass per turn but slows the shaft. Compare build times and release on either die to fit it for free. Both workshop labels show the resulting steady brass per second and maximum shaft torque without winding. Press **X** to trade torque for speed.
+**Shift the front gears.** After the first Gearmill starts, follow the arrow between the two small gears beside the winding handle. Drag from copper to gold to fit Twin for free. The second die stamps 75% more brass per turn and slows the shaft. Slide back for Single. Releasing outside the ring or pressing Esc cancels the change.
+
+Try Twin while saving for a workshop. Once the lift starts, drag back toward copper and compare the finish time with the brass left for your next project. Both gears keep turning through the shift. After the first Brassworks takes over, use the press or drag down from the brass balance. The balance shortcut works from the first Gearmill onward. Press **X** to trade torque for speed.
 
 **Choose where to fit the spare.** Once the first Gearmill turns, drag the center gear to the roof for 13 brass and 2 N·m more motor torque, or to the empty Brassworks bearing for 26 brass. The roof unlocks the spring gearbox at Gearmill 2 and leaves the first press at its full price of 38 brass. Fitting the press first saves 12 brass and opens automatic die changes. That route gets the spring gearbox at Gearmill 4. A dashed ring accepts a plan before you have the brass. Turn the fitted gear clockwise while saving. With a press running, either build another press to reach Sunwheel directly or upgrade the mill to pull heavier loads.
 
