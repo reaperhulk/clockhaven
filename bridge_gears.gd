@@ -17,6 +17,7 @@ func routing() -> bool:
 	return from_blank and slot==0
 
 func begin_blank(p: Vector2):
+	sun_step = -1
 	refresh = 0
 	roof_hits.clear()
 	from_blank = true
@@ -36,7 +37,10 @@ func box(panel,g) -> Rect2:
 	if g.north.browsing and not g.north.detail and not g.state.complete(5): return TRAY
 	return Rect2()
 
-func begin(s,b: Rect2,p: Vector2):
+func begin(g,b: Rect2,p: Vector2):
+	var s = g.state
+	sun_site = 0
+	sun_step = s.projects[0] if ready_for_pair(g) else -1
 	var index := floori((p.x-b.position.x-5)/47.)
 	if early(s): index = 0
 	elif index not in range(3):
@@ -113,6 +117,7 @@ func roof(g,site: int) -> Vector2:
 	return p if roof_hits[site][1] else Vector2.INF
 
 func socket(g,site: int) -> Vector2:
+	if pairing(g): return Vector2(225 if site==3 else 1055,211)
 	if city(g):
 		var spot := roof(g,site)
 		return spot if spot.is_finite() else card(g,site).get_center()
@@ -157,6 +162,158 @@ func target(g,p: Vector2) -> int:
 		if p.distance_to(center)<=(46 if city(g) else 54) or card(g,site).has_point(p): return site
 	return 0
 
+# A Sunwheel order needs two deliberate contacts in one drag. Dropping
+# directly on a workshop remains a free transfer, even with a full till.
+var sun_site := 0
+var sun_step := -1
+var sun_paths := {}
+var sun_paid := false
+
+func ready_for_pair(g) -> bool:
+	var s = g.state
+	return g.region==1 and early(s) and not s.complete(1) and not g.bridge_connecting() and not g.inspecting and not g.north.browsing and not g.hud.production.opened and s.jobs.is_empty() and s.planned_job()<0
+
+func pairing(g) -> bool:
+	return slot==0 and sun_step>=0 and g.state.projects[0]==sun_step and ready_for_pair(g)
+
+func pair_drop(g,p: Vector2,outlines := [],tags := []) -> int:
+	if not sun_site or not pairing(g) or target(g,p) or p.y<115: return 0
+	var line = g.island.districts.lines[1]
+	var nearest := 0
+	var distance := INF
+	if not outlines: outlines = [g.hud.pair_outline(line,0),g.hud.pair_outline(line,1)]
+	for i in 2:
+		if not Geometry2D.is_point_in_polygon(p,outlines[i]): continue
+		var d: float = g.pair_center(p,i+1).distance_squared_to(p)
+		if d<distance:
+			nearest = i+1
+			distance = d
+	if not nearest:
+		if not tags: tags = pair_tags(g,outlines)
+		for i in 2:
+			if tags[i].has_point(p): return i+1
+	return nearest
+
+func compare_pairs(s):
+	var paid: bool = s.brass>=s.lift_price(4)
+	if Time.get_ticks_msec()<refresh and paid==sun_paid: return
+	refresh = Time.get_ticks_msec()+300
+	sun_paid = paid
+	for site in [3,4]:
+		for pair in [1,2]:
+			var trial = s.simulation_copy()
+			trial.fit_bridge_gear(0,site)
+			if paid: trial.invest(1,sun_step,pair)
+			else: trial.stage(1,pair)
+			sun_paths[Vector2i(site,pair)] = trial.lift_path(trial,4,false,true)
+
+# Place both captions against the same exclusions. At a quarter turn the
+# two pairs stack vertically, so neither has a guaranteed free side.
+func pair_tags(g,outlines: Array) -> Array[Rect2]:
+	var occupied := [card(g,3).grow(8),card(g,4).grow(8)]
+	for site in [3,4]:
+		occupied.append(Rect2(socket(g,site)-Vector2(52,52),Vector2(104,104)))
+	for outline in outlines:
+		var bounds := Rect2(outline[0],Vector2.ZERO)
+		for pt in outline: bounds = bounds.expand(pt)
+		occupied.append(bounds.grow(10))
+	var tags: Array[Rect2] = []
+	for i in 2:
+		var bounds: Rect2 = occupied[4+i]
+		var best := Rect2()
+		var score := INF
+		for y in [bounds.end.y,bounds.position.y-36,bounds.get_center().y-18,472.,534.,596.,658.,720.]:
+			for offset in [0,-55,55,-112,112,-174,174,-252,252]:
+				var x := clampf(bounds.get_center().x+offset-73,10,1124)
+				var box := Rect2(x,y,146,36)
+				if y<122 or y>752: continue
+				var d := box.get_center().distance_squared_to(bounds.get_center())
+				if d>=score: continue
+				var clear := true
+				for other in occupied:
+					if box.intersects(other):
+						clear = false
+						break
+				if clear:
+					best = box
+					score = d
+		tags.append(best)
+		occupied.append(best.grow(10))
+	return tags
+
+func draw_pair_tags(h) -> int:
+	var line = h.game.island.districts.lines[1]
+	var outlines := [h.pair_outline(line,0),h.pair_outline(line,1)]
+	var tags := pair_tags(h.game,outlines)
+	var pair := pair_drop(h.game,pointer,outlines,tags)
+	for i in 2:
+		var outline: PackedVector2Array = outlines[i]
+		var color: Color = h.GOLD if pair==i+1 else h.MINT
+		h.draw_polyline(outline,h.INK,6,true)
+		h.draw_polyline(outline,color,2,true)
+		var box := tags[i]
+		if not box.has_area(): continue
+		var anchor := outline[0]
+		var center := box.get_center()
+		for pt in outline:
+			if pt.distance_squared_to(center)<anchor.distance_squared_to(center): anchor = pt
+		h.draw_line(anchor,center,h.INK,5,true)
+		h.draw_line(anchor,center,color,2,true)
+		h.panel(box.position.x,box.position.y,146,36,h.INK,color,12)
+		h.label(box.position.x,box.position.y+24,h.PAIRS[i],17,color,true,146)
+	return pair
+
+func draw_pairs(h):
+	var g = h.game
+	var s = g.state
+	compare_pairs(s)
+	var pair := draw_pair_tags(h)
+	var title: String = "%s   •   %d brass"%[s.job_name(4),s.lift_price(4)]
+	var hint := "Drag through a workshop cog to a gear pair   •   Drop on the workshop alone to fit for free"
+	if sun_site:
+		title = s.NAMES[sun_site-3]+"   →   "+title
+		hint = "Drop on a pair to order   •   Drop on a workshop to fit only   •   Esc cancels"
+		if pair:
+			var action := "Pay now" if sun_paid else "Start when funded"
+			hint = h.PAIRS[pair-1]+"   •   "+action+"   •   Esc cancels"
+	h.panel(203,26,874,86,h.INK,h.GOLD,16)
+	h.label(203,61,title,23,h.GOLD,true,874)
+	h.label(203,93,hint,16,h.WHITE,false,874)
+	var best := Vector2(INF,INF)
+	for path in sun_paths.values():
+		best = best.min(Vector2(path.finish,path.ready))
+	var next: String = s.PROJECTS[0][sun_step+1] if sun_step<2 else s.NAMES[2]
+	for site in [3,4]:
+		var color: Color = h.GOLD if site==sun_site else h.MINT
+		var cog := socket(g,site)
+		h.ring(cog,46,color)
+		h.cog(cog,26,color,0.,12)
+		var box := card(g,site)
+		var x := box.position.x
+		var y := box.position.y
+		h.panel(x,y,380,190,h.INK,color,16)
+		var bonus := "   +2 N·m" if site==3 else "   +15% base brass"
+		h.label(x,y+31,s.NAMES[site-3]+bonus,20,color,true,380)
+		h.label(x+115,y+66,"Finish",16,h.WHITE,false,95)
+		h.label(x+210,y+66,next+" funded",15,h.WHITE,false,165)
+		h.draw_line(Vector2(x+16,y+77),Vector2(x+364,y+77),h.EDGE,2)
+		var first := ""
+		var funds := ""
+		for i in 2:
+			var path = sun_paths[Vector2i(site,i+1)]
+			var row := y+109+36*i
+			h.label(x+16,row,h.PAIRS[i],17,h.GOLD if site==sun_site and pair==i+1 else h.WHITE)
+			h.label(x+115,row,span(h,path.finish),17,h.MINT if is_finite(path.finish) and path.finish<=best.x+.01 else h.WHITE,true,95)
+			h.label(x+210,row,span(h,path.ready),17,h.MINT if is_finite(path.ready) and path.ready<=best.y+.01 else h.WHITE,true,165)
+			if is_finite(path.finish) and path.finish<=best.x+.01: first = h.PAIRS[i]
+			if is_finite(path.ready) and path.ready<=best.y+.01: funds = h.PAIRS[i]
+		var benefit := "Times include saving and lifting"
+		if first and funds: benefit = first+" is fastest for both" if first==funds else first+" to finish   •   "+funds+" to fund"
+		elif first: benefit = first+" finishes "+s.job_name(4)+" first"
+		elif funds: benefit = funds+" funds "+next+" first"
+		h.label(x,y+176,benefit,15,h.WHITE,false,380)
+	if not target(g,pointer) and not pair: h.cog(pointer,18,h.GOLD,0.,12)
+
 func fitted(g,site: int):
 	g.island.drive_coupling(g.state)
 	g.hud.quote_age = INF
@@ -171,7 +328,11 @@ func input(g,event) -> bool:
 	if (routing() and not blank(g)) or from_press!=early(g.state):
 		slot = -1
 		return true
-	if event is InputEventMouseMotion: pointer = event.position
+	if event is InputEventMouseMotion:
+		pointer = event.position
+		if pairing(g):
+			for site in [3,4]:
+				if pointer.distance_to(socket(g,site))<=46: sun_site = site
 	if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE: slot = -1
 	if event is InputEventMouseButton:
 		if event.button_index!=MOUSE_BUTTON_LEFT: slot = -1
@@ -190,6 +351,13 @@ func input(g,event) -> bool:
 					g.hud.notify("Stop after this piece" if not site else "Scrap → "+g.state.NAMES[site-3]+"   •   Drag to reroute")
 					g.save()
 				slot = -1
+				return true
+			var pair := pair_drop(g,event.position)
+			if pair:
+				slot = -1
+				g.state.fit_bridge_gear(0,sun_site)
+				fitted(g,sun_site)
+				g.fit_project(1,sun_step,pair)
 				return true
 			var price: int = g.state.bridge_price(slot)
 			if site and price<=ceiling and origin.distance_to(event.position)>24:
@@ -220,6 +388,7 @@ func crest(h):
 	h.label(x,y-4,name,21,h.WHITE,true)
 	var location: String = g.elapsed() if g.playtest else s.REGIONS[g.region]
 	var hint := "Drag to either roof" if city(g) else "Drag gear   •   "+location
+	if ready_for_pair(g): hint = "Drag via workshop to pair"
 	if b!=CREST: hint = "Drag to compare torque and brass production"
 	if s.clutch_available(0) and not s.clutch_fitted(): hint = "Drag for Auto   •   "+location
 	h.label(x,y+19,hint,16,color)
@@ -409,6 +578,9 @@ func draw(h):
 	var g = h.game
 	var s = g.state
 	if (routing() and not blank(g)) or from_press!=early(s): return
+	if pairing(g):
+		draw_pairs(h)
+		return
 	var price: int = s.bridge_price(slot)
 	var enough: bool = s.brass>=price
 	var action := "Free transfer" if slot<s.bridge_gears.size() and s.bridge_gears[slot] else "Free to fit"

@@ -159,6 +159,7 @@ func check_feeds():
 		print("Sunwheel Speed ",fast," | gear, Terraces, Windmill | brass ",routes[0]," mixed ",routes[1]," scrap ",routes[7])
 
 func run():
+	check_pair_quotes()
 	check_routed_scrap()
 	check_feeds()
 	check_scrap()
@@ -171,6 +172,7 @@ func run():
 	map = game.north
 	await feed_from_sunwheel()
 	await route_blank()
+	await check_pairs()
 	var s = game.state
 	var view = game.hud.production.press_view
 	s.levels = [2,2,0,0]
@@ -697,3 +699,110 @@ func route_blank():
 	game.fly_to(0)
 	settle()
 	print("PASS: route from roof, retarget, pause, resume, stale release")
+
+func check_pairs():
+	var original = game.state
+	var s := State.new()
+	game.state = s
+	s.muted = true
+	s.levels = [1,2,0,0]
+	s.bridge_gears = [4]
+	game.island.populate(s)
+	game.fly_to(1)
+	settle()
+	s.speed = 0
+	s.brass = s.lift_price(4)
+	var gear = game.hud.production.gears
+	var src: Vector2 = gear.CREST.get_center()
+	var wheels = game.island.districts.lines[1].wheels
+	var p: Vector2 = game.screen_point(wheels[1][0].global_position)
+	pull(src,p)
+	assert(not s.jobs and not s.order and s.bridge_gears==[4])
+	click(src,true,false)
+	assert(gear.pairing(game))
+	drag_stock(gear.socket(game,3))
+	var start_yaw: float = game.yaw
+	var line = game.island.districts.lines[1]
+	for i in 72:
+		game.yaw = start_yaw+TAU*i/72.
+		game.update_camera()
+		var outlines := [game.hud.pair_outline(line,0),game.hud.pair_outline(line,1)]
+		var tags = gear.pair_tags(game,outlines)
+		assert(not tags[0].intersects(tags[1]))
+		for j in 2: assert(gear.pair_drop(game,tags[j].get_center())==j+1)
+		for tag in tags:
+			assert(tag.has_area() and not tag.intersects(gear.card(game,3)) and not tag.intersects(gear.card(game,4)))
+			for outline in outlines:
+				for point in outline: assert(not tag.has_point(point))
+	game.yaw = start_yaw
+	game.update_camera()
+	key(KEY_ESCAPE)
+	click(src,false)
+	click(src,true,false)
+	await capture("sun-choice")
+	drag_stock(gear.socket(game,3))
+	drag_stock(p)
+	assert(gear.pair_drop(game,p)==2)
+	await capture("sun-order")
+	gear.compare_pairs(s)
+	var mill = gear.sun_paths[Vector2i(3,2)]
+	var press = gear.sun_paths[Vector2i(4,1)]
+	assert(mill.finish<press.finish and press.ready<mill.ready)
+	key(KEY_ESCAPE)
+	click(p,false)
+	assert(not s.jobs and s.bridge_gears==[4] and s.brass==s.lift_price(4))
+	var empty = s.simulation_copy()
+	click(src,true,false)
+	drag_stock(gear.socket(game,3))
+	click(p,false)
+	assert(s.bridge_gears==[3] and s.jobs.has(4) and s.couplings[0]==2 and not s.brass)
+	game.state = empty
+	empty.brass = 0
+	game.island.populate(empty)
+	var yaw: float = game.yaw
+	game.yaw += 1.6
+	game.update_camera()
+	p = game.screen_point(wheels[0][0].global_position)
+	click(src,true,false)
+	drag_stock(gear.socket(game,4))
+	drag_stock(p)
+	await capture("sun-saving")
+	click(p,false)
+	assert(empty.order==1 and empty.ordered_slot==1 and not empty.jobs)
+	game.yaw = yaw
+	game.state = original
+	game.island.populate(original)
+	game.fly_to(0)
+	settle()
+	print("PASS: route to an actual pair, cancel, pay, or save")
+
+func check_pair_quotes():
+	var gear = preload("res://bridge_gears.gd").new()
+	for step in 3:
+		for paid in [false,true]:
+			var s := State.new()
+			s.levels = [1,2,0,0]
+			s.projects[0] = step
+			s.bridge_gears = [0]
+			s.brass = s.lift_price(4) if paid else 0
+			gear.sun_step = step
+			gear.refresh = 0
+			gear.compare_pairs(s)
+			assert(not s.jobs and not s.order and s.bridge_gears==[0])
+			for key in gear.sun_paths:
+				var path = gear.sun_paths[key]
+				var trial = s.simulation_copy()
+				assert(trial.fit_bridge_gear(0,key.x))
+				if paid: assert(trial.invest(1,step,key.y))
+				else: assert(trial.stage(1,key.y))
+				var t := 0.
+				while trial.projects[0]==step and t<200:
+					trial.advance(.1)
+					t += .1
+				assert(absf(path.finish-t)<.101,str([key,step,paid,t,path.finish]))
+				var next: int = trial.followup_job(1)
+				while trial.brass<trial.lift_price(next) and t<200:
+					trial.advance(.1)
+					t += .1
+				assert(absf(path.ready-t)<.101,str([key,step,paid,t,path.ready]))
+	print("PASS: all 24 roof and pair quotes match replay through next purchase")

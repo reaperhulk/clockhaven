@@ -913,3 +913,7 @@ Reach Sunwheel with Gearmill 3 and one Brassworks. Before spending anything, fin
 ### Which roof gets the first gear?
 
 Take Brassworks 2 into Sunwheel. Order Terraces and drag the unfinished gear. Which roof will give you more brass per second? Will the gear arrive in time to help Terraces? Drop it on your choice. Without leaving Sunwheel, change roofs mid-cut and check whether the press loses any work. Stop after one piece, stamp the next with brass and let the press mill the last from scrap. Did you see where the finished gear went? What would make you move it again?
+
+### One roof, two pairs
+
+Forge a gear before ordering Terraces. From Sunwheel, find the quickest way to finish Terraces and the quickest way to afford Roof spires. Are they the same? Try one in a single drag. Did you know when you were committing brass? Check the choices again at the Windmill. What changed your mind about the best pair?

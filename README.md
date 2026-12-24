@@ -49,6 +49,10 @@ The press mills each remaining piece from scrap under load for three extra shaft
 
 Stay in the district to watch the countdown, or press **D** in the city for a close view. Drag from the left tray for brass or the right tray for scrap onto the punch ring. Watch three thin sheets stack into a blank under the ram.
 
+**Choose a Sunwheel route.** With a finished gear and no pending work, drag the top-left gear through the Gearmill or Brassworks cog. Drop on the Reduction or Overdrive wheels or their name to order the next lift. If you need more brass, the workshop changes immediately and the lift starts at payment. Drop on a workshop alone to fit the gear for free, or press Esc to cancel.
+
+The two columns measure time from now until this lift finishes and until you can pay for the next project. Gearmill with Overdrive can win the Terraces sprint while Brassworks with Reduction gets you to Roof spires sooner. Check again at the heavy Windmill.
+
 **Fit the gear to a roof.** Drag the finished gear from the upper left to the Gearmill shaft for +2 N·m or the Brassworks shaft for +15% brass per turn. The turquoise collar turns with its workshop. Drag its center to the other roof to transfer the gear for free. If a roof is hidden or the workshop is under construction, use the upper-left gear and drop on a forecast instead. While watching a lift, drag the gear at the top left or in the map tray to switch workshops without moving the camera. Both forecasts start now and assume no further winding. After the Bell, find it in the first bridge slot in the brass panel.
 
 **Automate the first gear.** Finish the Sunwheel Windmill and drag your first gear onto the sail hub or the Windmill Auto panel. In Sunwheel, press **F** to focus the sails. Auto directs torque to active lifts and switches to brass production between lifts. Drag back to either fixed output to take manual control. After the Bell, drag the first gear marked **A** in the brass panel or on the map.
