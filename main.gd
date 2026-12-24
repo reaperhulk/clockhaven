@@ -1994,7 +1994,22 @@ func release_map_pair(p: Vector2):
 	var tap := not moved and start.distance_to(p)<9
 	var slot := map_drop(p)
 	var project := map_project
-	var queued := not tap and queue_drop(p) and state.stage_after(id,spare_pair)
+	var route: int = -1 if tap else hud.cut_cam.target(self,p)
+	if route==0: slot = spare_pair
+	if route==1:
+		# Recompute on release. A moving drum can pass the last viable
+		# tooth while the player is dragging. Never buy a different plan.
+		var result := state.bridge_route(id,spare_pair,1)
+		var latched: bool = result.get("fine",false) and state.stage_cut(id,spare_pair)
+		abort_drag()
+		if latched:
+			island.sample_builds(state)
+			hud.notify("Windmill set   •   Pay at engagement")
+			play_sound(LATCH)
+			save()
+		else: hud.notify("Missed the cut   •   No brass spent")
+		return
+	var queued := not tap and (route==2 or (route<0 and queue_drop(p))) and state.stage_after(id,spare_pair)
 	abort_drag()
 	if queued:
 		island.sample_builds(state)
@@ -3472,7 +3487,6 @@ func _process(delta):
 	north.assist.timing.measure(state,arc)
 	var blanks: int = state.bridge_gears.size()
 	state.advance(motor_time,turning_rim if held else 0,winding,arc,north.assist.at_hub)
-	if state.bridge_gears.size()>blanks: hud.notify("Bridge gear ready   •   Drag the gold cog" if state.early_press() else "Bridge gear ready   •   Drag from the brass panel")
 	north.assist.timing.record(state,motor_time)
 	if queued and not state.latched_slot and state.north_site==prior_lift and prior_lift>=0:
 		north.handoff(self,prior_lift)
@@ -3530,6 +3544,9 @@ func _process(delta):
 			play_sound(SEAT)
 		save()
 	if before.size() != state.jobs.size(): finish_builds(before)
+	if state.bridge_gears.size()>blanks and state.precision_gear(blanks):
+		hud.notify("Precision gear   •   Open brass to fit")
+	elif state.bridge_gears.size()>blanks: hud.notify("Bridge gear ready   •   Drag the gold cog" if state.early_press() else "Bridge gear ready   •   Drag from the brass panel")
 	if funded:
 		if planned<4: island.populate(state,planned)
 		elif state.jobs.has(planned): island.sync_sections(state)

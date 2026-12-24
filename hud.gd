@@ -3602,6 +3602,7 @@ func starter_payout(s) -> float:
 
 # The marker tracks the rendered output arbor, including clutch shifts.
 # Brass accrues continuously along the arc, even for a partial revolution.
+var cut_cam = preload("res://cut_cam.gd").new()
 var production = preload("res://production.gd").new()
 const BRASS_READOUT := Rect2(420,27,248,67)
 
@@ -4659,6 +4660,17 @@ func world():
 				else:
 					goal = "%s   •   %s"%[s.job_name(id+3),PAIRS[option-1]]
 					help = "Near hub to fit   •   Other hub to queue after "+first
+			if cut_cam.enabled(game):
+				cut_cam.draw(self)
+				var route := cut_cam.target(game,game.pointer)
+				if route==1:
+					goal = "Time the final tooth to the first lift’s finish"
+					help = cut_cam.hint if cut_cam.hint else "Release for a precision gear   •   %d brass at start"%s.lift_price(id+3)
+				elif route>=0:
+					goal = "Release for "+cut_cam.TITLES[route]+"   •   "+PAIRS[option-1]
+					help = "%d brass at start   •   Times include both lifts"%s.lift_price(id+3)
+				elif not drop and not game.queue_drop(game.pointer):
+					help = "Drop on the Windmill to time the cut, or pick a route"
 		elif option and option==s.couplings[id-1]: goal += "   •   Already fitted"
 		elif drop: goal += "   •   Release to fit"
 		elif option: goal += "   •   Drag to hub"
@@ -4749,14 +4761,26 @@ func world():
 			if s.steady_speed(s.drive)==0: help = "Stalled   •   K to shift the northern gears"
 	if game.region and game.region==s.order and s.queued_after() and not game.dragging and not game.inspecting:
 		goal = "%s queued after %s   •   %d brass at start"%[s.job_name(s.order+3),s.job_name(10-s.order),s.order_price()]
+		if s.cut_order(): goal = "Precision cut   •   %s starts at the Windmill mark"%s.job_name(s.order+3)
 		if not game.rim_ready() and not game.dial_ready(): help = "Return to Overview to watch both bridges   •   [0] Cancel"
 	if not game.region and not game.dragging and not game.inspecting and not game.ledger and live in [6,7] and not s.overloaded():
 		var next := 10-live
 		if s.queued_after():
 			goal = "%s   →   %s   •   %s"%[job_status(live),s.job_name(s.order+3),PAIRS[s.ordered_slot-1]]
 			help = "Queued   •   %d brass at start   •   [0] Cancel"%s.order_price()
+			if s.cut_order():
+				goal = "Windmill   •   "+s.job_name(s.order+3)+" at the cut mark"
+				var delay: float = s.cut_delay(s.queued_after(),s.ordered_slot)
+				help = ("%.2f turns to start"%[maxf(0.,delay)/TAU] if is_finite(delay) else "Drum paused")+"   •   %d brass   •   [0] Cancel"%s.order_price()
 		elif game.map_buildable(next):
 			help = "Drag a pair to its hub to fit or the working hub to queue"
+			if s.precision_gear(s.bridge_gears.find(0)):
+				help = "Open brass and drag the gold rim for +3 N·m or +20% brass"
+			elif s.clutch_fitted() and s.bridge_gears.size()<3:
+				if s.cut_delay(7-next,1)>0: help = "Drag a spare pair to the Windmill for a precision gear"
+			elif s.clutch_available(0) and s.bridge_gears.size()<3:
+				help = "Open brass and drag the first gear to Auto for timed cuts"
+	cut_cam.gauge(self)
 	if game.panning or game.orbiting() or aiming_pivot():
 		goal = "Shift + click to set the orbit pivot"
 		help = "Shift + drag or right-drag to pan   •   R to reset"
@@ -4891,6 +4915,7 @@ func branch_status(i: int) -> String:
 		if game.turning_rim==i and not s.couplings[i-1]: verb = "By hand"
 		return "%s  %d%%" % [verb,floori(100*s.progress(i+3)+0.000001)]
 	var price: int = s.PROJECT_COSTS[i-1][s.projects[i-1]]
+	if s.order==i and s.cut_order(): return "Precision cut"
 	if s.order==i and s.queued_after(): return "After "+s.job_name(10-i)
 	if s.order==i: return "Planned  ·  %d left" % maxi(0,ceili(price-s.brass))
 	var ready: bool = s.brass>=price
@@ -6357,6 +6382,9 @@ func controls_menu():
 		tip = "Carry copper through the teal hub or press X to plan a shift. Drop in the gold ring to fit, elsewhere to cancel."
 	elif game.inspecting:
 		tip = "The dots show torque at your current rpm. The white ring marks the speed where drive meets load."
+	elif not game.region and game.state.levels[3] and not game.state.complete(3) and not game.state.complete(4):
+		tip = "Run one lift. Drag the other pair to its hub for both, the working hub to queue, or the Windmill for precision."
+		if not game.state.clutch_fitted(): tip = "To time a precision cut, open the brass balance and drag your first bridge gear to Windmill Auto."
 	elif not game.region and game.state.workshop_catch():
 		tip = "Drag the brass dial to the site or press C to run Speed until payment, then switch to Torque."
 	elif game.first_roof_fit():

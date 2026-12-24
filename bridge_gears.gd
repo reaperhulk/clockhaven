@@ -53,17 +53,18 @@ var hub_point := Vector2.INF
 var hub_visible := false
 const CAP := Vector3(0,.216,0)
 
-func windmill(g) -> Vector2:
-	if g.north.browsing or not g.state.clutch_available(slot): return Vector2.INF
+func windmill(g,route := false) -> Vector2:
+	if g.north.browsing or (not route and not g.state.clutch_available(slot)): return Vector2.INF
 	var hub: Node3D = g.island.districts.sail_hub
 	if not is_instance_valid(hub) or not hub.is_visible_in_tree(): return Vector2.INF
 	if hub.global_basis.y.normalized().dot(g.camera.basis.z)<.25: return Vector2.INF
 	var center := hub.to_global(CAP)
 	var p: Vector2 = g.screen_point(center)
 	if not Rect2(55,155,1170,420).has_point(p): return Vector2.INF
-	for site in [3,4]:
-		var q := socket(g,site)
-		if q.distance_to(p)<100 or Rect2(q+Vector2(-238,6),Vector2(476,286)).has_point(p): return Vector2.INF
+	if not route:
+		for site in [3,4]:
+			var q := socket(g,site)
+			if q.distance_to(p)<100 or Rect2(q+Vector2(-238,6),Vector2(476,286)).has_point(p): return Vector2.INF
 	if not hub_point.is_finite() or not hub_point.is_equal_approx(p):
 		hub_point = p
 		var hit := preload("res://orbit_pick.gd").new().pick(g.island,g.camera,p)
@@ -142,6 +143,9 @@ func row(h,b: Rect2):
 		var p := Vector2(x+29+i*47,y)
 		var site: int = s.bridge_gears[i] if i<n else -1
 		var color: Color = h.GOLD if site==0 else h.MINT if site>0 else h.FAINT if i==n else h.EDGE
+		if s.precision_gear(i):
+			h.draw_arc(p,22,0,TAU,48,h.GOLD,2.,true)
+			color = h.GOLD
 		h.draw_arc(p,20,0,TAU,48,color,1.5,true)
 		if i==n and s.matching_angle>0:
 			h.draw_arc(p,20,-PI/2,s.matching_angle/s.GEAR_TURNS[i]-PI/2,48,h.MINT,4,true)
@@ -156,13 +160,16 @@ func row(h,b: Rect2):
 		line = "+2 N·m or +15% base brass per turn"
 	elif n==3:
 		title = "Bridge gears   •   Drag to transfer"
-		line = "+%d N·m   •   +%d%% base brass per turn"%[2*s.gear_count(3),15*s.gear_count(4)]
+		line = "+%d N·m   •   +%d%% base brass per turn"%[roundi(s.bridge_torque()),roundi(100*s.bridge_yield())]
 	elif s.complete(3) or s.complete(4):
 		title = "Bridge gears   •   Drag to compare"
 	elif s.matching_angle or s.matching_ratio():
 		title = "Paired turns   •   %.2f / %d"%[s.matching_angle/TAU,s.GEAR_TURNS[n]]
 		line = "Run both lifts or drag to pay %d brass"%s.bridge_price(n)
 	else: line = "Earn free or drag to pay %d brass"%s.bridge_price(n)
+	if ready and s.precision_gear(s.bridge_gears.find(0)):
+		title = "Precision gear   •   Drag gold rim"
+		line = "+3 N·m or +20% base brass per turn"
 	if s.clutch_fitted() and not ready and not s.matching_ratio() and not s.matching_angle:
 		title = "Auto   •   "+("Torque during lift" if s.clutch_output()==3 else "Brass between lifts")
 		if n<3: line = "Drag A to lock   •   Next gear %d brass"%s.bridge_price(n)
@@ -271,7 +278,8 @@ func draw(h):
 	var action := "Free transfer" if slot<s.bridge_gears.size() and s.bridge_gears[slot] else "Free to fit"
 	if price: action = "Release to spend %d brass"%price if enough else "Need %d more brass"%ceili(price-s.brass)
 	h.panel(300,36,680,68,h.INK,h.GOLD,16)
-	h.label(300,65,"Bridge gear %d   •   "%(slot+1)+action,21,h.GOLD,true,680)
+	var prefix := "Precision gear" if s.precision_gear(slot) else "Bridge gear"
+	h.label(300,65,"%s %d   •   "%[prefix,slot+1]+action,21,h.GOLD,true,680)
 	var hint := "Drop on a district to fit   •   Move it again for free   •   Esc cancels"
 	if early(s): hint = "Drop on a workshop   •   All times from now without winding   •   Esc cancels"
 	if s.clutch_available(slot): hint = "Windmill for Auto   •   Gear for manual   •   No winding assumed   •   Esc cancels"
@@ -288,6 +296,7 @@ func draw(h):
 		var y := p.y+54
 		h.panel(x,y,380,190 if early(s) else 158,h.INK,color,16)
 		var bonus := "+2 N·m" if site==3 else "+15% base brass"
+		if s.precision_gear(slot): bonus = "+3 N·m" if site==3 else "+20% base brass"
 		var name: String = s.NAMES[site-3] if early(s) else s.REGIONS[site]
 		h.label(x,y+28,name+"   •   "+(bonus if preview[0] else "Fitted"),21,color,true,380)
 		if early(s):

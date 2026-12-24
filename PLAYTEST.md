@@ -851,3 +851,7 @@ With a forged gear, start the Terraces in Sunwheel. Stay there and drag the top-
 ### Fitting the Windmill clutch
 
 Complete Sunwheel and forge your first gear. Find Auto by dragging that gear. Try fitting it on the Windmill itself, then start the Skyport. Can you tell which workshop is getting power while you build and when you finish? Compare the time to fund Lantern row with a fixed fitting. After the Bell, find the automatic gear again and switch it to a fixed output.
+
+### Timing two districts
+
+After the Bell, fit your first gear to Windmill Auto. In Overview, start Floodgates in Reduction. Drag Cloudspire’s Reduction pair toward the Windmill. Before releasing, decide whether the gear is worth the delay. Can you see when the second lift will start and which gear it will cut? Find the gold rim and fit it. Did the effect match your prediction? For the next pair try a different route and explain what made it attractive.

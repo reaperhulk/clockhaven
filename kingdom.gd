@@ -922,10 +922,70 @@ func stage_after(region: int,slot: int) -> bool:
 	jobs[active+3].release_order = true
 	return true
 
+# Pin the Windmill cam to the running drum. It holds the order until
+# the final stretch that can cut exactly one more shared gear. The
+# cutter advances by the slower drum's travel, including across a shift.
+func cut_order() -> bool:
+	var active := queued_after()
+	return active!=0 and jobs[active+3].get("cut_index",-1)==bridge_gears.size() and bridge_gears.size()<GEAR_TURNS.size()
+
+func cut_delay(active: int,slot: int) -> float:
+	var id := active+3
+	var current := local_ratio(id)
+	if current<=0: return INF
+	var other := gearing(slot)
+	var left: float = jobs[id].left
+	var need: float = GEAR_TURNS[bridge_gears.size()]*TAU-matching_angle
+	var fork := cam_slot(active)
+	if fork:
+		var tail: float = jobs[id].handoff
+		var after := gearing(fork)
+		var shared := tail*minf(1.,other/after)
+		# A negative delay means the shared run would have to begin
+		# before the current stroke. Never rewind to recover missed work.
+		if need<=shared: return (left-tail)/current+tail/after-need/minf(other,after)
+		left -= tail
+		need -= shared
+	return left/current-need/minf(other,current)
+
+func stage_cut(region: int,slot: int) -> bool:
+	if not clutch_fitted() or bridge_gears.size()>=GEAR_TURNS.size(): return false
+	if not stage_after(region,slot): return false
+	if cut_delay(7-region,slot)<=1e-7:
+		cancel_order()
+		return false
+	jobs[10-region].cut_index = bridge_gears.size()
+	return true
+
+func bridge_route(region: int,slot: int,mode: int) -> Dictionary:
+	var trial = simulation_copy()
+	var first := 10-region
+	var second := region+3
+	var index := bridge_gears.size()
+	var step: int = projects[region-1]
+	match mode:
+		0:
+			if not trial.invest(region,step,slot) and not trial.stage(region,slot): return {}
+		1:
+			if not trial.stage_cut(region,slot): return {}
+		2:
+			if not trial.stage_after(region,slot): return {}
+		_: return {}
+	var finish: float = trial.lift_path(trial,first).finish
+	if is_finite(finish) and trial.projects[region-1]==step:
+		finish += trial.lift_path(trial,second).finish
+	if not is_finite(finish): return {"finish":INF}
+	return {"finish":finish,"brass":trial.brass,"fine":trial.precision_gear(index),"gears":trial.bridge_gears.size()-index}
+
+func release_cam():
+	if queued_after():
+		jobs[10-order].erase("release_order")
+		jobs[10-order].erase("cut_index")
+
 func stage(region: int, slot: int) -> bool:
 	if region < 1 or region > 5 or not region_open(region) or complete(region): return false
 	if jobs.has(region+3) or slot not in [1,2]: return false
-	if queued_after(): jobs[10-order].erase("release_order")
+	release_cam()
 	if order!=region and payment_shift: cancel_order()
 	workshop_order = -1
 	spare_reserved = false
@@ -967,7 +1027,7 @@ func toggle_payment(region: int) -> bool:
 	return true
 
 func cancel_order():
-	if queued_after(): jobs[10-order].erase("release_order")
+	release_cam()
 	if payment_shift: shift(payment_from_speed)
 	payment_shift = false
 	payment_from_speed = false
@@ -1065,6 +1125,25 @@ const GEAR_PRICES := [12000,32000,70000]
 const GEAR_TORQUE := 2.
 const GEAR_YIELD := .15
 var bridge_gears := []
+# Bit i belongs to the actual gear, even after it moves between drives.
+var precision_mask := 0
+
+func precision_gear(index: int) -> bool:
+	return index in [1,2] and (precision_mask & (1<<index))!=0
+
+func precision_count(site: int) -> int:
+	if not precision_mask: return 0
+	var count := 0
+	for i in range(1,bridge_gears.size()):
+		if bridge_gears[i]==site and precision_gear(i): count += 1
+	return count
+
+func bridge_torque() -> float:
+	return gear_count(3)*GEAR_TORQUE+precision_count(3)
+
+func bridge_yield() -> float:
+	return gear_count(4)*GEAR_YIELD+precision_count(4)*.05
+
 var matching_angle := 0.
 
 const SECTOR_PRICE := 30
@@ -1089,6 +1168,20 @@ func load_sector() -> bool:
 func matching_ratio() -> float:
 	if bridge_gears.size()>=GEAR_TURNS.size() or not jobs.has(6) or not jobs.has(7): return 0.
 	return minf(local_ratio(6),local_ratio(7))
+
+# Both drum stops and the tooth crossing are measured in shared
+# radians from the start of this stroke, never in rendered frames.
+func cut_stroke(angle: float):
+	var rate := matching_ratio()
+	if rate<=0: return
+	var until_stop := rate*minf(jobs[6].left/local_ratio(6),jobs[7].left/local_ratio(7))
+	var index := bridge_gears.size()
+	var needed: float = TAU*GEAR_TURNS[index]-matching_angle
+	cut_gears(angle*rate)
+	while index<bridge_gears.size():
+		if index>0 and absf(until_stop-needed)<.000001: precision_mask |= 1<<index
+		index += 1
+		if index<bridge_gears.size(): needed += TAU*GEAR_TURNS[index]
 
 func cut_gears(travel: float):
 	matching_angle += travel
@@ -1648,7 +1741,7 @@ const TIDE_TORQUE := 3.0
 func stall_torque() -> float:
 	# The first purchase engages a starter spring until the mill takes over.
 	if not levels[0]: return 7.0 if jobs.has(0) else 0.0
-	return (10.0 if guide==Chart.ANVIL else 6.0) + levels[0]*MILL_TORQUE + projects[2]*TIDE_TORQUE + gear_count(3)*GEAR_TORQUE + (North.press_torque(self) if north[0]==3 else 0.0) + Air.total(self,0)*Air.LIFT + Rose.bonus(self,0)*Rose.TORQUE
+	return (10.0 if guide==Chart.ANVIL else 6.0) + levels[0]*MILL_TORQUE + projects[2]*TIDE_TORQUE + bridge_torque() + (North.press_torque(self) if north[0]==3 else 0.0) + Air.total(self,0)*Air.LIFT + Rose.bonus(self,0)*Rose.TORQUE
 
 # The light return cam feeds blanks to the 16-tooth Overdrive output.
 # With the input clutch open only actual hand travel stamps brass.
@@ -1717,7 +1810,7 @@ func main_batch(after := 0) -> float:
 	var base := 0
 	for i in levels.size():
 		base += levels[i] * YIELDS[i]
-	return base*multiplier(after)*(1.+gear_count(4)*GEAR_YIELD)*TAU/FREE_SPEED*(TWIN_BATCH if twin_press else 1.)
+	return base*multiplier(after)*(1.+bridge_yield())*TAU/FREE_SPEED*(TWIN_BATCH if twin_press else 1.)
 
 const ROLLER_YIELD := 2.0/3.0
 func roller_batch() -> float:
@@ -2970,7 +3063,12 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 	var r := ratio(drive)
 	while seconds > 0:
 		if north_site>=0 and north_left==0: North.fund(self)
-		var price := float(order_price()) if planned_job()>=0 and not queued_after() else INF
+		var queued := queued_after()
+		var delay := cut_delay(queued,ordered_slot) if queued and cut_order() else INF
+		if delay<=1e-8:
+			release_cam()
+			queued = 0
+		var price := float(order_price()) if planned_job()>=0 and not queued else INF
 		if watch==WATCH_FUNDING: price = minf(price,estimate.funding_target)
 		if brass >= price-1e-7:
 			if watch==WATCH_FUNDING:
@@ -3011,7 +3109,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			seconds -= wait
 			continue
 		var tau := (FLYWHEEL + ROTOR*r*r)/resistance
-		var limit := INF
+		var limit := delay if queued else INF
 		var cam_stop := INF
 		if couplings[4] and (cam_orders or index_cuts):
 			cam_stop = minf(North.cam_limit(self),North.Relay.limit(self))
@@ -3107,7 +3205,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				else: dt = mid
 			angle = limit
 		made += value*angle
-		if jobs.size()>1 and levels[3]: cut_gears(angle*matching_ratio())
+		if jobs.size()>1 and levels[3]: cut_stroke(angle)
 		brass += value*angle
 		if roller:
 			# Track the extra part of the payment already made.
@@ -3298,6 +3396,7 @@ func rewind(choice := -1) -> void:
 	if levels[3]:
 		strike_at = 0.
 		last_strike = 0.
+		precision_mask = 0
 		bridge_gears.clear()
 		matching_angle = 0.
 		bearing_site = 0
@@ -3362,7 +3461,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3399,6 +3498,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 func restore_config(cfg: ConfigFile,now: float) -> float:
 	spring_burst = false
 	spare_reserved = false
+	precision_mask = 0
 	bridge_gears = []
 	last_strike = 0.
 	strike_at = 0.
@@ -3445,6 +3545,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		if bridge_gears[index]==WINDMILL_CLUTCH and not clutch_available(index): bridge_gears[index] = 0
 	if bridge_gears.size()>limit or not bridge_gears.all(func(site): return site in [0,3,4,WINDMILL_CLUTCH]):
 		bridge_gears = []
+	precision_mask &= ((1<<bridge_gears.size())-1) & 6
 	if not limit or not is_finite(matching_angle) or matching_angle<0 or bridge_gears.size()==GEAR_TURNS.size() or matching_angle>=TAU*GEAR_TURNS[bridge_gears.size()]:
 		matching_angle = 0.
 	if not early_press() or bridge_gears or not is_finite(strike_at) or strike_at<=output_angle or strike_at>output_angle+TAU*1.25+.00001:

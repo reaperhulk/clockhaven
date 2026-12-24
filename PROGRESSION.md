@@ -2013,3 +2013,19 @@ In tests/press_jig.gd, a Gearmill 2 and Brassworks 2 city spends its entire 175 
 Restoring Sunwheel adds an automatic clutch to the first bridge gear. A manual fitting stays where you put it. Auto adds 15% of the base batch between lifts and switches to 2 N·m of motor torque when a lift is paid. It waits for the last active lift to finish before switching back. Only one bonus applies at a time. A second and third gear remain available for fixed production or torque. The first gear retains its setting through the Great Bell and save loads.
 
 The opening campaign test now also fits Auto as soon as the Windmill and first gear are both ready. With the same routes and winding policy as the table above, Single reached the Eternal Sun in 15m 51s and Twin in 13m 21s. With the Lift first cam, the two fixed placements took 14m 18s and 14m 23s. Auto took 14m 07s. The automated clutch removes repeated transfers. Choosing the die, timing the investment and choosing when to hold a fixed output are still up to the player.
+
+### Precision gears after the Great Bell
+
+The Windmill can time a second district order. This requires Auto on the first gear and an unfinished second or third gear. In Overview, start one district lift and drag a spare pair from the other bridge. Three routes use the same pair, motor and current spring charge. No extra winding is assumed.
+
+| Route | When the second lift starts | Both finished | Brass at finish | Reward |
+| --- | --- | ---: | ---: | --- |
+| Together | As soon as funded | 28.3 s | 4,600 | One gear and a partial blank |
+| Windmill | At the shared cutting mark | 34.4 s | 6,012 | One precision gear |
+| Queue | After the first lift finishes | 46.2 s | 8,770 | No gear |
+
+These are simulated results for Gearmill 3, Brassworks 2, Skyport 3 and the Bell, starting with 10,050 brass, Floodgates and Sky docks both in Reduction and no stored spring power. The end balances occur at different times. Together can already be earning on an idle shaft or starting the next job by the time the other routes finish.
+
+The cutter advances at the slower drum's speed. The Windmill waits until the running drum has just enough travel left, accounting for a scheduled ratio change, then releases the brass order. Putting the final tooth on the same stroke as a lift stop earns a gold rim, worth +3 N·m or +20% of base brass per turn. Normal gears give +2 N·m or +15%. The bonus follows the gear. Winding and shifting the main drive change the wall time without moving the mark. Spending the reserved amount elsewhere, turning by hand or changing a local ratio after engagement can spoil the timing. The player keeps any actual cutting progress. No precision gear is required to open Meridian.
+
+Run `godot --headless --script tests/cut_cam.gd -- --logic` to check the route forecasts, reload and offline behavior. The rendered replay also covers incorrect ratios, fitting by dragging onto the Windmill, the live gauge and moving the earned gear to Tideforge.
