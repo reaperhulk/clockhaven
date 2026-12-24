@@ -344,6 +344,7 @@ var winding := false
 var winding_hub := 0
 var wheel_sample := Vector2.ZERO
 var connected_drag := 0
+var priority_drag := false
 var map_project := -1
 var releasing := false
 var spare_pair := 0
@@ -1952,6 +1953,7 @@ func map_buildable(id: int) -> bool:
 		and state.couplings[other-1]!=0 and not (state.speed==0 and state.overloaded())
 
 func map_ready(id: int) -> bool:
+	if priority_drag: return state.shared_drive() and id==connected_drag
 	if map_project>=0: return map_buildable(id) and state.projects[id-1]==map_project
 	return id>0 and state.jobs.has(id+3) and (not state.couplings[id-1] or map_reduction(id))
 
@@ -1961,10 +1963,12 @@ func map_pickup(hit, p: Vector2) -> bool:
 	if region or not (hit is String and hit.begins_with("visit")): return false
 	var id := int(hit.substr(5))
 	var fresh := map_buildable(id)
-	if not fresh and not map_ready(id): return false
 	if island.districts.deploying.has(id) or hud.pins.get(hit,Rect2()).has_point(p): return false
 	var part := hud.bridge_part(p,id)
 	if part<0: return false
+	var shared: bool = id in [3,4] and part==0 and state.shared_drive()
+	if not shared and not fresh and not map_ready(id): return false
+	priority_drag = shared
 	# Pulling from the engaged pair is like pulling from its hub.
 	if fresh: map_project = state.projects[id-1]
 	spare_pair = 0 if map_project<0 and part==state.couplings[id-1] else part
@@ -1975,6 +1979,7 @@ func map_pickup(hit, p: Vector2) -> bool:
 func map_drop(p: Vector2) -> int:
 	if region or not connected_drag or p.distance_to(start)<9: return 0
 	if not map_ready(connected_drag): return 0
+	if priority_drag and not map_reduction(connected_drag): return 0
 	if not Rect2(0,105,1280,599).has_point(p): return 0
 	var part := hud.bridge_part(p,connected_drag)
 	var slot := maxi(0,part)
@@ -1993,11 +1998,29 @@ func queue_drop(p: Vector2) -> bool:
 	# Keep the local fitting in charge when a shallow view overlaps hubs.
 	return hud.bridge_part(p,connected_drag)<0 and hud.bridge_part(p,active)==0
 
+func prioritize(first: int):
+	if not state.shared_drive(): return
+	var route: Dictionary = state.bridge_finish(first)
+	if not is_finite(route.finish):
+		hud.notify("This route stalls   •   Open More torque below Wind")
+		return
+	if not state.give_priority(first): return
+	hud.quote_age = INF
+	hud.production.stamp.clear()
+	hud.notify(state.REGIONS[first]+" first   •   "+state.REGIONS[7-first]+" waits")
+	play_sound(LATCH)
+	save()
+
 func release_map_pair(p: Vector2):
 	var id := connected_drag
 	var tap := not moved and start.distance_to(p)<9
 	var slot := map_drop(p)
 	var project := map_project
+	if priority_drag and not tap and not slot:
+		var send: bool = hud.production.torque.priority.aimed(self,p)
+		abort_drag()
+		if send: prioritize(7-id)
+		return
 	if not tap and hud.cut_cam.district_menu:
 		var limit := hud.cut_cam.limit_at(self,p)
 		if not limit:
@@ -2165,6 +2188,7 @@ func abort_drag():
 	shared_pick = false
 	hud.cut_cam.district_menu = false
 	connected_drag = 0
+	priority_drag = false
 	map_project = -1
 	if placing: island.preview_roof(0,0)
 	placing = false
@@ -3134,6 +3158,7 @@ func pair_target(hub: Vector2) -> Vector2:
 	return hub.clamp(Vector2(inset,106+inset),Vector2(1280-inset,704-inset))
 
 func preview_clutch(delta: float):
+	if priority_drag and not map_drop(pointer): return
 	if region and (releasing or spare_pair): follow_pair(delta)
 	if releasing: return
 	var line = island.districts.lines[connected_drag]
@@ -3567,6 +3592,7 @@ func _process(delta):
 	var queued: int = state.latched_slot
 	var arc: float = north.assist.consume(self,motor_time)
 	north.assist.timing.measure(state,arc)
+	var parked: int = state.parked_bridge()
 	var blanks: int = state.bridge_gears.size()
 	state.advance(motor_time,turning_rim if held else 0,winding,arc,north.assist.at_hub)
 	north.assist.timing.record(state,motor_time)
@@ -3636,6 +3662,8 @@ func _process(delta):
 	if star_advanced and not before.has(5): before.append(5)
 	if before.size() != state.jobs.size() or star_advanced or run_advanced:
 		finish_builds(before,star_advanced,run if run_advanced else 0)
+		if parked and state.jobs.has(parked+3) and state.couplings[parked-1]:
+			hud.notify(state.REGIONS[parked]+" resumed   •   "+hud.PAIRS[state.couplings[parked-1]-1])
 	if run_advanced:
 		var restored: String = state.PROJECTS[run-1][state.projects[run-1]-1]
 		hud.notify(restored+" complete   •   "+hud.branch_bonus(state,run))
@@ -4172,7 +4200,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and (hud.production.rollers.cross_from>=0 or first_roof_fit()):
+		if event.keycode==KEY_ESCAPE and (priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit()):
 			abort_drag()
 			moved = true
 			return

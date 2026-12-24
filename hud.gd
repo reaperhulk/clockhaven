@@ -609,6 +609,18 @@ func bridge_guide(hover):
 			shared_hub(game.island.districts.lines[branch],CORAL)
 		mark_selector()
 		return
+	if s.parked_bridge() and not game.connected_drag:
+		var held: int = s.parked_bridge()
+		var center: Vector2 = production.torque.priority.hub(game,held)
+		if Rect2(24,130,1232,512).has_point(center):
+			draw_circle(center,19,INK,true,-1,true)
+			draw_arc(center,17,-PI/2,TAU*s.progress(10-held)-PI/2,48,GOLD,3,true)
+			for dx in [-4,4]:
+				draw_line(center+Vector2(dx,-6),center+Vector2(dx,6),GOLD,3,true)
+	if s.shared_drive() and not game.connected_drag:
+		for branch in [3,4]:
+			if branch_grip(branch): shared_hub(game.island.districts.lines[branch],MINT)
+		if not s.overloaded(): return
 	if bell_choice(s) and not game.connected_drag:
 		var focus := branch_hover(hover)
 		for site in [3,4]:
@@ -4944,7 +4956,14 @@ func world():
 			elif s.clutch_available(0) and s.bridge_gears.size()<3:
 				help = "Open brass and drag the first gear to Auto for timed cuts"
 	if not game.region and not game.dragging and not game.inspecting and not game.ledger:
-		if s.district_run:
+		if s.parked_bridge():
+			var held: int = s.parked_bridge()
+			goal = "%s first   •   %s resumes next"%[s.REGIONS[7-held],s.REGIONS[held]]
+			help = "Reconnect the waiting pair to run both again"
+			if s.overloaded(): help = "Stalled   •   Open More torque below Wind"
+		elif s.shared_drive() and not s.overloaded():
+			help = "Drag one bridge hub to the other to give it priority"
+		elif s.district_run:
 			var id: int = s.district_run
 			goal = "Auto   •   %s   •   %d/%d"%[s.job_name(id+3),s.projects[id-1]+1,s.district_limit]
 			help = "Through "+s.PROJECTS[id-1][s.district_limit-1]+"   •   [0] Stop future orders"
@@ -5171,6 +5190,7 @@ func branch_status(i: int) -> String:
 	var s = game.state
 	if s.jobs.has(i+3):
 		var verb := "Lifting" if s.couplings[i-1] else "Paused"
+		if i==s.parked_bridge(): verb = "Waiting"
 		if s.couplings[i-1] and s.overloaded(): verb = "Stalled" if s.speed==0 else "Slowing"
 		if game.turning_rim==i and not s.couplings[i-1]: verb = "By hand"
 		return "%s  %d%%" % [verb,floori(100*s.progress(i+3)+0.000001)]
@@ -6906,6 +6926,9 @@ func _draw():
 	pins = {}
 	var s = game.state
 	hits.clear()
+	if game.priority_drag and game.moved and s.shared_drive() and not game.map_drop(game.pointer):
+		production.torque.priority.draw(self)
+		return
 	if production.dies.held and production.available(game) and production.dies.ready(game):
 		production.dies.draw(self)
 		return

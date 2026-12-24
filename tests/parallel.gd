@@ -264,10 +264,15 @@ func check_bridge_grips():
 	hud.mouse = Vector2.ZERO
 
 func run():
+	replay_priority()
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
+	await priority_controls()
+	if "--priority" in OS.get_cmdline_user_args():
+		quit()
+		return
 	var s = game.state
 	s.muted = true
 	s.levels = [3,2,3,0]
@@ -575,3 +580,147 @@ func heavy_pair():
 	assert(not s.jobs.is_empty())
 	s.advance(0.002)
 	assert(s.jobs.is_empty())
+
+func bridge_load(reverse := false, mill := 3, tide := 2, cloud := 2):
+	var s = preload("res://kingdom.gd").new()
+	s.levels = [mill,2,3,1]
+	s.projects = [3,3,2,3,0]
+	s.couplings = [1,1,0,0,0]
+	s.brass = 30000
+	s.muted = true
+	for site in ([4,3] if reverse else [3,4]):
+		assert(s.invest(site,s.projects[site-1],tide if site==3 else cloud))
+	s.jobs[6].left = s.jobs[6].handoff
+	assert(s.change_cam(6))
+	return s
+
+func priority_save(s):
+	var file := ConfigFile.new()
+	for k in s.SAVE_KEYS: file.set_value("town",k,s.get(k))
+	var disk := ConfigFile.new()
+	assert(disk.parse(file.encode_to_text())==OK)
+	var loaded = s.get_script().new()
+	loaded.restore_config(disk,0.)
+	return loaded
+
+func replay_priority():
+	var count := 0
+	for reverse in [false,true]:
+		for tide in [1,2]:
+			for cloud in [1,2]:
+				for first in [3,4]:
+					var s = bridge_load(reverse,3,tide,cloud)
+					if cloud==1: assert(s.toggle_cam(4))
+					var plan: Dictionary = s.bridge_finish(first)
+					var angle: float = s.shafts[6-first]
+					var gear: int = s.couplings[6-first]
+					assert(s.give_priority(first) and not s.give_priority(7-first))
+					s = priority_save(s)
+					assert(s.parked_bridge()==7-first and not s.couplings[6-first])
+					s.advance_offline(plan.first-.0001)
+					assert(s.shafts[6-first]==angle and s.parked_bridge()==7-first)
+					var checkpoint = priority_save(s)
+					checkpoint.advance_offline(plan.finish-plan.first+.0002)
+					assert(not checkpoint.jobs and absf(checkpoint.brass-plan.balance)<.1)
+					s.advance(.0002)
+					assert(s.couplings[6-first]==gear and not s.parked_bridge())
+					assert(absf(s.shafts[6-first]-angle)<.001)
+					var t: float = plan.first+.0001
+					while t<plan.finish+.5 and s.jobs:
+						s.advance(.1)
+						t += .1
+					assert(not s.jobs and absf(t-plan.finish)<.101)
+					count += 1
+	var busy = bridge_load()
+	var both: Dictionary = busy.bridge_finish()
+	var tide_first: Dictionary = busy.bridge_finish(3)
+	assert(both.finish>2*tide_first.finish and both.gears==1 and tide_first.gears==0)
+	var slow = bridge_load(false,4,2,1)
+	slow.shift(true)
+	assert(slow.overloaded() and is_finite(slow.bridge_finish(0,true).finish))
+	assert(slow.spring_pull(true))
+	slow.advance(1.)
+	assert(slow.speed>0)
+	# A burst already partly spent before the load came on.
+	slow.reserve = 4.8
+	assert(is_inf(slow.bridge_finish().finish) and is_finite(slow.bridge_finish(0,false,true).finish))
+	slow.advance(600.)
+	assert(not slow.reserve and slow.overloaded() and slow.speed==0.)
+	print("PASS: ",count," bridge handoffs across both job orders, cams and save boundaries, plus temporary restart")
+
+func priority_controls():
+	var original = game.state
+	var s = bridge_load()
+	game.state = s
+	game.island.populate(s)
+	game.act("home")
+	game._process(.1)
+	var torque = game.hud.production.torque
+	var p = torque.priority
+	var a: Vector2 = p.hub(game,4)
+	var b: Vector2 = p.hub(game,3)
+	await capture("priority-offer",a)
+	button(a,true)
+	assert(game.priority_drag,str([a,b,game.hud.target(a),game.hud.bridge_part(a,4)]))
+	move(a.lerp(b,.55))
+	await capture("priority-pull")
+	move(b)
+	await capture("priority-drop")
+	assert(p.aimed(game,b))
+	var cancel := InputEventKey.new()
+	cancel.keycode = KEY_ESCAPE
+	cancel.pressed = true
+	game._input(cancel)
+	button(b,false)
+	assert(s.shared_drive() and not game.priority_drag)
+	button(a,true)
+	move(b)
+	button(b,false)
+	assert(s.parked_bridge()==4)
+	var angle: float = s.shafts[3]
+	game._process(1.)
+	await capture("priority-power")
+	assert(s.shafts[3]==angle)
+	assert(s.resume_bridge() and s.shared_drive())
+	s.shift(true)
+	game._process(3.)
+	var tab: Vector2 = torque.TAB.get_center()
+	button(tab,true)
+	button(tab,false)
+	await capture("priority-shift")
+	assert(torque.opened)
+	var shift: Vector2 = torque.row(0).get_center()
+	button(shift,true)
+	button(shift,false)
+	assert(not s.drive)
+	button(tab,true)
+	button(tab,false)
+	var choice: Vector2 = torque.choice(4).get_center()
+	await capture("priority-torque",choice)
+	button(choice,true)
+	button(choice,false)
+	assert(s.parked_bridge()==3)
+	game._process(1.)
+	assert(s.fit(3,1) and not s.parked_bridge() and s.shared_drive())
+	s = bridge_load(false,4,2,1)
+	s.shift(true)
+	assert(s.spring_pull(true))
+	s.advance(1.)
+	s.reserve = 4.8
+	game.state = s
+	game.island.populate(s)
+	game._process(.1)
+	button(tab,true)
+	button(tab,false)
+	await capture("priority-burst")
+	assert(torque.opened and is_inf(p.routes[0].finish) and is_finite(p.shifted))
+	var reduce: Vector2 = torque.row(1).get_center()
+	var estimate: float = p.reductions[3]
+	button(reduce,true)
+	button(reduce,false)
+	assert(s.couplings[2]==1 and is_equal_approx(s.bridge_finish().finish,estimate))
+	game.state = original
+	game.island.populate(original)
+	game.act("home")
+	game._process(0.)
+	print("PASS: prioritize from hub and torque panel, cancel, return to parallel")

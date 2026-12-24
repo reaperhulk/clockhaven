@@ -3,6 +3,7 @@ extends RefCounted
 ## measurement, after the local reduction and the other running lifts.
 const TAB := Rect2(682,69,172,26)
 const PANEL := Rect2(382,104,516,527)
+var priority = preload("res://bridge_priority.gd").new()
 var opened := false
 var down := -1
 var offer := []
@@ -63,11 +64,19 @@ func action(g,i: int) -> Array:
 				if index>=0 and s.bridge_price(index)==0: return ["gear",index,seat]
 		5:
 			if s.region_open(3) and not s.complete(3) and g.region!=3: return ["visit3"]
+		6,7:
+			if s.shared_drive():
+				priority.refresh(s)
+				if is_finite(priority.routes[i-3].finish):
+					return ["priority",i-3,s.projects[2],s.projects[3],s.couplings[2],s.couplings[3],s.drive]
 	return []
 
 func apply(g,a: Array):
 	var s = g.state
 	match a[0]:
+		"priority":
+			g.prioritize(a[1])
+			return
 		"hand","visit3": g.act(a[0])
 		"reduce": g.fit_pair(a[1],1)
 		"wind":
@@ -90,20 +99,28 @@ func close():
 	down = -1
 	offer = []
 
+func choice(site: int) -> Rect2:
+	return Rect2(399+244*(site-3),657,238,45)
+
+func pick(g,p: Vector2) -> int:
+	for i in 6:
+		if row(i).has_point(p): return i
+	if g.state.shared_drive():
+		for site in [3,4]:
+			if choice(site).has_point(p): return site+3
+	return -1
+
 func input(g,event) -> bool:
 	if event is InputEventKey and event.pressed:
 		close()
 		return event.keycode==KEY_ESCAPE
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		if event.pressed:
-			down = -1
-			var start: Vector2 = event.position
-			for i in 6:
-				if row(i).has_point(start): down = i
+			down = pick(g,event.position)
 			offer = action(g,down)
 		else:
 			var chosen := offer
-			var valid := down>=0 and not chosen.is_empty() and row(down).has_point(event.position) and chosen==action(g,down)
+			var valid := down>=0 and not chosen.is_empty() and pick(g,event.position)==down and chosen==action(g,down)
 			close()
 			if valid: apply(g,chosen)
 	return true
@@ -125,7 +142,11 @@ func draw(h):
 	var cap: float = s.shaft_capacity(s.drive)
 	var load: float = s.gravity()
 	var color: Color = h.CORAL if s.overloaded() else h.GOLD if slow(s) else h.MINT
-	h.panel(382,104,516,527,h.INK,color,18)
+	var shared: bool = s.shared_drive()
+	if shared: priority.refresh(s)
+	var panel := PANEL
+	if shared: panel.size.y = 611
+	h.panel(panel.position.x,panel.position.y,panel.size.x,panel.size.y,h.INK,color,18)
 	h.label(403,138,"More torque",25,h.GOLD,true)
 	h.label(773,137,"Close  [Esc]",16,h.WHITE,false,110)
 	var demand := "%.2f N·m to start"%load if load>0 else "Friction only"
@@ -140,6 +161,9 @@ func draw(h):
 		if s.drive and s.steady_speed(false)>s.steady_speed(true)*s.ratio(true):
 			diagnosis = "Shift to Torque to restart now." if s.overloaded() else "Shift to Torque to turn faster under this load."
 
+	if shared and not is_finite(priority.routes[0].finish):
+		if s.drive and is_finite(priority.shifted): diagnosis = "Shift to Torque to finish both in "+h.duration_text(priority.shifted)+"."
+		elif is_finite(priority.routes[3].finish) or is_finite(priority.routes[4].finish): diagnosis = "Run one lift first to prevent a stall."
 	h.label(403,197,diagnosis,16,h.WHITE)
 	var shift := "Speed doubles free rpm and halves starting torque."
 	if s.drive: shift = "Under this load   •   "+h.rpm_text(s.steady_speed(true)*s.ratio(true)*60./TAU)+" → "+h.rpm_text(s.steady_speed(false)*60./TAU)+" at steady speed"
@@ -150,6 +174,10 @@ func draw(h):
 		var tip := "Drum needs %.2f N·m to start   •   Trades rpm for torque"%need
 		if not need: tip = "Trade drum rpm for more torque and less shaft drag."
 		if s.cam_slot(site)==1: tip = "Shift now instead of waiting for the cam"
+		if shared and site in [3,4]:
+			var finish: float = priority.reductions[site]
+			tip = "Needs %.2f N·m   •   "%need
+			tip += "Both finish in "+h.duration_text(finish) if is_finite(finish) else "Still stalls before both finish"
 		option(h,1,s.REGIONS[site]+"   •   Reduction",tip,tag)
 	else:
 		option(h,1,"Reduction","Use the large gear pair on a lift for more drum torque.","No Overdrive")
@@ -159,6 +187,11 @@ func draw(h):
 	if s.spring_burst: detail = "Wait for the spring to discharge before winding again."
 	elif peak<=load: detail = "Winding alone cannot restart this load."
 	elif burst: detail = "Spend the spring in one motor turn for a stronger push."
+	if shared and s.spring_burst and is_inf(priority.routes[0].finish) and not s.overloaded():
+		detail = "The lifts will stall when this burst runs out."
+	elif shared and action(g,2):
+		if is_finite(priority.wound): detail = "Both lifts finish in "+h.duration_text(priority.wound)+" with one winding."
+		elif peak>load: detail = "Both will stall before finishing, even with this boost."
 	option(h,2,"Wind for Burst" if burst else "Wind the spring",detail,"Up to %.1f N·m"%peak)
 	var mill: int = s.levels[0]
 	var title := "Gearmill %d   •   +2 N·m motor"%(mill+1)
@@ -194,6 +227,15 @@ func draw(h):
 	elif s.region_open(3): hint = "Next   •   "+s.job_name(6)+" adds permanent motor torque"
 	var tag := "Visit" if action(g,5) else "Complete" if s.complete(3) else "Here" if s.region_open(3) else "Locked"
 	option(h,5,"Tideforge   •   +3 N·m per lift",hint,tag)
-	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if not PANEL.has_point(h.mouse) or h.mouse.y<151 else Input.CURSOR_ARROW)
-	for i in 6:
-		if row(i).has_point(h.mouse) and action(g,i): Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
+	if shared:
+		var together: float = priority.routes[0].finish
+		var note := "Time for both   •   Together "+priority.duration(h,together)+"   •   Or take turns"
+		h.label(393,644,note,16,h.WHITE,false,494)
+		for id in [3,4]:
+			var box := choice(id)
+			var t: float = priority.routes[id].finish
+			var ink: Color = h.CORAL if not is_finite(t) else h.GOLD if box.has_point(h.mouse) else h.MINT
+			h.panel(box.position.x,657,238,45,h.PANEL,ink,11)
+			h.label(box.position.x,686,s.REGIONS[id]+" first   •   "+priority.duration(h,t),16,ink,true,238)
+	var clickable: bool = not panel.has_point(h.mouse) or h.mouse.y<151 or not action(g,pick(g,h.mouse)).is_empty()
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if clickable else Input.CURSOR_ARROW)

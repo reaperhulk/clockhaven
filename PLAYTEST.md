@@ -8,6 +8,9 @@ Open **Display → Start a fresh playtest**. Your regular save stays intact. The
 - Open **More torque** below Wind. Can you explain why the shaft and the drum have different N·m readings? Which option would you use for a short push, and which would you invest in for the rest of the game?
 - After the Bell, try the Tideforge shortcut. Drag a pair onto the Tideforge tab and compare the airship and bearings with an unequipped run. Would your decision change if you had to save for the weight?
 
+- With two bridge lifts running, drag from Cloudspire’s hub to Tideforge’s in Overview. Which option finishes both sooner? Which earns a gear? Release and watch the waiting drum reconnect. Can you reverse the decision early?
+- Shift to Speed under heavy load. Can you tell whether the spring can finish both lifts or only get them moving?
+
 ## Sunwheel investment
 
 - Arrive with Brassworks 2 and an unfinished gear. Before ordering Terraces, drag that gear through the Brassworks cog and hold over Overdrive. Can you tell what it costs in lift time and how much extra brass you expect if you leave it running?

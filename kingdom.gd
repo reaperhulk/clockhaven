@@ -1602,6 +1602,48 @@ func hoist_speed(region: int, slot: int) -> float:
 	var r := ratio(drive)
 	return g*r*maxf(0,motor_torque()-weight*r)/(stall_torque()/FREE_SPEED+load*r*r)
 
+# With both bridges paid, the waiting drum can park its clutch until
+# the other drum finishes. Its original pair and cam stay on the fork.
+func shared_drive() -> bool:
+	return jobs.has(6) and jobs.has(7) and couplings[2]!=0 and couplings[3]!=0
+
+func parked_bridge() -> int:
+	if jobs.has(6) and jobs[6].has("resume_pair"): return 3
+	if jobs.has(7) and jobs[7].has("resume_pair"): return 4
+	return 0
+
+func give_priority(first: int) -> bool:
+	if first not in [3,4] or not shared_drive(): return false
+	var job: Dictionary = jobs[10-first]
+	var k := 6-first
+	job.resume_pair = couplings[k]
+	job.hand_slot = couplings[k]
+	couplings[k] = 0
+	return true
+
+func resume_bridge() -> bool:
+	var site := parked_bridge()
+	if not site: return false
+	return fit(site,jobs[site+3].resume_pair)
+
+# Run the same motor through both handoffs, including spring exhaustion
+# and any delivered counterweights. The terminal balance includes the
+# extra press turns made when the loads run separately.
+func bridge_finish(first := 0, wind := false, main_torque := false) -> Dictionary:
+	var trial = simulation_copy()
+	if first and not trial.give_priority(first): return {}
+	if main_torque: trial.shift(false)
+	if wind:
+		if trial.spring_unlocked(): trial.spring_pull(true)
+		else:
+			for click in trial.wind_slots(): trial.queue_wind()
+	var lead := first if first else 3
+	var elapsed: float = trial.lift_path(trial,lead+3).finish
+	var split := elapsed
+	if is_finite(elapsed) and trial.jobs.has(10-lead):
+		elapsed += trial.lift_path(trial,10-lead).finish
+	return {"first":split,"finish":elapsed,"balance":trial.brass,"gears":trial.bridge_gears.size()-bridge_gears.size()}
+
 func uncouple(region: int) -> bool:
 	if not jobs.has(region+3) or not couplings[region-1]: return false
 	if not jobs[region+3].has("return_slot"): jobs[region+3].erase("cam_slot")
@@ -1613,6 +1655,7 @@ func fit(region: int, slot: int) -> bool:
 	if region < 1 or not region_open(region) or slot not in [1,2] or complete(region):
 		return false
 	if jobs.has(region+3):
+		jobs[region+3].erase("resume_pair")
 		jobs[region+3].erase("return_slot")
 		if cam_slot(region)==slot: jobs[region+3].erase("cam_slot")
 	if test_slot and region==1: test_clutch(0)
@@ -1952,7 +1995,10 @@ func change_cam(id: int) -> bool:
 	if job.has("cam_slot"):
 		# A hand stroke still owns the drum until release. Change the
 		# return fork without adding any angle to the new gear pair.
-		if job.has("return_slot"): job.return_slot = job.cam_slot
+		if job.has("resume_pair"):
+			job.resume_pair = job.cam_slot
+			job.hand_slot = job.cam_slot
+		elif job.has("return_slot"): job.return_slot = job.cam_slot
 		else: couplings[id-4] = job.cam_slot
 		job.erase("cam_slot")
 	return true
@@ -3766,6 +3812,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		if watch==WATCH_DOCK: reached = Air.total(self)>estimate.parts
 		if watch==WATCH_CHORD: reached = Organ.count(self)>estimate.parts or not Organ.active(self)
 		if watch==WATCH_SHAFT: reached = shafts[4]>=estimate.shaft_target-1e-8
+		var reconnect := false
 		for id in jobs.keys():
 			jobs[id].left -= angle*local_ratio(id)
 			var change := change_cam(id)
@@ -3787,6 +3834,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 					projects[id-4] += 1
 					if id==5 and (separate_bearing() or complete(2)): star_rollers = false
 					if id in [6,7]:
+						reconnect = jobs.has(13-id) and jobs[13-id].has("resume_pair")
 						branch_stop[id-6] = output_angle
 						branch_pair[id-6] = couplings[id-4]
 					finished_stamps[id] = jobs[id].get("stamped",0.)
@@ -3804,6 +3852,9 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 						if deployment_ready(slot):
 							saved_deployments[slot] = output_angle
 							waiting.erase(slot)
+		# Finish debiting the old stroke before closing the parked clutch.
+		# Otherwise job insertion order can give the second drum free travel.
+		if reconnect: resume_bridge()
 		if reached:
 			estimate.seconds = elapsed
 			return made
@@ -4098,6 +4149,10 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		pair_mode = -1
 	if workshop_order>=0 and (order or workshop_order>=4 or starting() or not available(workshop_order)):
 		workshop_order = -1
+	for id in [6,7]:
+		if not jobs.has(id) or not jobs[id].has("resume_pair"): continue
+		if not jobs.has(13-id) or couplings[id-4] or jobs[id].resume_pair not in [1,2] or jobs[13-id].has("resume_pair"):
+			jobs[id].erase("resume_pair")
 	if district_run not in [3,4] or not region_open(district_run) or district_limit<=projects[district_run-1] or district_limit>PROJECTS[district_run-1].size() or pair_mode>=0 or not (
 			(order==district_run and jobs.is_empty()) or (planned_job()<0 and jobs.size()==1 and jobs.has(district_run+3))):
 		stop_district()
