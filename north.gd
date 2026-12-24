@@ -325,6 +325,7 @@ const ACTIONS = ["","1 for Reduction","X for Torque","X for Torque, then 1 for R
 # a main drive that lacks the torque to pick up the lens at halfway.
 static func lens_advice(s, i: int) -> String:
 	var load := pickup_load(s,i)
+	if s.lens_cam and i==s.north_site: return "Reduction set for 50%   •   Turn the rim when the arrow appears"
 	if i<3: return "At 25%%   •   Rim engages at %.0f N·m   •   Trace the arrow to help"%load
 	var shift := required_shift(s,load)
 	var action: String = ACTIONS[shift]

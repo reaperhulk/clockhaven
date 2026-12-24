@@ -6640,6 +6640,10 @@ func controls_menu():
 			label(147,698,"Drag the lit press to its table for +3% base value or to the Crown for 15% less press load. Orders also run unattended.",16,MINT,false,986)
 			return
 		var active_tower: int = game.state.north_site
+		if game.north.detail and game.north.selected==active_tower and game.state.lens_approach():
+			label(147,673,"When the mint dot appears, trace the rim to the gear. Torque engages immediately.",17,WHITE,false,986)
+			label(147,698,"Overdrive switches to Reduction at 50%. Shift manually to cancel. Turn the rim after pickup to add power.",16,MINT,false,986)
+			return
 		if game.north.detail and active_tower>0 and game.north.selected==active_tower and game.state.north[active_tower]==1:
 			label(147,673,"With the governor off, use Torque + Reduction. Turn a bridge gear until the gold bar fills.",17,WHITE,false,986)
 			label(147,698,"Drag to the right target for Overdrive at 55%. It returns to Reduction at the top. Drag left to queue a beacon.",16,MINT,false,986)

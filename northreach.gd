@@ -2398,7 +2398,8 @@ func action(game, id):
 		"wide": frame(game,not detail)
 		"reduction","overdrive":
 			var slot := 1 if id=="reduction" else 2
-			if s.complete(5) and (s.couplings[4]!=slot or s.dawn_return or s.tower_cam):
+			if s.complete(5) and (s.couplings[4]!=slot or s.dawn_return or s.tower_cam or s.lens_cam):
+				s.lens_cam = false
 				s.tower_cam = false
 				s.dawn_return = false
 				s.couplings[4] = slot
@@ -2408,6 +2409,7 @@ func action(game, id):
 			if s.north[3]!=3 and s.north[4]!=3: return
 			if held>=0 and s.north[held]==1: held = -1
 			s.tower_cam = false
+			s.lens_cam = false
 			s.governor = not s.governor
 			N.govern(s)
 			game.play_sound(game.SHIFT)
@@ -3678,7 +3680,7 @@ func overlay(h):
 						if assist.axle<0 and assist.table_ready(game): turn = "Turn bridge gears or the large rim"
 						help = turn+"   •   "+change
 					if assist.held and assist.slack>0.08: help = turn+" to catch the pawl again"
-				if slot and recovery==N.Shift.NONE and not assist.held and not following and s.north_left<=N.work(s,i):
+				if slot and not s.lens_cam and recovery==N.Shift.NONE and not assist.held and not following and s.north_left<=N.work(s,i):
 					var faster := running_tip(h,i)
 					if faster:
 						gear_hint = faster
@@ -4242,7 +4244,9 @@ func overlay(h):
 		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
 	var show_lift: bool = (selected==i if detail else hovered==i) and hint_age<=0 and not governor_hover
 	var queue_drag := choosing_latch and dragging_latch(game) and pointer.x<600
-	if latch_view and not queue_drag and hoist_cam.visible(game):
+	if not busy and not following and assist.approaching(game) and assist.selector.visible(s):
+		assist.selector.footer(h)
+	elif latch_view and not queue_drag and hoist_cam.visible(game):
 		hoist_cam.draw(h)
 	elif rescue and not queue_drag:
 		assist.draw_shift(h)
@@ -4507,7 +4511,7 @@ var timing
 
 # The hand target and keyboard tip share the same four simulations.
 func running_plan(s, i: int, fresh := false):
-	var key := ["running",s.get_instance_id(),s.tower_cam,i,s.north[i],s.north_left>0,s.north_delivery,s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.primed,N.balanced(s,i),N.force(s,i),s.stall_torque()]
+	var key := ["running",s.get_instance_id(),s.tower_cam,s.lens_cam,i,s.north[i],s.north_left>0,s.north_delivery,s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.primed,N.balanced(s,i),N.force(s,i),s.stall_torque()]
 	if fresh or quote_age<=0 or quote_key!=key:
 		timing = s.north_timing()
 		quote_key = key

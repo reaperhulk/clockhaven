@@ -3,6 +3,7 @@ extends RefCounted
 ## disengages the hand and must be retraced before the next push.
 const N = preload("res://north.gd")
 var held := false
+var selector := preload("res://lens_selector.gd").new()
 var at_hub := false
 const HUB_RADIUS := 1.48
 const HUB_START := .72
@@ -204,6 +205,7 @@ func reset_samples():
 	tracking = false
 
 func release():
+	selector.reset()
 	rescue_site = -1
 	timing.close_stroke()
 	at_hub = false
@@ -230,6 +232,7 @@ func press(game,p: Vector2) -> bool:
 		waiting = approaching(game)
 		grip_origin = p
 		grip_point = p
+		if waiting: selector.begin(game,local(game,p))
 	else:
 		axle = pin_at(game,p)
 		if axle<0: return false
@@ -274,6 +277,7 @@ func move(game,p: Vector2):
 				release()
 			elif p.distance_to(grip_origin)>8:
 				previous = local(game,p)
+				selector.trace(game,previous)
 			return
 		if p==prior: return
 		previous = local(game,prior)
@@ -346,6 +350,9 @@ func rising_guide(h):
 	var r := radius(game)
 	var forward := sense(game)>0
 	var path := turn_path(game,p,r,forward,true)
+	if selector.visible(s):
+		selector.guide(h,path,p,r)
+		return
 	h.draw_polyline(path,h.INK,8,true)
 	h.draw_polyline(path,h.FAINT,3,true)
 	var end := ratio*(path.size()-1)
@@ -357,6 +364,7 @@ func rising_guide(h):
 	h.draw_circle(grip,9,h.INK,false,6,true)
 	h.draw_circle(grip,9,h.GOLD,false,3,true)
 	var text := "Hold the rim" if not held else "Wait for the arrow"
+	if selector.shifted and not s.drive: text = "Torque engaged"
 	if not held and hub_ready(game): text = String.num(N.pickup_load(s,i),2)+" N·m at 50%"
 	h.panel(p.x+r+28,p.y-18,184,37,h.INK,h.GOLD,12)
 	h.label(p.x+r+28,p.y+7,text,17,h.GOLD,false,184)

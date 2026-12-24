@@ -191,6 +191,98 @@ func rescue():
 	game._process(90)
 	assert(s.north[3]==3)
 
+func prepare_lens(i: int, fast: bool, pair: int):
+	var s = game.state
+	s.north.fill(3 if i==9 else 0)
+	var parent: int = N.PARENT[i]
+	while parent>=0:
+		s.north[parent] = 3
+		parent = N.PARENT[parent]
+	s.north[i] = 2
+	s.north_weights = 0
+	s.governor = false
+	s.brass = 1000000
+	s.couplings[4] = pair
+	s.drive = fast
+	s.speed = 0.
+	map.begin(game,i)
+	settle()
+	game._process(.5)
+	var hand = map.assist
+	var selector = hand.selector
+	var name: String = N.NAMES[i]
+	assert(hand.approaching(game) and selector.visible(s))
+	var rim: Node3D = map.sites[i].rim
+	var path: PackedVector2Array = hand.turn_path(game,hand.center(game),hand.radius(game),hand.sense(game)>0,true)
+	await capture(name+"-selector")
+	# A straight chord, a partial trace and repeated reversals give
+	# neither a shift nor any work before the lens engages.
+	for indices in [[24],[3,6,9,12],[4,7,4,7,4,7,4,7,4,7]]:
+		click(path[0],true,false)
+		for k in indices: move_to(path[k])
+		click(path[indices[-1]],false,false)
+		assert(not s.lens_cam and s.drive==fast and s.couplings[4]==pair)
+	click(path[0].round(),true,false)
+	assert(hand.held and selector.tracing)
+	var passive = s.simulation_copy()
+	for j in range(1,25):
+		var p: Vector2 = hand.turn_path(game,hand.center(game),hand.radius(game),hand.sense(game)>0,true)[j]
+		move_to(p.round())
+		if j==12: await capture(name+"-trace")
+		if j<23:
+			game._process(1./60)
+			passive.advance(1./60)
+		assert(s.hand_work==0 and s.shafts==passive.shafts and s.reserve==passive.reserve)
+	assert(not s.drive and s.couplings[4]==pair and s.lens_cam==(pair==2))
+	await capture(name+"-set")
+	var cfg := ConfigFile.new()
+	for id in s.SAVE_KEYS: cfg.set_value("town",id,s.get(id))
+	var disk := ConfigFile.new()
+	assert(disk.parse(cfg.encode_to_text())==OK)
+	var saved = s.get_script().new()
+	saved.restore_config(disk,0.)
+	assert(saved.lens_cam==s.lens_cam and saved.couplings[4]==pair)
+	if i==3:
+		click(path[24],false,false)
+		map.action(game,"overdrive")
+		assert(not s.lens_cam and s.couplings[4]==2)
+		click(path[0],true,false)
+		for j in range(1,25): move_to(path[j])
+		assert(s.lens_cam and hand.held)
+	var eta: float = saved.north_seconds(pair)
+	var old: float = passive.north_seconds(pair)
+	assert(is_finite(eta) and eta<old)
+	var first: float = s.shafts[4]
+	var left: float = s.north_left
+	var peak := 0.
+	for frame in 3000:
+		if N.engaged(s,i): break
+		var angle := rim.global_rotation.y
+		var shaft: float = s.shafts[4]
+		assert(s.couplings[4]==pair)
+		game._process(1./60)
+		var delta: float = (s.shafts[4]-shaft)*N.direction_at(i)
+		peak = maxf(peak,absf(angle_difference(angle,rim.global_rotation.y)-delta))
+		assert(s.hand_work==0 and hand.held)
+	assert(N.engaged(s,i) and not s.lens_cam and s.couplings[4]==1)
+	assert(peak<.00001 and absf(s.shafts[4]-first-left+s.north_left)<.00001)
+	await capture(name+"-pickup")
+	click(path[24],false,false)
+	saved.advance_offline(eta-.002)
+	assert(saved.north[i]==2 and not saved.lens_cam and saved.couplings[4]==1)
+	saved.advance(.004)
+	assert(saved.north[i]==3)
+	game._process(90.)
+	settle()
+	assert(s.north[i]==3 and not s.lens_cam)
+	print(name," lens | held ",old," s | traced ",eta," s | phase error ",peak)
+
+func selector_cases():
+	await prepare_lens(3,true,2)
+	await prepare_lens(7,false,2)
+	await prepare_lens(4,true,1)
+	await prepare_lens(9,false,2)
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	open_gate()
@@ -204,6 +296,7 @@ func run():
 		await inspect_lens(i)
 		if i>=4 and not i%2: await inspect_lens(i,true)
 	await rescue()
+	await selector_cases()
 	print("PASS: ten lens rims and three counterweights")
 	quit()
 

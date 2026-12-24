@@ -20,6 +20,10 @@ Start an unweighted Forge tower before lighting any other western beacons. Switc
 
 In the same lift, keep Torque and Reduction engaged with the governor off. Turn the copper gear to fill the gold bar. Drag it toward the right target. How much sooner would the tower finish? Would the beacon light sooner too? Set the shift and watch the sliders. Can you tell when the load changes without looking at the percentage? Try queuing the beacon separately and check which gear it starts in.
 
+## Prepare for a heavy lens
+
+Start the Foundry beacon without a weight on Speed and Overdrive with the governor off. Before halfway, can you tell whether the lift will stall? Trace the mint arc. Which gear changed immediately and which will change later? Tap 2 to cancel, then try again. Can you tell when your hand starts doing work?
+
 ## Get the city moving again
 
 - Try the Windmill on Speed and Overdrive. When it slows or stops, where do you look first? Can you restart from this view and tell which gear changed?

@@ -333,7 +333,51 @@ func check_tower_cam():
 				assert(cam.can_apply(s,cam.route(s,false)))
 	print("Tower cams | ",cases," handoffs | peak time error ",worst)
 
+func check_lens_cam():
+	var selector := preload("res://lens_selector.gd").new()
+	var cases := 0
+	for i in range(3,10):
+		for full in [false,true]:
+			if i==9 and not full: continue
+			var s := State.new()
+			s.levels = [3,2,3,1]
+			s.projects = [3,3,4,4,4]
+			s.couplings.fill(1)
+			if full: s.north.fill(3)
+			var parent: int = N.PARENT[i]
+			while parent>=0:
+				s.north[parent] = 3
+				parent = N.PARENT[parent]
+			s.north[i] = 2
+			s.brass = 1000000
+			if N.can_balance(s,i):
+				var weighted = s.simulation_copy()
+				weighted.drive = true
+				assert(N.start(weighted,i,true) and not selector.visible(weighted))
+			assert(N.start(s,i))
+			for gear in [[true,1],[true,2],[false,2]]:
+				var trial = s.simulation_copy()
+				trial.drive = gear[0]
+				trial.couplings[4] = gear[1]
+				trial.governor = true
+				assert(not selector.visible(trial))
+				trial.governor = false
+				var old: float = trial.north_seconds(gear[1])
+				if not selector.visible(trial): continue
+				assert(selector.keep==old and selector.fit+1.<old)
+				trial.set_lens_cam()
+				assert(trial.shafts==s.shafts and trial.north_left==s.north_left and trial.brass==s.brass)
+				assert(not trial.drive and trial.lens_cam==(gear[1]==2))
+				trial.advance_offline(selector.fit-.002)
+				assert(trial.north[i]==2 and not trial.lens_cam and trial.couplings[4]==1)
+				trial.advance_offline(.004)
+				assert(trial.north[i]==3)
+				cases += 1
+	assert(cases>=7)
+	print("Lens forecasts checked ",cases)
+
 func _initialize():
+	check_lens_cam()
 	check_tower_cam()
 	check_mint_weights()
 	check_mint_weights(true)
