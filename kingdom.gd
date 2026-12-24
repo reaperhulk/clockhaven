@@ -1105,9 +1105,33 @@ func bridge_price(index: int) -> int:
 	if index<bridge_gears.size(): return 0
 	return maxi(1,ceili(GEAR_PRICES[index]*(1.-matching_angle/(TAU*GEAR_TURNS[index]))-1e-7))
 
+# Sunwheel drives one automatic clutch. Keep its setting separate
+# from its output so a forecast or offline step can cross many lifts.
+const WINDMILL_CLUTCH := 6
+
+func clutch_available(index: int) -> bool:
+	return index==0 and not bridge_gears.is_empty() and complete(1)
+
+func clutch_fitted() -> bool:
+	return not bridge_gears.is_empty() and bridge_gears[0]==WINDMILL_CLUTCH
+
+func clutch_output() -> int:
+	# A disconnected drum exerts no load. Keep torque on a stalled
+	# but connected lift so the clutch can still restart the shaft.
+	if north_left>0 and couplings[4]: return 3
+	for id in jobs:
+		if id<4 or couplings[id-4]: return 3
+	return 4
+
+func gear_count(site: int) -> int:
+	return bridge_gears.count(site)+int(clutch_fitted() and clutch_output()==site)
+
 func fit_bridge_gear(index: int,site: int) -> bool:
 	var price := bridge_price(index)
-	if site not in [3,4] or price<0 or price>brass: return false
+	if price<0 or price>brass: return false
+	if site==WINDMILL_CLUTCH:
+		if not clutch_available(index): return false
+	elif site not in [3,4]: return false
 	if price:
 		brass -= price
 		bridge_gears.append(site)
@@ -1624,7 +1648,7 @@ const TIDE_TORQUE := 3.0
 func stall_torque() -> float:
 	# The first purchase engages a starter spring until the mill takes over.
 	if not levels[0]: return 7.0 if jobs.has(0) else 0.0
-	return (10.0 if guide==Chart.ANVIL else 6.0) + levels[0]*MILL_TORQUE + projects[2]*TIDE_TORQUE + bridge_gears.count(3)*GEAR_TORQUE + (North.press_torque(self) if north[0]==3 else 0.0) + Air.total(self,0)*Air.LIFT + Rose.bonus(self,0)*Rose.TORQUE
+	return (10.0 if guide==Chart.ANVIL else 6.0) + levels[0]*MILL_TORQUE + projects[2]*TIDE_TORQUE + gear_count(3)*GEAR_TORQUE + (North.press_torque(self) if north[0]==3 else 0.0) + Air.total(self,0)*Air.LIFT + Rose.bonus(self,0)*Rose.TORQUE
 
 # The light return cam feeds blanks to the 16-tooth Overdrive output.
 # With the input clutch open only actual hand travel stamps brass.
@@ -1693,7 +1717,7 @@ func main_batch(after := 0) -> float:
 	var base := 0
 	for i in levels.size():
 		base += levels[i] * YIELDS[i]
-	return base*multiplier(after)*(1.+bridge_gears.count(4)*GEAR_YIELD)*TAU/FREE_SPEED*(TWIN_BATCH if twin_press else 1.)
+	return base*multiplier(after)*(1.+gear_count(4)*GEAR_YIELD)*TAU/FREE_SPEED*(TWIN_BATCH if twin_press else 1.)
 
 const ROLLER_YIELD := 2.0/3.0
 func roller_batch() -> float:
@@ -1750,7 +1774,10 @@ func other_shaft_load(region: int) -> float:
 
 func drum_capacity(region: int, slot: int, fast: bool = drive) -> float:
 	if slot==0: return 0.0
-	var input := maxf(0,motor_torque()-other_shaft_load(region)*ratio(fast))
+	var torque := motor_torque()
+	# Preview the torque that reconnecting this drum would engage.
+	if clutch_fitted() and clutch_output()==4: torque += GEAR_TORQUE*spring_multiplier()
+	var input := maxf(0,torque-other_shaft_load(region)*ratio(fast))
 	return trains[int(fast)][slot].available(Train.DRUM,input)
 
 func overloaded() -> bool:
@@ -3414,7 +3441,9 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))
 	var limit := GEAR_TURNS.size() if levels[3] else int(early_press())
-	if bridge_gears.size()>limit or not bridge_gears.all(func(site): return site in [0,3,4]):
+	for index in bridge_gears.size():
+		if bridge_gears[index]==WINDMILL_CLUTCH and not clutch_available(index): bridge_gears[index] = 0
+	if bridge_gears.size()>limit or not bridge_gears.all(func(site): return site in [0,3,4,WINDMILL_CLUTCH]):
 		bridge_gears = []
 	if not limit or not is_finite(matching_angle) or matching_angle<0 or bridge_gears.size()==GEAR_TURNS.size() or matching_angle>=TAU*GEAR_TURNS[bridge_gears.size()]:
 		matching_angle = 0.

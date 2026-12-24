@@ -281,6 +281,10 @@ func tick(race_angle: float, state, shafts: Array, turns: Array):
 	# The starter has no exposed pickup or district spinner. Refresh
 	# sets the stage before the first tick of bridge deployment.
 	if stage==0: return
+	var output: int = state.clutch_output() if state.clutch_fitted() else 0
+	if output!=clutch_seat and clutch_lamp:
+		clutch_seat = output
+		clutch_lamp.set_shader_parameter("tint",Color("37ffe6" if output==3 else "ffd059" if output==4 else "ffab36"))
 	# The 144-tooth race steps back up to each 18-tooth pickup. The
 	# right-angle drive reverses sign into the horizontal shaft frame.
 	var pickup: float = race_angle*State.trains[0][0].steps[State.Train.BRANCH]
@@ -1192,6 +1196,8 @@ func sail_housing(tower):
 	box.attach(mount,city.metal)
 
 var sail_hub: Node3D
+var clutch_lamp: ShaderMaterial
+var clutch_seat := 0
 const SAIL_CAM := State.SAIL_CAM
 const SLEEVE_RADIUS := 0.125
 # The 24-sided hub must cover the 16-sided sleeve even at mid-chord.
@@ -1242,7 +1248,8 @@ func windmill(dock):
 	var nose = operation(dock,1,Vector3(0,SAIL_HEIGHT,0.97),Vector3(1,1,0),SAIL_CAM,0.45)
 	var hub = operation(nose,1,Vector3.BACK*0.06,Vector3.ONE,SAIL_CAM,1.0)
 	sail_hub = hub
-	glow(hub,UP*0.1,1.35,"ffab36")
+	clutch_lamp = glow(hub,UP*0.1,1.35,"ffab36")
+	clutch_seat = 0
 	hub.rotation.x = PI/2
 	var rotor = spin(hub,Vector3.ZERO,UP,ratio)
 	rotor.name = "Sails"
@@ -1477,6 +1484,7 @@ func glow(parent, p, size, color, offset := 0.58):
 	light.set_meta("joint",true)
 	parent.add_child(light)
 	light.position = p
+	return shader
 
 # Rigid outriggers carry the two hulls on a common turntable. Keep
 # their shoes flush with the upper face of the double brass rail.

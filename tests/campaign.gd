@@ -17,7 +17,9 @@ static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), 
 			if forge and s.early_press():
 				if not s.bridge_gears:
 					if not s.strike_at: s.load_sector()
-				elif not s.bridge_gears[0]: assert(s.fit_bridge_gear(0,forge))
+				elif forge==s.WINDMILL_CLUTCH and s.clutch_available(0):
+					if not s.clutch_fitted(): assert(s.fit_bridge_gear(0,forge))
+				elif not s.bridge_gears[0]: assert(s.fit_bridge_gear(0,4 if forge==s.WINDMILL_CLUTCH else forge))
 			if elapsed >= next_wind and (not paid or assist):
 				s.wind()
 				next_wind = elapsed+(1 if elapsed<5 else cadence)
@@ -615,6 +617,7 @@ func _initialize():
 	check_press_cam()
 	check_dock_routes()
 	check_press_supply()
+	check_windmill_clutch()
 	check_bell_routes()
 	check_airlift()
 	check_late_freight()
@@ -987,7 +990,7 @@ func check_press_supply():
 	var start := DIRECT.slice(0,4)+[4,4,4]
 	for cam in [-1,0,1,2,3]:
 		var times := []
-		for choice in [[0,0],[1,0],[1,3],[1,4]]:
+		for choice in [[0,0],[1,0],[1,3],[1,4],[1,State.WINDMILL_CLUTCH]]:
 			var s := State.new()
 			var elapsed := campaign(start+[choice[0]]+DIRECT.slice(8),5,false,s,false,false,cam,false,choice[1])
 			if choice[1]: assert(s.bridge_gears==[choice[1]])
@@ -996,4 +999,56 @@ func check_press_supply():
 		assert(times[1]>maxi(times[2],times[3]))
 		if cam==-1: assert(times[3]<times[2])
 		if cam==0: assert(times[2]<times[3])
-		print("Forge to Sun | cam ",cam," | mill, press, gear on mill, gear on press ",times)
+		print("Forge to Sun | cam ",cam," | mill, press, gear on mill, gear on press, auto ",times)
+
+func check_windmill_clutch():
+	var s := State.new()
+	s.levels = [3,2,0,0]
+	s.projects[0] = 3
+	s.bridge_gears = [3]
+	assert(s.fit_bridge_gear(0,s.WINDMILL_CLUTCH))
+	assert(s.plan_workshop(2))
+	assert(s.clutch_output()==4)
+	var full = s.simulation_copy()
+	var offline = s.simulation_copy()
+	var manual = s.simulation_copy()
+	assert(manual.fit_bridge_gear(0,4))
+	var marks: Vector2 = s.simulation_copy().workshop_elapsed(2)
+	assert(marks.y>marks.x and marks.x>0.)
+	manual.advance(marks.x)
+	assert(manual.fit_bridge_gear(0,3))
+	manual.advance(marks.y-marks.x)
+	assert(manual.fit_bridge_gear(0,4))
+	manual.advance(120.-marks.y)
+	offline.advance_offline(120.)
+	full.advance(120.)
+	for tick in 1200: s.advance(.1)
+	for other in [offline,full,manual]:
+		assert(other.levels==s.levels and s.levels[2]==1)
+		assert(absf(other.brass-s.brass)<.001,str([other.brass,s.brass]))
+		assert(absf(other.output_angle-s.output_angle)<.0001)
+	s.levels = [3,2,3,1]
+	s.projects[1] = 3
+	s.brass = 20000.
+	assert(s.invest(3,0,1) and s.invest(4,0,1))
+	assert(s.clutch_output()==3)
+	assert(s.uncouple(3) and s.clutch_output()==3)
+	assert(s.uncouple(4) and s.clutch_output()==4)
+	var available := s.drum_capacity(3,1)
+	assert(s.fit(3,1) and s.clutch_output()==3)
+	assert(is_equal_approx(available,s.drum_capacity(3,1)))
+	assert(s.fit(4,1))
+	s.cut_gears(TAU*2)
+	assert(not s.fit_bridge_gear(1,s.WINDMILL_CLUTCH))
+	assert(s.fit_bridge_gear(1,4) and s.gear_count(4)==1 and s.gear_count(3)==1)
+	var both = s.simulation_copy()
+	both.advance_offline(240.)
+	var solo := false
+	for tick in 2400:
+		s.advance(.1)
+		if s.jobs.size()==1:
+			solo = true
+			assert(s.clutch_output()==3)
+	assert(solo and not s.jobs and s.gear_count(4)==2 and s.gear_count(3)==0)
+	assert(absf(both.brass-s.brass)<.001)
+	print("PASS: windmill clutch matches manual shifts at payment, last lift and offline")

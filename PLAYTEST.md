@@ -847,3 +847,7 @@ Build Brassworks 2. Can you find the new tool and tell when it will accept the n
 ### Choosing the next start
 
 With a forged gear, start the Terraces in Sunwheel. Stay there and drag the top-left cog. Which workshop finishes the Terraces sooner? Which lets you start the roof spires sooner? Try the comparison again with the Windmill. Does your choice change when the next purchase is already covered?
+
+### Fitting the Windmill clutch
+
+Complete Sunwheel and forge your first gear. Find Auto by dragging that gear. Try fitting it on the Windmill itself, then start the Skyport. Can you tell which workshop is getting power while you build and when you finish? Compare the time to fund Lantern row with a fixed fitting. After the Bell, find the automatic gear again and switch it to a fixed output.

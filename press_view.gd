@@ -58,6 +58,7 @@ func socket(pos: Vector2) -> int:
 	return 0
 
 func wheel_seat(s) -> int:
+	if s.clutch_fitted(): return s.clutch_output()
 	return s.bridge_gears[0] if s.bridge_gears else 0
 
 func pick(g,pos: Vector2) -> int:
@@ -134,9 +135,7 @@ func input(g,event) -> bool:
 	elif held==WHEEL and s.early_press() and initial_seat==wheel_seat(s):
 		var to := socket(pointer)
 		if to and s.bridge_gears and s.fit_bridge_gear(0,to):
-			g.hud.production.stamp.clear()
-			g.hud.quote_age = INF
-			g.hud.workshop_age = INF
+			g.hud.production.gears.fitted(g,to)
 			g.play_sound(g.SHIFT)
 			g.save()
 	elif held==BACK and EXIT.has_point(pointer):
@@ -193,7 +192,8 @@ func draw_jig(h,hover: int):
 		var center := b.get_center()-Vector2(114,0)
 		if fitted: h.cog(center,23,h.GOLD)
 		else: h.draw_circle(center,22,edge,false,3,true)
-		h.label(x+74,645,("Gearmill" if site==3 else "Brassworks")+("   •   Fitted" if fitted else ""),18,h.WHITE,true)
+		var mark := "   •   Auto" if s.clutch_fitted() else "   •   Fitted"
+		h.label(x+74,645,("Gearmill" if site==3 else "Brassworks")+(mark if fitted else ""),18,h.WHITE,true)
 		h.label(x+74,671,"+2 N·m motor torque" if site==3 else "+15% brass per turn",15,h.MINT)
 	if not seat: h.ring(point,48,h.GOLD)
 	if grip==WHEEL:
@@ -223,6 +223,7 @@ func draw(h):
 		if s.strike_at: note = "The next downstroke will stamp four teeth"
 		elif not s.bridge_gears: note = "Drag brass from the left tray to the gold ring"
 		elif not wheel_seat(s): note = "Drag the finished gear from the punch to either workshop"
+		elif s.clutch_fitted(): note = "Windmill auto   •   Drag to the other workshop for manual control"
 		else: note = "Drag the gear between workshops   •   Free to move"
 	if s.overloaded():
 		note = "Press X for Torque to restart" if s.drive and s.steady_speed(false)>0 else "Return to the lift and reduce the load"

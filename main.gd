@@ -2536,9 +2536,13 @@ func roof_subject() -> int:
 const SAIL_VIEW := 6.35
 
 func sail_view() -> bool:
+	if region==1 and state.clutch_available(0): return true
 	return region==1 and state.projects[0]==2 and state.jobs.has(4) and state.progress(4)>=state.SAIL_SEAT-1e-8
 
 func frame_sails():
+	if state.complete(1):
+		visit_district(island.districts.sail_hub.to_global(Vector3.UP*.216),SAIL_VIEW,.36,.32)
+		return
 	var dock: Node3D = island.districts.docks[1]
 	visit_district(dock.to_global(Vector3(0,Districts.SAIL_HEIGHT+.13,1.1)),SAIL_VIEW,.36,.32)
 
@@ -3265,6 +3269,7 @@ func finish_builds(before: Array):
 			var receipt: String = state.PROJECTS[id-4][state.projects[id-4]-1]+" complete"
 			var stamped: float = state.finished_stamps.get(id,0.)
 			if stamped>=.005: receipt += "   •   Roller +%s brass"%hud.amount(stamped)
+			if id==4 and state.clutch_available(0): receipt = "Windmill complete   •   Drag the gear to Auto"
 			hud.notify(receipt)
 			if region == id-3 and state.complete(region): destination = 0
 	if additions & Districts.WEST: destination = 1

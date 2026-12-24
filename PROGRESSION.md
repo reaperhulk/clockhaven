@@ -2007,3 +2007,9 @@ Twin produces more brass per turn but adds drag. In these runs the extra torque 
 Before the Bell, drag the forged gear in the city, district, production panel or map. Both sockets simulate from the current flywheel speed and spring charge. For a solo Sunwheel or Starwatch lift, the last line includes the time to finish the lift and fund its successor. Any later winding or change in gearing can change that time.
 
 In tests/press_jig.gd, a Gearmill 2 and Brassworks 2 city spends its entire 175 brass on Terraces in Reduction. With no winding, the Gearmill fitting finishes in 13.8 seconds and funds Roof spires in 31.5. The Brassworks fitting finishes in 14.5 seconds and funds Roof spires in 29.0. The test advances both choices in 10 ms steps and buys the spires. A separate Windmill replay checks the opposite case, where the Gearmill leaves a shortfall but still funds the Skyport first.
+
+### Windmill clutch
+
+Restoring Sunwheel adds an automatic clutch to the first bridge gear. A manual fitting stays where you put it. Auto adds 15% of the base batch between lifts and switches to 2 N·m of motor torque when a lift is paid. It waits for the last active lift to finish before switching back. Only one bonus applies at a time. A second and third gear remain available for fixed production or torque. The first gear retains its setting through the Great Bell and save loads.
+
+The opening campaign test now also fits Auto as soon as the Windmill and first gear are both ready. With the same routes and winding policy as the table above, Single reached the Eternal Sun in 15m 51s and Twin in 13m 21s. With the Lift first cam, the two fixed placements took 14m 18s and 14m 23s. Auto took 14m 07s. The automated clutch removes repeated transfers. Choosing the die, timing the investment and choosing when to hold a fixed output are still up to the player.

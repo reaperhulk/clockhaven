@@ -1,6 +1,7 @@
 extends RefCounted
 ## A blank can finish cutting while it is being dragged. Keep the same
 ## slot and only ever charge the lower, live price on release.
+const AUTO := Rect2(288,624,704,130)
 const CREST := Rect2(23,24,301,73)
 const TRAY := Rect2(402,110,476,63)
 var slot := -1
@@ -29,6 +30,7 @@ func begin(s,b: Rect2,p: Vector2):
 	ceiling = s.bridge_price(index)
 	if ceiling<0: return
 	refresh = 0
+	hub_point = Vector2.INF
 	from_press = early(s)
 	slot = index
 	origin = p
@@ -36,19 +38,52 @@ func begin(s,b: Rect2,p: Vector2):
 
 func socket(g,site: int) -> Vector2:
 	if early(g.state) or not g.north.browsing or g.north.detail or g.state.complete(5):
+		if g.state.clutch_available(0): return Vector2(225 if site==3 else 1055,310)
 		return Vector2(335 if site==3 else 945,340)
 	var p: Vector2 = g.screen_point(g.region_point(site))
 	var other: Vector2 = g.screen_point(g.region_point(7-site))
 	var left := p.x<other.x or (p.x==other.x and site==3)
 	var mid := clampf((p.x+other.x)*.5,400,880)
 	p.x = clampf(p.x,200,mid-200) if left else clampf(p.x,mid+200,1080)
-	return p.clamp(Vector2(200,185),Vector2(1080,504))
+	return p.clamp(Vector2(200,185),Vector2(1080,400 if g.state.clutch_available(slot) else 504))
+
+# Test the retaining cap once per view while holding the gear. A
+# shift-click ray ignores the glow and stops at the first solid face.
+var hub_point := Vector2.INF
+var hub_visible := false
+const CAP := Vector3(0,.216,0)
+
+func windmill(g) -> Vector2:
+	if g.north.browsing or not g.state.clutch_available(slot): return Vector2.INF
+	var hub: Node3D = g.island.districts.sail_hub
+	if not is_instance_valid(hub) or not hub.is_visible_in_tree(): return Vector2.INF
+	if hub.global_basis.y.normalized().dot(g.camera.basis.z)<.25: return Vector2.INF
+	var center := hub.to_global(CAP)
+	var p: Vector2 = g.screen_point(center)
+	if not Rect2(55,155,1170,420).has_point(p): return Vector2.INF
+	for site in [3,4]:
+		var q := socket(g,site)
+		if q.distance_to(p)<100 or Rect2(q+Vector2(-238,6),Vector2(476,286)).has_point(p): return Vector2.INF
+	if not hub_point.is_finite() or not hub_point.is_equal_approx(p):
+		hub_point = p
+		var hit := preload("res://orbit_pick.gd").new().pick(g.island,g.camera,p)
+		hub_visible = hit.distance_to(center)<.01
+	return p if hub_visible else Vector2.INF
 
 func target(g,p: Vector2) -> int:
+	if g.state.clutch_available(slot) and (AUTO.has_point(p) or p.distance_to(windmill(g))<46): return g.state.WINDMILL_CLUTCH
 	for site in [3,4]:
 		var center := socket(g,site)
 		if p.distance_to(center)<=54 or Rect2(center+Vector2(-190,54),Vector2(380,190 if early(g.state) else 158)).has_point(p): return site
 	return 0
+
+func fitted(g,site: int):
+	g.hud.quote_age = INF
+	g.hud.workshop_age = INF
+	g.hud.production.stamp.clear()
+	g.hud.production.investment_key.clear()
+	if site==g.state.WINDMILL_CLUTCH: g.hud.notify("Auto   •   Torque on lifts, brass between")
+	elif early(g.state): g.hud.notify("Gearmill   •   +2 N·m" if site==3 else "Brassworks   •   +15% brass per turn")
 
 func input(g,event) -> bool:
 	if slot<0: return false
@@ -60,13 +95,15 @@ func input(g,event) -> bool:
 	if event is InputEventMouseButton:
 		if event.button_index!=MOUSE_BUTTON_LEFT: slot = -1
 		elif not event.pressed:
+			# A moving airship may have crossed the hub during the drag.
+			hub_point = Vector2.INF
 			var site := target(g,event.position)
 			var price: int = g.state.bridge_price(slot)
 			if site and price<=ceiling and origin.distance_to(event.position)>24:
 				if g.state.fit_bridge_gear(slot,site):
 					g.play_sound(g.SEAT)
 					g.save()
-					g.hud.quote_age = INF
+					fitted(g,site)
 			slot = -1
 	return true
 
@@ -80,12 +117,14 @@ func crest(h):
 	var x := b.position.x+65
 	var name := "Bridge gear ready"
 	if seat: name = "Gearmill   +2 N·m" if seat==3 else "Brassworks   +15%"
+	if s.clutch_fitted(): name = "Auto   +2 N·m" if s.clutch_output()==3 else "Auto   +15% brass"
 	h.panel(b.position.x,b.position.y,b.size.x,b.size.y,h.INK,color,16)
 	h.cog(Vector2(x-32,y),20,color)
 	h.label(x,y-4,name,21,h.WHITE,true)
 	var location: String = g.elapsed() if g.playtest else s.REGIONS[g.region]
 	var hint := "Drag gear   •   "+location
 	if b!=CREST: hint = "Drag to compare torque and brass production"
+	if s.clutch_available(0) and not s.clutch_fitted(): hint = "Drag for Auto   •   "+location
 	h.label(x,y+19,hint,16,color)
 
 func row(h,b: Rect2):
@@ -109,7 +148,7 @@ func row(h,b: Rect2):
 		h.cog(p,15,color)
 		if site>0:
 			h.draw_circle(p,10,h.INK)
-			h.label(p.x-10,y+5,"T" if site==3 else "C",14,h.WHITE,true,20)
+			h.label(p.x-10,y+5,"A" if site==s.WINDMILL_CLUTCH else "T" if site==3 else "C",14,h.WHITE,true,20)
 	var title := "Bridge gears   •   Run both lifts"
 	var line := "Drag to buy for %d brass"%s.bridge_price(n)
 	if ready:
@@ -117,13 +156,16 @@ func row(h,b: Rect2):
 		line = "+2 N·m or +15% base brass per turn"
 	elif n==3:
 		title = "Bridge gears   •   Drag to transfer"
-		line = "+%d N·m   •   +%d%% base brass per turn"%[2*s.bridge_gears.count(3),15*s.bridge_gears.count(4)]
+		line = "+%d N·m   •   +%d%% base brass per turn"%[2*s.gear_count(3),15*s.gear_count(4)]
 	elif s.complete(3) or s.complete(4):
 		title = "Bridge gears   •   Drag to compare"
 	elif s.matching_angle or s.matching_ratio():
 		title = "Paired turns   •   %.2f / %d"%[s.matching_angle/TAU,s.GEAR_TURNS[n]]
 		line = "Run both lifts or drag to pay %d brass"%s.bridge_price(n)
 	else: line = "Earn free or drag to pay %d brass"%s.bridge_price(n)
+	if s.clutch_fitted() and not ready and not s.matching_ratio() and not s.matching_angle:
+		title = "Auto   •   "+("Torque during lift" if s.clutch_output()==3 else "Brass between lifts")
+		if n<3: line = "Drag A to lock   •   Next gear %d brass"%s.bridge_price(n)
 	h.label(x+155,y-4,title,16,h.WHITE,true)
 	h.label(x+155,y+18,line,15,h.GOLD if ready else h.MINT)
 
@@ -144,15 +186,20 @@ func workshop_result(h,trial,id: int) -> Array:
 	if id<0:
 		var next: Array = h.production.reserve_target(trial)
 		if not next: return ["No lift ordered",""]
-		if trial.brass>=next[1]: return [next[0]+" funded",h.balance(trial.brass)+" brass available"]
+		if trial.brass>=next[1]:
+			if next[0]==trial.NAMES[2] and trial.buy(2):
+				var preview := workshop_result(h,trial,2)
+				preview[0] = "Start now   •   "+preview[0]
+				return preview
+			return [next[0]+" funded","%.1f brass / s at steady speed"%trial.forecast(trial.drive)]
 		var wait: float = trial._wait_for_price(next[1])
 		return [next[0]+" in "+h.duration_text(wait) if is_finite(wait) else "Shaft stalled",h.balance(next[1])+" brass needed"]
 	var name: String = trial.job_name(id)
 	var finish: float = trial.workshop_elapsed(id).y if id<4 else trial.lift_path(trial,id).finish
 	if not is_finite(finish): return [name+" stalled","Reduce the load or shift to Torque"]
 	var result := [name+" in "+h.duration_text(finish),h.balance(trial.brass)+" brass at finish"]
-	if id in [4,5] and not trial.jobs and trial.planned_job()<0:
-		var next: int = trial.followup_job(id-3)
+	if id in [2,4,5] and not trial.jobs and trial.planned_job()<0:
+		var next: int = trial.followup_job(id-3) if id>=4 else (5 if not trial.complete(2) else -1)
 		if next>=0:
 			var wait: float = trial._wait_for_price(trial.lift_price(next))
 			var title: String = trial.job_name(next)
@@ -164,20 +211,56 @@ func compare(h,price: int,enough: bool):
 	var s = h.game.state
 	var id: int = h.production.active_id(h.game)
 	if not early(s) and (id not in [6,7,8] or not s.jobs.has(id)): id = -1
-	if Time.get_ticks_msec()<refresh and last_job==id and enough==last_ready: return
+	if Time.get_ticks_msec()<refresh and last_job==id and enough==last_ready and s.clutch_available(slot)==comparisons.has(s.WINDMILL_CLUTCH): return
+	comparisons.clear()
 	refresh = Time.get_ticks_msec()+300
 	last_ready = enough
 	last_job = id
 	var current := duration(h,s,id) if id>=0 and enough and not early(s) else ""
-	for site in [3,4]:
+	var options := [3,4]
+	if s.clutch_available(slot): options.append(s.WINDMILL_CLUTCH)
+	for site in options:
 		var trial = s.simulation_copy()
 		trial.brass = maxf(trial.brass,price)
 		var changed: bool = trial.fit_bridge_gear(slot,site)
 		var outcome := "More torque helps heavy lifts" if site==3 else "More brass funds the next lift"
+		if site==s.WINDMILL_CLUTCH: outcome = "Torque during lifts" if trial.clutch_output()==3 else "Brass between lifts"
 		if current: outcome = s.job_name(id)+"   "+current+" → "+duration(h,trial,id)
 		var result := [changed,trial.stall_torque(),trial.yield_per_turn(),0. if early(s) else trial.forecast(trial.drive),outcome]
 		if early(s): result[4] = workshop_result(h,trial,id)
 		comparisons[site] = result
+
+func draw_clutch(h,hover: int):
+	var s = h.game.state
+	var preview: Array = comparisons[s.WINDMILL_CLUTCH]
+	var tint: Color = h.GOLD if hover==s.WINDMILL_CLUTCH else h.MINT
+	var hub := windmill(h.game)
+	if hub.is_finite():
+		h.ring(hub,41,tint)
+		h.panel(hub.x-33,hub.y+41,66,29,h.INK,tint,12)
+		h.label(hub.x-33,hub.y+61,"Auto",16,tint,true,66)
+	var x := AUTO.position.x
+	var y := AUTO.position.y
+	h.panel(x,y,AUTO.size.x,AUTO.size.y,h.INK,tint,16)
+	var title := "Windmill   •   Auto" if preview[0] else "Windmill   •   Auto fitted"
+	h.label(x+95,y+31,title,21,tint,true)
+	var lifting: bool = s.clutch_output()==3
+	h.label(x+95,y+64,"+2 N·m while lifting",17,h.GOLD if lifting else h.FAINT)
+	h.label(x+95,y+93,"+15% brass between lifts",17,h.FAINT if lifting else h.GOLD)
+	var a := Vector2(x+49,y+39)
+	var b := Vector2(x+49,y+91)
+	h.draw_line(a,b,h.EDGE,6,true)
+	h.ring(a,21,h.EDGE)
+	h.ring(b,21,h.EDGE)
+	h.cog(a if lifting else b,19,h.GOLD)
+	h.draw_line(Vector2(x+338,y+18),Vector2(x+338,y+112),h.EDGE,2)
+	if early(s):
+		var lines: Array = preview[4]
+		for i in lines.size():
+			h.label(x+340,y+38+32*i,lines[i],18,h.GOLD if i==0 else h.WHITE,i==0,360)
+	else:
+		h.label(x+340,y+53,preview[4],17,h.WHITE,true,360)
+		h.label(x+340,y+85,"%.1f N·m   •   %.1f brass / turn"%[preview[1],preview[2]],17,h.MINT,false,360)
 
 func draw(h):
 	var g = h.game
@@ -191,6 +274,7 @@ func draw(h):
 	h.label(300,65,"Bridge gear %d   •   "%(slot+1)+action,21,h.GOLD,true,680)
 	var hint := "Drop on a district to fit   •   Move it again for free   •   Esc cancels"
 	if early(s): hint = "Drop on a workshop   •   All times from now without winding   •   Esc cancels"
+	if s.clutch_available(slot): hint = "Windmill for Auto   •   Gear for manual   •   No winding assumed   •   Esc cancels"
 	h.label(300,90,hint,16,h.WHITE,false,680)
 	compare(h,price,enough)
 	var hover := target(g,pointer)
@@ -217,4 +301,5 @@ func draw(h):
 		h.label(x,y+82,"Brass per turn   %.1f → %.1f"%[s.yield_per_turn(),preview[2]],17,h.WHITE,false,380)
 		h.label(x,y+109,"Steady output   %.1f → %.1f/s"%[s.forecast(s.drive),preview[3]],17,h.MINT,false,380)
 		h.label(x,y+136,preview[4],16,color,false,380)
+	if s.clutch_available(slot): draw_clutch(h,hover)
 	h.cog(pointer,18,h.GOLD)
