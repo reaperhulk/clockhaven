@@ -6476,6 +6476,9 @@ func _draw():
 	if production.selecting() and production.available(game):
 		production.draw_selector(self)
 		return
+	if production.gears.slot>=0 and production.available(game):
+		production.gears.draw(self)
+		return
 	if production.rollers.held and production.available(game):
 		production.rollers.draw(self)
 		return

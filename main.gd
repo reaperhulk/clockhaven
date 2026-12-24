@@ -2026,6 +2026,7 @@ func dawn_drop(p: Vector2) -> bool:
 func abort_drag():
 	hud.production.pressed = -1
 	hud.production.rollers.held = false
+	hud.production.gears.slot = -1
 	if state.test_slot: state.test_clutch(0)
 	linking_dawn = false
 	north.held = -1
@@ -3446,7 +3447,9 @@ func _process(delta):
 	var queued: int = state.latched_slot
 	var arc: float = north.assist.consume(self,motor_time)
 	north.assist.timing.measure(state,arc)
+	var blanks: int = state.bridge_gears.size()
 	state.advance(motor_time,turning_rim if held else 0,winding,arc,north.assist.at_hub)
+	if state.bridge_gears.size()>blanks: hud.notify("Bridge gear ready   •   Drag from the brass panel")
 	north.assist.timing.record(state,motor_time)
 	if queued and not state.latched_slot and state.north_site==prior_lift and prior_lift>=0:
 		north.handoff(self,prior_lift)

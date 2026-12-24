@@ -122,6 +122,7 @@ func run():
 	var future = s.simulation_copy()
 	future.advance_offline(active+.05)
 	assert(future.projects[2]==1)
+	await bridge(s,panel)
 	await bearings(s,panel)
 	await airlift(s,panel)
 	check_rigs(s)
@@ -512,3 +513,43 @@ func air_film(s):
 	report_captures()
 	print("PASS: airlift film")
 	quit()
+
+func bridge(s,panel):
+	var gears = panel.gears
+	var cash: float = s.brass
+	var p: Vector2 = gears.box(panel,game).position+Vector2(29,29)
+	var tide: Vector2 = gears.socket(game,3)
+	var cloud: Vector2 = gears.socket(game,4)
+	s.brass = 11999
+	pull(p,tide)
+	assert(s.bridge_gears.is_empty() and s.brass==11999)
+	s.brass = 15000
+	click(p,true,false)
+	assert(gears.slot==0)
+	key(KEY_ESCAPE)
+	click(cloud,false,false)
+	assert(s.bridge_gears.is_empty() and s.brass==15000)
+	tap(panel.MAP)
+	p = gears.TRAY.position+Vector2(29,31)
+	s.cut_gears(.6*TAU)
+	await capture("bridge-tray")
+	click(p,true,false)
+	assert(gears.slot==0)
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	motion.position = tide
+	game._input(motion)
+	await capture("bridge")
+	s.cut_gears(.1*TAU)
+	click(tide,false,false)
+	assert(s.bridge_gears==[3] and s.brass==11400)
+	pull(p,cloud)
+	assert(s.bridge_gears==[4] and s.brass==11400)
+	s.cut_gears(2*TAU)
+	await capture("bridge-ready")
+	pull(p+Vector2(47,0),tide)
+	assert(s.bridge_gears==[4,3] and s.brass==11400)
+	s.bridge_gears.clear()
+	s.brass = cash
+	tap(panel.MAP)
+	assert(panel.opened)

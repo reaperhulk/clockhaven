@@ -811,3 +811,7 @@ On chord five, try tuning Reed and Flute together. Can you tell what to do when 
 1. Reach Skyport 3 and start the Tideforge Tidal wheel. Try Speed and Overdrive. Once the waterwheel stalls, find a way to restart it for free.
 2. Drag the counterweight again. Compare both lift completion and when you can afford Power coupling. Would you pay 1,700 brass?
 3. Watch the outside of the platform as the drum turns. Which part changes when you stop or slow the drum? Compare with moving the bearings.
+
+### Bridge gears
+
+After the Great Bell, start a lift on each side of the city. Watch the centre tray as you disengage and re-engage one drum. What did you expect the ring to do? Drag the first gold gear over both districts during a lift. Which result made you choose where to fit it? Move it again while saving for the next project. Did you ever pay brass when you expected a free move?

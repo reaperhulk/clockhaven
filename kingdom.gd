@@ -1007,6 +1007,46 @@ func local_ratio(id: int) -> float:
 	if id<Train.SITES: return -trains[0][0].speeds[Train.ARBOR+id]
 	return gearing(couplings[id-4]) if id >= 4 else 1.0
 
+# Both drums must supply each turn of a bridge gear. Only travel
+# while BOTH hoists are doing powered work can supply matched teeth.
+# A partly cut blank can be finished at the foundry for brass.
+const GEAR_TURNS := [1.,2.,3.]
+const GEAR_PRICES := [12000,32000,70000]
+const GEAR_TORQUE := 2.
+const GEAR_YIELD := .15
+var bridge_gears := []
+var matching_angle := 0.
+
+func matching_ratio() -> float:
+	if bridge_gears.size()>=GEAR_TURNS.size() or not jobs.has(6) or not jobs.has(7): return 0.
+	return minf(local_ratio(6),local_ratio(7))
+
+func cut_gears(travel: float):
+	matching_angle += travel
+	while bridge_gears.size()<GEAR_TURNS.size():
+		var mark: float = TAU*GEAR_TURNS[bridge_gears.size()]
+		if matching_angle<mark-1e-8: return
+		matching_angle = maxf(0.,matching_angle-mark)
+		bridge_gears.append(0)
+	matching_angle = 0.
+
+func bridge_price(index: int) -> int:
+	if not levels[3] or index<0 or index>=GEAR_TURNS.size() or index>bridge_gears.size(): return -1
+	if index<bridge_gears.size(): return 0
+	return maxi(1,ceili(GEAR_PRICES[index]*(1.-matching_angle/(TAU*GEAR_TURNS[index]))-1e-7))
+
+func fit_bridge_gear(index: int,site: int) -> bool:
+	var price := bridge_price(index)
+	if site not in [3,4] or price<0 or price>brass: return false
+	if price:
+		brass -= price
+		bridge_gears.append(site)
+		matching_angle = 0.
+	elif bridge_gears[index]!=site:
+		bridge_gears[index] = site
+	else: return false
+	return true
+
 # One transferable roller race for the outer hoists, then the Forge or Mint.
 # It changes the velocity-dependent loss, never the suspended weight.
 const RACE_PRICE := PROJECT_COSTS[2][0]
@@ -1486,7 +1526,7 @@ const TIDE_TORQUE := 3.0
 func stall_torque() -> float:
 	# The first purchase engages a starter spring until the mill takes over.
 	if not levels[0]: return 7.0 if jobs.has(0) else 0.0
-	return (10.0 if guide==Chart.ANVIL else 6.0) + levels[0]*MILL_TORQUE + projects[2]*TIDE_TORQUE + (North.press_torque(self) if north[0]==3 else 0.0) + Air.total(self,0)*Air.LIFT + Rose.bonus(self,0)*Rose.TORQUE
+	return (10.0 if guide==Chart.ANVIL else 6.0) + levels[0]*MILL_TORQUE + projects[2]*TIDE_TORQUE + bridge_gears.count(3)*GEAR_TORQUE + (North.press_torque(self) if north[0]==3 else 0.0) + Air.total(self,0)*Air.LIFT + Rose.bonus(self,0)*Rose.TORQUE
 
 # The light return cam feeds blanks to the 16-tooth Overdrive output.
 # With the input clutch open only actual hand travel stamps brass.
@@ -1555,7 +1595,7 @@ func main_batch(after := 0) -> float:
 	var base := 0
 	for i in levels.size():
 		base += levels[i] * YIELDS[i]
-	return base*multiplier(after)*TAU/FREE_SPEED*(TWIN_BATCH if twin_press else 1.)
+	return base*multiplier(after)*(1.+bridge_gears.count(4)*GEAR_YIELD)*TAU/FREE_SPEED*(TWIN_BATCH if twin_press else 1.)
 
 const ROLLER_YIELD := 2.0/3.0
 func roller_batch() -> float:
@@ -2923,6 +2963,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				else: dt = mid
 			angle = limit
 		made += value*angle
+		if jobs.size()>1 and levels[3]: cut_gears(angle*matching_ratio())
 		brass += value*angle
 		if roller:
 			# Track the extra part of the payment already made.
@@ -3097,6 +3138,8 @@ func next_guide(choice: int) -> int:
 
 func rewind(choice := -1) -> void:
 	if levels[3]:
+		bridge_gears.clear()
+		matching_angle = 0.
 		bearing_site = 0
 		twin_press = false
 		guide = next_guide(choice)
@@ -3158,7 +3201,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["bearing_site","twin_press","press_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["bridge_gears","matching_angle","bearing_site","twin_press","press_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3193,6 +3236,8 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	return restore_config(cfg,now)
 
 func restore_config(cfg: ConfigFile,now: float) -> float:
+	bridge_gears = []
+	matching_angle = 0.
 	bearing_site = 0
 	twin_press = false
 	test_clutch(0)
@@ -3229,6 +3274,10 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	payment_shift = false
 	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))
+	if not levels[3] or bridge_gears.size()>GEAR_TURNS.size() or not bridge_gears.all(func(site): return site in [0,3,4]):
+		bridge_gears = []
+	if not levels[3] or not is_finite(matching_angle) or matching_angle<0 or bridge_gears.size()==GEAR_TURNS.size() or matching_angle>=TAU*GEAR_TURNS[bridge_gears.size()]:
+		matching_angle = 0.
 	if not levels[1] or press_cam not in range(4): press_cam = PressCam.MANUAL
 	if guide not in range(4) or (learned_charts & (1<<guide))==0: guide = -1
 	# Older saves recorded the output stroke but not the initial

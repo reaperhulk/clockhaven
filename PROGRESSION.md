@@ -1907,3 +1907,20 @@ The campaign checks staggered shipments on a stalled shaft, refunds on both kind
 NORTH_SHOTS=/tmp/clockhaven-air godot --audio-driver Dummy --script tests/production.gd -- --air-film
 ffmpeg -framerate 24 -i /tmp/clockhaven-air/air-%03d.png -c:v libx264 -pix_fmt yuv420p -movflags +faststart airlift.mp4
 ```
+
+### Bridge gears after the Great Bell
+
+In 0.13.730 the first, second and third blanks take one, two and three additional paired drum turns. Each interval credits the smaller powered travel of Tideforge and Cloudspire. Starting the other lift late, opening a clutch or racing ahead on one side reduces the overlap. The same integration handles time away. A player building in sequence can buy the remaining work for up to 12,000, 32,000 and 70,000 brass. No location requires a gear.
+
+Each fitted gear adds 2 N·m of motor stall torque at Tideforge or 15% of the main press batch at Cloudspire. The bonuses within each group add. Moving a gear leaves shaft speed and phase continuous. These assignments survive the Sun and reset on voluntary rewind.
+
+Run `godot --headless --script tests/branches.gd -- --gears` to compare the Trade route starting with Cloudspire and alternating the two districts in Reduction. These scripted runs fit gears at the first quarter-second tick after cutting, without budgeting player decision time.
+
+| Strategy | Sun reached | Brass at Sun |
+|---|---:|---:|
+| Leave the three gears loose | 14m 58s | 92,232 |
+| Fit all to Tideforge | 14m 29s | 92,640 |
+| Fit all to Cloudspire | 14m 38.25s | 198,282 |
+| Buy as soon as affordable during lifts and fit to Tideforge | 14m 46s | 92,722 |
+
+Early buying draws down the funds for the next lift. Even though it gives earlier access to torque, this policy loses 17 seconds against earning the three gears through overlapping work.

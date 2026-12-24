@@ -584,6 +584,7 @@ func check_roller():
 	print("PASS: three rollers under motor and hand drive, cam timing, clutch and offline brass")
 
 func _initialize():
+	check_bridge()
 	check_roller()
 	check_paths()
 	check_wind_advice()
@@ -841,3 +842,53 @@ func check_late_freight():
 	assert(is_equal_approx(both.output_angle,offline.output_angle))
 	assert(not offline.jobs[7].has("departure"))
 	print("PASS: missed airlifts refunded, staggered arrivals under shared load")
+
+func check_bridge():
+	var s := State.new()
+	assert(not s.fit_bridge_gear(0,3))
+	s.levels = [5,5,5,1]
+	s.projects = [3,3,0,0,0]
+	s.brass = 100000
+	assert(s.invest(3,0,1))
+	s.advance(2.)
+	assert(not s.matching_angle)
+	assert(s.invest(4,0,2))
+	var start := s.output_angle
+	s.advance(1.)
+	assert(s.matching_angle>0 and is_equal_approx(s.matching_angle,(s.output_angle-start)*s.local_ratio(6)))
+	var paused = s.simulation_copy()
+	assert(paused.uncouple(3))
+	paused.advance(1.)
+	assert(paused.matching_angle==s.matching_angle)
+	var long_step = s.simulation_copy()
+	long_step.advance_offline(150.)
+	for j in 1500: s.advance(.1)
+	assert(not s.jobs and long_step.bridge_gears==s.bridge_gears)
+	assert(is_equal_approx(long_step.matching_angle,s.matching_angle))
+	s = State.new()
+	s.levels = [3,2,3,1]
+	s.cut_gears(PI)
+	s.brass = 5999
+	assert(not s.fit_bridge_gear(0,3) and s.bridge_price(0)==6000)
+	s.brass += 1
+	assert(not s.fit_bridge_gear(1,3) and not s.fit_bridge_gear(0,5))
+	var base := s.main_batch()
+	var torque := s.stall_torque()
+	assert(s.fit_bridge_gear(0,3) and s.stall_torque()==torque+2 and not s.brass)
+	assert(s.fit_bridge_gear(0,4) and s.stall_torque()==torque and is_equal_approx(s.main_batch(),base*1.15))
+	s.cut_gears(2.5*TAU)
+	var cfg := ConfigFile.new()
+	for key in s.SAVE_KEYS: cfg.set_value("town",key,s.get(key))
+	var disk := ConfigFile.new()
+	assert(disk.parse(cfg.encode_to_text())==OK)
+	var loaded := State.new()
+	loaded.restore_config(disk,0.)
+	assert(loaded.bridge_gears==[4,0] and is_equal_approx(loaded.matching_angle,PI))
+	loaded.cut_gears(5*TAU)
+	assert(loaded.bridge_gears==[4,0,0] and not loaded.matching_angle)
+	loaded.rewind()
+	assert(loaded.bridge_gears.is_empty())
+	cfg.erase_section_key("town","matching_angle")
+	cfg.erase_section_key("town","bridge_gears")
+	s.restore_config(cfg,0.)
+	assert(s.bridge_gears.is_empty() and not s.matching_angle)

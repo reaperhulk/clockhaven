@@ -6,6 +6,7 @@ const KEY_CITY := Rect2(682,30,172,39)
 const KEY_MAP := Rect2(384,28,58,51)
 const CARD := Rect2(32,105,510,318)
 const FILL := Rect2(367,359,154,46)
+var gears = preload("res://bridge_gears.gd").new()
 var rollers = preload("res://rollers.gd").new()
 var opened := false
 var pressed := -1
@@ -91,7 +92,7 @@ func reserve_target(s) -> Array:
 	return []
 
 func extent(s) -> int:
-	return body_height(s)+(68 if rollers.unlocked(s) else 0)+(68 if rollers.air_visible(s) else 0)
+	return body_height(s)+(68 if s.levels[3] else 0)+(68 if rollers.unlocked(s) else 0)+(68 if rollers.air_visible(s) else 0)
 
 func body_height(s) -> int:
 	if s.jobs or s.planned_job()>=0 or s.north_site>=0: return 360
@@ -106,6 +107,7 @@ func cell(i: int) -> Rect2:
 
 func hit(g,p: Vector2) -> int:
 	var map: bool = g.north.browsing
+	if gears.box(self,g).has_point(p): return 20
 	if not opened and rollers.visible_on_map(g):
 		if rollers.TRAY.has_point(p): return 8
 		if rollers.air_visible(g.state) and rollers.AIR_TRAY.has_point(p): return 9
@@ -128,6 +130,7 @@ func input(g,event) -> bool:
 		opened = false
 		pressed = -1
 		rollers.held = false
+		gears.slot = -1
 		return false
 	if pressed==CANCELLED:
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
@@ -147,6 +150,10 @@ func input(g,event) -> bool:
 				if not event.pressed and event.button_index==MOUSE_BUTTON_LEFT: drop(g,event.position)
 				pressed = -1
 			return true
+	if gears.input(g,event):
+		stamp.clear()
+		investment_key.clear()
+		return true
 	if rollers.input(g,event):
 		stamp.clear()
 		return true
@@ -161,6 +168,10 @@ func input(g,event) -> bool:
 		if id<0 and not opened and not event.shift_pressed and die_hit(g,event.position):
 			start = event.position
 			begin_selector(start,true)
+			return true
+		if id==20:
+			gears.begin(g.state,gears.box(self,g),event.position)
+			pressed = -1
 			return true
 		if id in [8,9]:
 			rollers.begin(g,event.position,id==9)
@@ -231,6 +242,7 @@ func draw(h):
 		return
 	if hit(h.game,h.mouse)>=0: Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 	if not opened:
+		gears.row(h,gears.box(self,h.game))
 		if rollers.visible_on_map(h.game):
 			rollers.tray(h)
 			if rollers.air_visible(h.game.state): rollers.air_row(h,rollers.AIR_TRAY)
@@ -239,6 +251,7 @@ func draw(h):
 	var id := active_id(h.game)
 	forecasts(h.game,id)
 	h.panel(32,105,510,extent(s),h.INK,h.GOLD,16)
+	gears.row(h,gears.box(self,h.game))
 	if rollers.air_visible(s): rollers.air_row(h,rollers.air_box(extent(s)))
 	if rollers.unlocked(s): rollers.row(h,rollers.box(extent(s)))
 	h.label(52,141,"Brass production",24,h.WHITE,true)
