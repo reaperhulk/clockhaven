@@ -1182,6 +1182,11 @@ var matching_angle := 0.
 
 const SECTOR_PRICE := 30
 const SECTOR_ANGLE := TAU/3.
+# The scrap rollers work on the output arbor for three turns before
+# the normal feed. Their drag lasts through the punch downstroke.
+const SCRAP_TURNS := 3
+const SCRAP_DRAG := .55
+var milling_scrap := false
 var strike_at := 0.
 var last_strike := 0.
 
@@ -1191,12 +1196,15 @@ func early_press() -> bool:
 func sectors() -> int:
 	return 3 if bridge_gears else clampi(roundi(matching_angle/SECTOR_ANGLE),0,2)
 
-func load_sector() -> bool:
-	if not early_press() or strike_at or bridge_gears or brass<SECTOR_PRICE: return false
-	brass -= SECTOR_PRICE
+func load_sector(scrap := false) -> bool:
+	if not early_press() or strike_at or bridge_gears: return false
+	if not scrap:
+		if brass<SECTOR_PRICE: return false
+		brass -= SECTOR_PRICE
+	milling_scrap = scrap
 	# Leave the final quarter of a revolution clear for the downstroke.
 	# A late feed waits in the guide until the punch rises again.
-	strike_at = (floor(output_angle/TAU+.25)+1.)*TAU
+	strike_at = (floor(output_angle/TAU+.25)+1.+(SCRAP_TURNS if scrap else 0))*TAU
 	return true
 
 func matching_ratio() -> float:
@@ -2025,6 +2033,7 @@ func recovery(view: int) -> Recovery:
 
 func drag() -> float:
 	var extra := press_drag() if twin_press else 0.0
+	if milling_scrap: extra += SCRAP_DRAG
 	if north[0]==3: extra += North.line_drag(self)*gearing(couplings[4])**2
 	if north_left>0: extra += North.lift_drag(self)*gearing(couplings[4])**2
 	for id in jobs:
@@ -2242,6 +2251,14 @@ const WATCH_RIME := -9
 const WATCH_EMBER := -10
 const WATCH_LOCK := -11
 const WATCH_ORCHARD := -12
+const WATCH_STRIKE := -13
+
+func strike_seconds() -> float:
+	if not strike_at: return INF
+	var trial = simulation_copy()
+	var estimate := StageQuote.new()
+	trial._integrate(28800.,WATCH_STRIKE,estimate)
+	return estimate.seconds
 
 # Compare the same planted queue through the last tree, including later
 # automatic deliveries that might compete for the chosen socket.
@@ -3214,6 +3231,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			continue
 		var tau := (FLYWHEEL + ROTOR*r*r)/resistance
 		var limit := delay if queued else INF
+		if strike_at: limit = minf(limit,strike_at-output_angle)
 		var cam_stop := INF
 		if couplings[4] and (cam_orders or index_cuts):
 			cam_stop = minf(North.cam_limit(self),North.Relay.limit(self))
@@ -3318,7 +3336,9 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		speed = maxf(0,steady + (speed-steady)*exp(-dt/tau))
 		input_angle += angle/r
 		output_angle += angle
-		if strike_at>0 and output_angle>=strike_at:
+		var struck := strike_at>0 and output_angle>=strike_at
+		if struck:
+			milling_scrap = false
 			last_strike = strike_at
 			cut_gears(SECTOR_ANGLE)
 			strike_at = 0.
@@ -3409,6 +3429,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		# Commit the entire shaft stroke before returning a forecast.
 		# Another lift can change cam or finish on the same stroke.
 		var reached := watch==WATCH_NORTH and north_site<0
+		if watch==WATCH_STRIKE: reached = struck
 		if watch==WATCH_EMBER:
 			reached = not Ember.booked(self)
 			if not reached: (estimate as FurnaceQuote).sample(self)
@@ -3431,7 +3452,8 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				# The Bell hands the existing teeth to the bridge cutters.
 				# Return the unstruck sector when the press changes over.
 				if id==3 and strike_at:
-					brass += SECTOR_PRICE
+					if not milling_scrap: brass += SECTOR_PRICE
+					milling_scrap = false
 					strike_at = 0.
 				if id < 4: levels[id] += 1
 				else:
@@ -3501,6 +3523,7 @@ func next_guide(choice: int) -> int:
 
 func rewind(choice := -1) -> void:
 	if levels[3]:
+		milling_scrap = false
 		strike_at = 0.
 		last_strike = 0.
 		precision_mask = 0
@@ -3570,7 +3593,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3612,6 +3635,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	pair_mode = -1
 	precision_mask = 0
 	bridge_gears = []
+	milling_scrap = false
 	last_strike = 0.
 	strike_at = 0.
 	matching_angle = 0.
@@ -3661,8 +3685,9 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	precision_mask &= ((1<<bridge_gears.size())-1) & 6
 	if not limit or not is_finite(matching_angle) or matching_angle<0 or bridge_gears.size()==GEAR_TURNS.size() or matching_angle>=TAU*GEAR_TURNS[bridge_gears.size()]:
 		matching_angle = 0.
-	if not early_press() or bridge_gears or not is_finite(strike_at) or strike_at<=output_angle or strike_at>output_angle+TAU*1.25+.00001:
+	if not early_press() or bridge_gears or not is_finite(strike_at) or strike_at<=output_angle or strike_at>output_angle+TAU*(1.25+(SCRAP_TURNS if milling_scrap else 0))+.00001:
 		strike_at = 0.
+	if not strike_at: milling_scrap = false
 	if not is_finite(last_strike) or last_strike>output_angle: last_strike = 0.
 	if early_press(): matching_angle = 0. if bridge_gears else sectors()*SECTOR_ANGLE
 	if not levels[1] or press_cam not in range(4): press_cam = PressCam.MANUAL

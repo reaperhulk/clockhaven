@@ -66,7 +66,7 @@ func pick(g,pos: Vector2) -> int:
 	if g.flight and g.flight.is_running(): return NONE
 	var s = g.state
 	if s.early_press():
-		if not s.bridge_gears and not s.strike_at and LEFT.has_point(pos): return STOCK
+		if not s.bridge_gears and not s.strike_at and (LEFT.has_point(pos) or RIGHT.has_point(pos)): return STOCK
 		if s.bridge_gears:
 			var seat := wheel_seat(s)
 			if seat and socket(pos)==seat: return WHEEL
@@ -132,7 +132,7 @@ func input(g,event) -> bool:
 	var held := grip
 	grip = NONE
 	if held==STOCK:
-		if pointer.distance_to(jig(g))<52 and s.load_sector():
+		if pointer.distance_to(jig(g))<52 and s.load_sector(RIGHT.has_point(start)):
 			g.play_sound(g.SEAT)
 			g.save()
 	elif held==WHEEL and s.early_press() and initial_seat==wheel_seat(s):
@@ -165,7 +165,9 @@ func draw_jig(h,hover: int):
 	var n: int = s.sectors()
 	if n<3:
 		var ready: bool = s.brass>=s.SECTOR_PRICE and not s.strike_at
-		var edge: Color = h.GOLD if hover==STOCK or grip==STOCK else h.MINT if ready else h.EDGE
+		var scrap := grip==STOCK and RIGHT.has_point(start)
+		var stock := grip==STOCK and not scrap
+		var edge: Color = h.GOLD if stock or (hover==STOCK and LEFT.has_point(pointer)) else h.MINT if ready else h.EDGE
 		h.panel(35,617,309,70,h.PANEL,edge,12)
 		var from := LEFT.get_center()-Vector2(114,0)
 		h.draw_arc(from,20,-PI*.8,PI*.7,32,h.EDGE,5,true)
@@ -175,10 +177,13 @@ func draw_jig(h,hover: int):
 		elif not ready: title = "Need %d more brass"%ceili(s.SECTOR_PRICE-s.brass)
 		h.label(106,645,title,18,h.GOLD,true)
 		h.label(106,671,"Wait for impact" if s.strike_at else "Drag to the punch",15,h.WHITE)
-		h.panel(936,617,309,70,h.PANEL,h.EDGE,12)
-		h.label(936,645,"Bridge gear   •   %d / 12 teeth"%(4*n),18,h.WHITE,true,309)
-		h.label(936,671,"+2 N·m or +15% brass per turn",15,h.MINT,false,309)
-		if ready and grip!=STOCK:
+		var active_scrap := scrap or (hover==STOCK and RIGHT.has_point(pointer))
+		h.panel(936,617,309,70,h.PANEL,h.GOLD if active_scrap else h.EDGE if s.strike_at else h.MINT,12)
+		h.label(936,645,"Mill scrap   •   0 brass" if not s.strike_at else "Bridge gear   •   %d / 12 teeth"%(4*n),18,h.WHITE,true,309)
+		var hint := "Drag to punch   •   3 extra turns"
+		if s.strike_at: hint = "%.2f turns until strike"%((s.strike_at-s.output_angle)/TAU)
+		h.label(936,671,hint,15,h.MINT,false,309)
+		if not s.strike_at and grip!=STOCK:
 			h.ring(point,49,h.GOLD)
 		if grip==STOCK:
 			h.draw_dashed_line(pointer,point,h.GOLD,2.,7.,true,true)
@@ -225,8 +230,8 @@ func draw(h):
 	var mode_color: Color = h.GOLD if chosen>=0 else h.MINT
 	var note := "Drag the teal die "+("up for Single" if actual else "down for Twin")
 	if s.early_press() and grip in [NONE,STOCK,WHEEL] and hover not in [CAM,DIE]:
-		if s.strike_at: note = "The next downstroke will stamp four teeth"
-		elif not s.bridge_gears: note = "Drag brass from the left tray to the gold ring"
+		if s.strike_at: note = "Milling scrap   •   Extra drag until impact" if s.milling_scrap else "The next downstroke will stamp four teeth"
+		elif not s.bridge_gears: note = "Drag brass or scrap to the ring   •   %d / 12 teeth"%(4*s.sectors())
 		elif not wheel_seat(s): note = "Drag the finished gear from the punch to either workshop"
 		elif s.clutch_fitted(): note = "Windmill auto   •   Drag to the other workshop for manual control"
 		else: note = "Drag the gear between workshops   •   Free to move"

@@ -196,7 +196,8 @@ func input(g,event) -> bool:
 			if event.button_index!=MOUSE_BUTTON_LEFT: pressed = CANCELLED
 			elif not event.pressed:
 				pressed = -1
-				if gears.blank(g) and gears.CREST.has_point(event.position) and g.state.load_sector():
+				var scrap: bool = gears.SCRAP.has_point(event.position)
+				if gears.blank(g) and (scrap or gears.CREST.has_point(event.position)) and g.state.load_sector(scrap):
 					g.play_sound(g.SEAT)
 					g.save()
 		return true
@@ -222,7 +223,7 @@ func input(g,event) -> bool:
 			if pressed==0:
 				var delta: Vector2 = event.position-start
 				if delta.x < -16 and -delta.x>absf(delta.y) and gears.blank(g):
-					pressed = FEED
+					pressed = CANCELLED if g.state.strike_at else FEED
 					gears.feed_until = 0
 				elif delta.y>12: begin_selector(event.position,false,g.state.levels[1]>0 and active_id(g)>=0)
 			pick = event.position
@@ -348,9 +349,6 @@ func header(h,map: bool):
 func draw(h):
 	if not available(h.game):
 		opened = false
-		return
-	if pressed==FEED:
-		gears.feed_preview(h,pick)
 		return
 	if hit(h.game,h.mouse)>=0: Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 	if not opened:

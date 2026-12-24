@@ -335,48 +335,84 @@ func blank_crest(h):
 			h.draw_line(p+v*19,p+v*25,tint,6,true)
 	var title := "Bridge gear   %d / 3"%n if n or waiting else "+2 N·m or +15% brass"
 	h.label(100,54,title,18,color,true)
-	var hint := "Drag %d brass here"%s.SECTOR_PRICE
+	var hint := "Drag brass left for options"
 	if waiting:
 		var turns: float = (s.strike_at-s.output_angle)/TAU
-		hint = "Strike in %.2f turns"%turns if s.speed>0 else "Press stopped"
-		h.draw_arc(p,30,-PI/2,-PI/2+TAU*(1.-turns/1.25),64,h.WHITE,3,true)
+		var tool := "Milling" if s.milling_scrap else "Strike in"
+		hint = "%s  %.2f turns"%[tool,turns] if s.speed>0 or s.steady_speed(s.drive)>0 else "Press stopped"
+		h.draw_arc(p,30,-PI/2,-PI/2+TAU*(1.-turns/(1.25+(s.SCRAP_TURNS if s.milling_scrap else 0))),64,h.WHITE,3,true)
 	h.label(100,80,hint,17,h.WHITE)
 
 var feed_until := 0
-var feed_order := -1
+const SCRAP := Rect2(23,119,301,73)
+var feed_key := []
+var feed_quotes: Array[Vector2] = []
 var feed_note := ""
 
-func feed_preview(h,p: Vector2):
+func span(h,seconds: float) -> String:
+	return h.duration_text(seconds) if is_finite(seconds) else "Stopped"
+
+# Both blanks reach the same punch. Compare the time of impact and
+# the lift the player is paying for, including the scrap roller load.
+func compare_stock(h,id: int):
 	var s = h.game.state
-	var loaded: bool = blank(h.game) and not s.strike_at and s.brass>=s.SECTOR_PRICE
-	var aimed := CREST.has_point(p)
-	var tint: Color = h.GOLD if aimed and loaded else h.MINT if loaded else h.CORAL
-	var note := "%s brass left after this strike"%h.balance(maxf(0,s.brass-s.SECTOR_PRICE))
-	if not blank(h.game): note = "Press closed"
-	elif s.strike_at: note = "Wait for the strike"
-	elif not loaded: note = "Need %d more brass"%ceili(s.SECTOR_PRICE-s.brass)
-	elif s.planned_job()>=0:
-		if feed_order!=s.planned_job() or Time.get_ticks_msec()>=feed_until:
-			feed_order = s.planned_job()
-			feed_until = Time.get_ticks_msec()+150
-			var trial = s.simulation_copy()
-			trial.load_sector()
-			var before: float = s.funding_seconds(s.drive)
-			var after: float = trial.funding_seconds(trial.drive)
-			feed_note = "Payment stalled"
-			if is_finite(before) and is_finite(after):
-				feed_note = "%s funded   %s → %s"%[s.job_name(feed_order),h.duration_text(before),h.duration_text(after)]
-		note = feed_note
-	# Replace the header while held so both drum forecasts remain visible.
-	h.panel(330,22,536,76,Color("091f2b"),tint,19)
-	h.label(330,53,note,18,h.WHITE,true,536)
-	h.label(330,80,"Three pieces   •   +2 N·m or +15% brass per turn",16,h.GOLD,false,536)
-	if aimed:
-		h.panel(23,24,301,73,Color("091f2b"),tint,19)
-		var action := "Release to forge" if loaded else "Cannot load"
-		h.label(100,54,action,20,tint,true)
-		h.label(100,80,"Piece %d of 3"%mini(3,s.sectors()+1),17,h.WHITE)
-		p = Vector2(62,60)
-	h.draw_circle(p,20,h.INK)
-	h.draw_circle(p,18,tint)
-	h.label(p.x-18,p.y+6,str(s.SECTOR_PRICE),16,h.INK,true,36)
+	var key := [id,s.drive,s.queued_winds,s.twin_press,s.planned_job(),s.sectors(),s.strike_at,s.brass>=s.SECTOR_PRICE,floor(s.output_angle/TAU+.25),s.couplings.duplicate()]
+	if key==feed_key and Time.get_ticks_msec()<feed_until: return
+	feed_key = key
+	feed_until = Time.get_ticks_msec()+150
+	feed_quotes.clear()
+	feed_note = ""
+	for scrap in [false,true]:
+		var trial = s.simulation_copy()
+		if not trial.load_sector(scrap):
+			feed_quotes.append(Vector2.INF)
+			continue
+		var punch: float = trial.strike_seconds()
+		var finish := INF
+		if id>=0:
+			if s.planned_job()==id and not scrap:
+				feed_note = "Payment   %s → %s"%[span(h,s.funding_seconds(s.drive)),span(h,trial.funding_seconds(trial.drive))]
+			finish = trial.workshop_elapsed(id).y if id<4 else trial.lift_path(trial,id).finish
+		feed_quotes.append(Vector2(punch,finish))
+
+func feed_preview(h,p: Vector2):
+	var g = h.game
+	var s = g.state
+	var id: int = h.production.active_id(g)
+	if not blank(g) or s.strike_at:
+		h.panel(330,22,620,70,h.INK,h.GOLD,16)
+		h.label(330,65,"Press busy   •   Release to cancel",19,h.WHITE,true,620)
+		return
+	compare_stock(h,id)
+	var aimed := 0 if CREST.has_point(p) else 1 if SCRAP.has_point(p) else -1
+	var ready: bool = s.brass>=s.SECTOR_PRICE
+	var hint := "Drop on a feed at left"
+	if aimed==0: hint = "Release to spend %d brass"%s.SECTOR_PRICE if ready else "Need %d more brass"%ceili(s.SECTOR_PRICE-s.brass)
+	if aimed==1: hint = "Release to mill scrap"
+	h.panel(949,24,308,168,h.INK,h.GOLD,16)
+	h.label(949,57,"Gear piece %d of 3"%(s.sectors()+1),21,h.WHITE,true,308)
+	h.label(949,89,"%s brass on hand"%h.balance(s.brass),17,h.MINT,false,308)
+	h.draw_line(Vector2(972,106),Vector2(1234,106),h.EDGE,1.5)
+	h.label(949,137,hint,17,h.GOLD,true,308)
+	h.label(949,168,"Esc to cancel",16,h.FAINT,false,308)
+	for i in 2:
+		var b := SCRAP if i else CREST
+		var y := b.position.y
+		var tint: Color = h.CORAL if not i and not ready else h.GOLD if aimed==i else h.MINT
+		h.panel(23,y,301,73,h.PANEL,tint,16)
+		h.cog(Vector2(61,y+36),23,tint,h.brass_phase())
+		h.label(98,y+30,"Mill scrap   •   0 brass" if i else "Stamp   •   %d brass"%s.SECTOR_PRICE,18,tint,true)
+		h.label(98,y+56,"3 extra turns under load" if i else "Next available stroke",16,h.WHITE)
+		var q := feed_quotes[i]
+		h.draw_line(Vector2(324,y+36),Vector2(346,y+36),tint,2,true)
+		h.panel(346,y,581,73,h.INK,tint,14)
+		var line := ("Scrap" if i else "Brass")+("   •   Strike in "+span(h,q.x) if is_finite(q.x) else "   •   No strike")
+		if id>=0: line += "   •   "+s.job_name(id)+(" in "+span(h,q.y) if is_finite(q.y) else " stopped")
+		var detail := "Keeps your brass   •   Slows the shaft" if i else feed_note
+		if not detail: detail = "%s brass left"%h.balance(maxf(0,s.brass-s.SECTOR_PRICE))
+		if not i and not ready:
+			line = "Brass   •   Need %d more"%ceili(s.SECTOR_PRICE-s.brass)
+			detail = "Scrap is available now"
+		h.label(346,y+30,line,17,tint,true,581)
+		h.label(346,y+56,detail,16,h.WHITE,false,581)
+	if aimed<0: h.cog(p,18,h.GOLD,h.brass_phase())

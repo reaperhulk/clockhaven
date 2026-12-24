@@ -6436,7 +6436,7 @@ func controls_menu():
 		tip = "Drag a bridge pair to its hub for one lift, a route for both, or the Windmill for a precision gear."
 		if not game.state.clutch_fitted(): tip = "To time a precision cut, open the brass balance and drag your first bridge gear to Windmill Auto."
 	elif production.gears.blank(game):
-		tip = "Drag brass left to forge a gear. Each of three pieces costs 30 brass. Press D for a close view of the press."
+		tip = "Drag brass left. Stamp each piece for 30 brass or mill scrap for three extra turns under load."
 	elif not game.region and game.state.workshop_catch():
 		tip = "Drag the brass dial to the site or press C to run Speed until payment, then switch to Torque."
 	elif game.first_roof_fit():
@@ -6687,6 +6687,9 @@ func _draw():
 	hits.clear()
 	if production.spring_fork.held and production.available(game):
 		production.spring_fork.draw(production,self)
+		return
+	if production.pressed==production.FEED and production.available(game):
+		production.gears.feed_preview(self,production.pick)
 		return
 	if production.pressed==production.JACK and production.available(game):
 		production.rollers.draw_jack(self)

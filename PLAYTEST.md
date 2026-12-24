@@ -877,3 +877,7 @@ Plan Terraces. Drag the brass balance down past the three Auto choices. Find the
 ### Run Starwatch on an imported jack
 
 Raise Skyport with Gearmill 4 and just one press. Plan the Observatory. Drag the rollers over the gears and compare payment and finish times. When would you move them? Try waiting for payment, then fit the rollers and drag again to see the Brassworks 2 offer. Can you tell what you keep if the press finishes first? Did you have a reason to spend the brass now or save it for the Orrery?
+
+### Make a gear while raising Terraces
+
+Take Brassworks 2 into Sunwheel and plan Terraces. Drag the balance left. Which feed gives you four teeth first? Which finishes Terraces first? Try the other drive with **X** before choosing. Once the lift takes payment, compare again for the second piece. Did you change your plan? After all twelve teeth are cut, where did you put the gear?

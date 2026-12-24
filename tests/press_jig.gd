@@ -69,7 +69,98 @@ func check_contact(press,s):
 	game._process(0.)
 	print("PASS: punch contacts the gear at bottom dead center, 720 clear poses")
 
+func check_scrap():
+	var runs := 0
+	for step in 3:
+		for fast in [false,true]:
+			for cash in [60.,700.]:
+				for phase in [0.,.74,.76]:
+					var s := State.new()
+					s.levels = [1,2,0,0]
+					s.projects[0] = step
+					s.shift(fast)
+					s.output_angle = phase*TAU
+					s.brass = cash
+					assert(s.stage(1,1) or s.invest(1,step,1))
+					var paid = s.simulation_copy()
+					var balance := s.brass
+					var drag := s.drag()
+					assert(paid.load_sector() and s.load_sector(true))
+					assert(s.brass==balance and s.milling_scrap and not s.load_sector())
+					assert(is_equal_approx(s.strike_at-paid.strike_at,TAU*3.))
+					assert(is_equal_approx(s.drag()-drag,s.SCRAP_DRAG))
+					var eta := s.strike_seconds()
+					assert(is_finite(eta) and eta>paid.strike_seconds())
+					var cost: float = paid.lift_path(paid,4).finish
+					var working = s.simulation_copy()
+					var finish: float = working.lift_path(working,4).finish
+					if phase==0. and cash==60. and not step:
+						assert((finish<cost)==(not fast))
+					var saved = restore(s)
+					assert(saved.milling_scrap)
+					var stop := s.strike_at
+					saved.advance_offline(eta+5.)
+					s.advance(eta-.001)
+					assert(s.milling_scrap and s.sectors()==0 and s.output_angle<stop)
+					for i in 101: s.advance(5.001/101.)
+					assert(s.sectors()==1 and not s.milling_scrap and not s.strike_at)
+					assert(is_equal_approx(s.last_strike,stop))
+					assert(absf(s.brass-saved.brass)<.001 and absf(s.output_angle-saved.output_angle)<.0001)
+					runs += 1
+	var stalled := State.new()
+	stalled.levels = [3,2,0,0]
+	stalled.projects[0] = 2
+	stalled.brass = 540
+	stalled.shift(true)
+	assert(stalled.invest(1,2,2) and stalled.load_sector(true))
+	assert(is_inf(stalled.strike_seconds()))
+	stalled.advance_offline(300.)
+	assert(stalled.output_angle==0. and not stalled.sectors() and stalled.milling_scrap)
+	stalled.shift(false)
+	assert(is_finite(stalled.strike_seconds()))
+	var bell := State.new()
+	bell.levels = [3,2,3,0]
+	bell.projects = [3,3,0,0,0]
+	bell.brass = bell.cost(3)
+	assert(bell.buy(3) and bell.load_sector(true))
+	bell.jobs[3].left = .01
+	var minted := bell.advance(.5)
+	assert(bell.levels[3] and not bell.strike_at and not bell.milling_scrap)
+	assert(absf(bell.brass-minted)<.0001)
+	print("PASS: ",runs," scrap strikes, phase, reload, stall and Bell changeover")
+
+# Compare all eight ways to make one gear. Keep the same drive and
+# Reduction throughout, refitting between saving and powered lifts.
+func check_feeds():
+	for fast in [false,true]:
+		var routes := []
+		for mask in 8:
+			var s := State.new()
+			s.levels = [1,2,0,0]
+			s.brass = 100.
+			s.shift(fast)
+			var times := Vector3.ZERO
+			for tick in 2400:
+				if s.complete(1):
+					times.z = tick*.1
+					break
+				if s.projects[0] and not times.y: times.y = tick*.1
+				if not s.order and not s.jobs: assert(s.stage(1,1) or s.invest(1,s.projects[0],1))
+				if not s.bridge_gears:
+					if not s.strike_at: s.load_sector(bool(mask & (1<<s.sectors())))
+				else:
+					if not times.x: times.x = tick*.1
+					s.fit_bridge_gear(0,3 if s.jobs else 4)
+				s.advance(.1)
+			assert(times.x>0 and times.y>0 and times.z>0 and s.sectors()==3)
+			routes.append(times)
+		assert(routes[0].x<routes[1].x and routes[1].y<routes[0].y)
+		assert((routes[1].z<routes[0].z)==(not fast))
+		print("Sunwheel Speed ",fast," | gear, Terraces, Windmill | brass ",routes[0]," mixed ",routes[1]," scrap ",routes[7])
+
 func run():
+	check_feeds()
+	check_scrap()
 	check_orders()
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -100,6 +191,29 @@ func run():
 	click(p,false)
 	assert(not s.strike_at and view.active)
 	await capture("empty")
+	var trial = s.simulation_copy()
+	game.state = trial
+	trial.brass = 0.
+	pull(view.RIGHT.get_center(),p)
+	assert(trial.milling_scrap and not trial.brass)
+	var jig = press.jig
+	game._process(trial.strike_seconds()*.56)
+	await capture("scrap-stack")
+	assert(jig.shims[0].is_visible_in_tree() and not jig.blank.visible)
+	for i in 720:
+		var left := 4.25*(1.-i/720.)
+		trial.output_angle = trial.strike_at-left*TAU
+		jig.sample(trial)
+		if left<.62:
+			assert(not jig.shims[0].visible and jig.blank.visible)
+			continue
+		var front: float = press.ram.position.z+jig.punch.position.z+jig.punch.mesh.size.z*.5
+		for sheet in jig.shims:
+			var center: float = jig.bed.position.z+sheet.position.z
+			assert(sheet.visible and center-.014/3.>=front-.000001)
+			front = center+.014/3.
+	game.state = s
+	game._process(0.)
 	for i in 3:
 		var before: float = s.brass
 		pull(src,p)
@@ -345,6 +459,26 @@ func feed_from_sunwheel():
 	assert(not s.strike_at)
 	s.brass = 100.
 	await capture("remote-invite")
+	var scrap: Vector2 = panel.gears.SCRAP.get_center()
+	var milled = s.simulation_copy()
+	game.state = milled
+	click(src,true,false)
+	drag_stock(scrap)
+	await capture("remote-scrap")
+	if output:
+		var bids: Array = panel.gears.feed_quotes
+		assert(bids[0].x<bids[1].x and bids[0].y>bids[1].y)
+	key(KEY_ESCAPE)
+	click(scrap,false)
+	assert(not milled.milling_scrap and milled.brass==100.)
+	pull(src,scrap)
+	assert(milled.milling_scrap and milled.brass==100. and game.focus==focus)
+	game._process(1.)
+	await capture("remote-milling")
+	game._process(milled.strike_seconds()+.001)
+	assert(milled.sectors()==1 and not milled.milling_scrap)
+	game.state = s
+	game._process(0.)
 	click(src,true,false)
 	drag_stock(dst)
 	assert(panel.pressed==panel.FEED)

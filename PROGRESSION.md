@@ -2013,9 +2013,20 @@ With the trade masts lifting at the same time and the main drive in Speed, the t
 
 ### Making a gear before the Great Bell
 
-Brassworks 2 opens a three-stroke press job. A section costs 30 brass and a passing ram stamps four teeth. A stalled press holds the section. At the Bell, finished teeth count toward the first bridge gear and any unstruck section returns its 30 brass. A complete gear occupies the first bridge slot, keeping its torque or income bonus.
+Brassworks 2 opens a three-stroke press job. The ram stamps four teeth at a time. Pay 30 brass for a ready blank or mill scrap under an additional 0.55 N·m·s/rad of drag until impact. Scrap takes three more output revolutions than a ready blank. A stalled shaft holds the work. At the Bell, finished teeth count toward the first bridge gear. Only an unstruck paid blank returns 30 brass. A complete gear occupies the first bridge slot, keeping its torque or income bonus.
 
-In tests/campaign.gd each route finishes the windmill on Gearmill 3 and Brassworks 1. It then buys one more workshop, winds every five seconds while saving, and follows the same path to the Eternal Sun. The forging routes feed each section at the first affordable one-second check and keep the gear in one place. These simulations omit time spent learning or manipulating the press.
+The press replay tests all eight feed sequences with Gearmill 1, Brassworks 2, 100 brass and a stopped motor. It fits Reduction throughout Sunwheel, leaves Single engaged, and moves the finished gear to income while saving and torque under load. Times below are cumulative simulated seconds from planning Terraces, sampled every 0.1 s without winding.
+
+| Drive | Feed sequence | Gear ready | Terraces | Windmill |
+| --- | --- | ---: | ---: | ---: |
+| Torque | Three brass | 10.5 | 32.2 | 130.5 |
+| Torque | Scrap then two brass | 24.2 | 25.8 | 129.2 |
+| Torque | Three scrap | 47.4 | 26.8 | 130.0 |
+| Speed | Three brass | 8.3 | 27.3 | 143.0 |
+| Speed | Scrap then two brass | 23.9 | 25.4 | 145.1 |
+| Speed | Three scrap | 46.8 | 27.6 | 150.1 |
+
+In tests/campaign.gd each route finishes the windmill on Gearmill 3 and Brassworks 1. It then buys one more workshop, winds every five seconds while saving, and follows the same path to the Eternal Sun. The forging routes feed each paid section at the first affordable one-second check and keep the gear in one place. These simulations omit time spent learning or manipulating the press.
 
 | Die | Gearmill 4 | Brassworks 2 alone | Gear on Gearmill | Gear on Brassworks |
 | --- | ---: | ---: | ---: | ---: |
