@@ -398,12 +398,12 @@ func save_times(s,target: Array):
 var fork_times: Array[Vector2] = []
 
 func compare_fork(s):
-	var key := ["Sunwheel",s.drive,s.queued_winds,s.brass>=s.cost(0),s.brass>=s.cost(1)]
+	var key := ["Sunwheel",s.levels[0],s.levels[1],s.drive,s.queued_winds,s.brass>=s.cost(0),s.brass>=s.cost(1)]
 	if savings_key==key and Time.get_ticks_msec()<savings_until: return
 	savings_key = key
 	savings_until = Time.get_ticks_msec()+350
 	fork_times.clear()
-	for option in 5:
+	for option in (5 if s.levels[1] else 2):
 		var row := Vector2(INF,INF)
 		for site in 2:
 			var trial = s.simulation_copy()
@@ -424,12 +424,14 @@ func draw_selector(h):
 	var id := active_id(g)
 	var target := []
 	var heading := "Compare dies"
-	var fork: bool = id==-1 and s.levels[1]>0 and s.sunwheel_choice()
+	var fork: bool = id==-1 and (s.bench_choice() or (s.levels[1]>0 and s.sunwheel_choice()))
 	if fork:
 		compare_fork(s)
 		heading = "Open Sunwheel   •   Gearmill 3 or Brassworks 2"
+		if s.bench_choice():
+			heading = "Time to build   •   Gearmill 2 or Brassworks %d"%(s.levels[1]+1)
 	elif id==-1:
-		target = ["Gearmill 2",s.cost(0)] if s.levels[0]==1 else reserve_target(s)
+		target = reserve_target(s)
 		save_times(s,target)
 		if target: heading = "%s   •   %s brass"%[target[0],h.amount(target[1])]
 	else:

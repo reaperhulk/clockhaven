@@ -451,8 +451,10 @@ func workshop_pin(s, i: int) -> String:
 	var title := "%s  ·  %d" % [s.NAMES[i],s.cost(i)]
 	if i in [1,2] and s.bell_routes():
 		return "%s %d  ·  %d brass"%[s.NAMES[i],s.levels[i]+1,s.cost(i)]
-	if i in [0,1] and s.sunwheel_choice():
+	if i in [0,1] and s.workshop_choice():
 		title += " brass\n"
+		if s.bench_choice() and i==1:
+			return title+("Opens Sunwheel" if s.levels[1] else "Unlock Auto  ·  Save 12 brass")
 		title += "Heavier lifts  ·  "+mill_reward(s)+" max" if not i else "Earn faster  ·  +%s brass/s"%amount(s.gain(i))
 	return title
 
@@ -806,7 +808,7 @@ func spring_stars(s, clicks: int):
 # These annotations never enter the input map. Hide them during a gesture.
 func bench_cues(s) -> Array:
 	var cues := []
-	if s.levels[0]>1 or s.rewinds or s.suns or game.region or game.inspecting or game.ledger: return cues
+	if s.levels[0]>1 or s.region_open(1) or s.rewinds or s.suns or game.region or game.inspecting or game.ledger: return cues
 	if game.winding or game.dragging or game.placing or game.seating>=0 or game.panning or game.island.taps_pending(): return cues
 	var planned: bool = s.levels[0]==1 and s.workshop_order==0 and s.can_seat(0)
 	if not s.jobs.is_empty(): return cues
@@ -849,8 +851,8 @@ func bench_cues(s) -> Array:
 			detail = "Give the lift a %d%% head start"%roundi(s.SEAT_LIMIT*100)
 		elif s.levels[0]:
 			if i==1: continue
-			text = "Drag to the mill roof"
-			detail = "Plan now   •   Builds at %d brass"%s.cost(0) if s.brass<s.cost(0) else "Ready to upgrade"
+			text = "Drag to either site"
+			detail = "Gold builds now  ·  Dashed plans"
 		var width := 260. if detail else 208. if i==0 else 110.
 		var height := 70. if detail else 44.
 		var reach := maxf(clearance+38.,(hub.x-p.x)*direction+maxf(270.,4.45*wheel))
@@ -888,7 +890,7 @@ func bench_cues(s) -> Array:
 # A camera move may hide the source, the destination, or the stroke
 # between them. Never interrupt the gesture or move the camera for them.
 func bench_return(s) -> String:
-	if (s.levels[0]>1 and not s.sunwheel_choice()) or s.rewinds or s.suns or game.region or game.inspecting or game.ledger: return ""
+	if s.region_open(1) or (s.levels[0]>1 and not s.sunwheel_choice()) or s.rewinds or s.suns or game.region or game.inspecting or game.ledger: return ""
 	if game.winding or game.dragging or game.placing or game.seating>=0 or game.panning or game.island.taps_pending(): return ""
 	if not s.jobs.is_empty() or s.planned_job()>=0 or game.tour_time>=0 or (game.flight and game.flight.is_running()): return ""
 	if s.starting() and s.accepts_wind():
@@ -896,7 +898,7 @@ func bench_return(s) -> String:
 		var r: Vector2 = Vector2(1,game.view_sine)*game.island.GRIP.x*800/game.zoom
 		if r.x<30 or r.y<12 or not Rect2(20,125,1240,555).encloses(Rect2(hub-r,2*r)):
 			return "Overview [R] brings the winding wheel back into reach"
-	elif s.sunwheel_choice():
+	elif s.workshop_choice():
 		if fit_path(0,false).is_empty() or fit_path(1,false).is_empty():
 			return "Overview [R] shows both workshops and the drive gear"
 	elif game.offer_driver() and first_fit_path().is_empty():
@@ -1019,7 +1021,7 @@ func recommended_site(s) -> int:
 func first_fit_path(carry := false) -> PackedVector2Array:
 	var s = game.state
 	var partner: int = recommended_site(s)
-	if (s.levels[0]>1 and partner<0 and mill_visit<=0) or game.island.taps_pending(): return []
+	if ((s.levels[0]>1 or s.region_open(1)) and partner<0 and mill_visit<=0) or game.island.taps_pending(): return []
 	var id := maxi(0,partner)
 	if carry:
 		if not game.placing or not game.island.loose.visible or game.mount_at(game.pointer)>=0: return []
@@ -1042,15 +1044,15 @@ func fit_path(id: int,carry: bool) -> PackedVector2Array:
 	return [start+axis*(rim+6),end-axis*(gap+8)]
 
 func first_fit_guide(carry := false):
-	if not carry and game.state.sunwheel_choice():
-		var left := fit_path(0,false)
-		var right := fit_path(1,false)
+	if game.state.workshop_choice() and (not carry or game.state.bench_choice()):
+		var left := fit_path(0,carry)
+		var right := fit_path(1,carry)
 		# A split guide must show both choices without implying one is required.
-		if not left or not right: return
-		if left[0].direction_to(left[1]).dot(right[0].direction_to(right[1]))>.6: return
-		for i in 2:
-			fit_arrow(right if i else left,false)
-			socket_outline(placement_outline(i),false,game.state.brass>=game.state.cost(i))
+		if left and right and left[0].direction_to(left[1]).dot(right[0].direction_to(right[1]))<=.6:
+			fit_arrow(left,carry)
+			fit_arrow(right,carry)
+		if not carry:
+			for i in 2: socket_outline(placement_outline(i),false,game.state.brass>=game.state.cost(i))
 		return
 	if game.state.bell_routes():
 		if not carry and (not game.offer_driver() or game.dragging): return
@@ -2725,7 +2727,7 @@ func notice_area() -> Rect2:
 	if not game.region and game.state.levels[0]<=2 and game.offer_driver():
 		var source: Vector2 = game.screen_point(game.bench_source())
 		bench.append(Rect2(source,Vector2.ZERO).grow(game.pickup_radius()))
-		for i in (2 if game.state.sunwheel_choice() else 1):
+		for i in (2 if game.state.workshop_choice() else 1):
 			var dest: Vector2 = game.screen_point(game.mount_point(i))
 			var extent: Vector2 = game.placement_axes(i)
 			bench.append(Rect2(dest-extent,2*extent))
@@ -3393,7 +3395,6 @@ func preview_workshop(s):
 			preview_sunwheel(s)
 		return
 	if game.first_roof_fit():
-		id = 0
 		var reach: float = game.fit_shift_radius()
 		if reach>0 and not game.fit_passed: ring(game.fit_hub(),reach,MINT)
 	if not id is int or id not in [0,1] or not s.available(id): return
@@ -3541,11 +3542,11 @@ func workshop_notice(s,id: int) -> String:
 	if id==3 and not s.race_price(): return "Open the brass balance to fit your free bearings"
 	if id==3: return "Great Bell   •   Open the brass balance to fit roller bearings"
 	if id==0 and s.levels[0]==1:
-		return "%s brass per turn   •   Drag brass down"%amount(s.yield_per_turn())
+		return "%s brass per turn   •   Choose a workshop"%amount(s.yield_per_turn())
 	if id==1 and s.levels[1]==1:
 		return "Brassworks   •   Drag brass down for Auto"
 	if id==0 and s.levels[0]==2:
-		return "Gearmill 2   •   Brassworks unlocked"
+		return "Gearmill 2   •   More torque for Brassworks"
 	return s.NAMES[id]+"  •  Level "+str(s.levels[id])
 
 func stroke_tip(s) -> String:
@@ -3708,7 +3709,7 @@ func world():
 						pin(pos+Vector3.UP*h,title,"cancel_plan",true,Vector2.ZERO,0,i==3 or (i==2 and s.levels[2]>0))
 						if s.can_seat(i): socket_guide(s,i)
 					else:
-						if i<2 and s.sunwheel_choice():
+						if i<2 and s.workshop_choice():
 							choice_cue(s,i)
 							continue
 						var occupied: bool = live>=0 or s.workshop_order>=0
@@ -3750,7 +3751,7 @@ func world():
 			# Once the socket catches, the footer and forecast take over.
 			# Keep the unfolding follower and its enamel mark unobstructed.
 			var mate = game.island.roof_mate
-			if s.sunwheel_choice() and game.mount_at(game.pointer)<0 and not (is_instance_valid(mate) and mate.visible):
+			if s.workshop_choice() and game.mount_at(game.pointer)<0 and not (is_instance_valid(mate) and mate.visible):
 				reserve_controls()
 				for i in 2: choice_cue(s,i)
 		elif game.region and not connecting and not s.complete(game.region):
@@ -3794,10 +3795,12 @@ func world():
 			if lead: goal = lead+" in "+("Speed" if s.drive else "Torque")
 			var later := route_lead(s,true)
 			if later: help = later+"   •   No extra winding"
-	if s.levels[0]==1 and not game.region:
-		goal = "Gearmill 2   •   2× brass per turn   •   Opens Brassworks"
-		help = "Drag the center gear onto the mill roof"
-		if s.brass<s.cost(0): help += "   •   Builds at %d brass"%s.cost(0)
+	if s.bench_choice() and not game.region:
+		goal = "Stronger lifts or automatic press controls?"
+		help = "Drag the center gear to either site   •   Dashed rings plan ahead"
+		if s.levels[1]:
+			goal = "Open Sunwheel or build a stronger drive"
+			help = "Drag the center gear to either roof"
 	if game.region and s.complete(game.region):
 		var slot: int = s.couplings[game.region-1]
 		var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(slot)*60/TAU
@@ -4081,13 +4084,13 @@ func world():
 		elif s.starting():
 			goal = "Fit the Gearmill"
 			help = "Move the gear into the gold ring"
-		elif s.levels[0]==1 and s.available(0):
+		elif s.levels[0]==1 and s.available(0) and not s.levels[1]:
 			goal = "Fit the Gearmill roof"
 			help = "Drop on the gold ring to build" if s.brass>=s.cost(0) else "Drop on the dashed ring to plan   •   Builds at %d brass"%s.cost(0)
 		else:
 			goal = "Choose a foundation"
 			help = "Gold to build   •   Dashed to plan   •   Hold over a site for cost"
-			if s.sunwheel_choice():
+			if s.workshop_choice():
 				goal = "Gearmill for torque   •   Brassworks for income"
 				help = "Drop on a ring   •   Gold builds now   •   Dashed plans ahead"
 	if game.region and not s.complete(game.region):
@@ -4657,13 +4660,15 @@ func world():
 		else: help = "Drop in the gold ring   •   X to change ratio"
 	elif game.first_roof_fit():
 		var ratio := "Speed 2:1" if s.drive!=game.fit_shift else "Torque 1:1"
-		goal = "Gearmill 2   •   %d brass   •   %s"%[s.cost(0),ratio]
-		if game.mount_at(game.pointer)==0:
-			help = ("Release to build" if s.brass>=s.cost(0) else "Release to plan") + "   •   X to change ratio"
-		elif game.fit_shift: help = "Shift on fit   •   Drop on the roof   •   X to undo"
+		var site: int = game.mount_at(game.pointer)
+		goal = "Gearmill 2 or Brassworks   •   "+ratio
+		if site in [0,1]:
+			goal = "%s   •   %d brass   •   %s"%[s.NAMES[site],s.cost(site),ratio]
+			help = ("Release to build" if s.brass>=s.cost(site) else "Release to plan") + "   •   X to change ratio"
+		elif game.fit_shift: help = "Shift on fit   •   Drop on either site   •   X to undo"
 		elif not game.fit_passed and game.fit_shift_radius()>0:
-			help = "Drag to the roof   •   Pass over the teal hub to shift"
-		else: help = "Drop on the roof   •   X to change ratio"
+			help = "Drop on either site   •   Pass over the teal hub to shift"
+		else: help = "Drop on either site   •   X to change ratio"
 	if game.island.taps_pending() and not game.placing and not game.inspecting:
 		if s.jobs.has(0):
 			goal = "Gearmill fitted"

@@ -815,3 +815,7 @@ On chord five, try tuning Reed and Flute together. Can you tell what to do when 
 ### Bridge gears
 
 After the Great Bell, start a lift on each side of the city. Watch the centre tray as you disengage and re-engage one drum. What did you expect the ring to do? Drag the first gold gear over both districts during a lift. Which result made you choose where to fit it? Move it again while saving for the next project. Did you ever pay brass when you expected a free move?
+
+### First spare
+
+Start fresh. When the first workshop turns, what can you change about production? What made you choose where to put the next gear? Try the other destination on a second run. Once the first press starts, drag down from the brass total. Can you predict which setting will finish the next lift sooner? At Sunwheel, what would make you return to the mill?

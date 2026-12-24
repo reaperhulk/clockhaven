@@ -2155,6 +2155,11 @@ func fit_shift_radius() -> float:
 				n.dot(hub-roof)-maxf(bearing_radius(),placement_axes(0).x+1.),
 				n.dot(hub-wall)-bearing_radius())))
 		var reach := minf(230./zoom,minf(space-6.,hub.distance_to(start)-pickup_radius()))
+		# The spare can now go directly to the first press as well.
+		# Every straight drop lies inside this capsule around its axis.
+		var press := screen_point(mount_point(1))
+		var near := Geometry2D.get_closest_point_to_segment(hub,start,press)
+		reach = minf(reach,hub.distance_to(near)-maxf(bearing_radius(),placement_axes(1).x+1.)-6.)
 		return reach if reach>=14. else 0.
 	# Protect every straight throw, even to the edge of the socket.
 	# The tangent to its bounding circle cuts off the optional detour.
@@ -4353,7 +4358,7 @@ func _input(event):
 						act(nearest,open_bearing(nearest))
 						return
 					if state.starting(): hud.notify("Drop the copper gear in the gold ring")
-					elif state.levels[0]==1 and state.available(0): hud.notify("Drop the gear on the mill roof")
+					elif state.bench_choice(): hud.notify("Drop on the Gearmill or Brassworks")
 					else: hud.notify("Drop the gear on a marked site")
 					return
 				if dragging and not winding: camera_motion(event.position)

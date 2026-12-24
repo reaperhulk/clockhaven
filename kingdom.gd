@@ -121,6 +121,7 @@ var ordered_slot := 0
 var payment_shift := false
 # The bench and the district clutches share one automatic purchase.
 var workshop_order := -1
+var spare_reserved := false
 # Once the clutch engages, each added roof wheel keeps the angle at
 # which the player left it, relative to the common output shaft.
 var works_offsets := [0.0,0.0,0.0,0.0]
@@ -217,6 +218,7 @@ func planned_job() -> int:
 func plan_workshop(id: int) -> bool:
 	if id<0 or id>=4 or starting() or not available(id) or brass>=cost(id): return false
 	cancel_order()
+	spare_reserved = id==1 and spare_press()
 	workshop_order = id
 	return true
 
@@ -925,6 +927,7 @@ func stage(region: int, slot: int) -> bool:
 	if queued_after(): jobs[10-order].erase("release_order")
 	if order!=region and payment_shift: shift(false)
 	workshop_order = -1
+	spare_reserved = false
 	if test_slot: test_clutch(0)
 	order = region
 	ordered_slot = slot
@@ -948,6 +951,7 @@ func cancel_order():
 	if payment_shift: shift(false)
 	payment_shift = false
 	workshop_order = -1
+	spare_reserved = false
 	order = 0
 	ordered_slot = 0
 
@@ -1251,7 +1255,7 @@ func requirement(i: int) -> String:
 		return ""
 	match i:
 		1:
-			if levels[0] < 2: return "Gearmill Lv. 2"
+			if not levels[0]: return "Gearmill Lv. 1"
 		2:
 			if projects[0] < 3: return "Sunwheel windmill"
 			if levels[1] < 2: return "Brassworks Lv. 2"
@@ -1267,6 +1271,17 @@ func sunwheel_partner() -> int:
 	if jobs.has(0) and available(1): return 1
 	if jobs.has(1) and available(0): return 0
 	return -1
+
+# Before fitting the second roof, its spare can drive a first press.
+# A planned press keeps its price if a parallel mill upgrade finishes.
+func spare_press() -> bool:
+	return not levels[1] and (spare_reserved or (levels[0]==1 and not jobs.has(0)))
+
+func bench_choice() -> bool:
+	return levels[0]==1 and levels[1]<2 and jobs.is_empty() and planned_job()<0
+
+func workshop_choice() -> bool:
+	return bench_choice() or sunwheel_choice()
 
 func sunwheel_choice() -> bool:
 	return levels[0]==2 and not region_open(1) and jobs.is_empty() and planned_job()<0
@@ -1299,7 +1314,8 @@ func return_site() -> int:
 
 func next_goal() -> String:
 	if not levels[0]: return "Wind for your first Gearmill"
-	if levels[0] < 2: return "Upgrade the Gearmill to Lv. 2"
+	if levels[0]==1 and not levels[1]: return "Choose Gearmill 2 or Brassworks"
+	if levels[0]==1 and levels[1]==1: return "Sunwheel   •   Brassworks 2 or Gearmill 3"
 	if sunwheel_choice() and not levels[1]: return "Sunwheel needs Brassworks   •   Choose what to fit first"
 	if not levels[1]: return "Build the Brassworks"
 	if not region_open(1): return "Sunwheel   •   Gearmill 3 or Brassworks 2"
@@ -3095,7 +3111,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 func cost(i: int) -> int:
 	if i == 0 and levels[0] == 1: return 13
 	if i == 0 and levels[0] == 2: return 27
-	if i == 1 and not levels[1]: return 38
+	if i == 1 and not levels[1]: return 26 if spare_press() else 38
 	return roundi(COSTS[i] * pow(1.85, levels[i]))
 
 func available(i: int) -> bool:
@@ -3201,7 +3217,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["bridge_gears","matching_angle","bearing_site","twin_press","press_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3236,6 +3252,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	return restore_config(cfg,now)
 
 func restore_config(cfg: ConfigFile,now: float) -> float:
+	spare_reserved = false
 	bridge_gears = []
 	matching_angle = 0.
 	bearing_site = 0
@@ -3314,6 +3331,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		cancel_order()
 	if workshop_order>=0 and (order or workshop_order>=4 or starting() or not available(workshop_order)):
 		workshop_order = -1
+	if workshop_order!=1 or levels[1]: spare_reserved = false
 	if not cfg.has_section_key("town","turns"):
 		for i in shafts.size():
 			var slot: int = maxi(1,couplings[i])

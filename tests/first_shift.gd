@@ -79,6 +79,11 @@ func straight_throws():
 							game.update_drag(wall+Vector2.from_angle(k*TAU/16)*game.bearing_radius())
 							assert(not game.fit_shift)
 							count += 1
+							game.pointer = game.start
+							var press: Vector2 = game.screen_point(game.mount_point(1))
+							game.update_drag(press+Vector2.from_angle(k*TAU/16)*(game.placement_axes(1)+Vector2.ONE))
+							assert(not game.fit_shift)
+							count += 1
 					game.abort_drag()
 	assert(enabled>0 and enabled<3072)
 	print("Straight throws ",count," | optional hub available on ",enabled," / 3072 grips")

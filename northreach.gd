@@ -2264,8 +2264,8 @@ func bench_hint(s) -> Array[String]:
 		return [s.next_goal(),"Workshops   •   Skyport for income or Brassworks for bearings" if not s.bell_supplied() else "Select Workshops and fit the drive gear to the Great Bell"]
 	if s.complete(1):
 		return [s.next_goal(),"Select Workshops and upgrade the Brassworks" if s.levels[1]<2 else "Select Workshops and build the Skyport"]
-	if s.levels[0]<2:
-		return ["Gearmill level 2 opens the Brassworks","Select Workshops and drag the drive gear onto the Gearmill"]
+	if s.levels[0]==1:
+		return [s.next_goal(),"Select Workshops and drag the drive gear to either site"]
 	if s.sunwheel_choice():
 		var title := "Gearmill 3 or Brassworks 2 opens Sunwheel" if s.levels[1] else "Sunwheel needs the Brassworks and one upgrade"
 		return [title,"Select Workshops   •   Gearmill 3 adds torque   •   Brassworks adds brass per turn"]
@@ -3511,7 +3511,7 @@ func overlay(h):
 			var next: String = s.next_goal()
 			if s.starting() and not s.accepts_wind(): next = "Fit the Gearmill"
 			elif s.workshop_order>=0: next = "Fund the "+s.job_name(s.workshop_order)
-			elif s.sunwheel_choice(): next = "Choose a workshop"
+			elif s.workshop_choice(): next = "Choose a workshop"
 			h.label(578,70,next,15,h.WHITE,false,306)
 		elif lines.size()==1:
 			h.label(578,47,lines[0],16,h.WHITE,false,306)

@@ -273,6 +273,14 @@ func try_dies(s,panel):
 	var cash: float = s.brass
 	var speed: float = s.speed
 	await select_die(panel,true,"die-first",true)
+	panel.compare_fork(s)
+	assert(panel.fork_times.size()==2)
+	for die in 2:
+		for site in 2:
+			var trial = s.simulation_copy()
+			trial.twin_press = die==1
+			assert(trial.plan_workshop(site))
+			assert(is_equal_approx(panel.fork_times[die][site],trial.workshop_elapsed(site).y))
 	assert(not s.twin_press and not panel.opened)
 	await select_die(panel,true)
 	assert(s.twin_press and s.output_angle==angle and s.brass==cash and s.speed==speed)

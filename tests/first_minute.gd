@@ -79,7 +79,8 @@ func check_projection():
 					home += 1
 					assert(cues.is_empty())
 					continue
-				assert(recovery.is_empty())
+				var missing_press: bool = game.state.bench_choice() and game.hud.fit_path(1,false).is_empty()
+				assert(recovery.is_empty()!=missing_press)
 				if cues.size()==(2 if game.state.starting() else 1): full += 1
 				if cues:
 					check_cues(cues.size())
@@ -160,7 +161,7 @@ func place(id: int):
 		assert(game.mount_at(miss)<0)
 		button(miss,false)
 		assert(not game.placing and game.state.brass==cash and game.state.planned_job()<0)
-		assert(game.hud.message.contains("gold ring" if game.state.starting() else "mill roof"))
+		assert(game.hud.message.contains("gold ring" if game.state.starting() else "Gearmill or Brassworks"))
 		game.hud.timer = 0
 	await approach(start)
 	button(start,true)
@@ -387,8 +388,15 @@ func run():
 	await capture("04-roof")
 	var first_batch: float = s.yield_per_turn()
 	if not recording:
-		check_cues(1)
+		if OS.get_environment("CAPTURE_DIR"):
+			assert(game.hud.choice_cues.size()==2)
+			assert("Save 12" in game.hud.choice_cues[1].detail)
+			assert(not game.hud.pins[0].intersects(game.hud.pins[1]))
 		await check_output()
+		if "--spare" in OS.get_cmdline_user_args():
+			await fit_spare(s)
+			quit()
+			return
 	if "--lift-actions" in OS.get_cmdline_user_args():
 		print("PASS: first minute | winding and shift forecasts")
 		quit()
@@ -584,3 +592,34 @@ func early_fit(first: int):
 		idle.advance(.01)
 	assert(idle.region_open(1) and fitted.region_open(1) and lead>0)
 	print("Retained work opened Sunwheel %.2f s sooner"%lead)
+
+# Start a press before touching the roof. Reuse the real pickup and
+# placement path for both ranks. Neither release should shift the drive.
+func fit_spare(s):
+	for rank in [1,2]:
+		var start: Vector2 = game.screen_point(game.bench_source())
+		var end: Vector2 = game.screen_point(game.mount_point(1))
+		var fast: bool = s.drive
+		var price: int = s.cost(1)
+		assert(s.bench_choice() and not s.region_open(1))
+		assert(game.mount_at(end)==1 and game.hud.target(start)=="driver")
+		button(start,true)
+		assert(game.placing)
+		for j in range(1,21):
+			var p := start.lerp(end,j/20.)
+			move(p)
+			await record(p,true)
+			assert(not game.fit_shift)
+		await capture("press-drop-%d"%rank)
+		if OS.get_environment("CAPTURE_DIR"):
+			assert(game.hud.preview_key[0]==1)
+		button(end,false)
+		assert(s.drive==fast and s.workshop_order==1 and s.order_price()==price)
+		if rank==1: assert(price==26 and s.spare_reserved)
+		await capture("press-plan-%d"%rank)
+		await wait_for_level(1,rank)
+		game._process(.2)
+		assert(s.levels[0]==1 and not s.spare_reserved)
+		await capture("press-built-%d"%rank)
+	assert(s.region_open(1) and s.available(0))
+	print("PASS: spare gear opens Sunwheel with one mill and two presses")

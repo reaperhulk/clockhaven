@@ -1924,3 +1924,20 @@ Run `godot --headless --script tests/branches.gd -- --gears` to compare the Trad
 | Buy as soon as affordable during lifts and fit to Tideforge | 14m 46s | 92,722 |
 
 Early buying draws down the funds for the next lift. Even though it gives earlier access to torque, this policy loses 17 seconds against earning the three gears through overlapping work.
+
+### The first spare gear
+
+Version 0.13.731 opens the first production choice as soon as the starter mill turns. Commissioning Brassworks before committing the roof gear costs 26 brass. Starting the roof first leaves Brassworks at 38. A planned press retains its quote until cancelled or paid, including across saves. The second press opens Sunwheel even at Gearmill 1.
+
+The campaign test runs six starter clicks, two seconds per fitting, no extra winds, Single and Reduction. Each row holds its main ratio from the first mill onward. Times are seconds from the start. The mixed routes finish with three mill levels and one press.
+
+| Main drive | Order after the first mill | Auto available | Sunwheel open | Windmill complete |
+|---|---|---:|---:|---:|
+| Torque | Roof, press, roof | 60.5 | 69 | 219.5 |
+| Torque | Press, roof, roof | 52 | 67.75 | 216.5 |
+| Torque | Press twice | 52 | 81.75 | 226.75 |
+| Speed | Roof, press, roof | 47 | 54 | 178.75 |
+| Speed | Press, roof, roof | 42 | 56.75 | 179.75 |
+| Speed | Press twice | 42 | 69 | 260.5 |
+
+Staying on Speed with only one mill slows the loaded windmill. The press route lets you upgrade the mill later. A separate simulation with a five-second wind cadence while saving stayed at one mill through the entire opening and reached the Sun at 18m 59s. The direct route at the same cadence took 16m 09s. These are simulation timings.

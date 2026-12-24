@@ -381,7 +381,7 @@ func check_upgrades():
 	var count := 0
 	var smallest := INF
 	for mill in range(1,6):
-		for works in range(6 if mill>=2 else 1):
+		for works in range(6):
 			for sky in range(6 if works>=2 else 1):
 				for bell in range(2 if sky>=3 or (sky and works>=4) else 1):
 					s.levels = [mill,works,sky,bell]
@@ -394,7 +394,7 @@ func check_upgrades():
 							assert(gain>0,"Lost output at %s upgrading %s, fast=%s" % [s.levels,s.NAMES[id],fast])
 							if id==1: smallest = minf(smallest,gain)
 							count += 1
-	assert(count==886,str(count))
+	assert(count==1126,str(count))
 	print("PASS: ",count," steady workshop quotes, minimum Brassworks gain ",smallest)
 
 # Predict the complete lift, including the second cam, then replay it
@@ -584,6 +584,7 @@ func check_roller():
 	print("PASS: three rollers under motor and hand drive, cam timing, clutch and offline brass")
 
 func _initialize():
+	check_spare()
 	check_bridge()
 	check_roller()
 	check_paths()
@@ -892,3 +893,62 @@ func check_bridge():
 	cfg.erase_section_key("town","bridge_gears")
 	s.restore_config(cfg,0.)
 	assert(s.bridge_gears.is_empty() and not s.matching_angle)
+
+# Start from the six real ratchet clicks and hold one gear ratio after
+# fitting the first mill. Include two seconds to move each spare.
+func spare_route(order: String,fast: bool) -> Array:
+	var s := State.new()
+	for i in 6:
+		assert(s.wind())
+		s.advance(1.)
+	var seconds := 6.
+	var automation := 0.
+	var bridge := 0.
+	for letter in order+"444":
+		var site := int(letter)
+		s.advance(2.)
+		seconds += 2.
+		if site==4:
+			assert(s.invest(1,s.projects[0],1) or s.stage(1,1))
+		else:
+			assert(s.buy(site) or s.plan_workshop(site))
+		while s.jobs or s.planned_job()>=0:
+			assert(seconds<360)
+			s.advance(.25)
+			seconds += .25
+		if not automation and s.levels[1]: automation = seconds
+		if not bridge and s.region_open(1): bridge = seconds
+		s.shift(fast)
+	assert(s.complete(1))
+	return [automation,bridge,seconds]
+
+func check_spare():
+	var s := State.new()
+	assert(not s.available(1))
+	s.levels[0] = 1
+	s.brass = 13.
+	assert(s.bench_choice() and s.cost(1)==26)
+	assert(s.plan_workshop(1) and s.buy(0))
+	assert(s.order_price()==26 and s.spare_reserved)
+	var cfg := ConfigFile.new()
+	for key in s.SAVE_KEYS: cfg.set_value("town",key,s.get(key))
+	var disk := ConfigFile.new()
+	assert(disk.parse(cfg.encode_to_text())==OK)
+	var copy := State.new()
+	copy.restore_config(disk,0.)
+	assert(copy.order_price()==26)
+	copy.cancel_order()
+	assert(copy.cost(1)==38 and not copy.spare_reserved)
+	s.advance_offline(100.)
+	assert(s.levels==[2,1,0,0] and not s.spare_reserved)
+	for fast in [false,true]:
+		var mill := spare_route("0010",fast)
+		var press := spare_route("0100",fast)
+		var twice := spare_route("011",fast)
+		assert(press[0]<mill[0] and twice[0]==press[0])
+		assert((mill[1]<press[1])==fast)
+		print("Spare | Speed ",fast," | Auto, bridge, windmill | mill ",mill," press ",press," twice ",twice)
+	var one := State.new()
+	var elapsed := campaign([0,1,1]+DIRECT.slice(5),5,false,one)
+	assert(one.levels[0]==1 and one.complete(5))
+	print("One mill to Eternal Sun | ",elapsed)
