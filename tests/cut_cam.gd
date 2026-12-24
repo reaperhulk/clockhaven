@@ -566,6 +566,41 @@ func torque_steps():
 	torque_click(tab)
 	assert(tool.opened)
 	await capture("torque-stalled",tool.row(0).get_center())
+	# Try both complete rigs from the stalled tower, without visiting the
+	# clutch. Playing the forecast out must preserve its chime and brass.
+	var base_state = s
+	for timed in [false,true]:
+		var copy = s.simulation_copy()
+		game.state = copy
+		var card: Vector2 = tool.lift.CAM.get_center() if timed else tool.lift.BOTH.get_center()
+		var path = tool.lift.paths[9 if timed else 8]
+		var payout: float = tool.lift.brass if timed else 0.
+		assert(is_finite(path.finish) and path.finish<tool.lift.paths[0].finish)
+		assert(not timed or payout>0)
+		torque_click(card)
+		assert(not tool.opened and not copy.drive and copy.couplings[0]==1)
+		assert(copy.cam_slot(1)==(2 if timed else 0) and copy.brass==s.brass)
+		assert(copy.shafts==s.shafts and game.focus==view)
+		copy = restore(copy)
+		copy.advance_offline(path.seconds-.001)
+		assert(copy.couplings[0]==1)
+		copy.advance(.002)
+		assert(copy.couplings[0]==(2 if timed else 1))
+		copy.advance_offline(path.finish-path.seconds-.002)
+		assert(copy.jobs.has(4))
+		copy.advance(.002)
+		assert(not copy.jobs.has(4) and absf(copy.finished_stamps[4]-payout)<.01)
+		game.state = base_state
+		torque_click(tab)
+	# An old offer must expire if a different fork takes over mid-click.
+	var target: Vector2 = tool.lift.CAM.get_center()
+	button(target,true)
+	assert(s.toggle_cam(1))
+	button(target,false)
+	assert(s.drive and s.cam_slot(1)==1 and not tool.opened)
+	assert(s.toggle_cam(1))
+	torque_click(tab)
+	print("PASS: stalled Windmill, timed return, stamped brass and stale cam release")
 	var cap := s.shaft_capacity(true)
 	torque_click(tool.row(0).get_center())
 	assert(not tool.opened and not s.drive and s.shaft_capacity(false)>cap)
@@ -597,6 +632,35 @@ func torque_steps():
 	var base := s.stall_torque()
 	s.advance_offline(60.)
 	assert(s.stall_torque()==base+s.MILL_TORQUE)
+	var star := State.new()
+	star.levels = [2,2,1,0]
+	star.projects = [3,1,0,0,0]
+	star.muted = true
+	star.brass = 5000.
+	star.shift(true)
+	assert(star.invest(2,1,2))
+	game.state = star
+	game.island.populate(star)
+	game.fly_to(2)
+	settle()
+	game._process(1.)
+	assert(star.speed>0 and not star.overloaded() and tool.lift.warning(star,tool)==50)
+	await capture("torque-ahead")
+	torque_click(tab)
+	await capture("torque-cam",target)
+	assert(tool.opened and tool.lift.paths.has(9))
+	var planned: float = tool.lift.paths[9].finish
+	assert(is_finite(planned) and planned<tool.lift.paths[8].finish)
+	torque_click(target)
+	assert(star.cam_slot(2)==1 and not star.drive and star.couplings[1]==2)
+	assert(tool.lift.warning(star,tool)<0)
+	await capture("torque-armed")
+	var saved = restore(star)
+	saved.advance_offline(planned-.001)
+	assert(saved.jobs.has(5) and saved.couplings[1]==1)
+	saved.advance(.002)
+	assert(not saved.jobs.has(5))
+	print("PASS: forecast a moving Observatory stall and prevent it with timed Reduction")
 	game.state = original
 	game.island.populate(original)
 	game.act("home")

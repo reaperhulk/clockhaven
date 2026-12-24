@@ -6,6 +6,8 @@ Open **Display → Start a fresh playtest**. Your regular save stays intact. The
 
 - Try the Windmill on Speed and Overdrive. When it slows or stops, where do you look first? Can you restart from this view and tell which gear changed?
 - Open **More torque** below Wind. Can you explain why the shaft and the drum have different N·m readings? Which option would you use for a short push, and which would you invest in for the rest of the game?
+- Open the Windmill torque panel and compare holding Reduction with switching for the sails. How much brass do you expect to stamp? Watch the clutch at 40%.
+- Try the Observatory on Speed and Overdrive. Before the dome rises, can you predict where it will stall? Set a timed shift from the torque panel and watch the dome start.
 - After the Bell, try the Tideforge shortcut. Drag a pair onto the Tideforge tab and compare the airship and bearings with an unequipped run. Would your decision change if you had to save for the weight?
 
 - With two bridge lifts running, drag from Cloudspire’s hub to Tideforge’s in Overview. Which option finishes both sooner? Which earns a gear? Release and watch the waiting drum reconnect. Can you reverse the decision early?

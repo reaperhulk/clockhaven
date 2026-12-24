@@ -3,6 +3,7 @@ extends RefCounted
 ## measurement, after the local reduction and the other running lifts.
 const TAB := Rect2(682,69,172,26)
 const PANEL := Rect2(382,104,516,527)
+var lift = preload("res://lift_advice.gd").new()
 var priority = preload("res://bridge_priority.gd").new()
 var opened := false
 var down := -1
@@ -17,12 +18,14 @@ func slow(s) -> bool:
 
 func header(h):
 	var s = h.game.state
-	var low := slow(s)
+	var stop: int = lift.warning(s,self)
+	var low := slow(s) or stop>=0
 	var color: Color = h.CORAL if s.overloaded() else h.GOLD if low else h.MINT
 	var hover := TAB.has_point(h.mouse)
 	var text := "Speed" if s.drive else "Torque"
 	if low or hover: text = "More torque"
 	if not low and not hover: text += " [X]"
+	if stop>=0 and not hover: text = "Stall at %d%%"%stop
 	h.panel(TAB.position.x,TAB.position.y,TAB.size.x,TAB.size.y,h.PANEL,color if low or hover or opened else h.EDGE,8)
 	h.label(682,87,"%s   %s N·m"%[text,("%.1f"%s.shaft_capacity(s.drive)).trim_suffix(".0")],14,color,false,157)
 	h.draw_polyline(PackedVector2Array([Vector2(835,80),Vector2(840,85),Vector2(845,80)]),color,2,true)
@@ -44,14 +47,12 @@ func mill_ready(s) -> bool:
 
 # Recheck every offer on release. A roof can take payment or a drum
 # can change stages between mouse down and mouse up.
-func action(g,i: int) -> Array:
-	var s = g.state
+func action_for_lift(s,site: int,i: int) -> Array:
 	match i:
 		0:
 			if s.drive: return ["hand"]
 		1:
-			var site := drum(g)
-			if site: return ["reduce",site,s.projects[site-1]]
+			if site and s.couplings[site-1]==2: return ["reduce",site,s.projects[site-1]]
 		2:
 			if not s.spring_burst and (s.wind_slots() or s.spring_unlocked()):
 				return ["wind",s.spring_unlocked()]
@@ -62,6 +63,22 @@ func action(g,i: int) -> Array:
 			for seat in [0,4]:
 				var index: int = s.bridge_gears.find(seat)
 				if index>=0 and s.bridge_price(index)==0: return ["gear",index,seat]
+		8,9:
+			if not site or s.peak_weight(site+3)<=0: return []
+			if i==9 and s.can_set_cam(site) and not s.roller_stage(site) and s.couplings[site-1]==2 and not s.cam_slot(site):
+				return ["downshift",site,s.projects[site-1],s.drive]
+			var roller: bool = s.can_set_cam(site) and s.roller_stage(site)
+			var both: bool = s.drive and s.couplings[site-1]==2
+			if not roller and (i==9 or not both): return []
+			if not s.drive and s.couplings[site-1]==1 and (s.cam_slot(site)==2)==(i==9): return []
+			return ["rig",site,i==9,s.projects[site-1],s.phase_index(site+3),s.drive,s.couplings[site-1],s.cam_slot(site)]
+	return []
+
+func action(g,i: int) -> Array:
+	var s = g.state
+	if i in [0,1,2,3,4]: return action_for_lift(s,drum(g) if i==1 else 0,i)
+	if i in [8,9]: return action_for_lift(s,lift.active(s),i)
+	match i:
 		5:
 			if s.region_open(3) and not s.complete(3) and g.region!=3: return ["visit3"]
 		6,7:
@@ -78,6 +95,16 @@ func apply(g,a: Array):
 			g.prioritize(a[1])
 			return
 		"hand","visit3": g.act(a[0])
+		"downshift":
+			lift.downshift(s,a[1],g.island.pending_input())
+			g.shifts += 1
+			g.play_sound(g.SHIFT)
+			g.hud.notify("Torque now   •   Reduction at the chime")
+		"rig":
+			lift.rig(s,a,g.island.pending_input())
+			g.shifts += 1
+			g.play_sound(g.SHIFT)
+			g.hud.notify("Reduction   •   Overdrive at the chime" if a[2] else "Torque + Reduction engaged")
 		"reduce": g.fit_pair(a[1],1)
 		"wind":
 			if a[1]: s.spring_pull(true)
@@ -105,6 +132,8 @@ func choice(site: int) -> Rect2:
 func pick(g,p: Vector2) -> int:
 	for i in 6:
 		if row(i).has_point(p): return i
+	if lift.CAM.has_point(p) and action(g,9): return 9
+	if lift.BOTH.has_point(p) and action(g,8): return 8
 	if g.state.shared_drive():
 		for site in [3,4]:
 			if choice(site).has_point(p): return site+3
@@ -134,7 +163,7 @@ func option(h,i: int,title: String,detail: String,tag: String):
 	h.panel(x,y,482,62,h.PANEL,tint if active else h.EDGE,11)
 	h.label(x+14,y+25,title,18,h.WHITE,true)
 	h.label(x+304,y+25,tag,16,tint,false,170)
-	h.label(x+14,y+49,detail,15,h.WHITE if active else h.FAINT)
+	h.label(x+14,y+49,lift.detail(h,i,detail) if lift.site else detail,15,h.WHITE if active else h.FAINT)
 
 func draw(h):
 	var g = h.game
@@ -144,8 +173,9 @@ func draw(h):
 	var color: Color = h.CORAL if s.overloaded() else h.GOLD if slow(s) else h.MINT
 	var shared: bool = s.shared_drive()
 	if shared: priority.refresh(s)
+	lift.refresh(s,self)
 	var panel := PANEL
-	if shared: panel.size.y = 611
+	if shared or lift.site: panel.size.y = 611 if shared else 616
 	h.panel(panel.position.x,panel.position.y,panel.size.x,panel.size.y,h.INK,color,18)
 	h.label(403,138,"More torque",25,h.GOLD,true)
 	h.label(773,137,"Close  [Esc]",16,h.WHITE,false,110)
@@ -164,7 +194,14 @@ func draw(h):
 	if shared and not is_finite(priority.routes[0].finish):
 		if s.drive and is_finite(priority.shifted): diagnosis = "Shift to Torque to finish both in "+h.duration_text(priority.shifted)+"."
 		elif is_finite(priority.routes[3].finish) or is_finite(priority.routes[4].finish): diagnosis = "Run one lift first to prevent a stall."
-	h.label(403,197,diagnosis,16,h.WHITE)
+	if lift.site:
+		var now: String = lift.outcome(h,lift.current)
+		var need_now: float = s.lift_weight(lift.site+3)
+		diagnosis = s.job_name(lift.site+3)+"   •   "+now
+		if lift.current.stop_need>0 and not need_now:
+			diagnosis += "   •   Needs %.2f N·m then"%lift.current.stop_need
+		elif need_now: diagnosis += "   •   Drum needs %.2f N·m"%need_now
+	h.label(403,197,diagnosis,16,h.CORAL if lift.site and is_inf(lift.current.finish) else h.WHITE)
 	var shift := "Speed doubles free rpm and halves starting torque."
 	if s.drive: shift = "Under this load   •   "+h.rpm_text(s.steady_speed(true)*s.ratio(true)*60./TAU)+" → "+h.rpm_text(s.steady_speed(false)*60./TAU)+" at steady speed"
 	option(h,0,"Shift to Torque  [X]" if s.drive else "Torque 1:1 engaged",shift,"%.1f → %.1f N·m"%[cap,s.shaft_capacity(false)] if s.drive else "1:1 ratio")
@@ -226,7 +263,16 @@ func draw(h):
 	if s.complete(3): hint = "All four Tideforge lifts are powering the motor."
 	elif s.region_open(3): hint = "Next   •   "+s.job_name(6)+" adds permanent motor torque"
 	var tag := "Visit" if action(g,5) else "Complete" if s.complete(3) else "Here" if s.region_open(3) else "Locked"
-	option(h,5,"Tideforge   •   +3 N·m per lift",hint,tag)
+	if lift.site and not s.region_open(3) and s.can_set_cam(lift.site):
+		h.panel(399,559,482,62,h.PANEL,h.EDGE,11)
+		var roller: bool = s.roller_stage(lift.site)
+		var title_cam := "Tower first   •   Sails at the chime" if roller else "A heavier load is coming"
+		var hint_cam := "Start in Torque + Reduction. Overdrive stamps brass later." if roller else "Both options use Torque. Choose when to fit Reduction."
+		if not roller and s.cam_slot(lift.site)==1: hint_cam = "Reduction is set to engage at the chime."
+		elif not roller and s.couplings[lift.site-1]==1: hint_cam = "Keep Reduction engaged for the heavier stage."
+		h.label(413,584,title_cam,18,h.GOLD,true)
+		h.label(413,608,hint_cam,15,h.WHITE)
+	else: option(h,5,"Tideforge   •   +3 N·m per lift",hint,tag)
 	if shared:
 		var together: float = priority.routes[0].finish
 		var note := "Time for both   •   Together "+priority.duration(h,together)+"   •   Or take turns"
@@ -237,5 +283,6 @@ func draw(h):
 			var ink: Color = h.CORAL if not is_finite(t) else h.GOLD if box.has_point(h.mouse) else h.MINT
 			h.panel(box.position.x,657,238,45,h.PANEL,ink,11)
 			h.label(box.position.x,686,s.REGIONS[id]+" first   •   "+priority.duration(h,t),16,ink,true,238)
+	elif lift.site: lift.draw(h)
 	var clickable: bool = not panel.has_point(h.mouse) or h.mouse.y<151 or not action(g,pick(g,h.mouse)).is_empty()
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if clickable else Input.CURSOR_ARROW)
