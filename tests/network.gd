@@ -84,6 +84,44 @@ func check_takeoffs(city, s):
 	city.drive_takeoffs(s)
 	print("Workshop bearings | ",poses," supported mesh poses")
 
+# Sample the assembled coupling on every available spindle. The top
+# wheel follows the shaft while a planned wheel can still move by hand.
+func check_coupling(city,s):
+	var t = s.simulation_copy()
+	var motion: float = city.motion
+	var least := INF
+	var samples := 0
+	for site in 2:
+		t.bridge_gears = [site+3]
+		for level in range(1+site,6):
+			t.levels[site] = level
+			t.workshop_order = site if level<5 else -1
+			city.drive_roofs(t)
+			var part: MeshInstance3D = city.roof_coupling
+			assert(part.visible)
+			var bounds: AABB = part.mesh.get_aabb()
+			var upper := part.position.y+bounds.end.y
+			var axle = city.spindle_axle if not site else city.works_axles[0]
+			assert(upper<axle.position.y+axle.scale.y*.5)
+			if level<5:
+				var next: MeshInstance3D = city.mill_wheels[level-1] if not site else city.works_pairs[level-1][0]
+				var gap := next.position.y+next.mesh.get_aabb().position.y-upper
+				assert(gap>0.,str([site,level,gap]))
+				least = minf(least,gap)
+			var phase: float = part.global_rotation.y
+			for i in 120:
+				t.seated[site] = .01*i if level<5 else 0.
+				city.motion = motion+TAU*i/120.
+				city.drive_roofs(t)
+				assert(absf(wrapf(part.global_rotation.y-phase+(city.motion-motion)*t.local_ratio(site),-PI,PI))<.00001)
+				samples += 1
+			t.seated[site] = 0.
+			city.motion = motion
+		t.levels[site] = s.levels[site]
+	city.drive_roofs(s)
+	assert(not city.roof_coupling.visible)
+	print("Bridge coupling | ",samples," poses | minimum next wheel gap ",least)
+
 func run():
 	var train: Train = Train.build(true,1)
 	assert(is_equal_approx(train.speeds[Train.MILL_WHEEL],-1.0))
@@ -134,6 +172,7 @@ func run():
 	game.island.populate(s)
 	game._process(1)
 	check_takeoffs(game.island,s)
+	check_coupling(game.island,s)
 	var core: Node3D = game.island.core_wheel
 	var prior := []
 	for branch in game.island.takeoffs: prior.append(branch.ring.rotation.y)

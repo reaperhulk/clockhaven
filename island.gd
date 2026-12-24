@@ -1939,9 +1939,45 @@ func drive_jack(state):
 			top += 0.04+relative*jack_lead/TAU
 	ship.position.y = top+1.40
 
+var coupling_mesh: ArrayMesh
+var roof_coupling: MeshInstance3D
+
+func coupling_point(state,id: int) -> Vector3:
+	var root: Node3D = spindle if id==0 else works_carrier
+	return root.to_global(coupling_seat(state,id)+UP*.064)
+
+func coupling_seat(state,id: int) -> Vector3:
+	var rank: int = state.levels[id]-2
+	if rank<0: return Vector3.ZERO
+	var wheel: Node3D = mill_wheels[rank] if id==0 else works_pairs[rank][0]
+	# Inside the enamel rim, the hub face is 0.8 wheel heights up.
+	return wheel.position+UP*(.46*.21*.8)
+
+func drive_coupling(state):
+	var id: int = state.bridge_gears[0]-3 if state.early_press() and state.bridge_gears else -1
+	if id not in [0,1]:
+		if is_instance_valid(roof_coupling): roof_coupling.hide()
+		return
+	var root: Node3D = spindle if id==0 else works_carrier
+	if not is_instance_valid(root): return
+	if not is_instance_valid(roof_coupling):
+		if not coupling_mesh: coupling_mesh = press.jig.coupling()
+		roof_coupling = mount_casting(root,coupling_mesh)
+	elif roof_coupling.get_parent()!=root:
+		roof_coupling.reparent(root,false)
+	roof_coupling.show()
+	roof_coupling.position = coupling_seat(state,id)
+	# Follow the last locked wheel, never an unpaid wheel on the ratchet.
+	var rank: int = state.levels[id]-2
+	if rank<0: roof_coupling.rotation.y = -fmod(motion*state.local_ratio(id),TAU)
+	else:
+		var wheel: Node3D = mill_wheels[rank] if id==0 else works_pairs[rank][0]
+		roof_coupling.rotation.y = wheel.rotation.y
+
 func drive_roofs(state):
 	drive_mill(state)
 	drive_works(state)
+	drive_coupling(state)
 	drive_jack(state)
 
 func mill_socket(level: int) -> Vector3:

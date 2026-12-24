@@ -881,3 +881,7 @@ Raise Skyport with Gearmill 4 and just one press. Plan the Observatory. Drag the
 ### Make a gear while raising Terraces
 
 Take Brassworks 2 into Sunwheel and plan Terraces. Drag the balance left. Which feed gives you four teeth first? Which finishes Terraces first? Try the other drive with **X** before choosing. Once the lift takes payment, compare again for the second piece. Did you change your plan? After all twelve teeth are cut, where did you put the gear?
+
+### Follow the first gear
+
+Once the punch finishes the twelfth tooth, fit the gear to a workshop roof. Zoom in and find the moving part that marks the upgrade. Can you move it to the other workshop directly? Compare the brass and torque forecasts again after the next lift takes payment. Does that change where you want the gear?

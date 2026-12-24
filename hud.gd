@@ -3683,6 +3683,8 @@ func stroke_tip(s) -> String:
 		return tip+"   •   Space to finish"
 	return "Drag clockwise past each dot   •   Space winds one click"
 
+var coupling_hover := false
+
 func world():
 	var stroke := PackedVector2Array()
 	var s = game.state
@@ -4873,6 +4875,19 @@ func world():
 	elif recovery:
 		help = recovery
 		help_tint = MINT
+	if not (production.opened or game.dragging or game.panning or game.placing or game.connected_drag or aiming_pivot()) and production.gears.pickup(game,mouse,true):
+		coupling_hover = true
+		var seat: int = s.bridge_gears[0]
+		goal = "Bridge gear   •   "+("Gearmill   +2 N·m" if seat==3 else "Brassworks   +15% brass per turn")
+		help = "Drag to the other roof for "+("+15% brass per turn" if seat==3 else "+2 N·m")
+		help_tint = MINT
+		var center: Vector2 = production.gears.projected(game,seat)
+		var radius := maxf(19.,222./game.zoom)
+		var outline := PackedVector2Array()
+		for i in 49:
+			outline.append(center+Vector2.from_angle(i*TAU/48.)*Vector2(1,game.view_sine)*radius)
+		draw_polyline(outline,INK,4.,true)
+		draw_polyline(outline,MINT,2.,true)
 	label(393,740,goal,16 if planning else 17,GOLD,false,475)
 	label(391,762,help,14,help_tint,false,480)
 
@@ -6623,10 +6638,10 @@ func amount(n):
 	if absf(n) >= 10000: return "%.1fk" % (n/1000.0)
 	return str(roundi(n)) if absf(n-roundf(n)) < 0.005 else "%.2f" % n
 
-func cog(p,r,color,angle := 0.):
-	for i in 10:
-		var v := Vector2.RIGHT.rotated(angle+i*TAU/10)
-		draw_line(p+v*r*0.7,p+v*r,color,r*0.34,true)
+func cog(p,r,color,angle := 0.,teeth := 10):
+	for i in teeth:
+		var v := Vector2.RIGHT.rotated(angle+i*TAU/teeth)
+		draw_line(p+v*r*0.7,p+v*r,color,r*3.4/teeth,true)
 	draw_circle(p,r*0.8,color,true,-1,true)
 	draw_circle(p,r*0.34,INK,true,-1,true)
 
@@ -6679,6 +6694,7 @@ func note_for_guide(index: int) -> String:
 	][index]
 
 func _draw():
+	coupling_hover = false
 	prior_pins = pins
 	if absf(last_pitch-asin(game.view_sine))>0.12: prior_pins = {}
 	last_pitch = asin(game.view_sine)
@@ -6839,7 +6855,7 @@ func _draw():
 	var cursor := Input.CURSOR_POINTING_HAND if hover != null else Input.CURSOR_ARROW
 	if is_same(hover,"connecting"): cursor = Input.CURSOR_ARROW
 	if hover is String and hover in ["driver","wind","hub","rim","pair","seat","roof","haul","band"]: cursor = Input.CURSOR_DRAG
-	if game.linking_dawn or game.turning_rim or game.seating>=0: cursor = Input.CURSOR_DRAG
+	if coupling_hover or game.linking_dawn or game.turning_rim or game.seating>=0: cursor = Input.CURSOR_DRAG
 	if game.placing or game.connected_drag: cursor = Input.CURSOR_CAN_DROP
 	if aiming_pivot(): cursor = Input.CURSOR_CROSS
 	if game.panning: cursor = Input.CURSOR_MOVE if game.moved else Input.CURSOR_CROSS

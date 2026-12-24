@@ -2037,7 +2037,7 @@ Twin produces more brass per turn but adds drag. In these runs the extra torque 
 
 ### Choosing between the lift and the next purchase
 
-Before the Bell, drag the forged gear in the city, district, production panel or map. Both sockets simulate from the current flywheel speed and spring charge. For a solo Sunwheel or Starwatch lift, the last line includes the time to finish the lift and fund its successor. Any later winding or change in gearing can change that time.
+Before the Bell, drag the forged gear in the city, district, production panel or map. In the city the two targets follow the roof shafts. With a gear fitted, the center of the turquoise collar starts a transfer and the surrounding wheel stays available for workshop controls. Shift-click still moves the camera pivot. The forecasts stay available when a roof is hidden. Before ordering a Sunwheel or Starwatch project, compare funding and total finish time assuming you fit Reduction now. After placing a pair, the comparison uses that plan. Both sockets simulate from the current flywheel speed and spring charge. For a solo Sunwheel or Starwatch lift, the last line includes the time to finish the lift and fund its successor. Any later winding or change in gearing can change that time.
 
 In tests/press_jig.gd, a Gearmill 2 and Brassworks 2 city spends its entire 175 brass on Terraces in Reduction. With no winding, the Gearmill fitting finishes in 13.8 seconds and funds Roof spires in 31.5. The Brassworks fitting finishes in 14.5 seconds and funds Roof spires in 29.0. The test advances both choices in 10 ms steps and buys the spires. A separate Windmill replay checks the opposite case, where the Gearmill leaves a shortfall but still funds the Skyport first.
 

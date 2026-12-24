@@ -258,6 +258,10 @@ func input(g,event) -> bool:
 			catch_rank = g.state.levels[catch_site]
 			catch_armed = g.state.payment_shift
 			return true
+		if id<0 and not opened and not event.shift_pressed and gears.pickup(g,event.position):
+			gears.begin(g.state,gears.CREST,event.position)
+			pressed = -1
+			return true
 		if id<0 and not opened and not event.shift_pressed and die_hit(g,event.position):
 			start = event.position
 			begin_selector(start,true)

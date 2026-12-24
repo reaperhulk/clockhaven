@@ -277,6 +277,59 @@ func remote_gear(s):
 	var panel = game.hud.production
 	var gear = panel.gears
 	assert(not panel.press_view.active)
+	var grip: Vector2 = gear.CREST.get_center()
+	var balance: float = s.brass
+	var focus: Vector3 = game.focus
+	var camera: Dictionary = game.current_view()
+	for site in [3,4]:
+		click(grip if site==3 else gear.projected(game,3),true,false)
+		assert(gear.slot==0)
+		var point: Vector2 = gear.projected(game,site)
+		drag_stock(point)
+		assert(gear.socket(game,site).is_equal_approx(point))
+		await capture("roof-"+str(site))
+		gear.compare(game.hud,0,true)
+		for offer in [3,4]:
+			var sim = s.simulation_copy()
+			sim.fit_bridge_gear(0,offer)
+			assert(sim.stage(1,1))
+			var bid: Array = gear.comparisons[offer][4]
+			assert("Terraces funded" in bid[0] and "Reduction" in bid[2])
+			var duration: float = sim.lift_path(sim,4).finish
+			assert(game.hud.duration_text(duration) in bid[2])
+		assert(gear.target(game,point)==site)
+		click(point,false)
+		assert(s.bridge_gears==[site] and game.focus==focus and s.brass==balance)
+		var part = game.island.roof_coupling
+		assert(part.is_visible_in_tree())
+		var before: float = part.global_rotation.y
+		var motion: float = game.island.motion
+		game._process(.15)
+		var arc: float = (game.island.motion-motion)*s.local_ratio(site-3)
+		assert(arc>0 and absf(angle_difference(part.global_rotation.y,before)-arc)<.00001)
+		game.focus = part.global_position
+		game.automatic = false
+		game.zoom = 1.85
+		game.pitch = 1.02
+		game.update_camera()
+		var live: Vector2 = gear.projected(game,site)
+		game.hud.mouse = live
+		await capture("socket-"+str(site))
+		if output: assert(game.hud.coupling_hover)
+		click(live,true,false)
+		assert(gear.slot==0 and not gear.roof(game,7-site).is_finite())
+		var fallback: Vector2 = gear.socket(game,7-site)
+		assert(gear.target(game,fallback)==7-site)
+		key(KEY_ESCAPE)
+		click(fallback,false)
+		assert(s.bridge_gears==[site])
+		game.focus = focus
+		game.automatic = camera.auto
+		game.zoom = camera.zoom
+		game.pitch = camera.pitch
+		game.update_camera()
+		await capture("return-"+str(site))
+		balance = s.brass
 	await compare_funding(s,gear)
 	s.projects[0] = 2
 	s.brass = 676

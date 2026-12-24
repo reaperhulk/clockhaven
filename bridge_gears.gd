@@ -30,13 +30,75 @@ func begin(s,b: Rect2,p: Vector2):
 	ceiling = s.bridge_price(index)
 	if ceiling<0: return
 	refresh = 0
+	roof_hits.clear()
 	hub_point = Vector2.INF
 	from_press = early(s)
 	slot = index
 	origin = p
 	pointer = p
 
+# In the city the actual arbor is a drop target. Keep both forecasts
+# reachable if a tower, a close zoom or another card obscures a roof.
+var roof_hits := {}
+
+func city(g) -> bool:
+	return early(g.state) and not g.region and not g.north.browsing and not g.inspecting
+
+var hover_key := []
+var hover_hit := false
+var hover_until := 0
+
+func pickup(g,p: Vector2,preview := false) -> bool:
+	if not city(g) or p.y<110 or p.y>704 or g.state.bridge_gears[0] not in [3,4]: return false
+	var id: int = g.state.bridge_gears[0]-3
+	if g.state.jobs.has(id) or g.state.workshop_order==id or g.state.seated[id]>0: return false
+	var part = g.island.roof_coupling
+	if not is_instance_valid(part) or not part.is_visible_in_tree(): return false
+	var center := projected(g,id+3)
+	if p.distance_to(center)>maxf(16,232./g.zoom): return false
+	for rect in g.hud.hits.values()+g.hud.pins.values():
+		if rect.has_point(p): return false
+	# When the projected hub is tiny, allow a small hit margin but
+	# still test visibility at the center to reject a hidden shaft.
+	var sample := center if g.zoom>13. else p
+	# Hover may reuse a recent visibility test. A press always samples
+	# the current frame so moving scenery cannot intercept a transfer.
+	var key := [id,center,g.zoom,g.pitch,g.yaw,sample.round()]
+	if preview and key==hover_key and Time.get_ticks_msec()<hover_until: return hover_hit
+	hover_key = key
+	hover_until = Time.get_ticks_msec()+120
+	var hit := preload("res://orbit_pick.gd").new().pick(g.island,g.camera,sample)
+	var local: Vector3 = part.to_local(hit)
+	hover_hit = local.y>=0 and local.y<=.19 and Vector2(local.x,local.z).length()<=.263
+	return hover_hit
+
+func projected(g,site: int) -> Vector2:
+	return g.screen_point(g.island.coupling_point(g.state,site-3))
+
+func card(g,site: int) -> Rect2:
+	if city(g):
+		var left := projected(g,3).x<=projected(g,4).x
+		return Rect2(25 if left==(site==3) else 875,416 if g.state.clutch_available(0) else 555,380,190)
+	return Rect2(socket(g,site)+Vector2(-190,54),Vector2(380,190 if early(g.state) else 158))
+
+func roof(g,site: int) -> Vector2:
+	if not city(g): return Vector2.INF
+	var p := projected(g,site)
+	if not Rect2(49,151,1182,589).has_point(p): return Vector2.INF
+	if g.state.clutch_available(0) and AUTO.grow(46).has_point(p): return Vector2.INF
+	for i in [3,4]:
+		if card(g,i).grow(46).has_point(p): return Vector2.INF
+	if p.distance_to(projected(g,7-site))<94: return Vector2.INF
+	var center: Vector3 = g.island.coupling_point(g.state,site-3)
+	if not roof_hits.has(site) or not roof_hits[site][0].is_equal_approx(p):
+		var hit := preload("res://orbit_pick.gd").new().pick(g.island,g.camera,p)
+		roof_hits[site] = [p,hit.distance_to(center)<.22]
+	return p if roof_hits[site][1] else Vector2.INF
+
 func socket(g,site: int) -> Vector2:
+	if city(g):
+		var spot := roof(g,site)
+		return spot if spot.is_finite() else card(g,site).get_center()
 	if early(g.state) or not g.north.browsing or g.north.detail or g.state.complete(5):
 		if g.state.clutch_available(0): return Vector2(225 if site==3 else 1055,310)
 		return Vector2(335 if site==3 else 945,340)
@@ -64,7 +126,7 @@ func windmill(g,route := false) -> Vector2:
 	if not route:
 		for site in [3,4]:
 			var q := socket(g,site)
-			if q.distance_to(p)<100 or Rect2(q+Vector2(-238,6),Vector2(476,286)).has_point(p): return Vector2.INF
+			if q.distance_to(p)<100 or card(g,site).grow(48).has_point(p): return Vector2.INF
 	if not hub_point.is_finite() or not hub_point.is_equal_approx(p):
 		hub_point = p
 		var hit := preload("res://orbit_pick.gd").new().pick(g.island,g.camera,p)
@@ -75,10 +137,11 @@ func target(g,p: Vector2) -> int:
 	if g.state.clutch_available(slot) and (AUTO.has_point(p) or p.distance_to(windmill(g))<46): return g.state.WINDMILL_CLUTCH
 	for site in [3,4]:
 		var center := socket(g,site)
-		if p.distance_to(center)<=54 or Rect2(center+Vector2(-190,54),Vector2(380,190 if early(g.state) else 158)).has_point(p): return site
+		if p.distance_to(center)<=(46 if city(g) else 54) or card(g,site).has_point(p): return site
 	return 0
 
 func fitted(g,site: int):
+	g.island.drive_coupling(g.state)
 	g.hud.quote_age = INF
 	g.hud.workshop_age = INF
 	g.hud.production.stamp.clear()
@@ -97,6 +160,7 @@ func input(g,event) -> bool:
 		if event.button_index!=MOUSE_BUTTON_LEFT: slot = -1
 		elif not event.pressed:
 			# A moving airship may have crossed the hub during the drag.
+			roof_hits.clear()
 			hub_point = Vector2.INF
 			var site := target(g,event.position)
 			var price: int = g.state.bridge_price(slot)
@@ -120,10 +184,14 @@ func crest(h):
 	if seat: name = "Gearmill   +2 N·m" if seat==3 else "Brassworks   +15%"
 	if s.clutch_fitted(): name = "Auto   +2 N·m" if s.clutch_output()==3 else "Auto   +15% brass"
 	h.panel(b.position.x,b.position.y,b.size.x,b.size.y,h.INK,color,16)
-	h.cog(Vector2(x-32,y),20,color)
+	var part = g.island.roof_coupling
+	var phase := 0.
+	if seat in [3,4] and is_instance_valid(part) and part.visible:
+		phase = -part.global_rotation.y
+	h.cog(Vector2(x-32,y),20,color,phase,12)
 	h.label(x,y-4,name,21,h.WHITE,true)
 	var location: String = g.elapsed() if g.playtest else s.REGIONS[g.region]
-	var hint := "Drag gear   •   "+location
+	var hint := "Drag to either roof" if city(g) else "Drag gear   •   "+location
 	if b!=CREST: hint = "Drag to compare torque and brass production"
 	if s.clutch_available(0) and not s.clutch_fitted(): hint = "Drag for Auto   •   "+location
 	h.label(x,y+19,hint,16,color)
@@ -193,6 +261,20 @@ func workshop_result(h,trial,id: int) -> Array:
 	if id<0:
 		var next: Array = h.production.reserve_target(trial)
 		if not next: return ["No lift ordered",""]
+		# An idle player can be choosing which workshop to power before
+		# planning the lift. Quote the same Reduction pair on both sides.
+		for region in [1,2]:
+			if not trial.region_open(region) or trial.complete(region): continue
+			var lift: int = region+3
+			if next[0]!=trial.job_name(lift) or not trial.stage(region,1): continue
+			var shortfall := maxi(0,ceili(next[1]-trial.brass))
+			var funding: float = trial.funding_seconds(trial.drive) if shortfall else 0.
+			var done: float = trial.lift_path(trial,lift).finish
+			var title: String = next[0]+" funded"
+			if shortfall: title += " in "+h.duration_text(funding) if is_finite(funding) else " when restarted"
+			var stock := "%s / %s brass"%[h.balance(next[1]-shortfall),h.balance(next[1])]
+			var eta: String = "Finish in "+h.duration_text(done) if is_finite(done) else "Stalled"
+			return [title,stock if shortfall else "Ready to build","Reduction   •   "+eta]
 		if trial.brass>=next[1]:
 			if next[0]==trial.NAMES[2] and trial.buy(2):
 				var preview := workshop_result(h,trial,2)
@@ -200,7 +282,7 @@ func workshop_result(h,trial,id: int) -> Array:
 				return preview
 			return [next[0]+" funded","%.1f brass / s at steady speed"%trial.forecast(trial.drive)]
 		var wait: float = trial._wait_for_price(next[1])
-		return [next[0]+" in "+h.duration_text(wait) if is_finite(wait) else "Shaft stalled",h.balance(next[1])+" brass needed"]
+		return [next[0]+" funded in "+h.duration_text(wait) if is_finite(wait) else "Shaft stalled",h.balance(next[1])+" brass total"]
 	var name: String = trial.job_name(id)
 	var finish: float = trial.workshop_elapsed(id).y if id<4 else trial.lift_path(trial,id).finish
 	if not is_finite(finish): return [name+" stalled","Reduce the load or shift to Torque"]
@@ -282,6 +364,7 @@ func draw(h):
 	h.label(300,65,"%s %d   •   "%[prefix,slot+1]+action,21,h.GOLD,true,680)
 	var hint := "Drop on a district to fit   •   Move it again for free   •   Esc cancels"
 	if early(s): hint = "Drop on a workshop   •   All times from now without winding   •   Esc cancels"
+	if city(g): hint = "Drop on a roof or its forecast   •   No extra winding   •   Esc cancels"
 	if s.clutch_available(slot): hint = "Windmill for Auto   •   Gear for manual   •   No winding assumed   •   Esc cancels"
 	h.label(300,90,hint,16,h.WHITE,false,680)
 	compare(h,price,enough)
@@ -290,10 +373,19 @@ func draw(h):
 		var p := socket(g,site)
 		var color: Color = h.GOLD if hover==site else h.MINT
 		var preview: Array = comparisons[site]
-		h.ring(p,47,color)
-		h.cog(p,26,color)
-		var x := p.x-190
-		var y := p.y+54
+		var box := card(g,site)
+		if city(g):
+			if not box.has_point(p):
+				var edge := p.clamp(box.position,box.end)
+				var end := p.move_toward(edge,43.)
+				h.draw_line(end,edge,h.INK,6,true)
+				h.draw_line(end,edge,color,2,true)
+				h.ring(p,43,color)
+		else:
+			h.ring(p,47,color)
+			h.cog(p,26,color,0.,12)
+		var x := box.position.x
+		var y := box.position.y
 		h.panel(x,y,380,190 if early(s) else 158,h.INK,color,16)
 		var bonus := "+2 N·m" if site==3 else "+15% base brass"
 		if s.precision_gear(slot): bonus = "+3 N·m" if site==3 else "+20% base brass"
@@ -311,7 +403,7 @@ func draw(h):
 		h.label(x,y+109,"Steady output   %.1f → %.1f/s"%[s.forecast(s.drive),preview[3]],17,h.MINT,false,380)
 		h.label(x,y+136,preview[4],16,color,false,380)
 	if s.clutch_available(slot): draw_clutch(h,hover)
-	h.cog(pointer,18,h.GOLD)
+	h.cog(pointer,18,h.GOLD,0.,12)
 
 # The top-left blank mirrors the same three strikes as the physical jig.
 # A horizontal pull from the balance leaves the downward die selector free.

@@ -33,7 +33,7 @@ Try watching the Tidal wheel. The axle is light and the wheel is heavy. Compare 
 
 Stay in the district to watch the countdown, or press **D** in the city for a close view. Drag from the left tray for brass or the right tray for scrap onto the punch ring. Watch three thin sheets stack into a blank under the ram.
 
-Drag the gear onto the Gearmill for +2 N·m when lifting, or onto the Brassworks for +15% brass per turn when saving. Move it freely between trays. While watching a lift, drag the gear at the top left or in the map tray to switch workshops without moving the camera. Both forecasts start now and assume no further winding. After the Bell, find it in the first bridge slot in the brass panel.
+**Fit the gear to a roof.** Drag the finished gear from the upper left to the Gearmill shaft for +2 N·m or the Brassworks shaft for +15% brass per turn. The turquoise collar turns with its workshop. Drag its center to the other roof to transfer the gear for free. If a roof is hidden or the workshop is under construction, use the upper-left gear and drop on a forecast instead. While watching a lift, drag the gear at the top left or in the map tray to switch workshops without moving the camera. Both forecasts start now and assume no further winding. After the Bell, find it in the first bridge slot in the brass panel.
 
 **Automate the first gear.** Finish the Sunwheel Windmill and drag your first gear onto the sail hub or the Windmill Auto panel. In Sunwheel, press **F** to focus the sails. Auto directs torque to active lifts and switches to brass production between lifts. Drag back to either fixed output to take manual control. After the Bell, drag the first gear marked **A** in the brass panel or on the map.
 
