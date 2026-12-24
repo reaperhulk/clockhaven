@@ -314,3 +314,27 @@ func check_twin(folder: String):
 			var paint := image.get_pixelv(Vector2i(center.round()))
 			assert(paint.g>paint.r+.08 and paint.b>paint.r+.08, "Teal die face hidden at "+str(center))
 			assert(image.save_png(folder.path_join("twin.png" if twin else "single.png"))==OK)
+	# Fit an automatic cam from the selector on the plinth. Its detents
+	# must clear the travelling die and remain on the front of the press.
+	game.focus = press.frame.to_global(Vector3(0,.87,.23))
+	game.update_camera()
+	var grab := InputEventMouseButton.new()
+	grab.button_index = MOUSE_BUTTON_LEFT
+	grab.pressed = true
+	grab.position = game.screen_point(press.selector.to_global(Vector3(0,0,.032)))
+	game._input(grab)
+	assert(panel.selecting())
+	grab.pressed = false
+	grab.position = panel.cam_box(3).get_center()
+	game._input(grab)
+	assert(s.press_cam==3)
+	for j in 18:
+		press.clutch(s.twin_press,1./60,s.press_cam)
+		assert(absf(press.selector.position.x)<=1.5*press.NOTCH+.00001)
+	assert(is_equal_approx(press.selector.position.x,1.5*press.NOTCH))
+	if folder and DisplayServer.get_name()!="headless":
+		press.sample(0.,0.)
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(folder.path_join("cam.png"))==OK)
+	s.twin_press = false
+	press.clutch(false,.25)

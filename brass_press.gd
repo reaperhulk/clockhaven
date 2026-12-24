@@ -26,6 +26,9 @@ var ram: Node3D
 var auxiliary: Node3D
 var plunger: Node3D
 var extension := 0.
+var selector: Node3D
+var setting := 0.
+const NOTCH := .176
 const RECESS := .11
 
 func build(city, root: Node3D):
@@ -64,6 +67,20 @@ func build(city, root: Node3D):
 			city.box(frame,post+UP*h,Vector3(.116,.068,.13),city.GOLD)
 			city.drum(frame,post+UP*h+BACK*.073,.024,.016,city.BRONZE,-1,8).rotation.x = PI/2
 		city.box(frame,Vector3(side*.353,1.53,.13-offset/2),Vector3(.07,.06,.26+offset),city.BRONZE)
+	# Four detents on the face of the press, below the anvil. The
+	# leftmost is the manual stop. More ticks mean a larger reserve.
+	city.box(frame,Vector3(0,.51,.345),Vector3(.72,.14,.03),city.BRONZE)
+	city.box(frame,Vector3(0,.51,.365),Vector3(.68,.124,.01),city.DARK)
+	city.box(frame,Vector3(0,.492,.376),Vector3(.628,.018,.012),city.GOLD)
+	for i in 4:
+		var center := (i-1.5)*NOTCH
+		for j in maxi(i,1):
+			var x := center+(j-(i-1)*.5)*.023 if i else center
+			city.box(frame,Vector3(x,.549,.374),Vector3(.012 if i else .06,.028 if i else .012,.008),city.GOLD)
+	selector = city.joint(frame,Vector3(-1.5*NOTCH,.492,.382))
+	city.drum(selector,BACK*.010,.036,.020,city.GOLD,-1,16).rotation.x = PI/2
+	city.drum(selector,BACK*.026,.024,.012,"279b99",-1,12).rotation.x = PI/2
+	Batch.bake(selector)
 	crank = city.joint(frame,UP*CENTER)
 	for band in [[0.15,0.308,0.044,city.GOLD],[0.181,0.288,0.018,city.DARK],
 			[0.205,0.088,0.03,city.GOLD]]:
@@ -98,7 +115,9 @@ func stamp(city, head: Node3D, x: float, width: float, pigment):
 	for side in [-1,1]:
 		city.drum(head,Vector3(x+side*width*.23,-DIE+.039,.065),.012,.008,city.DARK,-1,8).rotation.x = PI/2
 
-func clutch(twin: bool, delta: float):
+func clutch(twin: bool, delta: float, cam := 0):
+	setting = move_toward(setting,cam,absf(delta)*12.)
+	if is_instance_valid(selector): selector.position.x = (setting-1.5)*NOTCH
 	extension = move_toward(extension,1. if twin else 0.,absf(delta)*6.)
 
 func sample(angle: float, input: float):

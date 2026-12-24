@@ -18,6 +18,7 @@ func run():
 	game.island.populate(s)
 	game._process(1)
 	await try_dies(s,panel)
+	await cams(s,panel)
 	s.levels = [2,0,0,0]
 	game.island.populate(s)
 	game._process(4)
@@ -272,3 +273,52 @@ func try_dies(s,panel):
 			var switched: float = eta.x+.15+trial.workshop_elapsed(0).y
 			print("Gearmill 2 | Speed ",fast," | Single / Twin ",durations," | Twin to Single ",switched)
 			assert(switched<durations.min())
+
+func choose_cam(panel,cam: int,shot := ""):
+	var start: Vector2 = panel.CITY.get_center()
+	click(start,true,false)
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	motion.position = start+Vector2(0,30)
+	game._input(motion)
+	assert(panel.selecting())
+	motion.position = panel.cam_box(cam).get_center()
+	game._input(motion)
+	panel.forecasts(game,panel.active_id(game))
+	if shot: await capture(shot)
+	click(motion.position,false)
+	assert(game.state.press_cam==cam and not panel.selecting())
+
+func cams(s,panel):
+	assert(not s.set_press_cam(1))
+	s.levels = [2,1,0,0]
+	s.brass = 0
+	game.island.populate(s)
+	game._process(.1)
+	await choose_cam(panel,2,"cam-idle")
+	panel.compare_fork(s)
+	assert(panel.fork_times.size()==5)
+	for site in 2:
+		var route = s.simulation_copy()
+		assert(route.plan_workshop(site))
+		assert(is_equal_approx(panel.fork_times[3][site],route.workshop_elapsed(site).y))
+	assert(s.twin_press and s.plan_workshop(0))
+	var payment: float = s.funding_seconds(s.drive)
+	game._process(payment+.15)
+	assert(s.jobs.has(0) and s.twin_press and s.press_limit()==27)
+	await choose_cam(panel,3,"cam-build")
+	assert(s.press_limit()==41)
+	var forecast: float = panel.times[6]
+	var left: float = panel.balances[6]
+	var copy = s.simulation_copy()
+	copy.advance_offline(forecast-.02)
+	assert(copy.jobs.has(0) and not copy.twin_press)
+	copy.advance_offline(.04)
+	assert(copy.twin_press and not copy.jobs and absf(copy.brass-left)<.4)
+	await choose_cam(panel,1)
+	assert(not s.twin_press)
+	await select_die(panel,false)
+	assert(not s.press_cam and not s.twin_press)
+	s.advance_offline(60)
+	s.levels = [2,0,0,0]
+	s.brass = 0

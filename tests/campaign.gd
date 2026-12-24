@@ -5,9 +5,10 @@ const State = preload("res://kingdom.gd")
 const DIRECT = [0,0,1,0,1,4,4,4,2,2,2,5,5,5,3,6,6,6,6,7,7,7,7,8,8,8,8]
 const TRADE = [0,0,1,0,1,0,1,0,1,1,4,4,4,2,2,2,2,2,5,5,5,3,7,7,7,7,6,6,6,6,8,8,8,8]
 
-static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), savings := false, bearings := false) -> int:
+static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), savings := false, bearings := false, cam := -1) -> int:
 	var elapsed := 0
 	var next_wind := 0
+	var fitted := false
 	for step in route.size():
 		var task: int = route[step]
 		var budget := 0
@@ -28,6 +29,10 @@ static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), 
 						budget = plan.cost(next)
 			if paid and bearings and task>=6 and s.bearing_site!=task-3 and (s.bearing_site or s.brass>=s.RACE_PRICE):
 				assert(s.fit_race(task-3))
+			if cam>=0 and not fitted and s.levels[1]:
+				fitted = true
+				if cam: assert(s.set_press_cam(cam))
+				else: s.twin_press = true
 			if savings and s.levels[0]: s.twin_press = not paid or s.brass<budget
 			s.advance(1.0)
 			elapsed += 1
@@ -600,6 +605,14 @@ func _initialize():
 	print("Winding stress | 5 Hz ",rapid," | 60 Hz ",extreme)
 	assert(extreme > 780 and absf(rapid-extreme) < 5)
 	transmission()
+	check_press_cam()
+	for route in [DIRECT,TRADE]:
+		var runs := []
+		for cam in 4: runs.append(campaign(route,5,false,State.new(),false,false,cam))
+		print("Press after Brassworks | ",route.size()," lifts | Twin / Lift / Bank / Extra ",runs)
+		assert(runs.min()>=720)
+		if route==DIRECT: assert(runs[3]<runs[0] and runs[3]<runs[2])
+		else: assert(runs[2]<runs[0] and runs[2]<runs[3])
 	var direct := campaign(DIRECT,5,false)
 	var trade := campaign(TRADE,5,false)
 	var mixed := campaign(DIRECT,5,false,State.new(),true)
@@ -615,5 +628,67 @@ func _initialize():
 	print("Campaign seconds | direct ",direct," | trade ",trade," | hands-off ",idle," | assisted ",active)
 	assert(direct in range(810,991) and trade in range(720,1000))
 	assert(active < direct and idle > direct and idle < 1100)
-	print("PASS: shaft load, concurrent construction, offline integration and eight fresh campaigns")
+	print("PASS: shaft load, concurrent construction, offline integration and sixteen fresh campaigns")
 	quit()
+
+func check_press_cam():
+	var s := State.new()
+	s.levels = [2,1,0,0]
+	s.brass = 27
+	assert(s.set_press_cam(2) and s.buy(0) and s.twin_press)
+	# Measure the switch against a fixed Twin run through the mark.
+	var fixed = s.simulation_copy()
+	fixed.twin_press = true
+	var seconds: float = fixed._wait_for_price(27)
+	assert(is_finite(seconds))
+	s.advance(seconds-.001)
+	assert(s.twin_press and s.brass<27)
+	s.advance(.001)
+	assert(not s.twin_press and absf(s.brass-27)<1e-6)
+	assert(is_equal_approx(s.output_angle,fixed.output_angle) and is_equal_approx(s.speed,fixed.speed))
+	var cfg := ConfigFile.new()
+	for key in s.SAVE_KEYS: cfg.set_value("town",key,s.get(key))
+	var loaded := State.new()
+	var disk := ConfigFile.new()
+	assert(disk.parse(cfg.encode_to_text())==OK)
+	loaded.restore_config(disk,0.)
+	assert(loaded.press_cam==2 and not loaded.twin_press)
+	loaded.advance_offline(10)
+	for j in 600: s.advance(1./60.)
+	assert(s.twin_press and not s.jobs and is_equal_approx(s.brass,loaded.brass))
+	cfg.erase_section_key("town","press_cam")
+	loaded.restore_config(cfg,0.)
+	assert(not loaded.press_cam and not loaded.twin_press)
+	s.levels[3] = 1
+	s.rewind()
+	assert(not s.press_cam and not s.twin_press)
+	# Competing lifts, a queued order, northern work and a change of load
+	# all need the same stops in the offline and interactive solvers.
+	for row in 4:
+		for cam in range(1,4):
+			s = State.new()
+			s.levels = [3,2,3,1]
+			s.projects = [3,3,0,0,0]
+			assert(s.set_press_cam(cam))
+			match row:
+				0:
+					s.brass = s.cost(0)+s.cost(1)
+					assert(s.buy(0) and s.buy(1))
+					assert(s.press_cost()==maxi(s.cost(0),s.cost(1)))
+				1:
+					assert(s.stage(3,1))
+				2:
+					s.projects[2] = 2
+					s.brass = s.PROJECT_COSTS[2][2]
+					assert(s.invest(3,2))
+				3:
+					s.projects = [3,3,4,4,4]
+					s.couplings = [1,1,1,1,1]
+					assert(s.North.start(s,0))
+			s.wind()
+			var bulk = s.simulation_copy()
+			bulk.advance_offline(150.)
+			for j in 1500: s.advance(.1)
+			assert(s.twin_press and bulk.twin_press and s.jobs.is_empty() and s.north_site<0)
+			assert(absf(s.brass-bulk.brass)<1e-4 and absf(s.output_angle-bulk.output_angle)<1e-6)
+	print("PASS: press cam payment, cancellation, save and 12 offline paths")

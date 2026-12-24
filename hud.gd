@@ -2591,7 +2591,7 @@ func lift_times(s, region: int) -> Vector2:
 	# stay the same. Invalidate as soon as the next target changes.
 	var target: int = s.next_tool_price(region) if s.order==region else 0
 	if s.brass>=target or s.hand_remaining(region)>1e-7: target = 0
-	var key := [region,show_next,s.twin_press,s.bearing_site,mill_option(s,region),target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
+	var key := [region,show_next,s.press_cam,s.twin_press,s.bearing_site,mill_option(s,region),target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
 		s.order,s.workshop_order,s.ordered_slot,s.payment_shift,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
 		s.brass>=s.PROJECT_COSTS[region-1][s.projects[region-1]],s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
@@ -3506,7 +3506,7 @@ func workshop_notice(s,id: int) -> String:
 	if id==0 and s.levels[0]==1:
 		return "%s brass per turn   •   Drag brass down"%amount(s.yield_per_turn())
 	if id==1 and s.levels[1]==1:
-		return "Brassworks   •   Zoom in and drag the press"
+		return "Brassworks   •   Drag brass down for Auto"
 	if id==0 and s.levels[0]==2:
 		return "Gearmill 2   •   Brassworks unlocked"
 	return s.NAMES[id]+"  •  Level "+str(s.levels[id])
@@ -4627,7 +4627,7 @@ func world():
 
 # Compare just the next lift on each side, excluding hand assistance.
 func branch_sequence(s) -> String:
-	var key := [s.projects[2],s.projects[3],s.drive,s.twin_press,s.bearing_site,s.queued_winds,s.rewinds,s.levels.duplicate()]
+	var key := [s.projects[2],s.projects[3],s.drive,s.press_cam,s.twin_press,s.bearing_site,s.queued_winds,s.rewinds,s.levels.duplicate()]
 	if branch_age<0.1 and branch_key==key: return branch_tip
 	branch_key = key
 	branch_age = 0
@@ -6149,7 +6149,7 @@ func controls_menu():
 	control_section(670,175,"Wind and build",[
 		["Crank clockwise","Wind the spring"],
 		["Space","Wind here or on the map"],
-		["Brass balance","Drag for dies, click to invest"],
+		["Brass balance","Drag for Auto, click to invest"],
 		["Drag a loose gear","Fit it into a socket"],
 		["Drag from the drive","Build or upgrade a workshop"],
 		["Drag a mint grip","Follow the arrow or gold ring"],

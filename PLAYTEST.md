@@ -793,3 +793,9 @@ On chord five, try tuning Reed and Flute together. Can you tell what to do when 
 1. After the first Gearmill starts, drag down from the brass total and hold. Which die will fund Gearmill 2 sooner? Release on a die. A short click still opens the full production panel.
 2. Fit the roof gear. Once the brass has been spent, pull down again. Do the lift time and predicted balance make you want to switch? Try Esc to cancel.
 3. Once Brassworks is running, zoom in on its front wall and drag from the anvil. Watch the smaller teal die when you switch from Single to Twin. Was the connection between die travel, brass and shaft speed clear?
+
+### Choosing a press cam
+
+1. Once you have Gearmill 2 and Brassworks 1, compare the two ways to open Sunwheel. Which would you order and why?
+2. Set Bank 1×, start a lift and watch from another district. When did the second die disengage? What changed on the shaft?
+3. Try Lift first on your next purchase. Was the earlier finish worth having less brass on hand? Could you switch back to manual control?

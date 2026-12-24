@@ -1216,9 +1216,12 @@ const LIFTS = [
 	[[30,5.0],[31,42.0,0.5,2.0,"Dial","Inlay"],[38,7.0],[38,2.0,0.5,48.0,"Spires","Sun core"]]
 ]
 
+func lift_price(id: int) -> int:
+	return cost(id) if id<4 else PROJECT_COSTS[id-4][projects[id-4]]
+
 func engage(id: int, spec: Array):
 	var travel := float(spec[0])*work_factor()
-	jobs[id] = {"left":travel,"angle":travel,"drag":float(spec[1])}
+	jobs[id] = {"left":travel,"angle":travel,"drag":float(spec[1]),"price":lift_price(id)}
 	if spec.size()>2:
 		jobs[id].handoff = travel*(1.0-spec[2])
 		jobs[id].next_drag = spec[3]
@@ -1433,7 +1436,36 @@ func roller_region() -> int:
 # never static lifting torque. Only real shaft travel earns the extra batch.
 const TWIN_BATCH := 1.75
 const TWIN_LOAD := .14
-var twin_press := false
+# A cam on the brass counter holds both dies down until the reserve
+# is filled. It follows the heaviest purchase still on the shaft.
+enum PressCam { MANUAL, LIFT, MATCH, EXTRA }
+var press_cam := PressCam.MANUAL
+var twin_press := false:
+	get:
+		if press_cam==PressCam.MANUAL: return twin_press
+		return brass<press_limit()-1e-7
+	set(value):
+		press_cam = PressCam.MANUAL
+		twin_press = value
+
+func set_press_cam(cam: int) -> bool:
+	if not levels[1] or cam<PressCam.LIFT or cam>PressCam.EXTRA: return false
+	press_cam = cam as PressCam
+	return true
+
+func press_cost() -> int:
+	if north_left>0: return North.price(self,north_site)
+	var price := 0
+	for id in jobs:
+		var paid: int = jobs[id].price if jobs[id].has("price") else lift_price(id)
+		price = maxi(price,paid)
+	return price
+
+func press_limit() -> float:
+	if jobs.is_empty() and north_left<=0: return INF
+	if press_cam==PressCam.LIFT: return 0.
+	var price := press_cost()
+	return price+ceili(.5*price) if press_cam==PressCam.EXTRA else price
 
 func press_drag() -> float:
 	return TWIN_LOAD*stall_torque()/FREE_SPEED
@@ -2790,6 +2822,11 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			elif north_left==0 and value>0:
 				limit = minf(limit,(North.price(self,north_site)-brass)/value)
 		if is_finite(price) and value>0: limit = minf(limit,(price-brass)/value)
+		# A cam changes both batch and drag. Finish the old interval
+		# exactly at its brass mark before calculating the next load.
+		if press_cam>=PressCam.MATCH and value>0:
+			var mark := press_limit()
+			if brass<mark-1e-7: limit = minf(limit,(mark-brass)/value)
 		# Like a lift, exhaustion is an angular stop on the same train.
 		# A stalled pawl can hold torque indefinitely without doing work.
 		var spring_limit := reserve*CHARGE_ANGLE*r if reserve>0 else INF
@@ -3039,7 +3076,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["bearing_site","twin_press","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["bearing_site","twin_press","press_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3110,6 +3147,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	payment_shift = false
 	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))
+	if not levels[1] or press_cam not in range(4): press_cam = PressCam.MANUAL
 	if guide not in range(4) or (learned_charts & (1<<guide))==0: guide = -1
 	# Older saves recorded the output stroke but not the initial
 	# crank angle. Reconstruct once so a later shift cannot move it.

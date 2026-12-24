@@ -1860,3 +1860,16 @@ The die must be finished when the counterweight is installed. A reserved deliver
 From Gearmill 1, drag the brass balance down to compare dies at the current ratio. The estimate shows time to afford the next purchase when idle. With an order it includes funding, construction and the brass remaining at completion. A short click opens the full panel. Once built, the Brassworks anvil also accepts the gesture at close range.
 
 In the Gearmill 2 replay in `tests/production.gd`, starting one second after enabling the first mill without winding, Torque takes 18.65 s with Single and 14.64 s with Twin. Switching from Twin to Single 150 ms after payment takes 14.14 s total. In Speed the same strategies take 11.80 s, 11.92 s and 10.90 s respectively. These are isolated order times. Keeping Twin through construction leaves more brass for the following purchase.
+
+### Automatic press and the Sunwheel fork
+
+After Brassworks 1 the player can fit a cam once and leave the press unattended. Each setting trades lift speed for the balance available when the lift finishes. The Sunwheel comparison includes both saving and travel at the current ratio. It assumes no further input.
+
+Opening replays in `tests/campaign.gd` use a five-second winding cadence, no bearings and one press selection after Brassworks 1. Times are simulated seconds to the Eternal Sun.
+
+| Route | Twin | Lift first | Bank 1× | Bank 1½× |
+| --- | ---: | ---: | ---: | ---: |
+| Direct, 27 lifts | 812 | 872 | 817 | 805 |
+| Workshops, 34 lifts | 875 | 871 | 846 | 849 |
+
+The two reserve settings finish within three seconds on the workshop route. That is too small a margin to recommend either as a universal strategy. The larger decision is how much to invest in workshop capacity before pressing on.

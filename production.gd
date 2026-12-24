@@ -21,7 +21,7 @@ var investment_key := []
 var investment_time := INF
 
 func build_time(s,site: int) -> float:
-	var key := [site,s.levels[site],s.drive,s.twin_press,s.queued_winds,int(s.reserve),int(s.speed*4)]
+	var key := [site,s.levels[site],s.drive,s.press_cam,s.twin_press,s.queued_winds,int(s.reserve),int(s.speed*4)]
 	if investment_key!=key:
 		investment_key = key
 		var trial = s.simulation_copy()
@@ -36,9 +36,10 @@ func active_id(g) -> int:
 
 # Forecast through the actual payment and cam stops, including spring
 # depletion and current flywheel momentum. Only run with the card open.
-func completion(s,id: int,twin: bool,fast: bool,record := false) -> float:
+func completion(s,id: int,twin: bool,fast: bool,record := false,cam := 0) -> float:
 	var trial = s.simulation_copy()
-	trial.twin_press = twin
+	if cam: trial.set_press_cam(cam)
+	else: trial.twin_press = twin
 	trial.shift(fast)
 	var seconds := INF
 	if id==-2:
@@ -55,7 +56,7 @@ func completion(s,id: int,twin: bool,fast: bool,record := false) -> float:
 func forecasts(g,id: int):
 	if id==-1: return
 	var s = g.state
-	var key := [id,s.bearing_site,s.north_site,s.twin_press,s.drive,s.couplings.duplicate(),s.queued_winds,s.jobs.size(),s.planned_job()]
+	var key := [id,selecting(),s.press_cam,s.bearing_site,s.north_site,s.twin_press,s.drive,s.couplings.duplicate(),s.queued_winds,s.jobs.size(),s.planned_job()]
 	if stamp==key and Time.get_ticks_msec()<refresh: return
 	stamp = key
 	refresh = Time.get_ticks_msec()+400
@@ -63,6 +64,8 @@ func forecasts(g,id: int):
 	balances.clear()
 	following.clear()
 	for i in 4: times.append(completion(s,id,i>=2,i%2==1,true))
+	if selecting() and s.levels[1]:
+		for cam in range(1,4): times.append(completion(s,id,false,s.drive,true,cam))
 
 func upgrades(s) -> Array[int]:
 	var ids: Array[int] = []
@@ -200,7 +203,9 @@ func header(h,map: bool):
 	h.label(x,49 if map else 55,h.balance(s.brass)+" brass",16 if map else 20,h.GOLD,true,box.size.x)
 	var rate: String = h.amount(s.rate())+"/s"
 	if not map:
-		rate = ("Twin" if s.twin_press else "Single")+"   "+rate
+		var mode := "Twin" if s.twin_press else "Single"
+		if s.press_cam: mode = "Auto "+mode
+		rate = mode+"   "+rate
 		if h.roof_timer>0: rate = "Copper  +%.1f brass"%h.roof_credit
 	h.label(x,70 if map else 80,rate,14 if map else 15,h.MINT,false,box.size.x-14)
 	var p := Vector2(box.end.x-14,65 if map else 75)
@@ -232,7 +237,10 @@ func draw(h):
 	if rollers.unlocked(s): rollers.row(h,rollers.box(extent(s)))
 	h.label(52,141,"Brass production",24,h.WHITE,true)
 	h.label(295,140,"%.1f rpm   •   %s/turn"%[s.speed*s.ratio(s.drive)*60/TAU,h.amount(s.yield_per_turn())],16,h.MINT,false,226)
-	h.label(52,168,"Twin stamps 75% more per turn and slows the shaft.",16,h.WHITE)
+	var note := "Twin stamps 75% more per turn and slows the shaft."
+	if s.levels[1]: note = "Drag the balance down to automate the press"
+	if s.press_cam: note = "Auto   •   "+CAM_NAMES[s.press_cam]+"   •   Choose a die for manual control"
+	h.label(52,168,note,16,h.WHITE)
 	var title_line := "Choose more brass per second or more rpm for faster lifts"
 	if id!=-1:
 		var name: String = s.North.NAMES[s.north_site] if id==-2 else s.job_name(id)
@@ -241,7 +249,7 @@ func draw(h):
 	for i in 4:
 		var fast := i%2==1
 		var twin := i>=2
-		var active: bool = twin==s.twin_press and fast==s.drive
+		var active: bool = not s.press_cam and twin==s.twin_press and fast==s.drive
 		var box := cell(i)
 		var x := box.position.x
 		var y := box.position.y
@@ -319,12 +327,13 @@ func die_hit(g,p: Vector2) -> bool:
 	if p.y<110 or p.y>704 or g.north.browsing or g.region or not g.state.levels[1] or g.zoom>5. or g.roof_focused: return false
 	var press = g.island.press
 	if not is_instance_valid(press.frame) or not press.frame.is_visible_in_tree(): return false
-	if p.distance_to(g.screen_point(press.frame.to_global(Vector3(0,.94,.36))))>400./g.zoom: return false
+	if p.distance_to(g.screen_point(press.frame.to_global(Vector3(0,.84,.36))))>510./g.zoom: return false
 	for rect in g.hud.hits.values():
 		if rect.has_point(p): return false
 	# Confirm the press is in front of any tower under the cursor.
 	var hit: Vector3 = preload("res://orbit_pick.gd").new().pick(g.island,g.camera,p)
 	var local: Vector3 = press.frame.to_local(hit)
+	if absf(local.x)<.36 and local.y>=.345 and local.y<=.535 and local.z>=.36 and local.z<=.415: return true
 	return absf(local.x)<.31 and local.y>=.56 and local.y<=1.32 and local.z>=.25 and local.z<=.41
 
 func begin_selector(p: Vector2, world := false):
@@ -333,7 +342,7 @@ func begin_selector(p: Vector2, world := false):
 	pick = p
 	anchor = Vector2(clampf(start.x,318,962),start.y+58)
 	# Keep the yoke and both dies visible while the player compares them.
-	if world: anchor.y = 32 if start.y>=400 else 566
+	if world: anchor.y = 18 if start.y>=400 else 430
 	stamp.clear()
 	savings_key.clear()
 
@@ -343,11 +352,17 @@ func choice(twin: bool) -> Rect2:
 func drop(g,p: Vector2):
 	if start.distance_to(p)<18: return
 	for twin in [false,true]:
-		if not choice(twin).has_point(p) or twin==g.state.twin_press: continue
+		if not choice(twin).has_point(p) or (not g.state.press_cam and twin==g.state.twin_press): continue
 		g.state.twin_press = twin
 		g.play_sound(g.SHIFT)
 		g.save()
 		return
+	if g.state.levels[1]:
+		for cam in range(1,4):
+			if cam_box(cam).has_point(p) and g.state.set_press_cam(cam):
+				g.play_sound(g.SEAT)
+				g.save()
+				return
 
 func save_times(s,target: Array):
 	if not target: return
@@ -360,13 +375,40 @@ func save_times(s,target: Array):
 		trial.twin_press = i==1
 		savings[i] = trial._wait_for_price(target[1])
 
+var fork_times: Array[Vector2] = []
+
+func compare_fork(s):
+	var key := ["Sunwheel",s.drive,s.queued_winds,s.brass>=s.cost(0),s.brass>=s.cost(1)]
+	if savings_key==key and Time.get_ticks_msec()<savings_until: return
+	savings_key = key
+	savings_until = Time.get_ticks_msec()+350
+	fork_times.clear()
+	for option in 5:
+		var row := Vector2(INF,INF)
+		for site in 2:
+			var trial = s.simulation_copy()
+			if option<2: trial.twin_press = option==1
+			else: trial.set_press_cam(option-1)
+			if trial.buy(site) or trial.plan_workshop(site):
+				row[site] = trial.workshop_elapsed(site).y
+		fork_times.append(row)
+
+func fork_line(h,option: int) -> String:
+	var row := fork_times[option]
+	if not row.is_finite(): return "Check drive"
+	return "Mill %s  •  Press %s"%[h.duration_text(row.x).replace(" ",""),h.duration_text(row.y).replace(" ","")]
+
 func draw_selector(h):
 	var g = h.game
 	var s = g.state
 	var id := active_id(g)
 	var target := []
 	var heading := "Compare dies"
-	if id==-1:
+	var fork: bool = id==-1 and s.levels[1]>0 and s.sunwheel_choice()
+	if fork:
+		compare_fork(s)
+		heading = "Open Sunwheel   •   Gearmill 3 or Brassworks 2"
+	elif id==-1:
 		target = ["Gearmill 2",s.cost(0)] if s.levels[0]==1 else reserve_target(s)
 		save_times(s,target)
 		if target: heading = "%s   •   %s brass"%[target[0],h.amount(target[1])]
@@ -377,9 +419,9 @@ func draw_selector(h):
 	Input.set_default_cursor_shape(Input.CURSOR_DRAG)
 	h.draw_line(start,pick,h.GOLD,2,true)
 	h.draw_circle(start,6,h.GOLD)
-	h.panel(anchor.x-304,anchor.y,608,202,h.INK,h.EDGE,16)
+	h.panel(anchor.x-304,anchor.y,608,346 if s.levels[1] else 202,h.INK,h.EDGE,16)
 	h.label(anchor.x-294,anchor.y+27,heading+"   •   "+("Speed" if s.drive else "Torque"),18,h.WHITE,true,588)
-	var hint := "Drag onto a die   •   Release outside to cancel"
+	var hint := "Drag to choose   •   Release outside to cancel"
 	for i in 2:
 		var twin := i==1
 		var box := choice(twin)
@@ -387,7 +429,7 @@ func draw_selector(h):
 		var y := box.position.y
 		var quote: Vector2 = s.press_forecast(twin,s.drive)
 		var hovered := box.has_point(pick)
-		var active: bool = twin==s.twin_press
+		var active: bool = not s.press_cam and twin==s.twin_press
 		var tint: Color = h.GOLD if hovered else h.MINT if active else h.EDGE
 		h.panel(x,y,288,122,h.PANEL,tint,11)
 		var name := "Twin" if twin else "Single"
@@ -401,7 +443,8 @@ func draw_selector(h):
 		var line := "Shaft stopped" if quote.y==0 else "No lift ordered"
 		if id!=-1:
 			var k: int = i*2+int(s.drive)
-			line = "Done in %s   •   %s left"%[h.duration_text(times[k]),h.amount(balances[k])] if is_finite(times[k]) else "Check load and coupling"
+			line = "Done in %s   •   %s left"%[h.duration_text(times[k]),h.balance(balances[k])] if is_finite(times[k]) else "Check load and coupling"
+		elif fork: line = fork_line(h,i)
 		elif target and is_finite(savings[i]):
 			line = "Ready to build" if not savings[i] else "Funded in "+h.duration_text(savings[i])
 		h.label(x+15,y+104,line,16,h.GOLD,true)
@@ -412,4 +455,41 @@ func draw_selector(h):
 			var px := x+238 if not twin else x+226+j*23
 			h.draw_rect(Rect2(px+6,y+10,6,29-height),h.FAINT)
 			h.draw_rect(Rect2(px,y+39-height,18,10),h.MINT if j else h.GOLD)
-	h.label(anchor.x-294,anchor.y+188,hint,16,h.WHITE,false,588)
+	if s.levels[1]: hint = draw_cams(h,id,hint,fork)
+	h.label(anchor.x-294,anchor.y+(332 if s.levels[1] else 188),hint,16,h.WHITE,false,588)
+
+const CAM_NAMES := ["Manual","Lift first","Bank 1×","Bank 1½×"]
+
+func cam_box(cam: int) -> Rect2:
+	return Rect2(anchor+Vector2(-294+(cam-1)*198,224),Vector2(192,82))
+
+func draw_cams(h,id: int,hint: String,fork: bool) -> String:
+	var s = h.game.state
+	h.label(anchor.x-294,anchor.y+188,"Auto   •   Twin while saving, Single once the reserve is full",17,h.WHITE,true,588)
+	var detail := "Reserve uses the most expensive active lift   •   No brass spent"
+	if fork: detail = "Mill adds torque   •   Press earns more brass and counts toward Skyport"
+	h.label(anchor.x-294,anchor.y+211,detail,15,h.FAINT,false,588)
+	var price: int = s.press_cost()
+	for cam in range(1,4):
+		var box := cam_box(cam)
+		var x := box.position.x
+		var y := box.position.y
+		var active: bool = cam==s.press_cam
+		var hover := box.has_point(pick)
+		var color: Color = h.GOLD if hover else h.MINT if active else h.EDGE
+		h.panel(x,y,192,82,h.PANEL,color,11)
+		if hover: hint = "Release for "+CAM_NAMES[cam]+"   •   Stays active across lifts"
+		var name: String = CAM_NAMES[cam]
+		if active: name += "   •   On"
+		h.label(x,y+23,name,17,h.MINT if active else h.WHITE,true,192)
+		var goal: String = ["","Switch at payment","Save the lift price","Save 150% of price"][cam]
+		if price and cam>1:
+			var mark := price if cam==2 else price+ceili(.5*price)
+			goal = "Switch at "+h.amount(mark)
+		h.label(x,y+46,goal,15,h.FAINT,false,192)
+		var estimate := fork_line(h,cam+1) if fork else "Twin until a lift starts"
+		if id!=-1:
+			var k := 3+cam
+			estimate = "%s   •   %s left"%[h.duration_text(times[k]),h.balance(balances[k])] if is_finite(times[k]) else "Check drive"
+		h.label(x,y+68,estimate,15,h.GOLD,false,192)
+	return hint
