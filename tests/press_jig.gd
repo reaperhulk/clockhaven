@@ -159,6 +159,7 @@ func check_feeds():
 		print("Sunwheel Speed ",fast," | gear, Terraces, Windmill | brass ",routes[0]," mixed ",routes[1]," scrap ",routes[7])
 
 func run():
+	check_cut_lifts()
 	check_supply_orders()
 	check_star_orders()
 	check_pair_quotes()
@@ -175,6 +176,11 @@ func run():
 	await feed_from_sunwheel()
 	await route_blank()
 	await check_pairs()
+	await cut_lift()
+	if "--cut-only" in OS.get_cmdline_user_args():
+		report_captures()
+		quit()
+		return
 	var s = game.state
 	var view = game.hud.production.press_view
 	s.levels = [2,2,0,0]
@@ -1010,3 +1016,135 @@ func check_supply_orders():
 	held.advance_offline(500.)
 	assert(not held.star_resume and held.projects[1]==1 and held.levels[2]==2)
 	print("PASS: 16 supplier routes plus interrupted lifts, cancellation and gear removal")
+
+func check_cut_lifts():
+	var gear = preload("res://bridge_gears.gd").new()
+	gear.slot = 0
+	gear.from_blank = true
+	var paths := 0
+	for step in 3:
+		for paid in [false,true]:
+			for fast in [false,true]:
+				var s := State.new()
+				s.levels = [2,2,0,0]
+				s.projects[0] = step
+				s.shift(fast)
+				s.brass = s.lift_price(4) if paid else 70
+				gear.sun_step = step
+				gear.refresh = 0
+				gear.compare_pairs(s)
+				assert(not s.strike_at and not s.order and not s.jobs and gear.fit_times.size()==4)
+				if not paid and not fast:
+					var mill := Vector2i(3,2)
+					var press := Vector2i(4,2)
+					if step==0:
+						assert(gear.balances[press]>gear.balances[Vector2i(0,2)] and gear.balances[mill]<gear.balances[Vector2i(0,2)])
+					if step==2:
+						assert(gear.sun_paths[mill].finish+9.<gear.sun_paths[press].finish)
+				for key in gear.fit_times:
+					var trial = s.simulation_copy()
+					assert(trial.route_scrap(key.x))
+					if paid: assert(trial.invest(1,step,key.y))
+					else: assert(trial.stage(1,key.y))
+					var fit: float = gear.fit_times[key]
+					var path = gear.sun_paths[key]
+					var t := 0.
+					var strike := INF
+					var finish := INF
+					var funded := INF
+					while t<220 and (t<119.95 or not is_finite(funded) or not is_finite(strike)):
+						trial.advance(.1)
+						t += .1
+						if absf(t-120.)<.01 and trial.projects[0]>step:
+							assert(absf(gear.balances[key]-trial.brass)<.01)
+						if not is_finite(strike) and trial.bridge_gears:
+							assert(trial.bridge_gears==[key.x])
+							strike = t
+						if trial.projects[0]>step:
+							finish = minf(finish,t)
+							if trial.brass>=trial.lift_price(trial.followup_job(1)): funded = minf(funded,t)
+						if not trial.speed and trial.overloaded(): break
+					for check in [[strike,fit],[finish,path.finish],[funded,path.ready]]:
+						assert(check[0]==check[1] or absf(check[0]-check[1])<.101,str([key,step,paid,fast,check,strike,finish,funded]))
+					paths += 1
+	print("PASS: ",paths," concurrent cutting and Sunwheel quotes")
+
+func cut_lift():
+	var original = game.state
+	var s := State.new()
+	s.levels = [2,2,0,0]
+	s.muted = true
+	s.brass = 70
+	game.state = s
+	game.island.populate(s)
+	game.fly_to(1)
+	settle()
+	var focus: Vector3 = game.focus
+	var gear = game.hud.production.gears
+	var src: Vector2 = gear.CREST.get_center()
+	var wheels = game.island.districts.lines[1].wheels
+	var p: Vector2 = game.screen_point(wheels[1][0].global_position)
+	s.brass = 70
+	click(src,true,false)
+	assert(gear.pairing(game) and gear.routing())
+	drag_stock(gear.socket(game,4))
+	await capture("cut-alone")
+	drag_stock(p)
+	await capture("cut-lift")
+	assert(gear.pair_drop(game,p)==2)
+	key(KEY_ESCAPE)
+	click(p,false)
+	assert(not s.strike_at and not s.jobs and not s.order)
+	pull(src,p)
+	assert(not s.strike_at and not s.order)
+	click(src,true,false)
+	drag_stock(gear.socket(game,3))
+	drag_stock(p)
+	await capture("cut-mill")
+	click(p,false)
+	assert(s.order==1 and s.ordered_slot==2 and s.forge_site==3 and s.brass==70)
+	game._process(s.strike_seconds()+.001)
+	assert(s.sectors()==1 and s.milling_scrap)
+	await capture("cut-progress")
+	var saved = restore(s)
+	saved.advance_offline(saved.forge_seconds()+.01)
+	assert(saved.bridge_gears==[3])
+	s = State.new()
+	game.state = s
+	s.levels = [2,2,0,0]
+	s.muted = true
+	s.brass = s.lift_price(4)
+	game.island.populate(s)
+	assert(s.load_sector(true))
+	var at := s.strike_at
+	click(src,true,false)
+	drag_stock(gear.socket(game,4))
+	drag_stock(p)
+	await capture("cut-paid")
+	click(p,false)
+	assert(s.jobs.has(4) and s.couplings[0]==2 and not s.brass and s.forge_site==4 and s.strike_at==at)
+	assert(game.focus==focus)
+	s = State.new()
+	game.state = s
+	s.levels = [2,2,0,0]
+	s.projects[0] = 2
+	s.muted = true
+	s.brass = 70
+	game.island.populate(s)
+	click(src,true,false)
+	drag_stock(gear.socket(game,3))
+	drag_stock(p)
+	await capture("cut-windmill")
+	gear.compare_pairs(s)
+	assert(not gear.sun_paid)
+	s.brass = s.lift_price(4)
+	gear.compare_pairs(s)
+	assert(gear.sun_paid)
+	assert(s.invest(1,2,1))
+	click(p,false)
+	assert(not s.forge_site and not s.strike_at and s.couplings[0]==1)
+	game.state = original
+	game.island.populate(original)
+	game.fly_to(0)
+	settle()
+	print("PASS: order while cutting in Sunwheel")

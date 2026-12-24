@@ -16,8 +16,9 @@ const STOP := Rect2(469,650,342,66)
 func routing() -> bool:
 	return from_blank and slot==0
 
-func begin_blank(p: Vector2):
-	sun_step = -1
+func begin_blank(g,p: Vector2):
+	sun_site = 0
+	sun_step = g.state.projects[0] if ready_for_pair(g) else -1
 	star_step = -1
 	refresh = 0
 	roof_hits.clear()
@@ -236,7 +237,8 @@ var sun_paid := false
 
 func ready_for_pair(g) -> bool:
 	var s = g.state
-	return g.region==1 and early(s) and not s.complete(1) and not g.bridge_connecting() and not g.inspecting and not g.north.browsing and not g.hud.production.opened and s.jobs.is_empty() and s.planned_job()<0
+	var usable: bool = early(s) or (blank(g) and not s.forge_site)
+	return g.region==1 and usable and not s.complete(1) and not g.bridge_connecting() and not g.inspecting and not g.north.browsing and not g.hud.production.opened and s.jobs.is_empty() and s.planned_job()<0
 
 func pairing(g) -> bool:
 	return slot==0 and sun_step>=0 and g.state.projects[0]==sun_step and ready_for_pair(g)
@@ -259,18 +261,56 @@ func pair_drop(g,p: Vector2,outlines := [],tags := []) -> int:
 			if tags[i].has_point(p): return i+1
 	return nearest
 
+var fit_times := {}
+var balances := {}
+var sun_key := []
+const OUTLOOK := 120.
+
+# Compare the same drive without the press, with three cuts in progress,
+# or with a gear that can already be fitted. The bonus begins at impact.
 func compare_pairs(s):
 	var paid: bool = s.brass>=s.lift_price(4)
-	if Time.get_ticks_msec()<refresh and paid==sun_paid: return
+	var stamp := [s.drive,s.queued_winds,s.twin_press,s.sectors(),s.strike_at,floor(s.output_angle/TAU+.25)]
+	if Time.get_ticks_msec()<refresh and paid==sun_paid and stamp==sun_key: return
+	sun_key = stamp
 	refresh = Time.get_ticks_msec()+300
 	sun_paid = paid
-	for site in [3,4]:
+	sun_paths.clear()
+	fit_times.clear()
+	balances.clear()
+	if routing():
+		var alone = s.simulation_copy()
+		alone.route_scrap(3)
+		forge_eta = alone.run_forge()
+	for site in ([0,3,4] if routing() else [3,4]):
 		for pair in [1,2]:
 			var trial = s.simulation_copy()
-			trial.fit_bridge_gear(0,site)
+			if routing():
+				if site: trial.route_scrap(site)
+			else: trial.fit_bridge_gear(0,site)
 			if paid: trial.invest(1,sun_step,pair)
 			else: trial.stage(1,pair)
-			sun_paths[Vector2i(site,pair)] = trial.lift_path(trial,4,false,true)
+			var key := Vector2i(site,pair)
+			if routing():
+				if site: fit_times[key] = trial.forge_seconds()
+				var saving = trial.simulation_copy()
+				saving.advance(OUTLOOK)
+				balances[key] = saving.brass if saving.projects[0]>sun_step else INF
+			sun_paths[key] = trial.lift_path(trial,4,false,true)
+
+func cutting_hint(h,pair: int) -> String:
+	var key := Vector2i(sun_site,pair)
+	var t: float = fit_times[key]
+	if not is_finite(t): return "Press stalled   •   Check the gearing or cancel with Esc"
+	var cue: String = "Gear fits in "+h.duration_text(t)
+	var normal = sun_paths[Vector2i(0,pair)]
+	var cut = sun_paths[key]
+	if not is_finite(cut.finish): return cue+"   •   Lift stalls"
+	if not is_finite(normal.finish): return cue+"   •   Gear prevents a stall"
+	var gain: float = normal.finish-cut.finish
+	if absf(gain)>=.05: cue += "   •   Lift "+h.duration_text(absf(gain))+(" faster" if gain>0 else " slower")+" than alone"
+	cue += "   •   Compare savings if left running"
+	return cue
 
 # Place both captions against the same exclusions. At a quarter turn the
 # two pairs stack vertically, so neither has a guaranteed free side.
@@ -341,11 +381,25 @@ func draw_pairs(h):
 		if pair:
 			var action := "Pay now" if sun_paid else "Start when funded"
 			hint = h.PAIRS[pair-1]+"   •   "+action+"   •   Esc cancels"
+	if routing():
+		if pair:
+			title += "   •   "+h.PAIRS[pair-1]+(" now" if sun_paid else " when funded")
+			hint = cutting_hint(h,pair)
+		else:
+			title = "Mill scrap   •   Free gear   •   %s costs %d brass"%[s.job_name(4),s.lift_price(4)]
+			hint = "Drop on a workshop to forge only   •   Drag through its cog to a pair to order the lift too"
+			var hover := target(g,pointer)
+			if hover:
+				title = "Forge for "+s.NAMES[hover-3]+"   •   Free   •   "+span(h,forge_eta)
+				hint = "Release to forge only   •   Pass through the cog to a pair to add %s for %d brass"%[s.job_name(4),s.lift_price(4)]
+			elif sun_site: hint = s.NAMES[sun_site-3]+" selected   •   Continue to a pair to add the lift   •   Esc cancels"
 	h.panel(203,26,874,86,h.INK,h.GOLD,16)
 	h.label(203,61,title,23,h.GOLD,true,874)
 	h.label(203,93,hint,16,h.WHITE,false,874)
 	var best := Vector2(INF,INF)
-	for path in sun_paths.values():
+	for key in sun_paths:
+		if not key.x: continue
+		var path = sun_paths[key]
 		best = best.min(Vector2(path.finish,path.ready))
 	var next: String = s.PROJECTS[0][sun_step+1] if sun_step<2 else s.NAMES[2]
 	for site in [3,4]:
@@ -376,6 +430,12 @@ func draw_pairs(h):
 		if first and funds: benefit = first+" is fastest for both" if first==funds else first+" to finish   •   "+funds+" to fund"
 		elif first: benefit = first+" finishes "+s.job_name(4)+" first"
 		elif funds: benefit = funds+" funds "+next+" first"
+		if routing() and not first and not funds: benefit = "Includes cutting time and press load"
+		if routing() and pair:
+			var cash: float = balances[Vector2i(site,pair)]
+			var base: float = balances[Vector2i(0,pair)]
+			if is_finite(cash) and is_finite(base):
+				benefit = "%+.1f brass in 2 min vs lift alone"%(cash-base)
 		h.label(x,y+176,benefit,15,h.WHITE,false,380)
 	if not target(g,pointer) and not pair: h.cog(pointer,18,h.GOLD,0.,12)
 
@@ -388,9 +448,14 @@ func fitted(g,site: int):
 	if site==g.state.WINDMILL_CLUTCH: g.hud.notify("Auto   •   Torque on lifts, brass between")
 	elif site in [3,4] and early(g.state): g.hud.notify("Gearmill   •   +2 N·m" if site==3 else "Brassworks   •   +15% brass per turn")
 
+func valid_drag(g) -> bool:
+	if routing() and not blank(g): return false
+	if sun_step>=0 and not pairing(g): return false
+	return from_press==early(g.state) and (star_step<0 or star_offer(g))
+
 func input(g,event) -> bool:
 	if slot<0: return false
-	if (routing() and not blank(g)) or from_press!=early(g.state) or (star_step>=0 and not star_offer(g)):
+	if not valid_drag(g):
 		slot = -1
 		return true
 	if event is InputEventMouseMotion:
@@ -406,7 +471,14 @@ func input(g,event) -> bool:
 			roof_hits.clear()
 			hub_point = Vector2.INF
 			var site := target(g,event.position)
+			var pair := pair_drop(g,event.position)
 			if routing():
+				if pair:
+					slot = -1
+					if g.state.route_scrap(sun_site):
+						g.hud.quote_age = INF
+						g.fit_project(1,sun_step,pair)
+					return true
 				if g.state.forge_site and STOP.has_point(event.position): site = 0
 				elif not site: site = -1
 				if origin.distance_to(event.position)>24 and g.state.route_scrap(site):
@@ -426,7 +498,6 @@ func input(g,event) -> bool:
 					g.play_sound(g.SEAT)
 					g.save()
 				return true
-			var pair := pair_drop(g,event.position)
 			if pair:
 				slot = -1
 				g.state.fit_bridge_gear(0,sun_site)
@@ -463,7 +534,7 @@ func crest(h):
 	h.label(x,y-4,name,21,h.WHITE,true)
 	var location: String = g.elapsed() if g.playtest else s.REGIONS[g.region]
 	var hint := "Drag to either roof" if city(g) else "Drag gear   •   "+location
-	if ready_for_pair(g): hint = "Drag via workshop to pair"
+	if ready_for_pair(g): hint = "Drag gear to a workshop"
 	if b!=CREST: hint = "Drag to compare torque and brass production"
 	if s.clutch_available(0) and not s.clutch_fitted(): hint = "Drag for Auto   •   "+location
 	if star_view(g) and not s.indexing_star(): hint = "Drag to run Starwatch"
@@ -658,7 +729,7 @@ func forge_header(h,hover: int):
 func draw(h):
 	var g = h.game
 	var s = g.state
-	if (routing() and not blank(g)) or from_press!=early(s) or (star_step>=0 and not star_offer(g)): return
+	if not valid_drag(g): return
 	if pairing(g):
 		draw_pairs(h)
 		return
@@ -745,14 +816,14 @@ func blank_crest(h):
 	var title := "Bridge gear   %d / 3"%n if n or waiting else "+2 N·m or +15% brass"
 	if s.forge_site: title = "%s   •   %d/12 teeth"%[s.NAMES[s.forge_site-3],4*n]
 	h.label(100,54,title,18,color,true)
-	var hint := "Drag gear to mill scrap"
+	var hint := "Drag gear to a workshop" if ready_for_pair(h.game) else "Drag gear to mill scrap"
 	if waiting:
 		var turns: float = (s.strike_at-s.output_angle)/TAU
 		var tool := "Milling" if s.milling_scrap else "Strike in"
 		hint = "%s  %.2f turns"%[tool,turns] if s.speed>0 or s.steady_speed(s.drive)>0 else "Press stopped"
 		h.draw_arc(p,30,-PI/2,-PI/2+TAU*(1.-turns/(1.25+(s.SCRAP_TURNS if s.milling_scrap else 0))),64,h.WHITE,3,true)
-	if s.forge_site and hint!="Press stopped": hint = "Drag to reroute or stop"
-	h.label(100,80,hint,17,h.WHITE)
+	if s.forge_site and hint!="Press stopped": hint = "%.1f turns  •  Drag to reroute"%((s.strike_at-s.output_angle)/TAU)
+	h.label(100,80,hint,15,h.WHITE)
 
 var feed_until := 0
 const SCRAP := Rect2(23,119,301,73)

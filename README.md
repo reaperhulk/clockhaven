@@ -67,6 +67,8 @@ Try watching the Tidal wheel. The axle is light and the wheel is heavy. Compare 
 
 The press mills each remaining piece from scrap under load for three extra shaft turns and fits the gear on the last strike. Drag again to redirect it or stop after this piece. A stroke already underway finishes at its original price. For a quicker start, stamp one piece yourself and route the rest while the punch is moving.
 
+**Cut while lifting.** At an idle Sunwheel with Brassworks 2, drag the unfinished gear through a workshop cog and keep holding. Move onto Reduction or Overdrive. Both cards compare that pair with the same lift running alone, assuming two minutes with no further input. The press takes power now and the bonus starts only when the last teeth land. Release on a pair to start cutting and pay for the lift, or queue it until you can afford it. Release on the workshop to cut without ordering a lift. Esc cancels the drag.
+
 **Forge a bridge gear.** Between Brassworks 2 and the Great Bell, drag the brass balance left. Each piece makes four teeth. **Stamp** spends 30 brass for the next available stroke. **Mill scrap** keeps your brass and adds drag for three extra shaft turns plus the final stroke. Compare when the punch will land and when your lift will finish. Drop on the left feed you want, or press **Esc** to cancel. Choose separately for each of the three pieces.
 
 Stay in the district to watch the countdown, or press **D** in the city for a close view. Drag from the left tray for brass or the right tray for scrap onto the punch ring. Watch three thin sheets stack into a blank under the ram.

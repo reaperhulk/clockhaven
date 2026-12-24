@@ -290,7 +290,7 @@ func input(g,event) -> bool:
 			rollers.pointer = event.position
 			return true
 		if id==23:
-			gears.begin_blank(event.position)
+			gears.begin_blank(g,event.position)
 			pressed = -1
 			return true
 		if id==20:

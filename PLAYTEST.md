@@ -2,6 +2,12 @@
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
+## Sunwheel investment
+
+- Arrive with Brassworks 2 and an unfinished gear. Before ordering Terraces, drag that gear through the Brassworks cog and hold over Overdrive. Can you tell what it costs in lift time and how much extra brass you expect if you leave it running?
+- Move back through Gearmill and compare the same pair. Release on the wheels. Watch for the last four teeth. Did you see the lift start and the workshop bonus arrive at different times?
+- On another run, save the unfinished gear for the Windmill. Does its heavier load change your choice? Try releasing over a workshop without touching the wheels. Check that this saves your brass.
+
 ## Frostmere
 
 1. Follow the link from the final star chart. Can you tell which site can start the drive and which neighboring building would be useful next?
