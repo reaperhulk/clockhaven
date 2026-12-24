@@ -7,6 +7,7 @@ var pointer := Vector2.ZERO
 var axis := 0.
 var target := []
 var times := Vector2.INF
+var unassisted := INF
 var refresh := 0
 var stage := -1
 
@@ -51,9 +52,9 @@ func input(panel,g,event) -> bool:
 					g.save()
 	return true
 
-func quote(s,id: int,burst: bool) -> float:
+func quote(s,id: int,burst = null) -> float:
 	var trial = s.simulation_copy()
-	trial.spring_pull(burst)
+	if burst!=null: trial.spring_pull(burst)
 	if id==-2: return trial.north_elapsed() if trial.couplings[4] else INF
 	if id<4: return trial.workshop_elapsed(id).y
 	return trial.lift_path(trial,id).finish
@@ -85,12 +86,14 @@ func draw(panel,h):
 		if phase>=0: title += "   •   "+s.LIFTS[id-4][target[1]][4+phase]
 		if phase!=stage or Time.get_ticks_msec()>=refresh:
 			stage = phase
+			unassisted = quote(s,id)
 			times = Vector2(quote(s,id,false),quote(s,id,true))
 			refresh = Time.get_ticks_msec()+200
 	h.panel(axis-304,72,608,244,h.INK,h.EDGE,16)
 	h.label(axis-294,100,title,19,h.WHITE,true,588)
 	var tip := "Release over a pair to wind   •   Pull away to cancel"
 	if not valid: tip = "Order changed   •   Release to cancel"
+	elif id!=-1: tip = "Without winding   %s   •   Pull away to cancel"%(h.duration_text(unassisted) if is_finite(unassisted) else "Stall")
 	for i in 2:
 		var burst := i==1
 		var b := box(burst)
@@ -122,6 +125,15 @@ func draw(panel,h):
 		if over:
 			if burst: tip = "Release to burst   •   Refill after discharge"
 			else: tip = "Release to wind   •   Top up at any time" if s.wind_slots() else "Keep the long pull"
+			if id!=-1:
+				var base: String = h.duration_text(unassisted) if is_finite(unassisted) else "Stall"
+				var gain := "Stalled"
+				if is_finite(times[i]):
+					if not is_finite(unassisted): gain = "Restarts the drive"
+					elif absf(unassisted-times[i])<.05: gain = "Same finish"
+					elif unassisted>times[i]: gain = "Saves "+str(h.duration_text(unassisted-times[i]))
+					else: gain = "Adds "+str(h.duration_text(times[i]-unassisted))
+				tip = "Without winding   %s   •   %s   •   %s"%[base,name,gain]
 	h.label(axis-294,298,tip,16,h.GOLD,false,588)
 	h.draw_circle(pointer,9,h.INK)
 	h.draw_circle(pointer,7,h.GOLD,false,3,true)

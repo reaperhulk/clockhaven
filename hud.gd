@@ -451,7 +451,7 @@ func workshop_return(s, i: int) -> Array:
 	var title := "%s   •   %d brass   •   +%s/s" % [s.NAMES[i],price,amount(gain)]
 	if i==0: title += "   •   "+mill_reward(s)+" max"
 	var payback := duration_text(price/gain)
-	if i==0 and s.levels[0]==3: return [title,"Unlock Burst   •   Payback in %s without winding"%payback]
+	if i==0 and s.levels[0]==3 and not s.spring_unlocked(): return [title,"Unlock Burst   •   Payback in %s without winding"%payback]
 	if i==1 and s.separate_bearing(): return [title,"Remove bearing drag   •   Payback in %s without winding"%payback]
 	return [title,"Payback after construction   •   %s without winding" % payback]
 
@@ -462,6 +462,8 @@ func workshop_pin(s, i: int) -> String:
 		return "%s %d  ·  %d brass"%[s.NAMES[i],s.levels[i]+1,s.cost(i)]
 	if i in [0,1] and s.workshop_choice():
 		title += " brass\n"
+		if i==0 and s.bench_choice() and not s.levels[1]:
+			return title+"Unlock Burst  ·  "+mill_reward(s)
 		if s.bench_choice() and i==1:
 			return title+("Sunwheel  ·  Gear press" if s.levels[1] else "Unlock Auto  ·  Save 12 brass")
 		if i==1 and s.levels[1]: return title+"Gear press  ·  +%s brass/s"%amount(s.gain(i))
@@ -3638,7 +3640,7 @@ func brass_tip(s) -> Array[String]:
 		"Drag brass down to change dies   •   Click for upgrades"]
 
 func workshop_notice(s,id: int) -> String:
-	if id==0 and s.levels[0]==4: return "Gearmill 4   •   Drag Wind down for a torque burst"
+	if id==0 and s.levels[0]==4 and not s.spare_in_mill: return "Gearmill 4   •   Drag Wind down for a torque burst"
 	if id==2 and s.levels[2]==3: return "Skyport   •   Counterweights for heavy lifts"
 	if id==1 and s.levels[1]==2 and s.early_press(): return "Brassworks 2   •   Forge a bridge gear [D]"
 	if id==1 and s.levels[1]==4 and not s.bearing_site:
@@ -3650,6 +3652,7 @@ func workshop_notice(s,id: int) -> String:
 	if id==1 and s.levels[1]==1:
 		return "Brassworks   •   Tune the press [D]" if not game.region and not game.north.browsing else "Brassworks   •   Drag brass down for Auto"
 	if id==0 and s.levels[0]==2:
+		if s.spring_unlocked(): return "Gearmill 2   •   Drag Wind down for Long pull or Burst"
 		return "Gearmill 2   •   More torque for Brassworks"
 	return s.NAMES[id]+"  •  Level "+str(s.levels[id])
 
@@ -3825,7 +3828,9 @@ func world():
 						var dock: bool = i in [0,1] and s.dock_routes()
 						var fork: bool = dock or (i in [1,2] and s.bell_routes())
 						var detail := ""
-						if dock: detail = "Burst  ·  Import jack" if i==0 else "Income  ·  Gear press"
+						if dock:
+							detail = "Income  ·  Gear press"
+							if i==0: detail = "Torque  ·  Import jack" if s.spring_unlocked() else "Burst  ·  Import jack"
 						elif fork: detail = "Lv. 4  ·  Free bearings" if i==1 else "Lv. 3  ·  Airlift + income"
 						var hover: bool = (occupied or choosing or s.region_open(5) or (destination>=0 and i!=destination and not fork)) and s.levels[i]>0
 						pin(pos+Vector3.UP*h,workshop_pin(s,i),i,s.brass>=s.cost(i),
@@ -3893,7 +3898,7 @@ func world():
 	if s.starting() and game.island.taps_pending() and game.island.starter_slack(s)>0.0001:
 		help = "Turn clockwise to catch the ratchet   •   Your progress is held"
 	if destination>=0 and s.dock_routes():
-		help = "Mill unlocks Burst   •   Press builds a cheaper dock"
+		help = "Mill adds torque   •   Press builds a cheaper dock" if s.spring_unlocked() else "Mill unlocks Burst   •   Press builds a cheaper dock"
 	elif destination==2 and s.imported_jack():
 		help = "Dock includes a %d brass jack   •   Brassworks 2 makes it locally"%s.JACK_PRICE
 	elif destination>=0 and s.bell_routes():
@@ -3912,7 +3917,7 @@ func world():
 			var later := route_lead(s,true)
 			if later: help = later+"   •   No extra winding"
 	if s.bench_choice() and not game.region:
-		goal = "Stronger lifts or automatic press controls?"
+		goal = "Wind for extra torque or automate the press?"
 		help = "Drag the center gear to either site   •   Dashed rings plan ahead"
 		if s.levels[1]:
 			goal = "Open Sunwheel or build a stronger drive"
@@ -4822,7 +4827,9 @@ func world():
 		goal = "Gearmill 2 or Brassworks   •   "+ratio
 		if site in [0,1]:
 			goal = "%s   •   %d brass   •   %s"%[s.NAMES[site],s.cost(site),ratio]
-			help = ("Release to build" if s.brass>=s.cost(site) else "Release to plan") + "   •   X to change ratio"
+			var action := "Release to build" if s.brass>=s.cost(site) else "Release to plan"
+			var reward := "Burst   •   Press costs 38" if site==0 else "Auto dies   •   Burst at mill 4"
+			help = action+"   •   "+reward
 		elif game.fit_shift: help = "Shift on fit   •   Drop on either site   •   X to undo"
 		elif not game.fit_passed and game.fit_shift_radius()>0:
 			help = "Drop on either site   •   Pass over the teal hub to shift"
@@ -4834,7 +4841,7 @@ func world():
 		elif not s.accepts_wind():
 			goal = "Winding the Gearmill"
 			help = "You can fit the spare copper gear now"
-	if s.levels[0]>=4 and production.KEY_CITY.has_point(mouse) and not game.dragging:
+	if s.spring_unlocked() and production.KEY_CITY.has_point(mouse) and not game.dragging:
 		help = "Burst engaged   •   Refill after discharge" if s.spring_burst else "Drag Wind down for 3 turns or a stronger 1-turn burst"
 		if not s.spring_burst and s.speed==0 and s.overloaded() and s.gravity()*s.ratio(s.drive)<s.stall_torque()*(1.+s.spring_assist(true)):
 			help = "Drag Wind down to Burst   •   Enough torque to restart"
@@ -6396,7 +6403,7 @@ func controls_menu():
 	panel(147,CONTROL_FOOTER,986,67,PANEL,EDGE,12)
 	label(147,673,"RPM measures speed. A lift starts when available torque in N·m exceeds the amount needed.",17,WHITE,false,986)
 	var tip := "C sets or cancels a shift at payment while saving, or at the chime during a lift. X shifts the main gear now."
-	if game.state.levels[0]>=4: tip = "Drag Wind down. Long pull gives three turns. Burst triples spring torque for one turn."
+	if game.state.spring_unlocked(): tip = "Drag Wind down. Long pull gives three turns. Burst triples spring torque for one turn."
 	if game.state.starting():
 		tip = "Carry copper through the teal hub or press X to plan a shift. Drop in the gold ring to fit, elsewhere to cancel."
 	elif game.inspecting:

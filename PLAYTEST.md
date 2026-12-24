@@ -863,3 +863,7 @@ With Auto fitted and neither bridge started, drag a Reduction pair from Tideforg
 ### Forge while watching Sunwheel
 
 Open Sunwheel with Brassworks 2. Fit a pair before you can afford Terraces. Drag the brass balance left to the unfinished gear, hold, then cancel. How much later would Terraces start if you bought a piece? Fit three pieces from this view, winding between strikes if desired. Drag the finished gear to compare an earlier lift finish with an earlier payment for Roof spires. Which do you value more? Try dragging the balance down to change the die and compare again.
+
+### Who gets the first spare?
+
+On a fresh bench, drag the center gear over each site before releasing. Can you tell what waiting for the press buys you? Try Gearmill 2 first. Plan Brassworks and pull **Wind** down. Compare the two spring pairs while saving, then again halfway through construction. Does the change in load affect which pair you pick? On a second start, fit the press first and try automatic die changes instead.

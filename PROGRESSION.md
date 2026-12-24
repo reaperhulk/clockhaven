@@ -1976,7 +1976,16 @@ The longer decision depends on reinvestment. Simulated seconds to the Eternal Su
 
 These small differences can change with hand work. The comparison in the city only predicts the two purchases through the dock. It makes no assumptions about the player's plans after launch.
 
-### Gearmill 4 and the spring gearbox
+### The spare gear and the spring gearbox
+
+The mill and press compete for the first spare. Pay for Gearmill 2 before the first press to use the spring gearbox as soon as the roof seats. A planned discounted press holds the spare until cancelled or paid. Spending it on the press saves 12 brass and defers the spring gearbox to Gearmill 4. Older saves without a record of the first purchase keep the original Gearmill 4 unlock.
+
+The fresh opening replay in `tests/spring_fork.gd` compares a single winding while saving for Brassworks and halfway through raising it. It leaves the main drive in Torque and uses no hand assembly.
+
+| Time remaining | No pull | Long pull | Burst |
+| --- | ---: | ---: | ---: |
+| Saving for the first press | 26.8 s | 25.8 s | 25.9 s |
+| Halfway through the lift | 4.7 s | 4.2 s | 3.5 s |
 
 The limited resource is the work stored in the spring. At a fixed motor rating, the 24-tooth pair supplies 14% extra torque for three input revolutions. A 12-tooth pinion driving 36 teeth supplies 42% for one. The two pairs have the same center distance. A winding queues only the clicks the ratchet can accept. Torque starts on the first click and the barrel unwinds according to actual motor travel, including during offline play. Burst disengages at empty. The Flame guide raises both assist values proportionally.
 

@@ -173,7 +173,7 @@ func input(g,event) -> bool:
 		gears.slot = -1
 		return false
 	if spring_fork.held: return spring_fork.input(self,g,event)
-	if pressed==1 and g.state.levels[0]>=4 and not g.state.spring_burst:
+	if pressed==1 and g.state.spring_unlocked() and not g.state.spring_burst:
 		if event is InputEventMouseMotion:
 			if event.position.y-start.y>12:
 				opened = false
@@ -323,7 +323,7 @@ func header(h,map: bool):
 		text = "Burst" if map else "Burst  +%d%%   %.2f rev"%[roundi(100*s.spring_assist()),s.reserve*s.charge_angle()/TAU]
 	else:
 		if not map and s.reserve>0 and not s.queued_winds: text += "  +%d%%"%roundi(100*(s.spring_multiplier()-1.))
-		if s.levels[0]>=4 and not s.spring_burst: text += " ↓"
+		if s.spring_unlocked() and not s.spring_burst: text += " ↓"
 	h.label(x,56 if map else 52,text,14,h.GOLD,false,key.size.x)
 	var bar := Rect2(x+8,key.end.y-11,key.size.x-16,4)
 	h.draw_rect(bar,h.EDGE)
@@ -386,10 +386,10 @@ func draw(h):
 	if press_view.accessible(h.game):
 		h.panel(51,355,145,54,h.PANEL,h.GOLD,12)
 		h.label(51,388,"Tune press [D]",16,h.GOLD,true,145)
-		h.label(201,378,"Drag Wind ↓" if s.levels[0]>=4 else "Wind [Space]",16,h.WHITE,false,159)
+		h.label(201,378,"Drag Wind ↓" if s.spring_unlocked() else "Wind [Space]",16,h.WHITE,false,159)
 		h.label(201,400,"%.2f turns left"%(s.reserve*s.charge_angle()/TAU),15,h.FAINT,false,159)
 	else:
-		h.label(52,378,"Drag Wind down to choose spring gears" if s.levels[0]>=4 else "Space winds one stroke",16,h.WHITE)
+		h.label(52,378,"Drag Wind down to choose spring gears" if s.spring_unlocked() else "Space winds one stroke",16,h.WHITE)
 		h.label(52,400,"%.2f turns of spring power left"%(s.reserve*s.charge_angle()/TAU),15,h.FAINT)
 	h.panel(367,359,154,46,h.PANEL,h.GOLD if s.wind_slots() else h.EDGE,12)
 	var action := "Fill spring" if s.wind_slots() else "Winding…" if s.queued_winds else "Spring full"
@@ -411,7 +411,7 @@ func draw(h):
 	var tip := "Drag right to invest   •   Income gain without spring power"
 	if s.dock_routes():
 		heading = "Skyport   •   Gearmill 4 or Brassworks 2"
-		tip = "Mill unlocks Burst   •   Press saves %d brass on the jack"%s.JACK_PRICE
+		tip = ("Mill adds torque" if s.spring_unlocked() else "Mill unlocks Burst")+"   •   Press saves %d brass on the jack"%s.JACK_PRICE
 	elif s.bell_routes(): tip = "Skyport 3 for income   •   Brassworks 4 for free bearings"
 	h.label(52,441,heading,18,h.GOLD,true,468)
 	for j in options.size():

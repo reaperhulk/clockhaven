@@ -78,6 +78,7 @@ func move_fork(p: Vector2):
 	game._input(move)
 
 func run():
+	check_spare_claim()
 	check_work()
 	check_stall()
 	if output: DirAccess.make_dir_recursive_absolute(output)
@@ -89,6 +90,7 @@ func run():
 	var panel = game.hud.production
 	var fork = panel.spring_fork
 	var origin: Vector2 = panel.KEY_CITY.get_center()
+	await opening_fork(panel,origin)
 	for burst in [false,true]:
 		var s := State.new()
 		game.state = s
@@ -159,3 +161,99 @@ func run():
 	report_captures()
 	print("PASS: spring fork, both phases and physical winding")
 	quit()
+
+func first_mill():
+	var s := State.new()
+	for i in 6:
+		assert(s.wind())
+		s.advance(1.)
+	s.advance(2.)
+	assert(s.buy(0))
+	s.workshop_elapsed(0)
+	s.advance(2.)
+	return s
+
+func reload_town(s):
+	var cfg := ConfigFile.new()
+	for k in s.SAVE_KEYS: cfg.set_value("town",k,s.get(k))
+	var disk := ConfigFile.new()
+	assert(disk.parse(cfg.encode_to_text())==OK)
+	var saved := State.new()
+	saved.restore_config(disk,0.)
+	return saved
+
+func check_spare_claim():
+	var s = first_mill()
+	assert(s.cost(1)==26 and not s.spring_unlocked())
+	assert(s.plan_workshop(1))
+	s.advance_offline(60.)
+	assert(s.levels[1]==1 and s.buy(0))
+	s.advance_offline(30.)
+	assert(not s.spring_unlocked() and not s.spring_pull(true))
+	for rank in [3,4]:
+		assert(s.buy(0))
+		s.advance_offline(30.)
+		assert(s.spring_unlocked()==(rank==4))
+	var pending = first_mill()
+	pending._wait_for_price(13)
+	assert(pending.plan_workshop(1) and pending.buy(0))
+	var saved = reload_town(pending)
+	saved.workshop_elapsed(0)
+	assert(not saved.spring_unlocked() and saved.spare_reserved)
+	saved.cancel_order()
+	assert(saved.spring_unlocked() and saved.cost(1)==38)
+	pending.advance_offline(90.)
+	assert(not pending.spring_unlocked() and pending.levels[1]==1)
+	print("PASS: one spare for the spring fork or the discounted press")
+
+func opening_fork(panel,origin: Vector2):
+	var s = first_mill()
+	game.state = s
+	s.muted = true
+	game.island.populate(s)
+	game.reset_view()
+	settle()
+	await capture("first-choice")
+	assert(s.plan_workshop(0))
+	s.workshop_elapsed(0)
+	assert(s.spring_unlocked() and s.cost(1)==38)
+	assert(s.plan_workshop(1))
+	game.island.populate(s)
+	game.reset_view()
+	settle()
+	var fork = panel.spring_fork
+	for funded in [false,true]:
+		if funded:
+			s.advance(s.funding_seconds(s.drive)+.001)
+			game.island.populate(s)
+			game._process(s.simulation_copy().workshop_elapsed(1).y*.5)
+		var baseline: float = fork.quote(s,1)
+		var long: float = fork.quote(s,1,false)
+		var high: float = fork.quote(s,1,true)
+		print("Press funded ",funded," | no pull, long, burst ",[baseline,long,high])
+		assert((high<long)==funded and maxf(long,high)<baseline)
+		click(origin,true,false)
+		move_fork(origin+Vector2.DOWN*64)
+		assert(fork.held)
+		var end: Vector2 = fork.box(funded).get_center()
+		move_fork(end)
+		await capture("press-lifting" if funded else "press-saving")
+		if output: assert(is_equal_approx(fork.unassisted,baseline))
+		if not funded:
+			key(KEY_ESCAPE)
+			click(end,false)
+			assert(not s.queued_winds)
+			continue
+		click(end,false)
+		assert(s.queued_winds==6 and s.spring_burst)
+		var copy = reload_town(s)
+		assert(copy.spring_unlocked() and copy.spring_burst)
+		copy.advance_offline(high+.001)
+		s.advance(high-.001)
+		assert(s.jobs.has(1))
+		s.advance(.002)
+		assert(copy.levels[1]==1 and s.levels[1]==1)
+		assert(absf(copy.brass-s.brass)<.001)
+		s.levels[3] = 1
+		s.rewind()
+		assert(not s.spare_in_mill)
