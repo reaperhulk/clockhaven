@@ -5,7 +5,7 @@ const State = preload("res://kingdom.gd")
 const DIRECT = [0,0,1,0,1,4,4,4,2,2,2,5,5,5,3,6,6,6,6,7,7,7,7,8,8,8,8]
 const TRADE = [0,0,1,0,1,0,1,0,1,1,4,4,4,2,2,2,2,2,5,5,5,3,7,7,7,7,6,6,6,6,8,8,8,8]
 
-static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), savings := false, bearings := false, cam := -1, cargo := false) -> int:
+static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), savings := false, bearings := false, cam := -1, cargo := false, forge := 0) -> int:
 	var elapsed := 0
 	var next_wind := 0
 	var fitted := false
@@ -14,6 +14,10 @@ static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), 
 		var budget := 0
 		var paid := false
 		while elapsed < 1800:
+			if forge and s.early_press():
+				if not s.bridge_gears:
+					if not s.strike_at: s.load_sector()
+				elif not s.bridge_gears[0]: assert(s.fit_bridge_gear(0,forge))
 			if elapsed >= next_wind and (not paid or assist):
 				s.wind()
 				next_wind = elapsed+(1 if elapsed<5 else cadence)
@@ -610,6 +614,7 @@ func _initialize():
 	transmission()
 	check_press_cam()
 	check_dock_routes()
+	check_press_supply()
 	check_bell_routes()
 	check_airlift()
 	check_late_freight()
@@ -977,3 +982,18 @@ func check_spare():
 	var elapsed := campaign([0,1,1]+DIRECT.slice(5),5,false,one)
 	assert(one.levels[0]==1 and one.complete(5))
 	print("One mill to Eternal Sun | ",elapsed)
+
+func check_press_supply():
+	var start := DIRECT.slice(0,4)+[4,4,4]
+	for cam in [-1,0,1,2,3]:
+		var times := []
+		for choice in [[0,0],[1,0],[1,3],[1,4]]:
+			var s := State.new()
+			var elapsed := campaign(start+[choice[0]]+DIRECT.slice(8),5,false,s,false,false,cam,false,choice[1])
+			if choice[1]: assert(s.bridge_gears==[choice[1]])
+			times.append(elapsed)
+		assert(times.min()>=720 and times.max()<1100)
+		assert(times[1]>maxi(times[2],times[3]))
+		if cam==-1: assert(times[3]<times[2])
+		if cam==0: assert(times[2]<times[3])
+		print("Forge to Sun | cam ",cam," | mill, press, gear on mill, gear on press ",times)

@@ -1733,6 +1733,7 @@ func drive_works(state):
 	if not is_instance_valid(works_carrier): return
 	var speeds = Transmission.trains[0][0].speeds
 	press.sample(motion*speeds[Train.PRESS],motion*speeds[Train.ARBOR+1])
+	press.jig.sample(state)
 	var level: int = state.levels[1]
 	var pending: bool = state.workshop_order==1 or state.seated[1]>0
 	var count := maxi(0,level-1)+int(level>0 and (state.jobs.has(1) or pending))

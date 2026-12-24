@@ -839,3 +839,7 @@ After the dock opens, decide whether to build the other workshop, extend the Sky
 ### Using the Gearmill's spring gears
 
 Upgrade to Gearmill 4. Find the spring ratios while watching Tideforge. At the start of the Tidal wheel lift, compare the two windings, then release outside both gears. Look again when the axle hands over to the wheel. What changed your choice? Try refilling during a burst. Can you tell when the spring will accept the next stroke?
+
+### Forging before the Bell
+
+Build Brassworks 2. Can you find the new tool and tell when it will accept the next piece? Make one gear. Before fitting it, predict which workshop will help your next project and why. Watch the brass rate and rpm as you move it. Did you ever choose to switch back? After the Bell, where did the gear go?

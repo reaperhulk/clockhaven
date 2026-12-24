@@ -336,6 +336,8 @@ func draw(h):
 	var note := "Twin stamps 75% more per turn and slows the shaft."
 	if s.levels[1]: note = "Drag the balance down to automate the press"
 	if s.press_cam: note = "Auto   •   "+CAM_NAMES[s.press_cam]+"   •   Choose a die for manual control"
+	if s.early_press():
+		note = "Forge your first bridge gear   •   Tune press [D]" if not s.bridge_gears else "Move the bridge gear   •   Tune press [D]"
 	h.label(52,168,note,16,h.WHITE)
 	var title_line := "Choose more brass per second or more rpm for faster lifts"
 	if id!=-1:
@@ -441,6 +443,7 @@ func die_hit(g,p: Vector2) -> bool:
 	# Confirm the press is in front of any tower under the cursor.
 	var hit: Vector3 = preload("res://orbit_pick.gd").new().pick(g.island,g.camera,p)
 	var local: Vector3 = press.frame.to_local(hit)
+	if press.jig.bed.visible and local.z>.41 and local.z<=.476 and absf(local.x-press.jig.CENTER.x)<=.106 and local.y>=.544 and local.y<=1.33: return true
 	if absf(local.x)<.36 and local.y>=.345 and local.y<=.535 and local.z>=.36 and local.z<=.415: return true
 	return absf(local.x)<.31 and local.y>=.56 and local.y<=1.32 and local.z>=.25 and local.z<=.41
 

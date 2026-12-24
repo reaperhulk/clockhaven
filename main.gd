@@ -3467,7 +3467,7 @@ func _process(delta):
 	north.assist.timing.measure(state,arc)
 	var blanks: int = state.bridge_gears.size()
 	state.advance(motor_time,turning_rim if held else 0,winding,arc,north.assist.at_hub)
-	if state.bridge_gears.size()>blanks: hud.notify("Bridge gear ready   •   Drag from the brass panel")
+	if state.bridge_gears.size()>blanks: hud.notify("Bridge gear ready   •   Fit at the press [D]" if state.early_press() else "Bridge gear ready   •   Drag from the brass panel")
 	north.assist.timing.record(state,motor_time)
 	if queued and not state.latched_slot and state.north_site==prior_lift and prior_lift>=0:
 		north.handoff(self,prior_lift)

@@ -3638,6 +3638,7 @@ func brass_tip(s) -> Array[String]:
 func workshop_notice(s,id: int) -> String:
 	if id==0 and s.levels[0]==4: return "Gearmill 4   •   Drag Wind down for a torque burst"
 	if id==2 and s.levels[2]==3: return "Skyport   •   Counterweights for heavy lifts"
+	if id==1 and s.levels[1]==2 and s.early_press(): return "Brassworks 2   •   Forge a bridge gear [D]"
 	if id==1 and s.levels[1]==4 and not s.bearing_site:
 		return "Brassworks 4   •   Free bearings after the Bell" if not s.levels[3] else "Free bearings   •   Open the brass balance"
 	if id==3 and not s.race_price(): return "Open the brass balance to fit your free bearings"
@@ -3817,7 +3818,7 @@ func world():
 						var dock: bool = i in [0,1] and s.dock_routes()
 						var fork: bool = dock or (i in [1,2] and s.bell_routes())
 						var detail := ""
-						if dock: detail = "Burst  ·  Import jack" if i==0 else "Income  ·  Local jack"
+						if dock: detail = "Burst  ·  Import jack" if i==0 else "Income  ·  Gear press"
 						elif fork: detail = "Lv. 4  ·  Free bearings" if i==1 else "Lv. 3  ·  Airlift + income"
 						var hover: bool = (occupied or choosing or s.region_open(5) or (destination>=0 and i!=destination and not fork)) and s.levels[i]>0
 						pin(pos+Vector3.UP*h,workshop_pin(s,i),i,s.brass>=s.cost(i),

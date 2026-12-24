@@ -25,7 +25,8 @@ func check_geometry():
 	pin = (lo+hi)/2
 	assert(absf(pin.y+0.18)<0.001 and absf(pin.x)<0.001)
 	for part in press.ram.get_children():
-		for v in part.mesh.get_faces():
+		for vertex in part.mesh.get_faces():
+			var v: Vector3 = part.transform*vertex
 			ram_bottom = minf(ram_bottom,v.y)
 			if v.y<0: slot.x = maxf(slot.x,v.y)
 			else: slot.y = minf(slot.y,v.y)
@@ -217,8 +218,8 @@ func run():
 		var expected := Vector3(0.18*sin(s.output_angle),1.21-0.18*cos(s.output_angle),0.406)
 		# The foreground belt can hide just the anvil. Check both faces
 		# along the player's actual Shift-click ray, including at impact.
-		var bed: Vector3 = press.frame.to_global(Vector3(0,press.BED-0.03,0.40))
-		var die: Vector3 = press.frame.to_global(Vector3(0,expected.y-press.DIE+0.0375,0.386))
+		var bed: Vector3 = press.frame.to_global(Vector3(.136,press.BED-0.03,0.40))
+		var die: Vector3 = press.frame.to_global(Vector3(-.131,expected.y-press.DIE+0.0375,0.386))
 		if not orbit:
 			for face in [bed,die]:
 				var hit := preload("res://orbit_pick.gd").new().pick(game.island,game.camera,game.screen_point(face))

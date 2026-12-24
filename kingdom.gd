@@ -1057,8 +1057,8 @@ func local_ratio(id: int) -> float:
 	if id<Train.SITES: return -trains[0][0].speeds[Train.ARBOR+id]
 	return gearing(couplings[id-4]) if id >= 4 else 1.0
 
-# Both drums must supply each turn of a bridge gear. Only travel
-# while BOTH hoists are doing powered work can supply matched teeth.
+# Before the Bell, three indexed press strokes can make the first
+# bridge gear. Later the two powered hoists share the same blank.
 # A partly cut blank can be finished at the foundry for brass.
 const GEAR_TURNS := [1.,2.,3.]
 const GEAR_PRICES := [12000,32000,70000]
@@ -1066,6 +1066,25 @@ const GEAR_TORQUE := 2.
 const GEAR_YIELD := .15
 var bridge_gears := []
 var matching_angle := 0.
+
+const SECTOR_PRICE := 30
+const SECTOR_ANGLE := TAU/3.
+var strike_at := 0.
+var last_strike := 0.
+
+func early_press() -> bool:
+	return levels[1]>=2 and not levels[3]
+
+func sectors() -> int:
+	return 3 if bridge_gears else clampi(roundi(matching_angle/SECTOR_ANGLE),0,2)
+
+func load_sector() -> bool:
+	if not early_press() or strike_at or bridge_gears or brass<SECTOR_PRICE: return false
+	brass -= SECTOR_PRICE
+	# Leave the final quarter of a revolution clear for the downstroke.
+	# A late feed waits in the guide until the punch rises again.
+	strike_at = (floor(output_angle/TAU+.25)+1.)*TAU
+	return true
 
 func matching_ratio() -> float:
 	if bridge_gears.size()>=GEAR_TURNS.size() or not jobs.has(6) or not jobs.has(7): return 0.
@@ -1081,6 +1100,7 @@ func cut_gears(travel: float):
 	matching_angle = 0.
 
 func bridge_price(index: int) -> int:
+	if early_press() and index==0 and bridge_gears: return 0
 	if not levels[3] or index<0 or index>=GEAR_TURNS.size() or index>bridge_gears.size(): return -1
 	if index<bridge_gears.size(): return 0
 	return maxi(1,ceili(GEAR_PRICES[index]*(1.-matching_angle/(TAU*GEAR_TURNS[index]))-1e-7))
@@ -3069,6 +3089,10 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		speed = maxf(0,steady + (speed-steady)*exp(-dt/tau))
 		input_angle += angle/r
 		output_angle += angle
+		if strike_at>0 and output_angle>=strike_at:
+			last_strike = strike_at
+			cut_gears(SECTOR_ANGLE)
+			strike_at = 0.
 		if test_slot:
 			# Same branch as an engaged pair, with no reflected drum
 			# load. Split a long frame at contact, even across a shift.
@@ -3175,6 +3199,11 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			if jobs[id].has("flight") or jobs[id].has("departure"): advance_flight(id,dt)
 			if id==watch and (change or jobs[id].left<=1e-8): reached = true
 			if jobs[id].left<=1e-8:
+				# The Bell hands the existing teeth to the bridge cutters.
+				# Return the unstruck sector when the press changes over.
+				if id==3 and strike_at:
+					brass += SECTOR_PRICE
+					strike_at = 0.
 				if id < 4: levels[id] += 1
 				else:
 					projects[id-4] += 1
@@ -3240,6 +3269,8 @@ func next_guide(choice: int) -> int:
 
 func rewind(choice := -1) -> void:
 	if levels[3]:
+		strike_at = 0.
+		last_strike = 0.
 		bridge_gears.clear()
 		matching_angle = 0.
 		bearing_site = 0
@@ -3304,7 +3335,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3342,6 +3373,8 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	spring_burst = false
 	spare_reserved = false
 	bridge_gears = []
+	last_strike = 0.
+	strike_at = 0.
 	matching_angle = 0.
 	bearing_site = 0
 	twin_press = false
@@ -3380,10 +3413,15 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	payment_from_speed = false
 	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))
-	if not levels[3] or bridge_gears.size()>GEAR_TURNS.size() or not bridge_gears.all(func(site): return site in [0,3,4]):
+	var limit := GEAR_TURNS.size() if levels[3] else int(early_press())
+	if bridge_gears.size()>limit or not bridge_gears.all(func(site): return site in [0,3,4]):
 		bridge_gears = []
-	if not levels[3] or not is_finite(matching_angle) or matching_angle<0 or bridge_gears.size()==GEAR_TURNS.size() or matching_angle>=TAU*GEAR_TURNS[bridge_gears.size()]:
+	if not limit or not is_finite(matching_angle) or matching_angle<0 or bridge_gears.size()==GEAR_TURNS.size() or matching_angle>=TAU*GEAR_TURNS[bridge_gears.size()]:
 		matching_angle = 0.
+	if not early_press() or bridge_gears or not is_finite(strike_at) or strike_at<=output_angle or strike_at>output_angle+TAU*1.25+.00001:
+		strike_at = 0.
+	if not is_finite(last_strike) or last_strike>output_angle: last_strike = 0.
+	if early_press(): matching_angle = 0. if bridge_gears else sectors()*SECTOR_ANGLE
 	if not levels[1] or press_cam not in range(4): press_cam = PressCam.MANUAL
 	if guide not in range(4) or (learned_charts & (1<<guide))==0: guide = -1
 	# Older saves recorded the output stroke but not the initial

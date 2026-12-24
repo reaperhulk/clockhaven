@@ -163,6 +163,7 @@ jobs:
           python3 tools/check_godot.py --expect "DRIVE " godot --headless --script tests/drive_cost.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/brassworks" xvfb-run -a python3 tools/check_godot.py --expect "PASS: 720 press poses" godot --audio-driver Dummy --script tests/press.gd
           NORTH_SHOTS="$RUNNER_TEMP/inspection/press-view" xvfb-run -a python3 tools/check_godot.py --expect "PASS: direct press" godot --audio-driver Dummy --script tests/press_view.gd
+          NORTH_SHOTS="$RUNNER_TEMP/inspection/press-jig" xvfb-run -a python3 tools/check_godot.py --expect "PASS: press jig" godot --audio-driver Dummy --script tests/press_jig.gd
           NORTH_SHOTS="$RUNNER_TEMP/inspection/funding" xvfb-run -a python3 tools/check_godot.py --expect "PASS: funding" godot --audio-driver Dummy --script tests/workshop_shift.gd
           NORTH_SHOTS="$RUNNER_TEMP/inspection/dock" xvfb-run -a python3 tools/check_godot.py --expect "PASS: dock routes" godot --audio-driver Dummy --script tests/dock_routes.gd
           NORTH_SHOTS="$RUNNER_TEMP/inspection/spring-fork" xvfb-run -a python3 tools/check_godot.py --expect "PASS: spring fork" godot --audio-driver Dummy --script tests/spring_fork.gd

@@ -1988,3 +1988,16 @@ In the Tidal wheel replay, the motor stays in Torque with Overdrive on the drum.
 | Waterwheel engaged | 39.1 s | 32.5 s |
 
 With the trade masts lifting at the same time and the main drive in Speed, the two drums require 23.94 N·m at the motor. The long pull holds at 22.8 N·m. Converting that charge to Burst gives 28.4 N·m and starts both drums. Switching to Torque also works. The choice leaves the local drums and their installed gearing intact.
+
+### Making a gear before the Great Bell
+
+Brassworks 2 opens a three-stroke press job. A section costs 30 brass and a passing ram stamps four teeth. A stalled press holds the section. At the Bell, finished teeth count toward the first bridge gear and any unstruck section returns its 30 brass. A complete gear occupies the first bridge slot, keeping its torque or income bonus.
+
+In tests/campaign.gd each route finishes the windmill on Gearmill 3 and Brassworks 1. It then buys one more workshop, winds every five seconds while saving, and follows the same path to the Eternal Sun. The forging routes feed each section at the first affordable one-second check and keep the gear in one place. These simulations omit time spent learning or manipulating the press.
+
+| Die | Gearmill 4 | Brassworks 2 alone | Gear on Gearmill | Gear on Brassworks |
+| --- | ---: | ---: | ---: | ---: |
+| Single | 16m 24s | 16m 45s | 16m 10s | 15m 52s |
+| Twin | 13m 22s | 13m 56s | 13m 23s | 13m 42s |
+
+Twin produces more brass per turn but adds drag. In these runs the extra torque pays off with Twin, while Single gains more from extra brass. Players can also change the fitting between lifts.
