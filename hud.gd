@@ -804,6 +804,12 @@ func spring_stars(s, clicks: int):
 		if j<clicks: sky.sparkle(self,p,8,tint)
 		else: draw_circle(p,5,tint,false,1.5,true)
 
+func covers_path(rect: Rect2,a: Vector2,b: Vector2) -> bool:
+	# Separating axes of the rectangle and the line segment.
+	if not rect.intersects(Rect2(a,b-a).abs(),true): return false
+	var normal := (b-a).orthogonal()
+	return absf(normal.dot(rect.get_center()-a))<=normal.abs().dot(rect.size)*.5
+
 # Keep the first instructions on the bench, outside the projected wheel.
 # These annotations never enter the input map. Hide them during a gesture.
 func bench_cues(s) -> Array:
@@ -852,7 +858,7 @@ func bench_cues(s) -> Array:
 		elif s.levels[0]:
 			if i==1: continue
 			text = "Drag to either site"
-			detail = "Gold builds now  ·  Dashed plans"
+
 		var width := 260. if detail else 208. if i==0 else 110.
 		var height := 70. if detail else 44.
 		var reach := maxf(clearance+38.,(hub.x-p.x)*direction+maxf(270.,4.45*wheel))
@@ -871,16 +877,30 @@ func bench_cues(s) -> Array:
 				var center := p+offset
 				center = center.clamp(safe.position+size*.5,safe.end-size*.5)
 				boxes.append(Rect2(center-size*.5,size))
+		# With a choice on both sides, fit the pickup hint in the space
+		# above or below the two paths, including near-vertical views.
+		var split: bool = s.bench_choice()
+		var other: Vector2 = game.screen_point(game.mount_point(1)) if split else dest
+		if split:
+			for height_offset in [clearance+58.,clearance+116.,clearance+174.]:
+				for side in [-1,1]:
+					for dx in [0.,-80.,80.,-165.,165.]:
+						boxes.append(Rect2(p+Vector2(dx,side*height_offset)-size*.5,size))
 		for rect: Rect2 in boxes:
 			if not safe.encloses(rect) or not pin_clear(rect.grow(8),controls) or workshop_area.intersects(rect.grow(8)): continue
+			if split:
+				if rect.grow(game.placement_axes(1).x+8).has_point(other): continue
+				if covers_path(rect.grow(8),source,other): continue
 			if pins.values().any(func(pin_rect): return pin_rect.intersects(rect.grow(8))): continue
 			if cues and cues[0].rect.intersects(rect.grow(8)): continue
 			var tip := end if winding else p.clamp(rect.position,rect.end)
 			if p.distance_to(tip)<clearance+18.: continue
 			if not winding and not planned:
-				if p.direction_to(tip).dot(p.direction_to(targets[1-i]))>.2: continue
+				if not split and p.direction_to(tip).dot(p.direction_to(targets[1-i]))>.2: continue
 				if rect.grow(game.placement_axes(0).x+8).has_point(dest): continue
-				if rect.grow(8).intersects(Rect2(source,dest-source).abs().grow(1)): continue
+				if split:
+					if covers_path(rect.grow(8),source,dest): continue
+				elif rect.grow(8).intersects(Rect2(source,dest-source).abs().grow(1)): continue
 			var a := p+p.direction_to(tip)*clearance
 			if winding and Geometry2D.get_closest_point_to_segment(source,a,tip).distance_to(source)<game.pickup_radius(): continue
 			cues.append({"rect":rect,"start":a,"end":tip,"text":text,"detail":detail,"tint":GOLD if winding or i else MINT})

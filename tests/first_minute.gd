@@ -56,6 +56,11 @@ func check_cues(count: int):
 		assert(h.TITLE.get_string_size(cue.text,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x<box.size.x)
 		assert(ThemeDB.fallback_font.get_string_size(cue.detail,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x<box.size.x)
 		assert(not h.workshop_area.intersects(box))
+		if game.state.bench_choice():
+			var start: Vector2 = game.screen_point(game.bench_source())
+			for site in 2:
+				var end: Vector2 = game.screen_point(game.mount_point(site))
+				for step in 41: assert(not box.has_point(start.lerp(end,step/40.)))
 		for pin in h.pins.values(): assert(not pin.intersects(box))
 	if count==2: assert(not cues[0].rect.intersects(cues[1].rect))
 
