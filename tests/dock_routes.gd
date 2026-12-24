@@ -298,8 +298,63 @@ func sun_replay():
 	pull(start,hub)
 	assert(not s.sun_rollers and s.ordered_slot==1)
 	var resting = s.simulation_copy()
+	var die: Vector2 = game.screen_point(line.wheels[1][1].global_position)
+	var drive: Vector2 = game.screen_point(line.wheels[1][0].global_position)
+	click(start,true,false)
+	roll_to(die)
+	assert(r.jack_target(game,die)==3 and r.jack_target(game,drive)==2)
+	for j in 2:
+		var tag: Rect2 = r.die_tag(game,j)
+		assert(tag.has_area() and r.jack_target(game,tag.get_center())==j+2)
+	await capture("die-order")
+	r.compare_jack(s)
+	var fixed: float = r.jack_quotes[3].y
+	key(KEY_C)
+	assert(s.payment_shift and s.drive)
+	r.compare_jack(s)
+	assert(r.jack_quotes[3].y<fixed-5.)
+	await capture("die-catch")
+	key(KEY_C)
+	assert(not s.payment_shift and not s.drive)
+	click(die,false)
+	assert(s.sun_die and s.ordered_slot==2 and not s.sun_rollers)
+	var cancelled = s.simulation_copy()
+	cancelled.cancel_order()
+	assert(not cancelled.sun_die)
+	assert(s.yield_per_turn()==s.main_batch())
 	game._process(s.funding_seconds(s.drive)+.2)
 	assert(s.jobs.has(4))
+	assert(s.roller_engaged(1) and line.punch.is_visible_in_tree())
+	assert(is_equal_approx(s.yield_per_turn(),5.*s.main_batch()))
+	await capture("die-run")
+	click(start,true,false)
+	roll_to(r.jack_card(3).get_center())
+	r.compare_jack(s)
+	assert(r.next_funds[3]<r.next_funds[0]-7.)
+	await capture("die-torque")
+	key(KEY_X)
+	assert(s.drive and s.sun_die)
+	r.compare_jack(s)
+	assert(r.next_funds[3]>r.next_funds[0])
+	await capture("die-speed")
+	key(KEY_X)
+	key(KEY_ESCAPE)
+	click(die,false)
+	assert(not s.drive and s.sun_die)
+	var hand = s.simulation_copy()
+	assert(hand.uncouple(1))
+	var receipt: float = hand.jobs[4].stamped
+	hand.advance(1.)
+	assert(hand.jobs[4].stamped==receipt and not hand.roller_engaged(1))
+	assert(is_equal_approx(hand.turn_rim(1,.3),.3))
+	assert(is_equal_approx(hand.jobs[4].stamped-receipt,.3*hand.roller_batch(1)/TAU))
+	assert(hand.fit(1,1))
+	receipt = hand.jobs[4].stamped
+	hand.advance(.2)
+	assert(hand.jobs[4].stamped==receipt)
+	assert(hand.fit(1,2))
+	hand.advance(.2)
+	assert(hand.jobs[4].stamped>receipt)
 	click(start,true,false)
 	roll_to(r.jack_card(2).get_center())
 	await capture("sun-paid")
@@ -328,24 +383,24 @@ func sun_replay():
 					assert(not is_finite(r.jack_quotes[2].y))
 					print("Windmill, Speed, paid ",r.jack_quotes)
 				if not paid: assert(r.jack_quotes[0].x<r.jack_quotes[1].x)
-				for slot in 3:
+				for slot in (4 if step<2 else 3):
 					var copy = trial.simulation_copy()
 					assert(copy.place_rollers(slot,1))
-					assert(is_equal_approx(copy.main_batch(),trial.main_batch()*(.75 if slot else 1.)))
+					assert(is_equal_approx(copy.main_batch(),trial.main_batch()*(.75 if slot in [1,2] else 1.)))
 					var cfg := ConfigFile.new()
 					for k in copy.SAVE_KEYS: cfg.set_value("town",k,copy.get(k))
 					var saved = copy.get_script().new()
 					saved.restore_config(cfg,0.)
-					assert(saved.sun_rollers==(slot!=0))
+					assert(saved.sun_rollers==(slot in [1,2]) and saved.sun_die==(slot==3))
 					var end: float = r.jack_quotes[slot].y
 					if not is_finite(end):
 						saved.advance_offline(300.)
 						assert(saved.jobs.has(4) and not saved.speed)
 						continue
 					saved.advance_offline(end-.001)
-					assert(saved.jobs.has(4) and saved.sun_rollers==(slot!=0))
+					assert(saved.jobs.has(4) and saved.sun_rollers==(slot in [1,2]) and saved.sun_die==(slot==3))
 					saved.advance(.002)
-					assert(not saved.sun_rollers and saved.projects[0]==step+1)
+					assert(not saved.sun_die and not saved.sun_rollers and saved.projects[0]==step+1)
 					assert(absf(saved.brass-r.jack_stock[slot])<.05)
 					if step<2:
 						assert(is_finite(r.next_funds[slot]))
@@ -354,7 +409,8 @@ func sun_replay():
 						saved.advance(.002)
 						assert(saved.brass>=saved.lift_price(4))
 					count += 1
-	assert(count==34)
+	assert(count==42)
+	stamp_routes(resting)
 	s.projects[0] = 2
 	s.shift(true)
 	s.brass = s.lift_price(4)+s.cost(1)
@@ -373,3 +429,42 @@ func sun_replay():
 	assert(s.levels[1]==2 and not s.sun_rollers and s.jobs.has(4) and s.couplings[0]==1)
 	assert(not r.jack_ready(game))
 	print("PASS: ",count," Sunwheel finishes, two stalls, cancellation and press replacement")
+
+# Rebuild each lift with the same drive, no hand assistance or idle
+# delay. All paths use Reduction and the borrowed rollers at Windmill.
+func stamp_routes(start):
+	for fast in [false,true]:
+		for twin in [false,true]:
+			var paths := []
+			for route in ([0,2,3] if fast else [0,2,3,4]):
+				var s = start.simulation_copy()
+				s.twin_press = twin
+				s.shift(fast)
+				var elapsed := 0.
+				var marks := []
+				for step in 3:
+					if step: assert(s.stage(1,1))
+					if route==4:
+						if step<2: assert(s.place_rollers(3,1))
+						assert(s.toggle_payment(1))
+					while s.order and elapsed<500.:
+						s.advance(.05)
+						elapsed += .05
+					marks.append(snappedf(elapsed,.05))
+					if route==4:
+						assert(not s.drive and not s.payment_shift)
+						if step==2: assert(s.place_rollers(1,1))
+					else: assert(s.place_rollers(route if step<2 else 1,1))
+					while s.jobs.has(4) and elapsed<500.:
+						s.advance(.05)
+						elapsed += .05
+					assert(s.projects[0]==step+1 and not s.sun_die)
+					marks.append(snappedf(elapsed,.05))
+				paths.append(marks)
+			print("Sunwheel Speed ",fast," Twin ",twin," press / lift / stamp / optional catch ",paths)
+			assert(paths[2][1]>paths[1][1]+5.)
+			if not fast:
+				assert(paths[1][5]-paths[2][5]>19.)
+				# Twin already fills most of the next order during each lift.
+				assert(paths[2][5]-paths[3][5]>(4. if twin else 25.))
+			else: assert(paths[2][5]>paths[0][5]+3.)

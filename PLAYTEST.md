@@ -889,3 +889,7 @@ Once the punch finishes the twelfth tooth, fit the gear to a workshop roof. Zoom
 ### Try the mill route to Sunwheel
 
 Open Sunwheel with Gearmill 3 and a single press. Start Terraces and compare the roller placements while saving, then again after payment. Which gets you to the next roof sooner? During Windmill, shift to Speed. Can you tell which pair can lift the tower and how to get the rollers back? Try the second press on another run. Which route would you choose again, and why?
+
+### Lift or stamp
+
+Plan Terraces with Gearmill 3 and one Brassworks. Drag the rollers to the two ends of the Overdrive pair. Which end would you use to finish Terraces first? Which gets you to the roof spires sooner? While hovering over Stamp, try X. Does your answer change? After dropping, watch for the punch and try driving the rim by hand. Can you tell when it stops paying?

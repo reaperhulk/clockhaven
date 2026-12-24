@@ -885,9 +885,9 @@ func _hand_travel(region: int, radians: float, remaining: float) -> float:
 		grip_rim(region)
 		# The hand still drives the output fork. Only material past the
 		# cam reaches the roller, even on a stroke crossing the handoff.
-		if slot==2 and roller_stage(region):
-			var stamped := travel if job.handoff==0 else maxf(0,travel-(job.left-job.handoff))
-			var payout := stamped*roller_batch()/TAU
+		if slot==2 and (roller_stage(region) or (region==1 and sun_die)):
+			var stamped := travel if job.get("handoff",0.)==0 else maxf(0,travel-(job.left-job.handoff))
+			var payout := stamped*roller_batch(region)/TAU
 			brass += payout
 			job.stamped = job.get("stamped",0.)+payout
 		job.left -= travel
@@ -1052,7 +1052,7 @@ func toggle_payment(region: int) -> bool:
 	return true
 
 func cancel_order(engaging := false):
-	if not engaging and order==1: sun_rollers = false
+	if not engaging and order==1: return_feed()
 	if not engaging and order==2 and separate_bearing(): star_rollers = false
 	release_cam()
 	if payment_shift: shift(payment_from_speed)
@@ -1357,7 +1357,9 @@ func airlift(region: int) -> bool:
 	jobs[region+3].freight_cost = price
 	return true
 
-func lift_damping(id: int,resistance: float) -> float:
+func lift_damping(id: int,resistance: float, slot := -1) -> float:
+	if id==4 and sun_die and (couplings[0] if slot<0 else slot)==2:
+		return damping(resistance)+DIE_DRAG
 	var rolling := (id==4 and sun_rollers) or (id==5 and star_rollers) or (bearing_site>=3 and id==bearing_site+3)
 	return damping(resistance)*(RACE_DRAG if rolling else 1.)
 
@@ -1365,7 +1367,7 @@ func hoist_speed(region: int, slot: int) -> float:
 	var id := region+3
 	var g := gearing(slot)
 	var load_factor: float = jobs[id].drag if jobs.has(id) else LIFTS[region-1][projects[region-1]][1+2*phase_index(id)]
-	var load := drag()+lift_damping(id,load_factor)*g*g
+	var load := drag()+lift_damping(id,load_factor,slot)*g*g
 	var weight := gravity()+lift_weight(id,load_factor)*g
 	if jobs.has(id):
 		load -= lift_damping(id,jobs[id].drag)*local_ratio(id)**2
@@ -1491,6 +1493,18 @@ var star_rollers := false
 # The third mill supplies a removable race for the first press.
 # A second press replaces that shaft with the bridge gear jig.
 var sun_rollers := false
+# A four-blank die can run off the 16-tooth return fork before
+# Windmill needs the same punch for its automatic sail stroke.
+var sun_die := false
+const DIE_FEEDS := 4
+const DIE_DRAG := 3.0
+
+func can_stamp() -> bool:
+	return projects[0]<2 and sun_transfer()
+
+func return_feed():
+	sun_rollers = false
+	sun_die = false
 
 func sun_transfer() -> bool:
 	return levels[0]>=3 and levels[1]==1 and not complete(1) and (order==1 or jobs.has(4))
@@ -1504,12 +1518,16 @@ func roller_transfer() -> bool:
 # Returning the rollers to the jack leaves the ratio alone. Dropping
 # them on a pair selects that pair, including on an unpaid order.
 func place_rollers(slot: int, region := 2) -> bool:
+	var stamping := region==1 and slot==3 and can_stamp()
+	if stamping: slot = 2
 	if region not in [1,2] or slot not in [0,1,2]: return false
 	if not (sun_transfer() if region==1 else roller_transfer()): return false
 	if slot:
 		if order==region: ordered_slot = slot
 		elif couplings[region-1]!=slot and not fit(region,slot): return false
-	if region==1: sun_rollers = slot!=0
+	if region==1:
+		sun_die = stamping
+		sun_rollers = slot!=0 and not stamping
 	else: star_rollers = slot!=0
 	return true
 
@@ -1838,6 +1856,7 @@ func roller_stage(region: int) -> bool:
 	return changing_load(id) and jobs[id].get("next_drag",INF)<18
 
 func roller_ready(region: int) -> bool:
+	if region==1 and sun_die: return jobs.has(4)
 	return roller_stage(region) and jobs[region+3].handoff==0
 
 func roller_engaged(region: int) -> bool:
@@ -1930,12 +1949,15 @@ func main_batch(after := 0) -> float:
 	return width*base*multiplier(after)*(1.+bridge_yield())*TAU/FREE_SPEED*(TWIN_BATCH if twin_press else 1.)
 
 const ROLLER_YIELD := 2.0/3.0
-func roller_batch() -> float:
-	return main_batch()*ROLLER_YIELD
+func feed_ratio(region: int) -> float:
+	return ROLLER_YIELD*(DIE_FEEDS if region==1 and sun_die else 1)
+
+func roller_batch(region := 0) -> float:
+	return main_batch()*feed_ratio(region)
 
 func rolled_batch(batch: float,roller: int) -> float:
-	# The 24:16 pair produces one extra batch per main shaft turn.
-	return batch*(1.0+gearing(2)*ROLLER_YIELD) if roller else batch
+	# The 24:16 return pair stamps one batch per feed per shaft turn.
+	return batch*(1.0+gearing(2)*feed_ratio(roller)) if roller else batch
 
 func yield_per_turn(after := 0) -> float:
 	return rolled_batch(main_batch(after),roller_region())
@@ -3473,7 +3495,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 					if not milling_scrap: brass += SECTOR_PRICE
 					milling_scrap = false
 					strike_at = 0.
-				if id in [1,4]: sun_rollers = false
+				if id in [1,4]: return_feed()
 				if id < 4: levels[id] += 1
 				else:
 					projects[id-4] += 1
@@ -3602,7 +3624,7 @@ func rewind(choice := -1) -> void:
 		reserve = 0
 		spring_burst = false
 		spare_in_mill = false
-		sun_rollers = false
+		return_feed()
 		star_rollers = false
 		queued_winds = 0
 		brass = 0
@@ -3613,7 +3635,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3650,7 +3672,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 func restore_config(cfg: ConfigFile,now: float) -> float:
 	spring_burst = false
 	spare_in_mill = false
-	sun_rollers = false
+	return_feed()
 	star_rollers = false
 	spare_reserved = false
 	pair_mode = -1
@@ -3697,7 +3719,8 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	payment_from_speed = false
 	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))
-	if not sun_transfer(): sun_rollers = false
+	if not sun_transfer(): return_feed()
+	if sun_rollers or not can_stamp(): sun_die = false
 	if not levels[2] or complete(2) or (separate_bearing() and not roller_transfer()): star_rollers = false
 	var limit := GEAR_TURNS.size() if levels[3] else int(early_press())
 	for index in bridge_gears.size():
