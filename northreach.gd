@@ -195,12 +195,13 @@ func build(c, baking := false):
 		if dormant.get_meta("geometry_version",0)!=Frozen.CACHE_VERSION:
 			dormant.free()
 			dormant = null
-	if dormant:
-		add_child(dormant)
+	var cached := dormant!=null
+	if not cached: dormant = Frozen.new()
+	dormant.name = "Skyline"
+	add_child(dormant)
+	if cached:
 		for layer in dormant.get_children(): dormant.groups[str(layer.name)] = layer
 	else:
-		dormant = Frozen.new()
-		add_child(dormant)
 		dormant.build(self)
 	if not baking:
 		var groups := {}

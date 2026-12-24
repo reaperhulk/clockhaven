@@ -119,6 +119,9 @@ func _ready():
 	else:
 		streets = Streets.new()
 		streets.build(island)
+	# A packed @Node3D@N name can collide with the live node counter.
+	# Give the baked subtree a stable key before adding any siblings.
+	streets.name = "Streets"
 	add_child(streets)
 	streets.sync(state,island.districts)
 	north.hide()

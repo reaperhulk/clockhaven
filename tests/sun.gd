@@ -694,6 +694,12 @@ func run():
 	s.brass = 47000
 	await check_gate()
 	await check_resume()
+	# The live name table must retain both baked roots until teardown.
+	var streets = game.streets
+	var skyline = game.north.dormant
+	assert(game.get_node("Streets")==streets)
+	assert(game.north.get_node("Skyline")==skyline)
 	print("PASS: Sun core | cage radius %.3f | reduction %.2f s before, %.2f s after hand lift"%[envelope,estimate,remaining])
 	game.free()
+	assert(not is_instance_valid(streets) and not is_instance_valid(skyline))
 	quit()
