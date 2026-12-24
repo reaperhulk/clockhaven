@@ -129,7 +129,83 @@ func lift_bell():
 	assert(not game.hauling and s.progress(3)>=s.FRAME_END and s.progress(3)<0.61)
 	print("Bell | frame lifted in one second, roof under power")
 
+# Capture against the same earned balance and camera as a full playthrough.
+func inspect_shift(label: String):
+	var folder := OS.get_environment("SHIFT_SHOTS")
+	if not folder: return
+	DirAccess.make_dir_recursive_absolute(folder)
+	game._process(0.)
+	game.hud.queue_redraw()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(folder.path_join(label+".png"))==OK)
+
+func program_lift(site: int) -> float:
+	var s = game.state
+	var lift = game.hud.production.torque.lift
+	var label := str(site)+"-"+str(s.projects[site-1])
+	await inspect_shift(label+"-before")
+	var from: Vector2 = lift.anchor(game,2,true)
+	var to: Vector2 = lift.anchor(game,1,false)
+	assert(from.is_finite() and to.is_finite(),str([label,from,to]))
+	var cash: float = s.brass
+	var angle: float = s.shafts[site-1]
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = from
+	click.pressed = true
+	game._input(click)
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	var twin := site>=3 and "--twin" in OS.get_cmdline_user_args()
+	if twin:
+		motion.position = game.screen_point(game.island.districts.lines[site].origin)
+		game._input(motion)
+		assert(lift.via_hub)
+		if site==3:
+			var cancel := InputEventKey.new()
+			cancel.pressed = true
+			cancel.keycode = KEY_ESCAPE
+			game._input(cancel)
+			click.pressed = false
+			game._input(click)
+			assert(not lift.via_hub and not lift.held and not s.cam_slot(site) and not s.twin_press)
+			click.pressed = true
+			game._input(click)
+			game._input(motion)
+			assert(lift.via_hub)
+		await inspect_shift(label+"-hub")
+		assert(not s.twin_press and s.twin_until==-1)
+	motion.position = to
+	game._input(motion)
+	assert(lift.preview(game),str([label,from,to,game.hud.target(from),lift.held]))
+	await inspect_shift(label+"-preview")
+	if site>=3:
+		assert(lift.routes.size()==2)
+		for i in 2:
+			var plan = lift.routes[i]
+			var next := " | %s %.2fs"%[plan.followup,plan.ready] if is_finite(plan.ready) else ""
+			print("Press | ",s.job_name(site+3)," | ",["Single","Twin"][i]," | %.2fs | %d brass"%[plan.finish,plan.balance],next)
+	var quote: float = lift.paths[9].finish
+	print("Cam | ",s.job_name(site+3)," | held %.2fs | timed %.2fs | stamp %.1f brass"%[lift.current.finish,quote,lift.brass])
+	click.position = to
+	click.pressed = false
+	game._input(click)
+	assert(s.shafts[site-1]==angle and s.brass==cash)
+	assert(s.twin_press==twin and s.twin_until==(site+3 if twin else -1))
+	if site>=3:
+		var trial = s.simulation_copy()
+		trial.advance_offline(quote+.0001)
+		assert(not trial.twin_press and absf(trial.brass-lift.routes[int(twin)].balance)<.5)
+	assert(s.couplings[site-1]==lift.first_pair(s,site) and s.cam_slot(site)==3-s.couplings[site-1])
+	return quote
+
 func run():
+	var timed := "--timed-lifts" in OS.get_cmdline_user_args()
+	var cams := 0
+	var funds := 0
+	var deployment := 0
+	var longest := 0
 	var press_route := "--second-press" in OS.get_cmdline_user_args()
 	if press_route:
 		assert(route[3]==0)
@@ -153,6 +229,7 @@ func run():
 		if id >= 4 and game.region != id-3:
 			press(game.Districts.location(id-3)+Vector3.UP*0.3,"visit"+str(id-3))
 			settle()
+		var entry := elapsed
 		var cost = s.cost(id) if id<4 else s.PROJECT_COSTS[id-4][s.projects[id-4]]
 		if id==3 and "--record-bell" in OS.get_cmdline_user_args():
 			await preload("res://tests/bell_replay.gd").new().record(game)
@@ -162,12 +239,18 @@ func run():
 		while not s.jobs.has(id) and s.brass < cost:
 			if elapsed%5 == 0: game.act("wind")
 			advance()
+		var funded := elapsed
+		funds += funded-entry
+		if id>=4:
+			while game.island.districts.deploying.has(id-3): advance()
+		var payment := elapsed
+		deployment += payment-funded
 		if id >= 4:
 			if press_route and id==4:
 				assert(s.levels==[2,2,0,0] and s.region_open(1))
 			var line = game.island.districts.lines[id-3]
 			drag(line.origin,line.ports[1])
-			assert(s.couplings[id-4]==2)
+			assert(s.couplings[id-4]==2,str([id,game.region,s.jobs,game.hud.message]))
 			advance()
 			var before = s.progress(id)
 			var cash = s.brass
@@ -186,16 +269,28 @@ func run():
 			drag(game.bench_source(),game.mount_point(id))
 		assert(s.jobs.has(id))
 		var project: String = s.job_name(id)
+		var expected := 0.
+		if timed and id>=4 and s.can_set_cam(id-3):
+			expected = await program_lift(id-3)
+			cams += 1
+		var started := elapsed
 		while not s.jobs.is_empty():
 			var phase: int = s.phase_index(id)
 			var start := Time.get_ticks_usec()
 			advance()
 			var duration := Time.get_ticks_usec()-start
 			if s.jobs.is_empty(): completions[int(id>=4)].append([duration,project])
-			if phase==0 and s.phase_index(id)==1 and s.stage_seconds(id-3,2)<s.stage_seconds(id-3,1):
+			if not expected and phase==0 and s.phase_index(id)==1 and s.stage_seconds(id-3,2)<s.stage_seconds(id-3,1):
 				var line = game.island.districts.lines[id-3]
 				drag(line.ports[0],line.ports[1])
-				assert(s.couplings[id-4]==2)
+				assert(s.couplings[id-4]==2,str([id,game.region,s.jobs,game.hud.message]))
+		if expected:
+			assert(absf(elapsed-started-expected)<1.001,str([project,expected,elapsed-started]))
+			assert(not s.twin_press and s.twin_until==-1)
+		longest = maxi(longest,elapsed-payment)
+		if timed: print("Split | ",project," | funding ",funded-entry,"s | connection ",payment-funded,"s | build ",elapsed-payment,"s | total ",elapsed,"s")
+	if timed: assert(cams==6)
+	print("Route | ",cams," cams | funding ",funds,"s | connections ",deployment,"s | longest build ",longest,"s")
 	assert(s.complete(5) and game.island.cranks.is_empty())
 	# The alternative Bell fitting starts on a later funding tick.
 	if not fit:

@@ -753,6 +753,8 @@ jobs:
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/route.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/route.gd -- --fit-bell
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/route.gd -- --second-press
+          python3 tools/check_godot.py --expect "Route | 6 cams" godot --headless --script tests/route.gd -- --timed-lifts
+          SHIFT_SHOTS="$RUNNER_TEMP/inspection/timed-lifts" xvfb-run -a python3 tools/check_godot.py --expect "Route | 6 cams" godot --audio-driver Dummy --script tests/route.gd -- --timed-lifts --twin
           python3 tools/check_godot.py --expect "PASS: Sunwheel rim" godot --headless --script tests/sunwheel_rim.gd
           RIM_CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/rim.gd
           SUN_PROBE="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/sun.gd

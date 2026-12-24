@@ -2181,6 +2181,7 @@ func abort_drag():
 	pair_shift = Vector2.ZERO
 	spare_pair = 0
 	hud.production.torque.lift.held = []
+	hud.production.torque.lift.via_hub = false
 	cam_project = -1
 	restart_pick = 0
 	cam_pick = Vector2i.ZERO
@@ -2334,6 +2335,7 @@ func update_drag(p: Vector2):
 			var hub := fit_hub()
 			if Geometry2D.get_closest_point_to_segment(hub,pointer,p).distance_to(hub)<=radius:
 				plan_fit_shift()
+	if region and spare_pair and connected_drag and p!=start: hud.production.torque.lift.trace_hub(self,p)
 	pointer = p
 	if connected_drag and hud.cut_cam.district_drop(self,p): hud.cut_cam.district_menu = true
 	if connected_drag and start.distance_to(p)>=(8 if region else 9): moved = true
@@ -4507,6 +4509,7 @@ func _input(event):
 					var docked := hub_drop(event.position)
 					var lift = hud.production.torque.lift
 					var rig: Array = lift.held if lift.aimed(self,event.position) and lift.valid(self) else []
+					var borrow: bool = lift.via_hub
 					var timed := cam_drop(event.position)
 					var detach: bool = releasing and docked
 					var cross: int = hud.production.rollers.cross_drop(self,event.position)
@@ -4515,7 +4518,10 @@ func _input(event):
 					var restart := restart_pick
 					var tap: bool = not moved and event.position.distance_to(start) < 8
 					abort_drag()
-					if rig: hud.production.torque.apply(self,rig)
+					if rig:
+						if borrow and not state.borrow_die(region): return
+						hud.production.torque.apply(self,rig)
+						if borrow: hud.notify("Twin until "+state.job_name(region+3)+" finishes")
 					elif timed: fit_project(region,state.projects[region-1],spare,true)
 					elif cross>=0: hud.production.rollers.cross_release(self,cross)
 					elif detach and not tap: uncouple()

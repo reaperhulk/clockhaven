@@ -14,6 +14,12 @@ Open **Display → Start a fresh playtest**. Your regular save stays intact. The
 - With two bridge lifts running, drag from Cloudspire’s hub to Tideforge’s in Overview. Which option finishes both sooner? Which earns a gear? Release and watch the waiting drum reconnect. Can you reverse the decision early?
 - Shift to Speed under heavy load. Can you tell whether the spring can finish both lifts or only get them moving?
 
+## A faster lift or an earlier purchase?
+
+- Start the Tidal wheel alone with the press on Single. In Tideforge, hold the spare gear over the working pair. Which press finishes the wheel first? Which gets you to the Power coupling sooner?
+- Without releasing, sweep back through the gold hub and return to the working pair. Could you tell which setting would engage? Release and watch the press change back at completion.
+- Try the same choice at the Eternal Sun. Does your reason for using Twin change?
+
 ## Sunwheel investment
 
 - Arrive with Brassworks 2 and an unfinished gear. Before ordering Terraces, drag that gear through the Brassworks cog and hold over Overdrive. Can you tell what it costs in lift time and how much extra brass you expect if you leave it running?

@@ -34,24 +34,33 @@ func refresh(s,tool,preview := false):
 	var key := [s.get_instance_id(),site,s.projects[site-1],s.couplings[site-1],s.drive,
 		s.phase_index(id),s.cam_slot(site),s.spring_burst,s.queued_winds,s.wind_slots(),
 		s.motor_torque(),s.gravity(),s.jobs.keys(),s.bridge_gears.duplicate(),s.brass>=s.cost(0),
-		s.overloaded(),s.order,s.twin_press,s.bearing_site]
+		s.overloaded(),s.order,s.twin_press,s.bearing_site,s.press_cam,s.bank_stop(),via_hub,not held.is_empty()]
 	var fresh := key==stamp and Time.get_ticks_msec()<until
 	if fresh and (preview or paths): return
 	until = Time.get_ticks_msec()+250
 	stamp = key
 	if not fresh:
 		paths.clear()
+		routes.clear()
 		current = s.lift_path(s.simulation_copy(),id)
 	if preview: return
 	for i in [0,1,2,3,4,8,9]:
 		var a: Array = tool.action_for_lift(s,site,i)
 		if not a: continue
 		var trial = s.simulation_copy()
+		var twin
+		if i==9 and held and s.can_borrow_die(site):
+			twin = s.simulation_copy()
+			twin.borrow_die(site)
 		match a[0]:
 			"hand": trial.shift(false)
 			"reduce": trial.fit(site,1)
-			"rig": rig(trial,a)
-			"downshift": downshift(trial,site)
+			"rig":
+				rig(trial,a)
+				if twin: rig(twin,a)
+			"downshift":
+				downshift(trial,site)
+				if twin: downshift(twin,site)
 			"wind":
 				if a[1]: trial.spring_pull(true)
 				else:
@@ -61,8 +70,16 @@ func refresh(s,tool,preview := false):
 			"gear":
 				trade = (20 if s.precision_gear(a[1]) else 15) if a[2] else 0
 				if not trial.fit_bridge_gear(a[1],3): continue
-		var sample = trial.simulation_copy() if i==9 else null
-		paths[i] = trial.lift_path(trial,id)
+		var sample
+		if twin:
+			var single = trial
+			if via_hub: trial = twin
+			sample = trial.simulation_copy()
+			routes = [cost_route(single,id),cost_route(twin,id)]
+			paths[i] = routes[int(via_hub)]
+		else:
+			if i==9: sample = trial.simulation_copy()
+			paths[i] = trial.lift_path(trial,id)
 		if i==9 and is_finite(paths[i].finish):
 			brass = trial.finished_stamps.get(id,0.)-s.jobs[id].get("stamped",0.)
 			sample.advance(paths[i].seconds+.000001)
@@ -72,6 +89,7 @@ func refresh(s,tool,preview := false):
 # never moves the shaft. The light load triggers the actual switch.
 func downshift(s,target: int,pending := 0.):
 	s.shift(false,pending)
+	s.fit(target,2)
 	s.toggle_cam(target)
 
 func rig(s,a: Array,pending := 0.):
@@ -138,10 +156,28 @@ func draw(h):
 # remains the immediate fit target. Store the offer at pickup so a cam
 # crossing during the gesture cannot alter the following stage.
 var held := []
+var via_hub := false
+var routes := []
+
+func trace_hub(g,p: Vector2):
+	if not held or via_hub or g.pointer==p or not g.state.can_borrow_die(g.region): return
+	var hub: Vector2 = g.screen_point(g.island.districts.lines[g.region].origin)
+	var contact := Geometry2D.get_closest_point_to_segment(hub,g.pointer,p)
+	if g.hub_drop(contact) and contact.distance_to(hub)<clampf(320./g.zoom,16.,32.): via_hub = true
+
+func cost_route(trial,id: int):
+	var plan = trial.lift_path(trial,id)
+	plan.balance = trial.brass
+	if is_finite(plan.finish) and trial.planned_job()<0:
+		var next: int = trial.followup_job(id-3)
+		if next>=0:
+			plan.followup = trial.job_name(next)
+			plan.ready = plan.finish+trial.wait_for_purchase(next)
+	return plan
 
 func offer(g) -> Array:
 	var site_id: int = g.region
-	if site_id not in [1,2] or not g.state.can_set_cam(site_id) or g.state.cam_slot(site_id): return []
+	if not g.state.can_set_cam(site_id) or g.state.cam_slot(site_id): return []
 	return g.hud.production.torque.action(g,9)
 
 func pickup(g):
@@ -169,36 +205,53 @@ func anchor(g,slot: int,pick: bool) -> Vector2:
 	for pos in candidates:
 		if not Rect2(24,130,1232,548).has_point(pos): continue
 		if g.port_at(pos)!=slot or g.hub_hit(pos,slot,true): continue
-		if pick and (g.on_key(pos) or g.hud.torque_panel().has_point(pos)): continue
+		if pick and (g.on_key(pos) or g.on_gate(pos) or g.on_dial_handle(pos) or g.hud.torque_panel().has_point(pos)): continue
 		if pick and g.hud.target(pos) in ["cam1","cam2","restart","payment_pair","connecting"]: continue
 		return pos
 	return Vector2.INF
 
 func guide(h) -> Array:
 	var g = h.game
-	if g.region not in [1,2] or g.inspecting or g.ledger or g.turning_rim or g.winding or g.panning or g.placing or g.bridge_connecting(): return []
+	if not g.region or g.inspecting or g.ledger or g.turning_rim or g.winding or g.panning or g.placing or g.bridge_connecting(): return []
 	var s = g.state
 	var action := offer(g)
 	if not action: return []
 	var pulling: bool = g.connected_drag!=0
-	if pulling and (action!=held or g.hub_drop(g.pointer)): return []
+	if pulling and action!=held: return []
+	if pulling and g.hub_drop(g.pointer):
+		if via_hub:
+			return ["Release to fit   •   Keep dragging for Twin","Continue to "+h.PAIRS[s.couplings[g.region-1]-1]+" to press extra brass this lift",h.MINT]
+		return []
 	var target: int = s.couplings[g.region-1]
 	var spare := 3-target
 	var hover: bool = g.port_at(h.mouse)==spare and not g.hub_hit(h.mouse,spare)
-	if not pulling and not hover and not s.overloaded() and warning(s,h.production.torque)<0: return []
+	var intro: bool = not pulling and not hover and not s.overloaded() and warning(s,h.production.torque)<0
+	if intro and (g.region<3 or s.progress(g.region+3)>.13 or g.dragging): return []
 	var a := anchor(g,spare,true)
 	var b := anchor(g,target,false)
 	var visible := a.is_finite() and b.is_finite() and a.distance_to(b)>=44
 	if not visible and not pulling: return []
 	refresh(s,h.production.torque)
 	if not paths.has(9) or is_inf(paths[9].finish): return []
+	if intro and current.finish-paths[9].finish<3.: return []
 	var ready := aimed(g,g.pointer)
 	var tint: Color = h.GOLD if ready else h.MINT
 	if visible:
 		var dir := a.direction_to(b)
 		var start := a+dir*16
 		var end := b-dir*18
-		if not pulling or not ready:
+		if pulling and routes and via_hub:
+			var hub: Vector2 = g.screen_point(g.island.districts.lines[g.region].origin)
+			h.draw_circle(hub,27,h.INK,false,6,true)
+			h.draw_circle(hub,27,h.GOLD,false,3,true)
+			for point in [a,b]:
+				var toward: Vector2 = hub.direction_to(point)
+				if hub.distance_to(point)<=49: continue
+				var left := hub+toward*27
+				var right: Vector2 = point-toward*16
+				h.draw_line(left,right,h.INK,6,true)
+				h.draw_dashed_line(left,right,h.GOLD,2,5,true,true)
+		elif not pulling or not ready:
 			h.draw_line(start,end,h.INK,6,true)
 			h.draw_dashed_line(start,end,tint,2,5,true,true)
 			var head := PackedVector2Array([end-dir*9+dir.orthogonal()*5,end,end-dir*9-dir.orthogonal()*5])
@@ -220,14 +273,23 @@ func guide(h) -> Array:
 	if ready:
 		goal = "Release to set the cam   •   "+result
 		tip = "Torque   •   "+sequence+" at %d%%   •   Esc cancels"%point
+	if pulling and routes and visible:
+		if via_hub: tip = "Twin for this lift   •   Returns to Single   •   Esc cancels"
+		else: tip = "Cross the hub for Twin this lift   •   More brass, more drag"
 	return [goal,tip,tint]
 
 func preview(g) -> bool:
 	return aimed(g,g.pointer) and valid(g)
 
 func valid(g) -> bool:
+	if via_hub and not g.state.can_borrow_die(g.region): return false
 	refresh(g.state,g.hud.production.torque)
 	return paths.has(9) and is_finite(paths[9].finish)
+
+# The loaded stage needs leverage. On a light return the faster
+# output also drives the stamping roller.
+func first_pair(s,region: int) -> int:
+	return 1 if s.roller_stage(region) else 2
 
 func stage_seconds(stage: int) -> float:
 	return paths[9].seconds if stage==0 else paths[9].finish-paths[9].seconds
@@ -235,10 +297,10 @@ func stage_seconds(stage: int) -> float:
 func draw_sequence(h,s,spec: Array):
 	var path = paths[9]
 	var id := site+3
-	var first := 1 if site==1 else 2
+	var first := first_pair(s,site)
 	var point := roundi(100.*(1.-s.jobs[id].handoff/s.jobs[id].angle))
 	h.label(40,137,"Torque   •   Shift at %d%%"%point,19,h.GOLD,true)
-	h.label(40,161,"Drum",14,h.FAINT)
+	h.label(40,161,"Drum N·m",14,h.FAINT)
 	h.label(137,161,"Available",14,h.FAINT,false,91)
 	h.label(228,161,"Needs",14,h.FAINT,false,85)
 	for stage in 2:
@@ -251,11 +313,29 @@ func draw_sequence(h,s,spec: Array):
 		h.label(137,y,"%.2f"%available,16,h.MINT if available>need else h.CORAL,false,91)
 		h.label(228,y,"%.2f"%need if need else "Light",16,h.WHITE,false,85)
 		h.label(137,y+19,h.duration_text(stage_seconds(stage)),14,h.FAINT,false,91)
+	if routes:
+		h.label(40,285,"Press",14,h.FAINT)
+		h.label(120,285,"Finish",14,h.FAINT,false,88)
+		h.label(210,285,"Brass left",14,h.FAINT,false,100)
+		for i in 2:
+			var y := 308+23*i
+			var tint: Color = h.MINT if i==int(via_hub) else h.WHITE
+			h.label(40,y,"Twin" if i else "Single",15,tint,true)
+			h.label(120,y,outcome(h,routes[i]),15,tint,false,88)
+			h.label(210,y,h.balance(routes[i].balance),15,tint,false,100)
+		h.draw_line(Vector2(41,342),Vector2(305,342),h.EDGE,2)
+		if is_finite(routes[0].ready) and is_finite(routes[1].ready):
+			h.label(23,364,"Time to fund "+routes[0].followup,14,h.GOLD,false,301)
+			h.label(23,384,"Single "+h.duration_text(routes[0].ready)+"   •   Twin "+h.duration_text(routes[1].ready),14,h.WHITE,false,301)
+		else:
+			h.label(23,364,"Twin uses the second die",14,h.GOLD,false,301)
+			h.label(23,384,"Single resumes after the lift",14,h.WHITE,false,301)
+		return
 	h.label(23,288,"Starting torque in N·m",14,h.FAINT,false,301)
 	h.draw_line(Vector2(41,301),Vector2(305,301),h.EDGE,2)
 	h.label(40,327,"As fitted",16,h.WHITE)
 	h.label(159,327,outcome(h,current),16,h.CORAL if is_inf(current.finish) else h.WHITE,false,142)
 	h.label(40,354,"Timed shift",16,h.MINT,true)
 	h.label(159,354,h.duration_text(path.finish),17,h.MINT,true,142)
-	var reward := "+%s brass from stamping"%h.amount(roundf(brass)) if brass>0 else "Reduction lifts the dome"
+	var reward := "+%s brass from stamping"%h.amount(roundf(brass)) if brass>0 else "Reduction   •   "+str(spec[5])
 	h.label(23,381,reward,15,h.GOLD,false,301)

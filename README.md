@@ -8,7 +8,9 @@ A miniature clockwork kingdom built with Godot 4.8. Turn a winding bench into an
 
 Open the **N·m control below Wind** while looking at the city or a district. It says **More torque** under heavy load. Compare starting torque with the load on the same shaft. The drum has its own number because the local gears change the leverage. Overdrive divides available shaft torque by 1.5. Reduction multiplies it by 1.5.
 
-**Set a cam on the gears.** While raising the Windmill tower or Observatory lanterns, drag the spare pair onto the working pair. Follow the teal arrow if the shaft is struggling. Hold over the other gear to compare the two stages, then release to engage Torque and arm the shift. Esc cancels a drag. Dropping on the central hub still fits a single pair immediately.
+**Set a cam on the gears.** During the first stage of the Windmill, Observatory, Tidal wheel, Trade fleet, Zodiac dial or Eternal Sun, drag the spare pair onto the working pair. Follow the teal arrow if the shaft is struggling. Hold over the other gear to compare the two stages, then release to engage Torque and arm the shift. Esc cancels a drag. Dropping on the central hub still fits a single pair immediately.
+
+**Use Twin for one lift.** After the Bell, start one of those lifts on its own with the press set to Single. Hold the spare gear over the working pair to compare finish times, brass left and when you could afford the next project. A direct drop keeps Single. To stamp more brass, pass through the gold hub and continue to the working pair without releasing. Twin adds drag until this lift finishes, then Single resumes. A manual or automatic press selection takes precedence. Releasing on the hub still fits the spare immediately.
 
 **Read a moving lift.** A warning such as **Stall at 50%** below Wind predicts where a moving lift will stop if you leave the gears alone. Open it to compare finish times. For the Windmill, try Torque and Reduction to raise the tower, then set Overdrive at 40% to stamp brass as the sails rise. The Observatory reverses the problem. Keep Overdrive through the light lanterns and set Reduction at 50% for the heavy dome. Either timed choice sets the main shaft to Torque now. The local cam changes gears at the chime, even across a save.
 
@@ -1631,3 +1633,7 @@ Finish the 23 Daybreak meetings and choose **Double Watch** beside High Noon. Fo
 Connect A to B twice. Follow teal clocks to leave room for both routes. Each route can use up to ten pipes. Pick a meeting clock, align the delay and launch. The first route turns gold. You can revisit its clocks on the second route if you reach them by different pipes. A completed run fits any missing pipes onto spare mounts.
 
 Teal rewards the lowest possible peak torque across the two launches. Gold rewards the fewest total drive turns. You can earn the medals on different attempts. Each pays 300 trade once. **Redraw** clears the current route. While tracing, tap the crossing number to restart both routes.
+
+### Replay the opening with timed shifts
+
+Run `godot --headless --script tests/route.gd -- --timed-lifts` for six shifts on an earned balance. Append `--twin` to take the hub route on the last four. The log separates funding, bridge deployment and construction. Times use one-second simulation steps and omit deliberation and camera flights. For rendered previews set `SHIFT_SHOTS` to an output directory and omit `--headless`.

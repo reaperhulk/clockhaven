@@ -2197,6 +2197,19 @@ const TWIN_LOAD := .14
 enum PressCam { MANUAL, LIFT, MATCH, EXTRA }
 var press_cam := PressCam.MANUAL
 var bank_quarters := 4
+# A routed stroke borrows the second die until this paid lift ends.
+# Explicit press controls always take ownership back from the clutch.
+var twin_until := -1
+
+func can_borrow_die(site: int) -> bool:
+	return site>=3 and levels[1]>0 and not press_cam and not twin_press and jobs.size()==1 and can_set_cam(site) and not cam_slot(site)
+
+func borrow_die(site: int) -> bool:
+	if not can_borrow_die(site): return false
+	twin_press = true
+	twin_until = site+3
+	return true
+
 var twin_press := false:
 	get:
 		if press_cam==PressCam.MANUAL: return twin_press
@@ -2204,11 +2217,13 @@ var twin_press := false:
 	set(value):
 		press_cam = PressCam.MANUAL
 		bank_quarters = 4
+		twin_until = -1
 		twin_press = value
 
 func set_press_cam(cam: int) -> bool:
 	if not levels[1] or cam<PressCam.LIFT or cam>PressCam.EXTRA: return false
 	bank_quarters = 4
+	twin_until = -1
 	press_cam = cam as PressCam
 	return true
 
@@ -3838,6 +3853,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 						branch_stop[id-6] = output_angle
 						branch_pair[id-6] = couplings[id-4]
 					finished_stamps[id] = jobs[id].get("stamped",0.)
+				if id==twin_until: twin_press = false
 				var next_pair := sun_pair() if id==4 else 0
 				jobs.erase(id)
 				# A later explicit purchase takes priority over the detent.
@@ -3996,7 +4012,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["district_run","district_limit","district_delivery","star_resume","forge_site","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["district_run","district_limit","district_delivery","star_resume","forge_site","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","twin_until","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -4109,6 +4125,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	if not strike_at or forge_site not in [3,4]: forge_site = 0
 	if not is_finite(last_strike) or last_strike>output_angle: last_strike = 0.
 	if early_press(): matching_angle = 0. if bridge_gears else sectors()*SECTOR_ANGLE
+	if twin_until not in [6,7,8] or not jobs.has(twin_until) or press_cam or not twin_press: twin_until = -1
 	if not levels[1] or press_cam not in range(4): press_cam = PressCam.MANUAL
 	if press_cam!=PressCam.MATCH or bank_quarters not in range(1,6): bank_quarters = 4
 	if guide not in range(4) or (learned_charts & (1<<guide))==0: guide = -1

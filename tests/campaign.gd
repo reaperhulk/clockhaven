@@ -616,6 +616,7 @@ func _initialize():
 	assert(extreme > 780 and absf(rapid-extreme) < 5)
 	transmission()
 	check_press_cam()
+	check_borrowed_die()
 	check_dock_routes()
 	check_press_supply()
 	check_windmill_clutch()
@@ -1069,3 +1070,36 @@ func check_windmill_clutch():
 	assert(solo and not s.jobs and s.gear_count(4)==2 and s.gear_count(3)==0)
 	assert(absf(both.brass-s.brass)<.001)
 	print("PASS: windmill clutch matches manual shifts at payment, last lift and offline")
+
+func check_borrowed_die():
+	for site in [3,4,5]:
+		var s := State.new()
+		s.levels = [3,2,3,1]
+		s.projects = [3,3,4,4,3]
+		s.projects[site-1] = 2 if site==3 else 3
+		s.brass = 95000
+		assert(s.invest(site,s.projects[site-1],1 if site==4 else 2))
+		assert(s.borrow_die(site) and not s.borrow_die(site))
+		assert(s.toggle_cam(site))
+		s.advance(1.)
+		var disk := ConfigFile.new()
+		for key in s.SAVE_KEYS: disk.set_value("town",key,s.get(key))
+		var saved := ConfigFile.new()
+		assert(saved.parse(disk.encode_to_text())==OK)
+		var loaded := State.new()
+		loaded.restore_config(saved,0.)
+		assert(loaded.twin_until==site+3 and loaded.twin_press)
+		var path := s.lift_path(s.simulation_copy(),site+3)
+		assert(is_finite(path.finish))
+		loaded.advance_offline(path.finish-.001)
+		assert(loaded.twin_press and loaded.twin_until==site+3)
+		loaded.advance(.002)
+		assert(not loaded.twin_press and not loaded.jobs and loaded.twin_until==-1)
+		var manual = s.simulation_copy()
+		manual.twin_press = true
+		manual.advance_offline(150.)
+		assert(not manual.jobs and manual.twin_press and manual.twin_until==-1)
+		assert(s.set_bank(4) and s.twin_until==-1)
+		s.advance_offline(150.)
+		assert(not s.jobs and s.bank_stop()==4)
+	print("PASS: one-lift Twin press, offline release, manual and automatic overrides")

@@ -65,8 +65,8 @@ func action_for_lift(s,site: int,i: int) -> Array:
 				if index>=0 and s.bridge_price(index)==0: return ["gear",index,seat]
 		8,9:
 			if not site or s.peak_weight(site+3)<=0: return []
-			if i==9 and s.can_set_cam(site) and not s.roller_stage(site) and s.couplings[site-1]==2 and not s.cam_slot(site):
-				return ["downshift",site,s.projects[site-1],s.drive]
+			if i==9 and s.can_set_cam(site) and not s.roller_stage(site) and not s.cam_slot(site):
+				return ["downshift",site,s.projects[site-1],s.drive,s.couplings[site-1]]
 			var roller: bool = s.can_set_cam(site) and s.roller_stage(site)
 			var both: bool = s.drive and s.couplings[site-1]==2
 			if not roller and (i==9 or not both): return []
@@ -99,7 +99,7 @@ func apply(g,a: Array):
 			lift.downshift(s,a[1],g.island.pending_input())
 			g.shifts += 1
 			g.play_sound(g.SHIFT)
-			g.hud.notify("Torque now   •   Reduction at the chime")
+			g.hud.notify("Overdrive   •   Reduction at the chime")
 		"rig":
 			lift.rig(s,a,g.island.pending_input())
 			g.shifts += 1

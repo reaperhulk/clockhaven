@@ -1972,7 +1972,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			draw_circle(source,30,INK,false,6,true)
 			draw_circle(source,30,MINT if docked else GOLD,false,3,true)
 			if docked: end = source
-		if start.distance_to(end)>4:
+		if start.distance_to(end)>4 and not (trace and production.torque.lift.via_hub):
 			for span in guide_spans(start,end,outlines):
 				draw_line(span[0],span[-1],INK,6,true)
 				draw_dashed_line(span[0],span[-1],MINT,3,7,true,true)
@@ -1998,7 +1998,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		if restart or after==i+1 or (suggested and not stuck): tint = MINT
 		if game.cam_project>=0 and game.spare_pair==2-i:
 			tint = MINT if is_finite(lift_paths[0][game.spare_pair-1].change_finish) else CORAL
-		if trace: tint = MINT if i==region-1 else GOLD
+		if trace: tint = MINT if i+1==production.torque.lift.first_pair(s,region) else GOLD
 		var outline: PackedVector2Array = outlines[i]
 		if teach and not game.connected_drag:
 			first_pair_arrow(tip,outline,source,hub)
@@ -2024,7 +2024,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		if armed: title = PAIRS[i]+"   ✓"
 		label(x,y+21,title,14,tint,false,142)
 		if trace:
-			var stage := 0 if i==region-1 else 1
+			var stage := 0 if i+1==production.torque.lift.first_pair(s,region) else 1
 			var load: String = s.LIFTS[region-1][s.projects[region-1]][4+stage]
 			label(x,y+41,("Then  ·  " if stage else "Start  ·  ")+load,14,WHITE,false,142)
 			label(x,y+60,duration_text(production.torque.lift.stage_seconds(stage)),14,tint,false,142)

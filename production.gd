@@ -357,6 +357,7 @@ func balance_header(h,map: bool):
 	var rate: String = h.amount(s.rate())+"/s"
 	if not map:
 		var mode := "Twin" if s.twin_press else "Single"
+		if s.twin_until>=0: mode = "Twin · lift"
 		if s.press_cam: mode = ("Auto " if s.bank_quarters==4 else "%d%% "%(s.bank_stop()*25))+mode
 		rate = mode+"   "+rate
 		if h.roof_timer>0: rate = "Copper  +%.1f brass"%h.roof_credit
