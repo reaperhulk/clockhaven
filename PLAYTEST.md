@@ -932,3 +932,10 @@ Give Starwatch the first gear. Return to the city with R before Lantern row fini
 * Fit the bearings without ordering anything. Check the brass balance and the two bridge hubs. Can you tell where the set went?
 * Repeat from the same save with too little brass to start a lift. Drop the set on an Overdrive pair. Does it start when you expect? What would make you switch to Reduction?
 * Try Skyport 3 first on a separate run. When a heavy lift stalls, can you tell whether less friction or a counterweight would help more?
+
+### A stalled Tidal wheel
+
+* With Skyport 3, run Tideforge’s Tidal wheel in Speed and Overdrive. When the load changes at halfway, explain why the wheel stops using the drum readings.
+* Stay in close view. Drag the counterweight below the readings. Compare the two cards. Which finishes the wheel first? Which funds the next project first? What did you choose?
+* Try a second run with no brass left. From Overview, use the red airship to restart the wheel for free. Did you expect that option to be there?
+* With a funded lift, drop on the ring and watch the delivery. Check whether the moment the drum starts moving matches what you see landing.

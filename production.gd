@@ -149,6 +149,7 @@ func hit(g,p: Vector2) -> int:
 	if rollers.JACK_TRAY.has_point(p) and rollers.jack_ready(g): return 22
 	if gears.CREST.has_point(p) and gears.blank(g): return 23
 	if gears.box(self,g).has_point(p): return 20
+	if not opened and rollers.sling_ready(g) and rollers.sling_box(g).has_point(p): return 9
 	if not opened and rollers.visible_on_map(g):
 		if rollers.TRAY.has_point(p): return 8
 		if rollers.air_visible(g.state) and rollers.AIR_TRAY.has_point(p): return 9
@@ -259,6 +260,8 @@ func input(g,event) -> bool:
 			catch_rank = g.state.levels[catch_site]
 			catch_armed = g.state.payment_shift
 			return true
+		if id<0 and not opened and not event.shift_pressed and rollers.cargo_hit(g,event.position):
+			id = 9
 		if id<0 and not event.shift_pressed and rollers.pickup(g,event.position):
 			rollers.begin_cast(g,event.position)
 			pressed = -1
@@ -368,6 +371,7 @@ func draw(h):
 	if hit(h.game,h.mouse)>=0: Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 	if not opened:
 		if h.game.north.browsing: gears.row(h,gears.box(self,h.game))
+		if rollers.sling_ready(h.game): rollers.sling(h)
 		if rollers.visible_on_map(h.game):
 			rollers.tray(h)
 			if rollers.air_visible(h.game.state): rollers.air_row(h,rollers.AIR_TRAY)

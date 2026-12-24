@@ -146,6 +146,51 @@ func air_visible(s) -> bool:
 		if id>=6 and (s.airlift_cost(id-3) or s.jobs[id].has("flight") or s.jobs[id].get("airlift",false)): return true
 	return false
 
+# The ship and the lift-side sling both open the same live freight comparison.
+const SLING_HEIGHT := 68
+
+func sling_box(g) -> Rect2:
+	var area: Rect2 = g.hud.torque_panel()
+	return Rect2(area.position.x,area.end.y-SLING_HEIGHT+6,area.size.x,SLING_HEIGHT-6)
+
+func sling_ready(g) -> bool:
+	return g.region>=3 and not g.north.browsing and not g.inspecting and not g.connected_drag \
+		and not (g.flight and g.flight.is_running()) and g.state.airlift_cost(g.region)>0
+
+func sling(h):
+	var g = h.game
+	var cost: int = g.state.airlift_cost(g.region)
+	var area := sling_box(g)
+	var p := area.position
+	h.panel(p.x,p.y,area.size.x,area.size.y,h.INK,h.GOLD,14)
+	weight(h,p+Vector2(32,30))
+	h.label(p.x+61,p.y+25,"Drag counterweight",17,h.GOLD,true)
+	h.label(p.x+61,p.y+47,"Free gears or %d brass"%cost,15,h.WHITE)
+
+func moored(g) -> bool:
+	if not in_city(g) or not g.state.deployment_ready(0): return false
+	if not is_instance_valid(g.island.ship) or not g.island.ship.is_visible_in_tree(): return false
+	for id in g.state.jobs:
+		if g.state.airlift_cost(id-3): return true
+	return false
+
+func pin_ship(h):
+	var g = h.game
+	if g.dragging or not moored(g): return
+	h.pin(g.island.ship.global_position,"Drag counterweight","air_cargo",true,Vector2.ZERO,0,true,0,"Compare free gears")
+
+func cargo_hit(g,p: Vector2) -> bool:
+	if not moored(g): return false
+	if g.hud.pins.get("air_cargo",Rect2()).has_point(p): return true
+	if p.y<105 or p.y>704: return false
+	var ship = g.island.ship
+	if p.distance_to(g.screen_point(ship.global_position))>1560/g.zoom: return false
+	for rect in g.hud.pins.values():
+		if rect.has_point(p): return false
+	var hit := preload("res://orbit_pick.gd").new().pick(g.island,g.camera,p)
+	# Match the radii of the silk envelope including the raised ribs.
+	return hit.is_finite() and (ship.to_local(hit)/Vector3(1.94,1.02,1.02)).length_squared()<=1.
+
 func air_box(height: int) -> Rect2:
 	return Rect2(box(height).position-Vector2(0,68),Vector2(470,58))
 
@@ -196,12 +241,29 @@ func air_quote(h,s,site: int,paid: bool) -> Dictionary:
 				var next: String = h.balance(trial.brass)+" brass left"
 				if path.followup and is_finite(path.ready):
 					next = path.followup+" funded in "+h.duration_text(path.ready)
-				quote = {"fast":fast,"slot":slot,"time":h.duration_text(best),"next":next}
+				quote = {"fast":fast,"slot":slot,"time":h.duration_text(best),"next":next,
+					"finish":best,"funded":path.ready,"project":path.followup}
 	return quote
+
+func tradeoff(h,rows: Array,paid: bool) -> String:
+	var choice: Dictionary = rows[int(paid)]
+	var other: Dictionary = rows[int(not paid)]
+	if not choice or not other: return ""
+	var text: String = h.purchase_cue("Lift",other.finish-choice.finish)
+	if choice.project and choice.project==other.project and is_finite(choice.funded) and is_finite(other.funded):
+		text += "   •   "+h.purchase_cue(choice.project,other.funded-choice.funded)
+	return text
 
 func air_socket(g,site: int) -> Vector2:
 	var p := socket(g,site)
 	p.y = minf(p.y,513)
+	# Two lifts may share the drive. Keep both sets of price rows distinct
+	# even when the camera projects one district directly behind the other.
+	if site in [3,4] and manifest.has(7-site):
+		var other := socket(g,7-site)
+		if absf(other.x-p.x)<310:
+			var mid := clampf((p.x+other.x)*.5,320,960)
+			p.x = mid+(-156 if p.x<other.x or (p.x==other.x and site==3) else 156)
 	return p
 
 func air_choice(p: Vector2,paid: bool) -> Rect2:
@@ -211,7 +273,8 @@ func air_draw(h):
 	var g = h.game
 	var s = g.state
 	var hover := target(g,pointer)
-	var hint := "Drop on a card to set gears   •   Ring keeps current gearing"
+	var comparison := ""
+	var hint := "Drop on a card to set gears   •   Ring buys weight only   •   Esc cancels"
 	for site in manifest:
 		if s.projects[site-1]!=manifest[site] or not s.airlift_cost(site): continue
 		var id: int = site+3
@@ -228,6 +291,10 @@ func air_draw(h):
 			prices[site] = {"until":Time.get_ticks_msec()+350,"ready":ready,"here":after,
 				"rows":[air_quote(h,s,site,false),air_quote(h,s,site,true)]}
 		var load := "%.2f → %.2f N·m"%[force,force*.5]
+		var available: float = s.drum_capacity(site,s.couplings[site-1])
+		var tint: Color = h.CORAL if available<=force else h.MINT
+		h.panel(p.x-148,p.y-94,296,39,h.INK,tint,11)
+		h.label(p.x-148,p.y-69,"%s   •   %.2f N·m available"%[s.REGIONS[site],available],15,tint,true,296)
 		h.panel(p.x-148,p.y+54,296,39,h.INK,h.EDGE,11)
 		h.label(p.x-148,p.y+79,s.job_name(id)+"   •   "+load,15,h.WHITE,true,296)
 		if ring:
@@ -244,14 +311,16 @@ func air_draw(h):
 			if q:
 				name += "   •   "+q.time
 				line = ("Speed" if q.fast else "Torque")+" + "+("Reduction" if q.slot==1 else "Overdrive")
-			if active: hint = "Release for "+line+"   •   "+("Fit weight   •   %d left"%floori(s.brass-cost) if paid else "Keep your brass")
+			if active:
+				comparison = tradeoff(h,prices[site].rows,paid)
+				hint = "Release for "+line+"   •   "+("Fit weight   •   %d left"%floori(s.brass-cost) if paid else "Keep your brass")
 			h.panel(box.position.x,box.position.y,296,77,h.PANEL if active else h.INK,color,11)
 			h.label(box.position.x,box.position.y+22,name,16,color,true,296)
 			h.label(box.position.x,box.position.y+43,line,15,h.WHITE,false,296)
 			h.label(box.position.x,box.position.y+64,q.get("next","Release outside to cancel"),14,h.FAINT,false,296)
 	h.panel(241,29,798,68,h.INK,h.GOLD,12)
 	h.label(241,56,hint,18,h.WHITE,true,798)
-	h.label(241,80,"1.6 s delivery   •   Half load at landing   •   Late deliveries refunded",15,h.MINT,false,798)
+	h.label(241,80,comparison if comparison else "1.6 s delivery   •   Half load at landing   •   Late deliveries refunded",15,h.MINT,false,798)
 	if hover:
 		var point := air_socket(g,hover)
 		weight(h,point+Vector2(-79 if point.x>640 else 79,0))
@@ -283,11 +352,13 @@ var from_press := false
 var offers := {}
 var quotes := {}
 
-func at_press(g) -> bool:
-	var s = g.state
+func in_city(g) -> bool:
 	if g.region or g.north.browsing or g.hud.production.opened or g.inspecting or g.roof_focused: return false
 	if g.placing or g.connected_drag or g.panning or (g.flight and g.flight.is_running()): return false
-	return s.cast_ready() and is_instance_valid(g.island.cast_bearings) and g.island.cast_bearings.is_visible_in_tree()
+	return true
+
+func at_press(g) -> bool:
+	return in_city(g) and g.state.cast_ready() and is_instance_valid(g.island.cast_bearings) and g.island.cast_bearings.is_visible_in_tree()
 
 func pin_spindle(h):
 	var g = h.game

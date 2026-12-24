@@ -41,6 +41,12 @@ Release on a roof to buy one level. If money is short, the supplier gets the nex
 
 **Take bearings off the press.** With Brassworks 4 and the Great Bell, drag the free set from the marked roof spindle in Overview. Compare both lifts with and without bearings. Drop on a district ring to halve lift friction and keep existing orders. Drop on a bridge gear pair or its time row to also order that lift at the listed price. It starts when funded. Esc cancels the drag. You can move the set again through the brass balance or Map [K]. For a heavy load, Skyport 3 lets you fly a counterweight to the lift instead of relying on friction reduction alone.
 
+**Rescue a heavy lift.** With Skyport 3, drag the red airship in Overview or the counterweight below the drum readings in close view. Compare available torque with the load. Hover over either card to see how the choice changes both the finish time and when you can afford the next project.
+
+* **Gears only** shifts the main drive and local pair for free. The main drive affects both bridges.
+* **Weight** also sends a counterweight for 20% of the lift price. The load halves when the delivery lands 1.6 seconds later. If construction finishes before landing, you get your brass back.
+* Drop on the **ring** to buy the weight and keep your gearing. Press **Esc** to cancel.
+
 **Move the rollers while watching Starwatch.** With an imported jack and one press, plan a Starwatch lift. Drag **Skyport rollers** from the upper left onto either gear pair or its time card. Keeping the rollers at Skyport earns brass faster. Moving them to Starwatch halves friction at the lift drum. You can wait for payment before moving them. Return them to the bridge hub to keep the ratio and speed up saving again.
 
 The rollers normally return after each lift. During either of the first two projects, fit them to Starwatch and drag again to the **Brassworks 2** card to order a new press. Keep them there until the press finishes recutting the jack and they stay for the remaining Starwatch lifts. Check the two finish times before buying. Winding or changing gears can still let the lift overtake the press.

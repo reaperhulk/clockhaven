@@ -2303,6 +2303,7 @@ func torque_panel() -> Rect2:
 	if payment_offer(s,region): height += 52
 	if mill_option(s,region): height += 136
 	if stages and shift_cue(s,region): height += 50 if is_finite(purchase_gain(s,region)) else 30
+	if production.rollers.sling_ready(game): height += production.rollers.SLING_HEIGHT
 	return Rect2(23,107,301,height)
 
 func torque_slot(s, region: int) -> int:
@@ -2488,6 +2489,7 @@ func stages(s, region: int):
 	var id := region+3
 	var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
 	var area := torque_panel()
+	if production.rollers.sling_ready(game): area.size.y -= production.rollers.SLING_HEIGHT
 	if first_pair(s) and not game.connected_drag and not game.port_at(mouse):
 		# Keep the timing table available on hover. Start with the two
 		# concrete payoffs on the gears and the physical gesture.
@@ -3741,7 +3743,7 @@ func brass_tip(s) -> Array[String]:
 
 func workshop_notice(s,id: int) -> String:
 	if id==0 and s.levels[0]==4 and not s.spare_in_mill: return "Gearmill 4   •   Drag Wind down for a torque burst"
-	if id==2 and s.levels[2]==3: return "Skyport   •   Counterweights for heavy lifts"
+	if id==2 and s.levels[2]==3: return "Skyport   •   Drag the airship during heavy lifts"
 	if id==0 and s.levels[0]==3 and s.levels[1]<2 and not s.complete(1): return "Gearmill 3   •   Move rollers during Sunwheel lifts"
 	if id==1 and s.levels[1]==2 and s.star_rollers: return "Rollers fitted to Starwatch"
 	if id==1 and s.levels[1]==2 and s.early_press(): return "Brassworks 2   •   Forge a bridge gear [D]"
@@ -3964,6 +3966,7 @@ func world():
 					pin(anchor,title,"visit"+str(i),true,
 						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) else 0.0,false,i if s.jobs.has(i+3) else 0,
 						branch_gain(s,i) if choosing and i in [3,4] else "")
+			production.rollers.pin_ship(self)
 			production.rollers.pin_spindle(self)
 			preview_workshop(s)
 			workshop_forecast(s,s.workshop_order if s.workshop_order>=0 else live)

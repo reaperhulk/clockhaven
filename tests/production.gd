@@ -17,6 +17,11 @@ func run():
 	if "--air-film" in OS.get_cmdline_user_args():
 		await air_film(s)
 		return
+	await sky_rescue(panel.rollers)
+	if "--sky-only" in OS.get_cmdline_user_args():
+		report_captures()
+		quit()
+		return
 	await cast_orders(panel)
 	if "--cast-only" in OS.get_cmdline_user_args():
 		report_captures()
@@ -739,3 +744,104 @@ func cast_orders(panel):
 	game.act("home")
 	settle()
 	print("PASS: cast bearings from the press to Tideforge Overdrive")
+
+func sky_rescue(r):
+	var original = game.state
+	var s = original.get_script().new()
+	game.state = s
+	s.muted = true
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,2,0,0]
+	s.brass = 20000
+	s.shift(true)
+	assert(s.invest(3,2,2))
+	s.advance_offline(150)
+	game.island.populate(s)
+	game.act("home")
+	settle()
+	assert(s.overloaded() and not s.speed and r.moored(game))
+	var price: int = s.airlift_cost(3)
+	s.brass = price
+	await capture("sky-stall")
+	var balloon: Vector2 = game.screen_point(game.island.ship.global_position)
+	assert(r.cargo_hit(game,balloon))
+	if output: assert(game.hud.pins.has("air_cargo"))
+	var pin: Vector2 = game.hud.pins.get("air_cargo",Rect2(balloon,Vector2.ZERO)).get_center()
+	click(pin,true,false)
+	assert(r.held and r.shipping)
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	motion.position = r.air_choice(r.air_socket(game,3),true).get_center()
+	game._input(motion)
+	await capture("sky-choices")
+	var rows := [r.air_quote(game.hud,s,3,false),r.air_quote(game.hud,s,3,true)]
+	assert(rows[0].finish>rows[1].finish and rows[0].funded<rows[1].funded)
+	print("Tidal wheel | ",r.tradeoff(game.hud,rows,true))
+	for paid in [false,true]:
+		var quote: Dictionary = rows[int(paid)]
+		var trial = s.simulation_copy()
+		if paid: assert(trial.airlift(3))
+		trial.shift(quote.fast)
+		assert(trial.fit(3,quote.slot))
+		trial.advance_offline(quote.finish-.01)
+		assert(trial.jobs.has(6))
+		trial.advance(.02)
+		assert(not trial.jobs.has(6))
+		trial.advance_offline(quote.funded-quote.finish-.02)
+		assert(trial.brass<trial.lift_price(6))
+		trial.advance(.02)
+		assert(trial.brass>=trial.lift_price(6))
+	key(KEY_ESCAPE)
+	click(balloon,false,false)
+	assert(s.brass==price and s.overloaded())
+	var parallel = s.simulation_copy()
+	parallel.brass = 20000
+	parallel.projects[3] = 3
+	assert(parallel.invest(4,3))
+	game.state = parallel
+	click(balloon,true,false)
+	assert(r.held and r.manifest.size()==2)
+	var initial: float = game.yaw
+	for i in 24:
+		game.yaw = i*TAU/24
+		game.update_camera()
+		var a: Vector2 = r.air_socket(game,3)
+		var b: Vector2 = r.air_socket(game,4)
+		assert(absf(a.x-b.x)>=296)
+		for paid in [false,true]:
+			assert(r.target(game,r.air_choice(a,paid).get_center())==3)
+			assert(r.target(game,r.air_choice(b,paid).get_center())==4)
+	game.yaw = initial
+	game.update_camera()
+	key(KEY_ESCAPE)
+	game.state = s
+	s.brass = 0
+	var dest: Vector2 = r.air_socket(game,3)
+	pull(balloon,r.air_choice(dest,false).get_center())
+	assert(not s.overloaded() and s.couplings[2]==1 and not s.drive and not s.jobs[6].has("flight"))
+	s.shift(true)
+	assert(s.fit(3,2))
+	assert(s.overloaded())
+	game.fly_to(3)
+	settle()
+	s.brass = price
+	assert(r.sling_ready(game))
+	await capture("sky-sling")
+	var here: Vector3 = game.focus
+	var box: Rect2 = r.sling_box(game)
+	assert(box.end.y==game.hud.torque_panel().end.y and box.position.y>=397)
+	var hook: Vector2 = box.get_center()
+	pull(hook,r.air_socket(game,3))
+	assert(s.jobs[6].has("flight") and not s.brass and s.overloaded())
+	assert(not r.sling_ready(game))
+	game._process(.8)
+	await capture("sky-flight")
+	assert(not s.speed)
+	game._process(.81)
+	assert(s.jobs[6].airlift and s.speed>0 and game.focus==here and game.region==3)
+	await capture("sky-restored")
+	game.state = original
+	game.island.populate(original)
+	game.act("home")
+	settle()
+	print("PASS: free city regear and local counterweight delivery")
