@@ -925,3 +925,10 @@ Take a forged gear to Starwatch. Before dropping it, compare the Orrery times an
 ### A second job during Starwatch
 
 Give Starwatch the first gear. Return to the city with R before Lantern row finishes. Drag the center gear and compare the Orrery times. Which supplier would you back with little brass, and which would you choose if you had already saved enough for every lift? Plan an upgrade you cannot yet afford. Wind its copper wheel by hand, cancel with 0 and check which order is still waiting. Fit an upgrade and watch the next Starwatch lift start. Did the change in income or the extra shaft load matter more?
+
+### The first lift after the Great Bell
+
+* Build Brassworks 4 before the Bell. From Overview, find what the workshop made and compare how much time it saves on each bridge. Which district would you restore first, and why?
+* Fit the bearings without ordering anything. Check the brass balance and the two bridge hubs. Can you tell where the set went?
+* Repeat from the same save with too little brass to start a lift. Drop the set on an Overdrive pair. Does it start when you expect? What would make you switch to Reduction?
+* Try Skyport 3 first on a separate run. When a heavy lift stalls, can you tell whether less friction or a counterweight would help more?

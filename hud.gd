@@ -3745,10 +3745,10 @@ func workshop_notice(s,id: int) -> String:
 	if id==0 and s.levels[0]==3 and s.levels[1]<2 and not s.complete(1): return "Gearmill 3   •   Move rollers during Sunwheel lifts"
 	if id==1 and s.levels[1]==2 and s.star_rollers: return "Rollers fitted to Starwatch"
 	if id==1 and s.levels[1]==2 and s.early_press(): return "Brassworks 2   •   Forge a bridge gear [D]"
+	if id in [1,3] and s.cast_ready(): return "Drag free bearings from Brassworks to a bridge"
 	if id==1 and s.levels[1]==4 and not s.bearing_site:
 		return "Brassworks 4   •   Free bearings after the Bell" if not s.levels[3] else "Free bearings   •   Open the brass balance"
 	if id==3 and s.lends_race(): return "Open the brass balance to borrow Skyport rollers"
-	if id==3 and not s.race_price(): return "Open the brass balance to fit your free bearings"
 	if id==3: return "Great Bell   •   Open the brass balance to fit roller bearings"
 	if id==0 and s.levels[0]==1:
 		return "%s brass per turn   •   Drag brass ↓ for Twin"%amount(s.yield_per_turn())
@@ -3964,6 +3964,7 @@ func world():
 					pin(anchor,title,"visit"+str(i),true,
 						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) else 0.0,false,i if s.jobs.has(i+3) else 0,
 						branch_gain(s,i) if choosing and i in [3,4] else "")
+			production.rollers.pin_spindle(self)
 			preview_workshop(s)
 			workshop_forecast(s,s.workshop_order if s.workshop_order>=0 else live)
 			roof_button()

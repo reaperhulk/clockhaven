@@ -1955,7 +1955,34 @@ func coupling_seat(state,id: int) -> Vector3:
 	# Inside the enamel rim, the hub face is 0.8 wheel heights up.
 	return wheel.position+UP*(.46*.21*.8)
 
+var cast_bearings: MeshInstance3D
+
+# A transport sleeve locks both races to the last finished copper
+# wheel. The neck seats inside its enamel lip and clears the .046 axle.
+func present_bearings(s):
+	if not s.cast_ready() or s.jobs.has(1) or s.workshop_order==1 or s.seated[1]>0:
+		if is_instance_valid(cast_bearings): cast_bearings.hide()
+		return
+	if not is_instance_valid(works_carrier): return
+	if not is_instance_valid(cast_bearings):
+		var m := Metalwork.new(true)
+		var blue := Color("27b6ba")
+		m.ring(.048,.079,.010,.020,Color(BRASS),32)
+		m.ring(.048,.260,.031,.022,Color(INK),48)
+		m.ring(.048,.123,.063,.042,Color(BRASS),48,Metalwork.SEATED)
+		m.ring(.203,.260,.063,.042,blue,48,Metalwork.SEATED)
+		for j in 12:
+			var a := j*TAU/12.
+			m.bar(a,.128,.198,.050,.062,.040,Color(EDGE),0,false,false,true)
+			m.bar(a,.207,.252,.019,.087,.006,Color(GOLD),0,false,false,true)
+		m.bar(0,.056,.115,.025,.087,.006,blue,0,false,false,true)
+		cast_bearings = mount_casting(works_carrier,m.bake())
+	cast_bearings.position = coupling_seat(s,1)
+	cast_bearings.rotation.y = works_pairs[s.levels[1]-2][0].rotation.y
+	cast_bearings.show()
+
 func drive_coupling(state):
+	present_bearings(state)
 	# Attach to the pickup cap, not the independent hand key. The cap
 	# ends at .18, above the enamel index (.176) and studs (.17).
 	if state.indexing_star() and districts.lines.has(2):

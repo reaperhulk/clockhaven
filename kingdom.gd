@@ -1415,6 +1415,9 @@ func race_socket(region: int) -> bool:
 func race_price() -> int:
 	return 0 if bearing_site or levels[1]>=4 or lends_race() else RACE_PRICE
 
+func cast_ready() -> bool:
+	return levels[3]>0 and levels[1]>=4 and not bearing_site and (race_socket(3) or race_socket(4))
+
 func fit_race(region: int) -> bool:
 	if region==bearing_site or not race_socket(region): return false
 	var price := race_price()

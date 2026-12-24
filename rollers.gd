@@ -277,7 +277,163 @@ func deliver(g,site: int,pointer_pos: Vector2):
 	g.play_sound(g.SEAT if paid else g.SHIFT)
 	g.save()
 
+# The fourth press leaves one set on the roof spindle. In Overview the player
+# can carry it to a district, or straight onto a pair to order a lift.
+var from_press := false
+var offers := {}
+var quotes := {}
+
+func at_press(g) -> bool:
+	var s = g.state
+	if g.region or g.north.browsing or g.hud.production.opened or g.inspecting or g.roof_focused: return false
+	if g.placing or g.connected_drag or g.panning or (g.flight and g.flight.is_running()): return false
+	return s.cast_ready() and is_instance_valid(g.island.cast_bearings) and g.island.cast_bearings.is_visible_in_tree()
+
+func pin_spindle(h):
+	var g = h.game
+	if not at_press(g) or g.dragging: return
+	var part = g.island.cast_bearings
+	h.pin(part.global_position,"Drag bearings","cast_race",true,Vector2.ZERO,0,true,0,"Half lift friction")
+
+func pickup(g,p: Vector2) -> bool:
+	if not at_press(g): return false
+	if g.hud.pins.get("cast_race",Rect2()).has_point(p): return true
+	if p.y<105 or p.y>704: return false
+	var part = g.island.cast_bearings
+	var center: Vector2 = g.screen_point(part.global_position)
+	if p.distance_to(center)>maxf(15,225/g.zoom): return false
+	for rect in g.hud.pins.values():
+		if rect.has_point(p): return false
+	var hit := preload("res://orbit_pick.gd").new().pick(g.island,g.camera,center)
+	return hit.is_finite() and part.to_local(hit).length()<.28
+
+func begin_cast(g,p: Vector2):
+	begin(g,p)
+	from_press = true
+	offers.clear()
+	quotes.clear()
+	for site in [3,4]:
+		if g.map_buildable(site): offers[site] = g.state.projects[site-1]
+
+func can_order(g,site: int) -> bool:
+	return offers.get(site,-1)==g.state.projects[site-1] and g.map_buildable(site)
+
+func cast_box(g,site: int) -> Rect2:
+	var left: bool = g.screen_point(g.region_point(3)).x<=g.screen_point(g.region_point(4)).x
+	return Rect2(22 if left==(site==3) else 864,113,394,150)
+
+func cast_socket(g,site: int) -> Vector2:
+	# Keep the free target clear of the two purchase rows at every pitch.
+	var spot := socket(g,site)
+	spot.y = maxf(320,spot.y)
+	return spot
+
+func stale_cast(g) -> bool:
+	for site in offers:
+		if not can_order(g,site): return true
+	return false
+
+func cast_drop(g,p: Vector2) -> Vector2i:
+	if not at_press(g) or stale_cast(g): return Vector2i.ZERO
+	for site in [3,4]:
+		if not g.state.race_socket(site): continue
+		var box := cast_box(g,site)
+		if box.has_point(p):
+			if can_order(g,site) and p.y>=box.position.y+62:
+				return Vector2i(site,1 if p.y<box.position.y+105 else 2)
+			return Vector2i(site,0)
+	if p.y<105 or p.y>704: return Vector2i.ZERO
+	for site in [3,4]:
+		if not g.state.race_socket(site): continue
+		if p.distance_to(cast_socket(g,site))<=48: return Vector2i(site,0)
+	for site in [3,4]:
+		if not g.state.race_socket(site): continue
+		var pair: int = g.hud.bridge_part(p,site)
+		if pair>0 and can_order(g,site): return Vector2i(site,pair)
+		if pair==0: return Vector2i(site,0)
+	return Vector2i.ZERO
+
+func place_cast(g,p: Vector2):
+	var drop := cast_drop(g,p)
+	var s = g.state
+	if not drop.x or not s.fit_race(drop.x): return
+	g.island.cast_bearings.hide()
+	g.island.districts.sync_collar(drop.x)
+	g.hud.quote_age = INF
+	if drop.y:
+		g.fit_project(drop.x,offers[drop.x],drop.y)
+	else:
+		g.hud.notify(s.REGIONS[drop.x]+"   •   Lift friction halved")
+		g.play_sound(g.SEAT)
+		g.save()
+
+func cast_time(s,site: int,pair: int,fit: bool) -> float:
+	var trial = s.simulation_copy()
+	if fit and not trial.fit_race(site): return INF
+	if not trial.stage(site,pair): return INF
+	return trial.lift_path(trial,site+3).finish
+
+func draw_cast(h):
+	var g = h.game
+	var s = g.state
+	if stale_cast(g):
+		h.panel(186,18,908,80,h.INK,h.GOLD,16)
+		h.label(186,65,"Orders changed   •   Release and pick up the bearings again",20,h.GOLD,true,908)
+		return
+	var drop := cast_drop(g,pointer)
+	var refresh := Time.get_ticks_msec()>=until
+	if refresh: until = Time.get_ticks_msec()+300
+	var title := "Brassworks bearings   •   Half lift friction"
+	var hint := "Drop on a district to fit free   •   Drop on a pair or its row to order   •   Esc cancels"
+	if drop.x:
+		title = "Fit to "+s.REGIONS[drop.x]+"   •   Free"
+		if drop.y:
+			var cost: int = s.lift_price(drop.x+3)
+			title = "%s   •   %s   •   %d brass"%[s.job_name(drop.x+3),h.PAIRS[drop.y-1],cost]
+			hint = "Fit bearings and "+("start now" if s.brass>=cost else "start when funded")+"   •   Esc cancels"
+		else: hint = "Fit bearings only   •   Keep current orders   •   Esc cancels"
+	h.panel(186,18,908,80,h.INK,h.GOLD,16)
+	h.label(186,49,title,21,h.GOLD,true,908)
+	h.label(186,78,hint,16,h.WHITE,false,908)
+	for site in [3,4]:
+		if not s.race_socket(site): continue
+		var p := cast_socket(g,site)
+		var color: Color = h.GOLD if drop.x==site else h.MINT
+		h.ring(p,48,color)
+		var box := cast_box(g,site)
+		var x := box.position.x
+		var y := box.position.y
+		var line = g.island.districts.lines[site]
+		if can_order(g,site):
+			for i in 2:
+				var path: PackedVector2Array = h.pair_outline(line,i)
+				h.draw_polyline(path,h.INK,6,true)
+				h.draw_polyline(path,h.GOLD if drop==Vector2i(site,i+1) else h.MINT,2,true)
+		h.panel(x,y,394,150,h.INK,color,16)
+		h.label(x,y+27,s.REGIONS[site]+"   •   "+s.job_name(site+3),20,color,true,394)
+		if not can_order(g,site):
+			if refresh or not quotes.has(site): quotes[site] = advice(h,site,site)
+			h.label(x,y+75,quotes[site],17,h.WHITE,false,394)
+			h.label(x,y+117,"Drop to fit for free",16,h.MINT,false,394)
+			continue
+		h.label(x+18,y+53,"%d brass"%s.lift_price(site+3),15,h.WHITE)
+		h.label(x+135,y+53,"Without",15,h.FAINT,false,122)
+		h.label(x+257,y+53,"With rollers",15,h.MINT,false,122)
+		for pair in [1,2]:
+			var key := Vector2i(site,pair)
+			if refresh or not quotes.has(key):
+				quotes[key] = [cast_time(s,site,pair,false),cast_time(s,site,pair,true)]
+			var row: float = y+62+(pair-1)*43
+			var selected := drop==key
+			h.draw_line(Vector2(x+14,row),Vector2(x+380,row),h.EDGE,1.5)
+			h.label(x+18,row+27,h.PAIRS[pair-1],17,h.GOLD if selected else h.WHITE)
+			for j in 2:
+				var t: float = quotes[key][j]
+				h.label(x+135+122*j,row+27,h.duration_text(t) if is_finite(t) else "Stalled",17,h.FAINT if not j else color,true,122)
+	if not drop.x: bearing(h,pointer,0.)
+
 func begin(g,p: Vector2,air := false):
+	from_press = false
 	shipping = air
 	borrowing = g.state.lends_race()
 	manifest.clear()
@@ -305,7 +461,9 @@ func input(g,event) -> bool:
 			held = false
 			var site := target(g,event.position)
 			if event.position.distance_to(origin)<=24: return true
-			if shipping:
+			if from_press:
+				place_cast(g,event.position)
+			elif shipping:
 				deliver(g,site,event.position)
 			elif borrowing and not g.state.lends_race():
 				# A press can finish during the drag. Never turn a free loan into a purchase.
@@ -343,6 +501,9 @@ func draw(h):
 	var g = h.game
 	var s = g.state
 	Input.set_default_cursor_shape(Input.CURSOR_DRAG)
+	if from_press:
+		draw_cast(h)
+		return
 	if shipping:
 		air_draw(h)
 		return

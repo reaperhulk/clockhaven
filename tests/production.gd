@@ -17,6 +17,11 @@ func run():
 	if "--air-film" in OS.get_cmdline_user_args():
 		await air_film(s)
 		return
+	await cast_orders(panel)
+	if "--cast-only" in OS.get_cmdline_user_args():
+		report_captures()
+		quit()
+		return
 	s.levels = [1,0,0,0]
 	game.island.populate(s)
 	game._process(1)
@@ -644,3 +649,93 @@ func jack_bearings(panel):
 	game.state = original
 	game.island.populate(original)
 	settle()
+
+func cast_orders(panel):
+	var original = game.state
+	var s = original.get_script().new()
+	game.state = s
+	s.muted = true
+	s.levels = [3,4,2,1]
+	s.projects = [3,3,0,0,0]
+	game.island.populate(s)
+	game.act("home")
+	settle()
+	game._process(10.)
+	s.brass = 1000
+	var r = panel.rollers
+	assert(r.at_press(game) and game.island.cast_bearings.visible)
+	await capture("cast-city")
+	var spindle: Vector2 = game.screen_point(game.island.cast_bearings.global_position)
+	assert(r.pickup(game,spindle))
+	var wheel = game.island.works_pairs[2][0]
+	var kit = game.island.cast_bearings
+	assert(kit.rotation.is_equal_approx(wheel.rotation))
+	assert(is_equal_approx(kit.position.y-wheel.position.y,.46*.21*.8))
+	if output: assert(game.hud.pins.has("cast_race"))
+	var src: Vector2 = game.hud.pins.get("cast_race",Rect2(spindle,Vector2.ZERO)).get_center()
+	click(src,true,false)
+	assert(r.held and r.from_press)
+	await capture("cast-overview")
+	var line = game.island.districts.lines[3]
+	var dest: Vector2 = game.screen_point(line.wheels[1][0].global_position)
+	assert(r.cast_drop(game,dest)==Vector2i(3,2))
+	var move := InputEventMouseMotion.new()
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	move.position = dest
+	game._input(move)
+	await capture("cast-overdrive")
+	key(KEY_ESCAPE)
+	click(dest,false,false)
+	assert(not s.bearing_site and not s.order and not s.jobs)
+	await capture("cast-cancel")
+	click(spindle,true,false)
+	assert(s.stage(4,1))
+	click(r.cast_box(game,3).position+Vector2(42,84),false,false)
+	assert(not r.held and not s.bearing_site and s.order==4 and s.brass==1000)
+	s.cancel_order()
+	click(spindle,true,false)
+	var yaw: float = game.yaw
+	for i in 24:
+		game.yaw = i*TAU/24
+		game.update_camera()
+		for site in [3,4]:
+			var spot: Vector2 = r.cast_socket(game,site)
+			assert(spot.y-48>r.cast_box(game,site).end.y)
+			assert(r.cast_drop(game,spot)==Vector2i(site,0))
+	game.yaw = yaw
+	game.update_camera()
+	key(KEY_ESCAPE)
+	pull(spindle,dest)
+	assert(s.bearing_site==3 and s.order==3 and s.ordered_slot==2 and s.brass==1000)
+	assert(not game.island.cast_bearings.visible and game.island.districts.collar_site==3)
+	await capture("cast-planned")
+	for site in [3,4]:
+		for pair in [1,2]:
+			for paid in [false,true]:
+				var trial = s.simulation_copy()
+				trial.cancel_order()
+				trial.bearing_site = 0
+				trial.brass = trial.lift_price(site+3) if paid else 0
+				game.state = trial
+				game.island.sample_builds(trial)
+				var t: float = r.cast_time(trial,site,pair,true)
+				assert(t<r.cast_time(trial,site,pair,false))
+				var box: Rect2 = r.cast_box(game,site)
+				pull(spindle,box.position+Vector2(42,84+(pair-1)*43))
+				assert(trial.bearing_site==site and not trial.brass)
+				assert(trial.jobs.has(site+3) if paid else trial.order==site)
+				trial.advance_offline(t-.01)
+				assert(trial.jobs.has(site+3) and trial.couplings[site-1]==pair)
+				trial.advance(.02)
+				assert(trial.projects[site-1]==1)
+	game.state = s
+	s.cancel_order()
+	s.bearing_site = 0
+	game.island.sample_builds(s)
+	pull(spindle,r.cast_socket(game,4))
+	assert(s.bearing_site==4 and not s.order and not s.jobs and s.brass==1000)
+	game.state = original
+	game.island.populate(original)
+	game.act("home")
+	settle()
+	print("PASS: cast bearings from the press to Tideforge Overdrive")
