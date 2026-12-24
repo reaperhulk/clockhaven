@@ -2849,7 +2849,7 @@ func roof_button(stroke := PackedVector2Array()):
 	var blockers := controls.duplicate()
 	blockers.append_array(pins.values())
 	if workshop_area.has_area(): blockers.append(workshop_area)
-	var slots := [248,107,300]
+	var slots := [248,107,300,310,362,414]
 	var title := "Focus airship  [F]" if game.roof_subject()==2 else "Focus roof  [F]"
 	if game.region:
 		title = "Focus copper  [F]" if game.region==5 or game.early_pinion() else "Focus rings  [F]"
