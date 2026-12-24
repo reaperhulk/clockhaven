@@ -1995,6 +1995,18 @@ func release_map_pair(p: Vector2):
 	var slot := map_drop(p)
 	var project := map_project
 	var route: int = -1 if tap else hud.cut_cam.target(self,p)
+	if route>=0 and hud.cut_cam.opening(self):
+		var plan := state.pair_route(id,spare_pair,route)
+		var valid: bool = is_finite(plan.get("finish",INF)) and (route!=1 or plan.get("fine",false))
+		var armed := valid and state.plan_pair(id,spare_pair,route)
+		abort_drag()
+		if armed:
+			island.sample_builds(state)
+			hud.notify(hud.cut_cam.TITLES[route]+"   •   Both lifts planned")
+			play_sound(LATCH)
+			save()
+		else: hud.notify("Route unavailable   •   No brass spent")
+		return
 	if route==0: slot = spare_pair
 	if route==1:
 		# Recompute on release. A moving drum can pass the last viable
@@ -3438,6 +3450,7 @@ func _process(delta):
 	# an unlimited flick, and multiple packets still share one budget.
 	refill_rim(delta)
 	var before := state.jobs.keys()
+	var paired := state.pair_mode>=0
 	var planned := state.planned_job()
 	# A partial fitting may become powered in the middle of a stroke.
 	# Keep the pointer on it unless the player already hit the hand stop.
@@ -3524,9 +3537,10 @@ func _process(delta):
 	if turning_pinion and turning_rim==5 and state.order==5 and state.projects[4]==3 and not early_pinion():
 		abort_drag()
 		moved = true
-	var funded := planned>=0 and state.planned_job()<0
+	var funded := planned>=0 and state.planned_job()!=planned
 	if funded:
 		before.append(planned)
+		if paired and state.planned_job()<0: before.append(13-planned)
 		# The cradle pinion and the powered Zodiac have opposite
 		# directions and different ratios. Require a fresh dial grip.
 		var shaft_held := turning_pinion and state.sail_shaft_stage(region) and early_pinion()

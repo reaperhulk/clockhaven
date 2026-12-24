@@ -1,17 +1,20 @@
 extends RefCounted
 ## Drag a spare drive pair in Overview. Each route ends at the later
 ## of the two district stops, with the actual balance at that stop.
-const TITLES := ["Together","Windmill","Queue"]
+const TITLES := ["As funded","Windmill","Queue"]
 var key := []
 var until := 0
 var rows := []
 var hint := ""
 
+func opening(g) -> bool:
+	return not g.region and g.map_project>=0 and g.spare_pair>0 and g.connected_drag in [3,4] and g.state.jobs.is_empty() and g.map_ready(g.connected_drag) and g.map_buildable(7-g.connected_drag)
+
 func enabled(g) -> bool:
-	return g.state.clutch_fitted() and g.state.bridge_gears.size()<3 and g.queue_bridge()!=0
+	return g.state.clutch_fitted() and g.state.bridge_gears.size()<3 and (opening(g) or g.queue_bridge()!=0)
 
 func card(i: int) -> Rect2:
-	return Rect2(159+i*324,593,314,101)
+	return Rect2(159+i*324,569,314,125)
 
 func hub(g) -> Vector2:
 	var p: Vector2 = g.hud.production.gears.windmill(g,true)
@@ -32,15 +35,16 @@ func update(g):
 	var id: int = g.connected_drag
 	var slot: int = g.spare_pair
 	var active := 7-id
-	var stamp := [id,slot,s.drive,s.couplings[active-1],s.cam_slot(active),s.projects[2],s.projects[3],s.bridge_gears.size(),s.brass>=s.lift_price(id+3)]
+	var planning := opening(g)
+	var stamp := [planning,id,slot,s.drive,s.couplings[active-1],s.cam_slot(active),s.projects[2],s.projects[3],s.bridge_gears.size(),s.brass>=s.lift_price(id+3)]
 	if key==stamp and Time.get_ticks_msec()<until: return
 	key = stamp
 	until = Time.get_ticks_msec()+180
 	rows.clear()
-	for route in 3: rows.append(s.bridge_route(id,slot,route))
+	for route in 3: rows.append(s.pair_route(id,slot,route) if planning else s.bridge_route(id,slot,route))
 	hint = ""
 	if not rows[1].get("fine",false):
-		var other: Dictionary = s.bridge_route(id,3-slot,1)
+		var other: Dictionary = s.pair_route(id,3-slot,1) if planning else s.bridge_route(id,3-slot,1)
 		if other.get("fine",false): hint = "Try "+g.hud.PAIRS[2-slot]
 		elif rows[1].is_empty(): hint = "Too little travel left"
 		elif not is_finite(rows[1].finish): hint = "Drive would stall"
@@ -51,7 +55,7 @@ func draw(h):
 	if not enabled(g): return
 	update(g)
 	var hover := target(g,g.pointer)
-	if hover<0:
+	if hover<0 and not opening(g):
 		if g.map_drop(g.pointer): hover = 0
 		elif g.queue_drop(g.pointer): hover = 2
 	var p := hub(g)
@@ -68,12 +72,24 @@ func draw(h):
 		var possible := is_finite(row.get("finish",INF))
 		var blocked := i==1 and not hint.is_empty()
 		var tint: Color = h.CORAL if blocked or not possible else h.GOLD if i==hover else h.MINT
-		h.panel(x,y,314,101,h.PANEL if i==hover else h.INK,tint,14)
+		h.panel(x,y,314,b.size.y,h.PANEL if i==hover else h.INK,tint,14)
 		h.label(x,y+26,TITLES[i],19,tint,true,314)
 		if blocked or not possible:
 			h.label(x,y+55,hint if blocked else "Drive would stall",17,h.WHITE,false,314)
 			h.label(x,y+81,"Precision unavailable" if blocked else "Check torque",16,h.FAINT,false,314)
 			continue
+		if i==2 and absf(rows[0].get("finish",INF)-row.finish)<.01 and absf(rows[0].brass-row.brass)<.01 and rows[0].gears==row.gears:
+			h.label(x,y+54,"Same result at this rate",17,h.WHITE,false,314)
+			h.label(x,y+83,"Keeps the lifts separate",16,h.FAINT,false,314)
+			continue
+		if opening(g):
+			var price: int = g.state.lift_price(g.connected_drag+3)
+			if i==1: price += g.state.lift_price(10-g.connected_drag)
+			var start := "Now" if row.wait<.1 else "Start in "+str(h.duration_text(row.wait))
+			h.label(x,y+51,"%s   •   %d brass"%[start,price],16,h.FAINT,false,314)
+		else:
+			h.label(x,y+51,["Start when funded","Start at the mark","Start after the lift"][i],16,h.FAINT,false,314)
+		y += 24
 		h.label(x,y+55,"Both in %s   •   %s left"%[h.duration_text(row.finish),h.balance(row.brass)],17,h.WHITE,false,314)
 		var prize := "No gear" if not row.gears else "+1 gear" if row.gears==1 else "+%d gears"%row.gears
 		if row.fine: prize = "Precision   +3 N·m or +20% brass"

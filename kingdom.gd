@@ -116,6 +116,7 @@ var latched_slot := 0
 
 # One pre-fitted clutch can wait for funds. No brass is reserved. The player
 # may spend elsewhere, replace the order or pull the shaft off at any time.
+var pair_mode := -1
 var order := 0
 var ordered_slot := 0
 var payment_shift := false
@@ -906,7 +907,8 @@ func assembling(id: int) -> bool:
 
 func order_price() -> int:
 	if workshop_order>=0: return cost(workshop_order)
-	return PROJECT_COSTS[order-1][projects[order-1]] if order else 0
+	if not order: return 0
+	return lift_price(order+3)+(lift_price(10-order) if pair_mode==1 else 0)
 
 # A sequencing cam rides on the working drum. Its removal at the
 # completion angle releases the normal brass order, including offline.
@@ -959,9 +961,6 @@ func stage_cut(region: int,slot: int) -> bool:
 
 func bridge_route(region: int,slot: int,mode: int) -> Dictionary:
 	var trial = simulation_copy()
-	var first := 10-region
-	var second := region+3
-	var index := bridge_gears.size()
 	var step: int = projects[region-1]
 	match mode:
 		0:
@@ -971,8 +970,33 @@ func bridge_route(region: int,slot: int,mode: int) -> Dictionary:
 		2:
 			if not trial.stage_after(region,slot): return {}
 		_: return {}
+	return pair_finish(trial,region)
+
+# Before either lift turns, the Windmill waits for the full budget.
+# Each lift still pays only at its own drum's engagement angle.
+func plan_pair(first: int,slot: int,mode: int) -> bool:
+	if first not in [3,4] or mode not in [0,1,2] or planned_job()>=0 or not jobs.is_empty(): return false
+	if not clutch_fitted() or bridge_gears.size()>=GEAR_TURNS.size(): return false
+	if not region_open(7-first) or complete(7-first) or not stage(first,slot): return false
+	pair_mode = mode
+	return true
+
+func pair_route(first: int,slot: int,mode: int) -> Dictionary:
+	var trial = simulation_copy()
+	if not trial.plan_pair(first,slot,mode): return {}
+	var delay: float = trial.funding_seconds(drive)
+	var result := pair_finish(trial,7-first)
+	result.wait = delay
+	return result
+
+func pair_finish(trial,region: int) -> Dictionary:
+	var first := 10-region
+	var second := region+3
+	var index := bridge_gears.size()
+	var step: int = projects[region-1]
 	var finish: float = trial.lift_path(trial,first).finish
 	if is_finite(finish) and trial.projects[region-1]==step:
+		if trial.order!=region and not trial.jobs.has(second): return {}
 		finish += trial.lift_path(trial,second).finish
 	if not is_finite(finish): return {"finish":INF}
 	return {"finish":finish,"brass":trial.brass,"fine":trial.precision_gear(index),"gears":trial.bridge_gears.size()-index}
@@ -990,6 +1014,7 @@ func stage(region: int, slot: int) -> bool:
 	workshop_order = -1
 	spare_reserved = false
 	if test_slot: test_clutch(0)
+	pair_mode = -1
 	order = region
 	ordered_slot = slot
 	return true
@@ -1033,6 +1058,7 @@ func cancel_order():
 	payment_from_speed = false
 	workshop_order = -1
 	spare_reserved = false
+	pair_mode = -1
 	order = 0
 	ordered_slot = 0
 
@@ -1231,6 +1257,7 @@ func fit_bridge_gear(index: int,site: int) -> bool:
 		matching_angle = 0.
 	elif bridge_gears[index]!=site:
 		bridge_gears[index] = site
+		if index==0 and pair_mode==1: cancel_order()
 	else: return false
 	return true
 
@@ -1696,12 +1723,17 @@ func invest(region: int, step: int, slot := 1) -> bool:
 	if step != projects[index]: return false
 	var price: int = PROJECT_COSTS[index][step]
 	if brass < price or not fit(region,slot): return false
-	if order == region: cancel_order()
+	var mode := pair_mode if region==order and slot==ordered_slot and brass>=order_price() else -1
+	if order == region or pair_mode>=0: cancel_order()
 	brass -= price
 	engage(region+3,LIFTS[index][step])
 	jobs[region+3].left -= prepared[index]
 	change_cam(region+3)
 	prepared[index] = 0.0
+	match mode:
+		0: stage(7-region,slot)
+		1: stage_cut(7-region,slot)
+		2: stage_after(7-region,slot)
 	return true
 
 func multiplier(after := 0) -> float:
@@ -3086,6 +3118,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				elif held_tool==site and (tool_ready(site) or hand_remaining(site,true)>1e-7):
 					grip_rim(site)
 				r = ratio(drive)
+				if order: continue # Recompute the second release at this exact angle.
 			# The order is consumed. Its old price must never limit the next
 			# stroke, even if the balance still covers another purchase.
 			price = INF
@@ -3461,7 +3494,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3498,6 +3531,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 func restore_config(cfg: ConfigFile,now: float) -> float:
 	spring_burst = false
 	spare_reserved = false
+	pair_mode = -1
 	precision_mask = 0
 	bridge_gears = []
 	last_strike = 0.
@@ -3587,6 +3621,8 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	if order and (order<1 or order>5 or not region_open(order) or complete(order)
 			or jobs.has(order+3) or ordered_slot not in [1,2]):
 		cancel_order()
+	if pair_mode not in [0,1,2] or order not in [3,4] or complete(7-order) or not jobs.is_empty():
+		pair_mode = -1
 	if workshop_order>=0 and (order or workshop_order>=4 or starting() or not available(workshop_order)):
 		workshop_order = -1
 	if workshop_order!=1 or levels[1]: spare_reserved = false

@@ -3836,6 +3836,7 @@ func world():
 					anchor.y = game.Districts.location(i).y+0.74 + s.projects[i-1]*0.77
 					var title: String = s.REGIONS[i]
 					if s.jobs.has(i+3): title = job_status(i+3)
+					elif s.pair_mode>=0 and i==7-s.order: title += "  ·  Second"
 					elif s.order==i: title += "  ·  Queued" if s.queued_after() else "  ·  Planned"
 					pin(anchor,title,"visit"+str(i),true,
 						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) else 0.0,false,i if s.jobs.has(i+3) else 0,
@@ -4663,7 +4664,13 @@ func world():
 			if cut_cam.enabled(game):
 				cut_cam.draw(self)
 				var route := cut_cam.target(game,game.pointer)
-				if route==1:
+				if cut_cam.opening(game) and (route>=0 or not drop):
+					goal = "Both lifts   •   %s first   •   %s"%[s.job_name(id+3),PAIRS[option-1]]
+					help = "Drop on a route for both, or the near hub for one"
+					if route==1: help = cut_cam.hint if cut_cam.hint else "Save for both, then time the second for a precision gear"
+					elif route==0: help = "Each starts as soon as you can pay"
+					elif route==2: help = "Finish the first lift before starting the second"
+				elif route==1:
 					goal = "Time the final tooth to the first lift’s finish"
 					help = cut_cam.hint if cut_cam.hint else "Release for a precision gear   •   %d brass at start"%s.lift_price(id+3)
 				elif route>=0:
@@ -4780,6 +4787,12 @@ func world():
 				if s.cut_delay(7-next,1)>0: help = "Drag a spare pair to the Windmill for a precision gear"
 			elif s.clutch_available(0) and s.bridge_gears.size()<3:
 				help = "Open brass and drag the first gear to Auto for timed cuts"
+	if not game.region and not game.dragging and not game.inspecting and not game.ledger:
+		if s.pair_mode>=0:
+			goal = "%s   •   %s then %s"%[cut_cam.TITLES[s.pair_mode],s.job_name(s.order+3),s.job_name(10-s.order)]
+			help = "Saving %d / %d brass   •   [0] Cancel"%[int(s.brass),s.order_price()]
+		elif s.clutch_fitted() and s.bridge_gears.size()<3 and s.jobs.is_empty() and game.map_buildable(3) and game.map_buildable(4):
+			help = "Drag a bridge pair to the Windmill to plan both lifts"
 	cut_cam.gauge(self)
 	if game.panning or game.orbiting() or aiming_pivot():
 		goal = "Shift + click to set the orbit pivot"
@@ -4915,6 +4928,9 @@ func branch_status(i: int) -> String:
 		if game.turning_rim==i and not s.couplings[i-1]: verb = "By hand"
 		return "%s  %d%%" % [verb,floori(100*s.progress(i+3)+0.000001)]
 	var price: int = s.PROJECT_COSTS[i-1][s.projects[i-1]]
+	if s.pair_mode>=0:
+		if i==s.order: return "First  ·  %d left"%maxi(0,ceili(s.order_price()-s.brass))
+		if i==7-s.order: return ["When funded","At the mark","After first lift"][s.pair_mode]
 	if s.order==i and s.cut_order(): return "Precision cut"
 	if s.order==i and s.queued_after(): return "After "+s.job_name(10-i)
 	if s.order==i: return "Planned  ·  %d left" % maxi(0,ceili(price-s.brass))
@@ -6383,7 +6399,7 @@ func controls_menu():
 	elif game.inspecting:
 		tip = "The dots show torque at your current rpm. The white ring marks the speed where drive meets load."
 	elif not game.region and game.state.levels[3] and not game.state.complete(3) and not game.state.complete(4):
-		tip = "Run one lift. Drag the other pair to its hub for both, the working hub to queue, or the Windmill for precision."
+		tip = "Drag a bridge pair to its hub for one lift, a route for both, or the Windmill for a precision gear."
 		if not game.state.clutch_fitted(): tip = "To time a precision cut, open the brass balance and drag your first bridge gear to Windmill Auto."
 	elif not game.region and game.state.workshop_catch():
 		tip = "Drag the brass dial to the site or press C to run Speed until payment, then switch to Torque."

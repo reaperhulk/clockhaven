@@ -855,3 +855,7 @@ Complete Sunwheel and forge your first gear. Find Auto by dragging that gear. Tr
 ### Timing two districts
 
 After the Bell, fit your first gear to Windmill Auto. In Overview, start Floodgates in Reduction. Drag Cloudspire’s Reduction pair toward the Windmill. Before releasing, decide whether the gear is worth the delay. Can you see when the second lift will start and which gear it will cut? Find the gold rim and fit it. Did the effect match your prediction? For the next pair try a different route and explain what made it attractive.
+
+### Before spending at the Great Bell
+
+With Auto fitted and neither bridge started, drag a Reduction pair from Tideforge. Compare the routes. Can you tell which gets both lifts running soonest and which earns a precision gear? Drop on the Windmill. Check both footer labels, cancel with **0**, then start from Cloudspire. Does changing the first lift change your decision? Keep watching Cloudspire and wind with **Space**. When the gear arrives, choose where to fit it. What told you whether brass or lift speed was holding you back?

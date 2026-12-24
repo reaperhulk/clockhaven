@@ -62,6 +62,8 @@ func check_precision():
 	print("PASS: precision at %.3fs, %.2f brass, manual transfer and offline"%[timed.finish,timed.brass])
 
 func run():
+	check_plans()
+	check_payoff()
 	check_precision()
 	sweep()
 	check_handoff()
@@ -75,6 +77,26 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	var s = game.state
+	setup(s)
+	s.brass = 1795.
+	game.island.populate(s)
+	game.act("home")
+	game._process(1.)
+	await capture("invitation")
+	pull(3,1,true)
+	var mill: Vector2 = game.hud.cut_cam.hub(game)
+	assert(mill.is_finite())
+	move(mill)
+	await capture("plan",mill)
+	button(mill,false)
+	assert(s.pair_mode==1 and not s.jobs)
+	game._process(3.)
+	await capture("saving-pair")
+	game._process(s.funding_seconds(s.drive)+.001)
+	assert(s.cut_order() and s.jobs.has(6))
+	await capture("first-paid")
+	game.state = State.new()
+	s = game.state
 	setup(s)
 	assert(s.invest(3,0,1))
 	game.island.populate(s)
@@ -200,3 +222,57 @@ func check_handoff():
 	spent.advance_offline(120.)
 	assert(not spent.jobs and spent.projects[3]==1 and not spent.precision_mask)
 	print("PASS: third gear, winding, speed, late drop and missed payment")
+
+func check_plans():
+	for first in [3,4]:
+		for mode in 3:
+			for cash in [1795.,10050.]:
+				var s := State.new()
+				setup(s)
+				s.brass = cash
+				var q := s.pair_route(first,1,mode)
+				assert(q and is_finite(q.finish) and q.fine==(mode==1),str([first,mode,cash,q]))
+				assert(s.brass==cash and not s.order and not s.jobs)
+				assert(s.plan_pair(first,1,mode))
+				var disk = restore(s)
+				assert(disk.pair_mode==mode)
+				disk.advance_offline(q.finish+.000001)
+				assert(not disk.jobs and not disk.order and disk.projects.slice(2,4)==[1,1])
+				assert(absf(disk.brass-q.brass)<.01)
+				var cancel = s.simulation_copy()
+				cancel.cancel_order()
+				cancel.advance(120.)
+				assert(not cancel.jobs and not cancel.projects[2] and cancel.pair_mode==-1)
+				if q.wait>.01:
+					s.advance(q.wait-.01)
+					assert(not s.jobs and s.order==first)
+				s.advance(.011)
+				assert(s.jobs.has(first+3) and s.pair_mode==-1)
+				s.advance(q.finish-q.wait-(.001 if q.wait>.01 else .011)+.000001)
+				assert(not s.jobs and s.precision_gear(1)==q.fine and absf(s.brass-q.brass)<.01)
+	print("PASS: funded and unfunded pairs, both directions, cancellation and reload")
+
+func sun_time(s,mode: int,seat: int) -> float:
+	var trial = s.simulation_copy()
+	var quote: Dictionary = trial.pair_route(3,1,mode)
+	assert(trial.plan_pair(3,1,mode))
+	var elapsed: float = quote.finish+.0001
+	trial.advance(elapsed)
+	if mode==1: assert(trial.precision_gear(1) and trial.fit_bridge_gear(1,seat))
+	for site in [3,3,3,4,4,4,5,5,5,5]:
+		elapsed += trial._wait_for_price(trial.lift_price(site+3))
+		assert(trial.invest(site,trial.projects[site-1],1))
+		elapsed += trial.lift_path(trial,site+3).finish
+	assert(trial.complete(5))
+	return elapsed
+
+func check_payoff():
+	const Campaign = preload("res://tests/campaign.gd")
+	for cam in [-1,0]:
+		var s := State.new()
+		var bell := Campaign.campaign(Campaign.DIRECT.slice(0,15),5,false,s,false,false,cam,false,State.WINDMILL_CLUTCH)
+		var quick := sun_time(s,0,0)
+		var torque := sun_time(s,1,3)
+		var brass := sun_time(s,1,4)
+		print("Bell ",bell," cam ",cam," then Sun ",[quick,torque,brass])
+		assert(brass<torque and torque<quick if cam<0 else torque<quick and quick<brass)

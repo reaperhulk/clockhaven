@@ -45,7 +45,7 @@ static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), 
 			elapsed += 1
 			if paid and s.jobs.is_empty(): break
 		assert(paid and s.jobs.is_empty() and s.brass >= 0)
-	assert(s.complete(5) and s.levels[3])
+	assert((route.back()==3 or s.complete(5)) and s.levels[3])
 	return elapsed
 
 func lift(fast: bool, heavy: bool) -> float:

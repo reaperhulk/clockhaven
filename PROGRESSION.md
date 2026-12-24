@@ -2029,3 +2029,16 @@ These are simulated results for Gearmill 3, Brassworks 2, Skyport 3 and the Bell
 The cutter advances at the slower drum's speed. The Windmill waits until the running drum has just enough travel left, accounting for a scheduled ratio change, then releases the brass order. Putting the final tooth on the same stroke as a lift stop earns a gold rim, worth +3 N·m or +20% of base brass per turn. Normal gears give +2 N·m or +15%. The bonus follows the gear. Winding and shifting the main drive change the wall time without moving the mark. Spending the reserved amount elsewhere, turning by hand or changing a local ratio after engagement can spoil the timing. The player keeps any actual cutting progress. No precision gear is required to open Meridian.
 
 Run `godot --headless --script tests/cut_cam.gd -- --logic` to check the route forecasts, reload and offline behavior. The rendered replay also covers incorrect ratios, fitting by dragging onto the Windmill, the live gauge and moving the earned gear to Tideforge.
+
+### Choosing what to save for at the Great Bell
+
+With Auto fitted, dragging the first bridge pair now compares three ways to run both drums. Starting each as soon as it can be funded can leave too little shared travel to cut a gear. Queue avoids a combined stall. Windmill holds the first lift until both prices are covered, then charges each at engagement. Spending elsewhere after that first payment can still spoil a cut. The forecast assumes unchanged settings and no further input.
+
+Seconds from the Bell to the Eternal Sun in the direct opening simulation, rounded to tenths.
+
+| Press | As funded | Precision gear on Tideforge | Precision gear on Cloudspire |
+| --- | ---: | ---: | ---: |
+| Single | 481.9 | 464.3 | 453.9 |
+| Twin | 425.6 | 411.8 | 432.1 |
+
+Run `godot --headless --script tests/cut_cam.gd -- --logic` to reproduce. The simulation forges the first gear, fits Auto and winds while saving through the Bell (420 seconds Single, 348 Twin). From there it stops winding, starts with Floodgates, uses Reduction throughout, fits the reward immediately, finishes Tideforge, then Cloudspire and Meridian. These are scripted routes. Single gains most from extra brass, while Twin already produces enough that reducing lift time matters more.
