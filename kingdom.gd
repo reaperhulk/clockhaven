@@ -123,6 +123,9 @@ var payment_shift := false
 var payment_from_speed := false
 # The bench and the district clutches share one automatic purchase.
 var workshop_order := -1
+# The opening spare can trace both sockets. Only the first order owns
+# the spare or spends brass. The second waits for the first roof.
+var opening_next := -1
 var spare_reserved := false
 # Once the clutch engages, each added roof wheel keeps the angle at
 # which the player left it, relative to the common output shaft.
@@ -1052,6 +1055,7 @@ func toggle_payment(region: int) -> bool:
 	return true
 
 func cancel_order(engaging := false):
+	opening_next = -1
 	if not engaging and order==1: return_feed()
 	if not engaging and order==2 and separate_bearing(): star_rollers = false
 	release_cam()
@@ -3517,6 +3521,9 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 					if id==5 and (separate_bearing() or complete(2)): star_rollers = false
 					finished_stamps[id] = jobs[id].get("stamped",0.)
 				jobs.erase(id)
+				if opening_next>=0 and id==1-opening_next:
+					workshop_order = opening_next
+					opening_next = -1
 				if waiting:
 					for slot in waiting.keys():
 						if deployment_ready(slot):
@@ -3527,11 +3534,17 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			return made
 	return made
 
+const FIRST_PRESS := 38
+const SPARE_DISCOUNT := 12
+
+func opening_price(first: int) -> int:
+	return cost(0)+(cost(1) if first==1 else FIRST_PRESS)
+
 func cost(i: int) -> int:
 	if i==2 and imported_jack(): return COSTS[2]+JACK_PRICE
 	if i == 0 and levels[0] == 1: return 13
 	if i == 0 and levels[0] == 2: return 27
-	if i == 1 and not levels[1]: return 26 if spare_press() else 38
+	if i == 1 and not levels[1]: return FIRST_PRESS-SPARE_DISCOUNT if spare_press() else FIRST_PRESS
 	return roundi(COSTS[i] * pow(1.85, levels[i]))
 
 func available(i: int) -> bool:
@@ -3540,6 +3553,7 @@ func available(i: int) -> bool:
 func buy(i: int, hand_fitted := false) -> bool:
 	if not available(i) or brass < cost(i):
 		return false
+	if opening_next==i: opening_next = -1
 	if i==0 and levels[0]==1 and not levels[1] and not jobs.has(1): spare_in_mill = true
 	if i==1 and spare_press(): spare_in_mill = false
 	brass -= cost(i)
@@ -3559,7 +3573,9 @@ func buy(i: int, hand_fitted := false) -> bool:
 		seated[i] = 0.0
 	if workshop_order==i:
 		if payment_shift: shift(false)
+		var next := opening_next
 		cancel_order()
+		opening_next = next
 	return true
 
 func chart_choices() -> int:
@@ -3651,7 +3667,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3686,6 +3702,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	return restore_config(cfg,now)
 
 func restore_config(cfg: ConfigFile,now: float) -> float:
+	opening_next = -1
 	spring_burst = false
 	spare_in_mill = false
 	return_feed()
@@ -3793,6 +3810,8 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		pair_mode = -1
 	if workshop_order>=0 and (order or workshop_order>=4 or starting() or not available(workshop_order)):
 		workshop_order = -1
+	if opening_next not in [0,1] or levels[0]!=1 or levels[1] or not available(opening_next) or not (workshop_order==1-opening_next or (workshop_order<0 and jobs.has(1-opening_next))):
+		opening_next = -1
 	if workshop_order!=1 or levels[1]: spare_reserved = false
 	if not drive or planned_job()<0: payment_shift = false
 	if not payment_shift or workshop_order<0: payment_from_speed = false

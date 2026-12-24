@@ -901,3 +901,7 @@ Start Terraces with Gearmill 3 and one Brassworks. After paying, try to change j
 ### Keep one press through the Great Bell
 
 Take Gearmill 4 and the imported jack. Reach the Bell with Skyport 3 and a single Brassworks. Once the Floodgates are paid for, can you speed them up without spending any brass? While dragging the rollers, compare what happens to production during the lift and between jobs. Where would you leave them while saving for Cloudspire? When would you build the second press? Which earlier cue helped you anticipate that decision?
+
+### Route the spare
+
+After the first Gearmill, order the mill roof and Brassworks in one drag. Before releasing, which site gets the spare? How much brass will the pair cost, and when will Burst unlock? Try canceling only the second site. On another run, reverse the order and try X before dropping. Was there a reason to take the more expensive route?

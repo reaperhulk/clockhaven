@@ -77,6 +77,13 @@ func check_projection():
 				game.zoom = size
 				game.update_camera()
 				var path: PackedVector2Array = game.hud.first_fit_path()
+				if game.state.bench_choice():
+					game.placing = true
+					game.start = game.screen_point(game.bench_source())
+					for site in 2:
+						var target: Vector2 = game.screen_point(game.mount_point(site))
+						for j in 12: assert(game.trace_socket(game.start.lerp(target,j/12.))!=1-site)
+					game.placing = false
 				var cues: Array = game.hud.bench_cues(game.state)
 				var recovery: String = game.hud.bench_return(game.state)
 				if path.is_empty():
@@ -429,6 +436,7 @@ func run():
 			assert(not game.hud.pins[0].intersects(game.hud.pins[1]))
 		await check_output()
 		if "--spare" in OS.get_cmdline_user_args():
+			await replay_pair(s)
 			await fit_spare(s)
 			quit()
 			return
@@ -661,3 +669,80 @@ func fit_spare(s):
 		await capture("press-built-%d"%rank)
 	assert(s.region_open(1) and s.available(0))
 	print("PASS: spare gear opens Sunwheel with one mill and two presses")
+
+func replay_pair(original):
+	var start: Vector2 = game.screen_point(game.bench_source())
+	for first in 2:
+		var next := 1-first
+		var a: Vector2 = game.screen_point(game.mount_point(first))
+		var b: Vector2 = game.screen_point(game.mount_point(next))
+		for bank in [0,100]:
+			var s = original.simulation_copy()
+			game.state = s
+			s.brass = bank
+			var cash: int = s.cost(first)
+			var quote := {}
+			var times: Array = s.workshop_preview(first,{},null,quote)
+			assert(quote.price==(39 if first else 51))
+			button(start,true)
+			move(a)
+			assert(game.first_socket==first)
+			move(b)
+			assert(game.opening_drop(b))
+			lift_key(KEY_ESCAPE)
+			button(b,false)
+			assert(s.brass==bank and s.bench_choice() and s.opening_next<0)
+			button(start,true)
+			move(a)
+			if not bank: await capture("pair-first-%d"%first)
+			for j in range(1,11): move(a.lerp(b,j*.1))
+			if not bank: await capture("pair-drop-%d"%first)
+			assert(game.opening_drop(b) and not game.fit_shift)
+			button(b,false)
+			assert(s.opening_next==next and s.brass==maxi(0,bank-cash))
+			assert(s.jobs.has(first) if bank else s.workshop_order==first)
+			var cfg := ConfigFile.new()
+			var saved = s.simulation_copy()
+			for k in s.SAVE_KEYS: cfg.set_value("town",k,saved.get(k))
+			var loaded = s.get_script().new()
+			loaded.restore_config(cfg,0.)
+			assert(loaded.opening_next==next)
+			var total: float = quote.times[int(s.drive)]
+			loaded.advance_offline(total-.05)
+			assert(loaded.jobs.has(next) and loaded.opening_next<0)
+			loaded.advance_offline(.1)
+			assert(loaded.levels==[2,1,0,0] and loaded.spring_unlocked()==(first==0))
+			if not bank:
+				var cancel = s.simulation_copy()
+				cancel.cancel_order()
+				cancel.advance_offline(50.)
+				assert(cancel.bench_choice() and cancel.opening_next<0)
+			var live = s.simulation_copy()
+			await capture("pair-order-%d-%d"%[first,bank])
+			if OS.get_environment("CAPTURE_DIR"):
+				assert(game.hud.pins.has("cancel_second"))
+				var remove: Vector2 = game.hud.pins.cancel_second.get_center()
+				button(remove,true)
+				button(remove,false)
+			else: game.act("cancel_second")
+			assert(s.opening_next<0 and s.brass==maxi(0,bank-cash))
+			assert(s.jobs.has(first) if bank else s.workshop_order==first)
+			game.state = live
+			var first_done: float = times[int(s.drive)].y
+			game._process(first_done-.05)
+			assert(live.jobs.has(first) and live.opening_next==next and not live.jobs.has(next))
+			game._process(.1)
+			assert(live.opening_next<0 and not live.jobs.has(first))
+			assert(live.jobs.has(next) if bank else live.workshop_order==next)
+			if bank:
+				assert(game.island.sites[next] and game.island.rising.has(next))
+				await capture("pair-handoff-%d"%first)
+			game._process(total-first_done)
+			assert(live.jobs.is_empty() and live.levels==[2,1,0,0])
+			assert(absf(live.brass-loaded.brass)<.02)
+			game.state = original
+			game.island.populate(original)
+			game.hud.timer = 0.
+			game.update_camera()
+			await capture("pair-reset")
+	print("PASS: both spare routes funded, saved, finished and cancelled")

@@ -362,6 +362,7 @@ var crank_offset := Vector2.ZERO
 var crank_dot := Vector2.ZERO
 var placing := false
 var fit_shift := false
+var first_socket := -1
 var fit_passed := false
 var hidden_drive := MeshInstance3D.new()
 var hidden_nut := MeshInstance3D.new()
@@ -2148,6 +2149,7 @@ func abort_drag():
 	map_project = -1
 	if placing: island.preview_roof(0,0)
 	placing = false
+	first_socket = -1
 	fit_shift = false
 	fit_passed = false
 	rest_time = 0.0
@@ -2263,6 +2265,24 @@ func carry_starter(p: Vector2):
 	var plane := ray+direction*((origin.y+height*follow-ray.y)/direction.y)
 	island.loose.position = plane+Vector3.UP*(height*(1-follow))
 
+# A wall hit or a straight throw past a foreshortened workshop
+# must never order both. Start a route only in the bore itself.
+func trace_socket(p: Vector2) -> int:
+	if not first_roof_fit(): return -1
+	var site := mount_at(p)
+	if site not in [0,1]: return -1
+	var center := screen_point(mount_point(site))
+	if center.distance_to(p)>bearing_radius()*.72: return -1
+	var other := screen_point(mount_point(1-site))
+	if center.distance_to(Geometry2D.get_closest_point_to_segment(center,start,other))<=bearing_radius()+placement_axes(0).x: return -1
+	return site
+
+func opening_drop(p: Vector2) -> bool:
+	if first_socket<0 or not first_roof_fit(): return false
+	var other := 1-first_socket
+	var delta := p-screen_point(mount_point(other))
+	return delta.length()<=drop_radius(other,delta) and mount_at(p)==other
+
 func update_drag(p: Vector2):
 	if placing and not fit_passed and p!=pointer:
 		var radius := fit_shift_radius()
@@ -2274,6 +2294,7 @@ func update_drag(p: Vector2):
 	if connected_drag and start.distance_to(p)>=(8 if region else 9): moved = true
 	if placing:
 		var site := mount_at(p)
+		if first_socket<0 and site>=0: first_socket = trace_socket(p)
 		if state.starting():
 			carry_starter(p)
 		elif site==3:
@@ -3456,6 +3477,7 @@ func _process(delta):
 	var before := state.jobs.keys()
 	var paired := state.pair_mode>=0
 	var planned := state.planned_job()
+	var second := state.opening_next
 	# A partial fitting may become powered in the middle of a stroke.
 	# Keep the pointer on it unless the player already hit the hand stop.
 	var carrying := not turning_band and seating in [0,1,2] and seating==planned and state.can_seat(seating)
@@ -3561,6 +3583,10 @@ func _process(delta):
 			hud.notify(lift_notice(planned) if state.airlift_cost(planned-3) else "Funded   •   "+state.job_name(planned)+" engaged")
 			play_sound(SEAT)
 		save()
+	# The first can finish and a fully funded second can start in
+	# one frame. The job count alone would miss the handoff.
+	var passed := second>=0 and state.opening_next<0 and state.jobs.has(second)
+	if passed: before.append(second)
 	if before.size() != state.jobs.size(): finish_builds(before)
 	if state.bridge_gears.size()>blanks and state.precision_gear(blanks):
 		hud.notify("Precision gear   •   Open brass to fit")
@@ -3568,6 +3594,7 @@ func _process(delta):
 	if funded:
 		if planned<4: island.populate(state,planned)
 		elif state.jobs.has(planned): island.sync_sections(state)
+	if passed: island.populate(state,second)
 	# Pose the sliding faces before the overview copies their transforms.
 	if connected_drag: preview_clutch(delta)
 	island.tick(delta,state)
@@ -3731,7 +3758,7 @@ func play_sound(sample: AudioStreamWAV, gain := 0.0, source_x := 640.0, pitch :=
 	sound.stream = sample
 	sound.play()
 
-func act(action, hand_fitted := false):
+func act(action, hand_fitted := false, both := false):
 	if rewinding > 0: return
 	if hud.confirm and action not in ["yes","no"]:
 		if action is String and action in ["star0","star1","star2","star3"]:
@@ -3862,6 +3889,10 @@ func act(action, hand_fitted := false):
 		"closer","wider":
 			change_zoom(0.8 if action=="closer" else 1.25)
 			return
+		"cancel_second":
+			if state.opening_next<0: return
+			state.opening_next = -1
+			hud.notify("Second site removed   •   First order unchanged")
 		"cancel_plan":
 			uncouple()
 			return
@@ -3964,7 +3995,7 @@ func act(action, hand_fitted := false):
 				play_sound(SEAT)
 				if state.levels[action] == 0:
 					if action==0: begin_starter_view()
-					else: fly_to(0)
+					elif not both: fly_to(0)
 			elif action is int and state.jobs.has(action):
 				hud.notify("Turn the crank to charge the spring")
 				return
@@ -3978,6 +4009,9 @@ func act(action, hand_fitted := false):
 				play_sound(LATCH)
 			else:
 				return
+	if both and (state.jobs.has(action) or state.workshop_order==action):
+		state.opening_next = 1-action
+		hud.notify("%s → %s   •   Pay as each starts"%[state.NAMES[action],state.NAMES[1-action]])
 	save()
 
 func _input(event):
@@ -4078,7 +4112,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and hud.production.rollers.cross_from>=0:
+		if event.keycode==KEY_ESCAPE and (hud.production.rollers.cross_from>=0 or first_roof_fit()):
 			abort_drag()
 			moved = true
 			return
@@ -4410,14 +4444,15 @@ func _input(event):
 				if placing:
 					if state.starting() or first_roof_fit(): update_drag(event.position)
 					var shift_on_fit := fit_shift
+					var first := first_socket if opening_drop(event.position) else -1
 					abort_drag()
 					# A building may project across the pickup in a side view.
 					# A tap on the drive alone should never spend brass.
 					if start.distance_to(event.position)<CRANK_SLOP: return
-					var nearest := mount_at(event.position)
+					var nearest := first if first>=0 else mount_at(event.position)
 					if nearest >= 0:
 						if shift_on_fit: act("hand" if state.drive else "drive")
-						act(nearest,open_bearing(nearest))
+						act(nearest,open_bearing(nearest),first>=0)
 						return
 					if state.starting(): hud.notify("Drop the copper gear in the gold ring")
 					elif state.bench_choice(): hud.notify("Drop on the Gearmill or Brassworks")

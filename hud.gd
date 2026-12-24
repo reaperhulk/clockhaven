@@ -3496,6 +3496,22 @@ func preview_dock(s):
 	label(x+15,200,"Via Brassworks 2",15,WHITE)
 	label(x,232,"One press   •   Borrow rollers after the Bell",15,FAINT,false,376)
 
+func opening_arrow(first: int, linked: bool):
+	var a: Vector2 = game.screen_point(game.mount_point(first))
+	var b: Vector2 = game.screen_point(game.mount_point(1-first))
+	var axis := a.direction_to(b)
+	var gap: float = maxf(game.bearing_radius(),game.placement_axes(0).x)+12
+	if a.distance_to(b)<2*gap+32: return
+	var tint := GOLD if linked else MINT
+	var start := a+axis*gap
+	var end := b-axis*gap
+	draw_line(start,end,INK,8,true)
+	if linked: draw_line(start,end,tint,3,true)
+	else: draw_dashed_line(start,end,tint,3,10,true,true)
+	var head := PackedVector2Array([end-axis*13+axis.orthogonal()*7,end,end-axis*13-axis.orthogonal()*7])
+	draw_polyline(head,INK,7,true)
+	draw_polyline(head,tint,3,true)
+
 func preview_workshop(s):
 	if s.dock_routes() and not game.ledger and not game.panning:
 		preview_dock(s)
@@ -3511,6 +3527,7 @@ func preview_workshop(s):
 			preview_sunwheel(s)
 		return
 	if game.first_roof_fit():
+		if game.first_socket>=0 and (id==-1 or game.opening_drop(game.pointer)): id = game.first_socket
 		var reach: float = game.fit_shift_radius()
 		if reach>0 and not game.fit_passed: ring(game.fit_hub(),reach,MINT)
 	if not id is int or id not in [0,1] or not s.available(id): return
@@ -3862,7 +3879,9 @@ func world():
 						pos = game.socket_face(i)
 						h = 0.6
 					if i==3: h = game.island.BELL_SEAT+0.6
-					if i==s.workshop_order:
+					if i==s.opening_next:
+						pin(pos+Vector3.UP*h,"%s next   ·   Cancel"%s.NAMES[i],"cancel_second",true,Vector2.ZERO,0,true)
+					elif i==s.workshop_order:
 						var title := "Bell  ·  Cancel" if i==3 else "Planned  ·  Cancel"
 						pin(pos+Vector3.UP*h,title,"cancel_plan",true,Vector2.ZERO,0,i==3 or (i==2 and s.levels[2]>0))
 						if s.can_seat(i): socket_guide(s,i)
@@ -3957,7 +3976,7 @@ func world():
 		help = "Drag the center gear to either site   •   Hover over it to compare"
 		if choice_cues.size()<2: help = choice_tip(s)
 		if workshop_area.has_area() and not preview_key.is_empty() and is_same(preview_key[0],"routes"):
-			goal = "Either opens Sunwheel   •   Skyport needs two presses" if s.levels[1] else "Fit a mill and a press, or two presses"
+			goal = "Either opens Sunwheel   •   Skyport needs a jack" if s.levels[1] else "Fit a mill and a press, or two presses"
 			help = "Steady output in %s   •   Times assume no extra winding"%("Speed" if s.drive else "Torque")
 			var lead := route_lead(s,false)
 			if lead: goal = lead+" in "+("Speed" if s.drive else "Torque")
@@ -3965,7 +3984,7 @@ func world():
 			if later: help = later+"   •   No extra winding"
 	if s.bench_choice() and not game.region:
 		goal = "More lifting power or faster income?"
-		help = "Drag the center gear   •   Rates show steady output without winding"
+		help = "Drag the center gear to one site or through both in order"
 		if s.levels[1]:
 			goal = "Open Sunwheel or build a stronger drive"
 			help = "Drag the center gear to either roof"
@@ -4268,6 +4287,7 @@ func world():
 			if s.workshop_choice():
 				goal = "Gearmill for torque   •   Brassworks for income"
 				help = "Drop on a ring   •   Gold builds now   •   Dashed plans ahead"
+
 	if game.region and not s.complete(game.region):
 		var k: int = game.region-1
 		var stop := roundi(100*(s.hand_start(game.region)+s.HAND_LIMIT))
@@ -4881,6 +4901,18 @@ func world():
 		elif not game.fit_passed and game.fit_shift_radius()>0:
 			help = "Drop on either site   •   Pass over the teal hub to shift"
 		else: help = "Drop on either site   •   X to change ratio"
+		var first: int = game.first_socket
+		if first>=0:
+			var linked: bool = game.opening_drop(game.pointer)
+			opening_arrow(first,linked)
+			if linked:
+				goal = "%s → %s   •   %d brass   •   %s"%[s.NAMES[first],s.NAMES[1-first],s.opening_price(first),ratio]
+				help = "Order both   •   Pay as each starts   •   Burst at Gearmill %d"%(4 if first else 2)
+			elif first==site:
+				help = "Drop for one   •   Continue to %s for both"%s.NAMES[1-first]
+			elif site<0:
+				goal = "%s first   •   %s"%[s.NAMES[first],"Save 12 brass" if first else "Unlock Burst"]
+				help = "Continue to the second ring   •   Release outside to cancel"
 	if game.island.taps_pending() and not game.placing and not game.inspecting:
 		if s.jobs.has(0):
 			goal = "Gearmill fitted"
@@ -6486,7 +6518,7 @@ func controls_menu():
 	elif not game.region and game.state.workshop_catch():
 		tip = "Drag the brass dial to the site or press C to run Speed until payment, then switch to Torque."
 	elif game.first_roof_fit():
-		tip = "Pass through the teal hub or press X to plan a shift. Drop on the marked socket to fit, elsewhere to cancel."
+		tip = "Drag through both centers to order both sites. X shifts on release. Esc cancels."
 	elif game.region==1 and game.state.can_stamp():
 		tip = "Drag across the Overdrive pair. Drop on the small wheel for brass or the large wheel to lift faster."
 	elif first_pair(game.state):
