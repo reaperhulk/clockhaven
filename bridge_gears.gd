@@ -9,6 +9,21 @@ var ceiling := 0
 var origin := Vector2.ZERO
 var pointer := Vector2.ZERO
 var from_press := false
+var from_blank := false
+var forge_eta := INF
+const STOP := Rect2(469,650,342,66)
+
+func routing() -> bool:
+	return from_blank and slot==0
+
+func begin_blank(p: Vector2):
+	refresh = 0
+	roof_hits.clear()
+	from_blank = true
+	from_press = false
+	slot = 0
+	origin = p
+	pointer = p
 
 func early(s) -> bool:
 	return s.early_press() and not s.bridge_gears.is_empty()
@@ -32,6 +47,7 @@ func begin(s,b: Rect2,p: Vector2):
 	refresh = 0
 	roof_hits.clear()
 	hub_point = Vector2.INF
+	from_blank = false
 	from_press = early(s)
 	slot = index
 	origin = p
@@ -42,14 +58,14 @@ func begin(s,b: Rect2,p: Vector2):
 var roof_hits := {}
 
 func city(g) -> bool:
-	return early(g.state) and not g.region and not g.north.browsing and not g.inspecting
+	return (early(g.state) or routing()) and not g.region and not g.north.browsing and not g.inspecting
 
 var hover_key := []
 var hover_hit := false
 var hover_until := 0
 
 func pickup(g,p: Vector2,preview := false) -> bool:
-	if not city(g) or p.y<110 or p.y>704 or g.state.bridge_gears[0] not in [3,4]: return false
+	if routing() or not city(g) or p.y<110 or p.y>704 or g.state.bridge_gears[0] not in [3,4]: return false
 	var id: int = g.state.bridge_gears[0]-3
 	if g.state.jobs.has(id) or g.state.workshop_order==id or g.state.seated[id]>0: return false
 	var part = g.island.roof_coupling
@@ -79,13 +95,14 @@ func card(g,site: int) -> Rect2:
 	if city(g):
 		var left := projected(g,3).x<=projected(g,4).x
 		return Rect2(25 if left==(site==3) else 875,416 if g.state.clutch_available(0) else 555,380,190)
-	return Rect2(socket(g,site)+Vector2(-190,54),Vector2(380,190 if early(g.state) else 158))
+	return Rect2(socket(g,site)+Vector2(-190,54),Vector2(380,190 if early(g.state) or routing() else 158))
 
 func roof(g,site: int) -> Vector2:
 	if not city(g): return Vector2.INF
 	var p := projected(g,site)
 	if not Rect2(49,151,1182,589).has_point(p): return Vector2.INF
 	if g.state.clutch_available(0) and AUTO.grow(46).has_point(p): return Vector2.INF
+	if routing() and g.state.forge_site and STOP.grow(46).has_point(p): return Vector2.INF
 	for i in [3,4]:
 		if card(g,i).grow(46).has_point(p): return Vector2.INF
 	if p.distance_to(projected(g,7-site))<94: return Vector2.INF
@@ -151,7 +168,7 @@ func fitted(g,site: int):
 
 func input(g,event) -> bool:
 	if slot<0: return false
-	if from_press!=early(g.state):
+	if (routing() and not blank(g)) or from_press!=early(g.state):
 		slot = -1
 		return true
 	if event is InputEventMouseMotion: pointer = event.position
@@ -163,6 +180,17 @@ func input(g,event) -> bool:
 			roof_hits.clear()
 			hub_point = Vector2.INF
 			var site := target(g,event.position)
+			if routing():
+				if g.state.forge_site and STOP.has_point(event.position): site = 0
+				elif not site: site = -1
+				if origin.distance_to(event.position)>24 and g.state.route_scrap(site):
+					g.hud.quote_age = INF
+					g.hud.workshop_age = INF
+					g.play_sound(g.SEAT)
+					g.hud.notify("Stop after this piece" if not site else "Scrap → "+g.state.NAMES[site-3]+"   •   Drag to reroute")
+					g.save()
+				slot = -1
+				return true
 			var price: int = g.state.bridge_price(slot)
 			if site and price<=ceiling and origin.distance_to(event.position)>24:
 				if g.state.fit_bridge_gear(slot,site):
@@ -299,12 +327,20 @@ func workshop_result(h,trial,id: int) -> Array:
 func compare(h,price: int,enough: bool):
 	var s = h.game.state
 	var id: int = h.production.active_id(h.game)
-	if not early(s) and (id not in [6,7,8] or not s.jobs.has(id)): id = -1
+	if not routing() and not early(s) and (id not in [6,7,8] or not s.jobs.has(id)): id = -1
 	if Time.get_ticks_msec()<refresh and last_job==id and enough==last_ready and s.clutch_available(slot)==comparisons.has(s.WINDMILL_CLUTCH): return
 	comparisons.clear()
 	refresh = Time.get_ticks_msec()+300
 	last_ready = enough
 	last_job = id
+	if routing():
+		for site in [3,4]:
+			var trial = s.simulation_copy()
+			trial.route_scrap(site)
+			var result := workshop_result(h,trial.simulation_copy(),id)
+			forge_eta = trial.run_forge()
+			comparisons[site] = [s.forge_site!=site,0.,0.,trial.forecast(trial.drive),result]
+		return
 	var current := duration(h,s,id) if id>=0 and enough and not early(s) else ""
 	var options := [3,4]
 	if s.clutch_available(slot): options.append(s.WINDMILL_CLUTCH)
@@ -351,24 +387,43 @@ func draw_clutch(h,hover: int):
 		h.label(x+340,y+53,preview[4],17,h.WHITE,true,360)
 		h.label(x+340,y+85,"%.1f N·m   •   %.1f brass / turn"%[preview[1],preview[2]],17,h.MINT,false,360)
 
+func forge_header(h,hover: int):
+	var s = h.game.state
+	var stop: bool = s.forge_site and STOP.has_point(pointer)
+	var title := "Mill scrap   •   %d / 12 teeth   •   No brass spent"%(4*s.sectors())
+	if hover in [3,4]: title = "Forge for "+s.NAMES[hover-3]+"   •   No brass spent"
+	if stop: title = "Finish this piece and stop the feed"
+	h.panel(226,26,828,86,h.INK,h.GOLD,16)
+	h.label(226,61,title,22,h.GOLD,true,828)
+	var hint := "Extra shaft load until fitted   •   Drop on a roof or card   •   Esc cancels"
+	if h.game.region: hint = "Extra shaft load until fitted   •   Drop on either card   •   Esc cancels"
+	if not is_finite(forge_eta): hint = "Press cannot finish   •   Check the drive or the Bell order"
+	h.label(226,92,hint,16,h.WHITE,false,828)
+	if s.forge_site:
+		var color: Color = h.GOLD if stop else h.MINT
+		h.panel(469,650,342,66,h.INK,color,15)
+		h.label(469,678,"Stop after this piece",19,color,true,342)
+		h.label(469,702,"Keep the teeth already cut",16,h.WHITE,false,342)
+
 func draw(h):
 	var g = h.game
 	var s = g.state
-	if from_press!=early(s): return
+	if (routing() and not blank(g)) or from_press!=early(s): return
 	var price: int = s.bridge_price(slot)
 	var enough: bool = s.brass>=price
 	var action := "Free transfer" if slot<s.bridge_gears.size() and s.bridge_gears[slot] else "Free to fit"
 	if price: action = "Release to spend %d brass"%price if enough else "Need %d more brass"%ceili(price-s.brass)
-	h.panel(300,36,680,68,h.INK,h.GOLD,16)
+	if not routing(): h.panel(300,36,680,68,h.INK,h.GOLD,16)
 	var prefix := "Precision gear" if s.precision_gear(slot) else "Bridge gear"
-	h.label(300,65,"%s %d   •   "%[prefix,slot+1]+action,21,h.GOLD,true,680)
+	if not routing(): h.label(300,65,"%s %d   •   "%[prefix,slot+1]+action,21,h.GOLD,true,680)
 	var hint := "Drop on a district to fit   •   Move it again for free   •   Esc cancels"
 	if early(s): hint = "Drop on a workshop   •   All times from now without winding   •   Esc cancels"
 	if city(g): hint = "Drop on a roof or its forecast   •   No extra winding   •   Esc cancels"
 	if s.clutch_available(slot): hint = "Windmill for Auto   •   Gear for manual   •   No winding assumed   •   Esc cancels"
-	h.label(300,90,hint,16,h.WHITE,false,680)
+	if not routing(): h.label(300,90,hint,16,h.WHITE,false,680)
 	compare(h,price,enough)
 	var hover := target(g,pointer)
+	if routing(): forge_header(h,hover)
 	for site in [3,4]:
 		var p := socket(g,site)
 		var color: Color = h.GOLD if hover==site else h.MINT
@@ -386,13 +441,19 @@ func draw(h):
 			h.cog(p,26,color,0.,12)
 		var x := box.position.x
 		var y := box.position.y
-		h.panel(x,y,380,190 if early(s) else 158,h.INK,color,16)
+		h.panel(x,y,380,190 if early(s) or routing() else 158,h.INK,color,16)
 		var bonus := "+2 N·m" if site==3 else "+15% base brass"
 		if s.precision_gear(slot): bonus = "+3 N·m" if site==3 else "+20% base brass"
-		var name: String = s.NAMES[site-3] if early(s) else s.REGIONS[site]
-		h.label(x,y+28,name+"   •   "+(bonus if preview[0] else "Fitted"),21,color,true,380)
-		if early(s):
-			h.label(x,y+55,"%.1f N·m   •   %.1f brass / turn"%[preview[1],preview[2]],17,h.WHITE,false,380)
+		var name: String = s.NAMES[site-3] if early(s) or routing() else s.REGIONS[site]
+		h.label(x,y+28,name+"   •   "+(bonus if preview[0] or routing() else "Fitted"),21,color,true,380)
+		if early(s) or routing():
+			var info := "%.1f N·m   •   %.1f brass / turn"%[preview[1],preview[2]]
+			if routing():
+				info = "No fitting"
+				if is_finite(forge_eta):
+					var when := "Fits in " if preview[0] else "Queued · "
+					info = when+h.duration_text(forge_eta)+"   →   %.2f brass/s"%preview[3]
+			h.label(x,y+55,info,17,h.WHITE,false,380)
 			h.draw_line(Vector2(x+28,y+69),Vector2(x+352,y+69),h.EDGE,1.5)
 			h.label(x,y+102,preview[4][0],22,h.GOLD,true,380)
 			h.label(x,y+132,preview[4][1],18,h.WHITE,false,380)
@@ -403,6 +464,7 @@ func draw(h):
 		h.label(x,y+109,"Steady output   %.1f → %.1f/s"%[s.forecast(s.drive),preview[3]],17,h.MINT,false,380)
 		h.label(x,y+136,preview[4],16,color,false,380)
 	if s.clutch_available(slot): draw_clutch(h,hover)
+	if routing() and (hover in [3,4] or (s.forge_site and STOP.has_point(pointer))): return
 	h.cog(pointer,18,h.GOLD,0.,12)
 
 # The top-left blank mirrors the same three strikes as the physical jig.
@@ -426,13 +488,15 @@ func blank_crest(h):
 			var v := Vector2.RIGHT.rotated(a+(tooth+.5)*TAU/12.)
 			h.draw_line(p+v*19,p+v*25,tint,6,true)
 	var title := "Bridge gear   %d / 3"%n if n or waiting else "+2 N·m or +15% brass"
+	if s.forge_site: title = "%s   •   %d/12 teeth"%[s.NAMES[s.forge_site-3],4*n]
 	h.label(100,54,title,18,color,true)
-	var hint := "Drag brass left for options"
+	var hint := "Drag gear to mill scrap"
 	if waiting:
 		var turns: float = (s.strike_at-s.output_angle)/TAU
 		var tool := "Milling" if s.milling_scrap else "Strike in"
 		hint = "%s  %.2f turns"%[tool,turns] if s.speed>0 or s.steady_speed(s.drive)>0 else "Press stopped"
 		h.draw_arc(p,30,-PI/2,-PI/2+TAU*(1.-turns/(1.25+(s.SCRAP_TURNS if s.milling_scrap else 0))),64,h.WHITE,3,true)
+	if s.forge_site and hint!="Press stopped": hint = "Drag to reroute or stop"
 	h.label(100,80,hint,17,h.WHITE)
 
 var feed_until := 0

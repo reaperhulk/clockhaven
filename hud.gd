@@ -4961,6 +4961,11 @@ func world():
 			help = "Drop on the small wheel to stamp brass" if grip==0 else "Drop on the large wheel to lift faster"
 			help_tint = MINT
 			production.rollers.guide_cross(self,grip)
+	if production.gears.blank(game) and production.gears.CREST.has_point(mouse) and not game.dragging:
+		goal = "Drag the gear to forge and fit it from scrap"
+		if s.forge_site: goal = "Drag the gear to change roofs or stop after this piece"
+		help = "For a faster cut, drag brass left   •   30 brass per piece"
+		help_tint = MINT
 	label(393,740,goal,16 if planning else 17,GOLD,false,475)
 	label(391,762,help,14,help_tint,false,480)
 
@@ -6524,7 +6529,7 @@ func controls_menu():
 		tip = "Drag a bridge pair to its hub for one lift, a route for both, or the Windmill for a precision gear."
 		if not game.state.clutch_fitted(): tip = "To time a precision cut, open the brass balance and drag your first bridge gear to Windmill Auto."
 	elif production.gears.blank(game):
-		tip = "Drag brass left. Stamp each piece for 30 brass or mill scrap for three extra turns under load."
+		tip = "Drag the gear to a roof to mill scrap and fit it. Drag brass left to stamp a piece for 30 brass."
 	elif not game.region and game.state.workshop_catch():
 		tip = "Drag the brass dial to the site or press C to run Speed until payment, then switch to Torque."
 	elif game.first_roof_fit():

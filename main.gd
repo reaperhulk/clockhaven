@@ -3590,6 +3590,9 @@ func _process(delta):
 	if before.size() != state.jobs.size(): finish_builds(before)
 	if state.bridge_gears.size()>blanks and state.precision_gear(blanks):
 		hud.notify("Precision gear   •   Open brass to fit")
+	elif state.bridge_gears.size()>blanks and not blanks and state.early_press() and state.bridge_gears[0] in [3,4]:
+		hud.production.gears.fitted(self,state.bridge_gears[0])
+		save()
 	elif state.bridge_gears.size()>blanks: hud.notify("Bridge gear ready   •   Drag the gold cog" if state.early_press() else "Bridge gear ready   •   Drag from the brass panel")
 	if funded:
 		if planned<4: island.populate(state,planned)

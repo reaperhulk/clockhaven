@@ -41,6 +41,10 @@ Try watching the Tidal wheel. The axle is light and the wheel is heavy. Compare 
 
 **Tune the press.** Once the first Gearmill is running, drag down from the brass balance to compare Single and Twin at the current gear ratio. Twin stamps 75% more brass per turn and slows the shaft. Try it while saving for Gearmill 2, then compare lift times after payment. Release on a die to fit it, or outside to cancel. A click opens the full upgrade panel. You can also zoom in on the Brassworks and drag from the anvil. Watch the teal die retract on Single.
 
+**Route scrap straight to a roof.** After Brassworks 2 and before the Great Bell, drag the unfinished gear at the upper left onto a workshop or its forecast, even from Sunwheel. Gearmill adds 2 N·m to the motor. Brassworks adds 15% of base brass per turn. Compare steady brass per second at fitting with the current lift time. A lift that ends before the gear arrives gets no boost.
+
+The press mills each remaining piece from scrap under load for three extra shaft turns and fits the gear on the last strike. Drag again to redirect it or stop after this piece. A stroke already underway finishes at its original price. For a quicker start, stamp one piece yourself and route the rest while the punch is moving.
+
 **Forge a bridge gear.** Between Brassworks 2 and the Great Bell, drag the brass balance left. Each piece makes four teeth. **Stamp** spends 30 brass for the next available stroke. **Mill scrap** keeps your brass and adds drag for three extra shaft turns plus the final stroke. Compare when the punch will land and when your lift will finish. Drop on the left feed you want, or press **Esc** to cancel. Choose separately for each of the three pieces.
 
 Stay in the district to watch the countdown, or press **D** in the city for a close view. Drag from the left tray for brass or the right tray for scrap onto the punch ring. Watch three thin sheets stack into a blank under the ram.

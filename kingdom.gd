@@ -1194,6 +1194,34 @@ const SCRAP_DRAG := .55
 var milling_scrap := false
 var strike_at := 0.
 var last_strike := 0.
+# The stop selects the roof that receives the first finished gear.
+# Changing it never restarts the punch or consumes additional brass.
+var forge_site := 0
+
+func route_scrap(site: int) -> bool:
+	if not early_press() or bridge_gears or site not in [0,3,4] or site==forge_site: return false
+	if site and not strike_at and not load_sector(true): return false
+	forge_site = site
+	return true
+
+# Forecast on a private copy, stopping at physical impacts. Loading
+# another piece can change the shaft drag before the next strike.
+func forge_seconds() -> float:
+	return simulation_copy().run_forge()
+
+# Mutates a forecast copy so both the ETA and post-fit output use
+# the load at the last downstroke, including any finished lifts.
+func run_forge() -> float:
+	var destination := forge_site
+	if not forge_site: return INF
+	var elapsed := 0.
+	for piece in range(sectors(),3):
+		if not strike_at: return INF
+		var hit := StageQuote.new()
+		_integrate(28800.,WATCH_STRIKE,hit)
+		if not is_finite(hit.seconds): return INF
+		elapsed += hit.seconds
+	return elapsed if bridge_gears and bridge_gears[0]==destination else INF
 
 func early_press() -> bool:
 	return levels[1]>=2 and not levels[3]
@@ -3421,6 +3449,12 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			last_strike = strike_at
 			cut_gears(SECTOR_ANGLE)
 			strike_at = 0.
+			if forge_site:
+				if bridge_gears:
+					fit_bridge_gear(0,forge_site)
+					forge_site = 0
+				else:
+					load_sector(true)
 		if test_slot:
 			# Same branch as an engaged pair, with no reflected drum
 			# load. Split a long frame at contact, even across a shift.
@@ -3531,6 +3565,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				# The Bell hands the existing teeth to the bridge cutters.
 				# Return the unstruck sector when the press changes over.
 				if id==3 and strike_at:
+					forge_site = 0
 					if not milling_scrap: brass += SECTOR_PRICE
 					milling_scrap = false
 					strike_at = 0.
@@ -3619,6 +3654,7 @@ func rewind(choice := -1) -> void:
 	if levels[3]:
 		milling_scrap = false
 		strike_at = 0.
+		forge_site = 0
 		last_strike = 0.
 		precision_mask = 0
 		bridge_gears.clear()
@@ -3689,7 +3725,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["forge_site","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3734,6 +3770,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	precision_mask = 0
 	bridge_gears = []
 	milling_scrap = false
+	forge_site = 0
 	last_strike = 0.
 	strike_at = 0.
 	matching_angle = 0.
@@ -3791,6 +3828,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	if not early_press() or bridge_gears or not is_finite(strike_at) or strike_at<=output_angle or strike_at>output_angle+TAU*(1.25+(SCRAP_TURNS if milling_scrap else 0))+.00001:
 		strike_at = 0.
 	if not strike_at: milling_scrap = false
+	if not strike_at or forge_site not in [3,4]: forge_site = 0
 	if not is_finite(last_strike) or last_strike>output_angle: last_strike = 0.
 	if early_press(): matching_angle = 0. if bridge_gears else sectors()*SECTOR_ANGLE
 	if not levels[1] or press_cam not in range(4): press_cam = PressCam.MANUAL

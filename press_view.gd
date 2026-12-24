@@ -230,7 +230,8 @@ func draw(h):
 	var mode_color: Color = h.GOLD if chosen>=0 else h.MINT
 	var note := "Drag the teal die "+("up for Single" if actual else "down for Twin")
 	if s.early_press() and grip in [NONE,STOCK,WHEEL] and hover not in [CAM,DIE]:
-		if s.strike_at: note = "Milling scrap   •   Extra drag until impact" if s.milling_scrap else "The next downstroke will stamp four teeth"
+		if s.forge_site: note = "Forging for %s   •   %d / 12 teeth"%[s.NAMES[s.forge_site-3],4*s.sectors()]
+		elif s.strike_at: note = "Milling scrap   •   Extra drag until impact" if s.milling_scrap else "The next downstroke will stamp four teeth"
 		elif not s.bridge_gears: note = "Drag brass or scrap to the ring   •   %d / 12 teeth"%(4*s.sectors())
 		elif not wheel_seat(s): note = "Drag the finished gear from the punch to either workshop"
 		elif s.clutch_fitted(): note = "Windmill auto   •   Drag to the other workshop for manual control"

@@ -909,3 +909,7 @@ After the first Gearmill, order the mill roof and Brassworks in one drag. Before
 ### Pick a tool before Terraces
 
 Reach Sunwheel with Gearmill 3 and one Brassworks. Before spending anything, find the two ways to start Terraces with a tool. Which would you use if you wanted the earliest possible Roof spires? Which would you use to see Terraces rise first? Watch the upper left as the balance reaches 175 brass. Can you tell when the tool starts working? Try the other tool while the same lift is running.
+
+### Which roof gets the first gear?
+
+Take Brassworks 2 into Sunwheel. Order Terraces and drag the unfinished gear. Which roof will give you more brass per second? Will the gear arrive in time to help Terraces? Drop it on your choice. Without leaving Sunwheel, change roofs mid-cut and check whether the press loses any work. Stop after one piece, stamp the next with brass and let the press mill the last from scrap. Did you see where the finished gear went? What would make you move it again?

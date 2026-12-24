@@ -159,6 +159,7 @@ func check_feeds():
 		print("Sunwheel Speed ",fast," | gear, Terraces, Windmill | brass ",routes[0]," mixed ",routes[1]," scrap ",routes[7])
 
 func run():
+	check_routed_scrap()
 	check_feeds()
 	check_scrap()
 	check_orders()
@@ -169,6 +170,7 @@ func run():
 	game.set_process(false)
 	map = game.north
 	await feed_from_sunwheel()
+	await route_blank()
 	var s = game.state
 	var view = game.hud.production.press_view
 	s.levels = [2,2,0,0]
@@ -573,3 +575,125 @@ func feed_from_sunwheel():
 	game.fly_to(0)
 	settle()
 	print("PASS: remote feed, die selector, cancellation and three shaft strikes")
+
+func check_routed_scrap():
+	var paths := 0
+	for first in 3:
+		for fast in [false,true]:
+			for site in [3,4]:
+				for funded in [false,true]:
+					var s := State.new()
+					s.levels = [2,2,0,0]
+					s.shift(fast)
+					s.brass = 1100. if funded else 50.
+					s.output_angle = (.76 if fast else .74)*TAU
+					s.matching_angle = first*s.SECTOR_ANGLE
+					assert(s.invest(1,0) if funded else s.stage(1,1))
+					var manual = s.simulation_copy()
+					var balance := s.brass
+					assert(s.route_scrap(site) and s.milling_scrap and s.brass==balance)
+					var eta := s.forge_seconds()
+					assert(is_finite(eta))
+					var saved = restore(s)
+					saved.advance_offline(eta-.001)
+					assert(saved.bridge_gears.is_empty() and saved.forge_site==site)
+					saved.advance_offline(.002)
+					assert(saved.bridge_gears==[site] and not saved.forge_site and not saved.milling_scrap)
+					for n in range(first,3):
+						assert(manual.load_sector(true))
+						var t: float = manual.strike_seconds()
+						assert(absf(s.strike_seconds()-t)<.00001,str([n,fast,first,site,funded,t,s.strike_seconds(),s.speed,manual.speed,s.output_angle,manual.output_angle]))
+						for j in 10: s.advance((t+.00000001)*.1)
+						manual.advance(t+.00000001)
+						assert(s.sectors()==n+1 and s.sectors()==manual.sectors())
+						if n<2: s = restore(s)
+					assert(manual.fit_bridge_gear(0,site))
+					assert(absf(s.speed-manual.speed)<.0001 and absf(s.brass-manual.brass)<.001)
+					assert(s.drag()==manual.drag() and s.yield_per_turn()==manual.yield_per_turn())
+					paths += 1
+	var stall := State.new()
+	stall.levels = [3,2,0,0]
+	stall.projects[0] = 2
+	stall.brass = 540
+	stall.shift(true)
+	assert(stall.invest(1,2,2) and stall.route_scrap(4))
+	assert(not is_finite(stall.forge_seconds()))
+	stall.advance_offline(100)
+	assert(stall.forge_site==4 and not stall.sectors())
+	stall.shift(false)
+	stall.advance_offline(200)
+	assert(stall.bridge_gears==[4])
+	var bell := State.new()
+	bell.levels = [3,2,3,0]
+	bell.projects = [3,3,0,0,0]
+	bell.brass = 20000
+	assert(bell.buy(3) and bell.route_scrap(3))
+	bell.jobs[3].left = .01
+	assert(not is_finite(bell.forge_seconds()))
+	bell.advance_offline(30)
+	assert(not bell.forge_site and not bell.milling_scrap and not bell.strike_at)
+	print("PASS: ",paths," routed gears match manual cuts, plus stall and Bell")
+
+func route_blank():
+	var original = game.state
+	var s := State.new()
+	game.state = s
+	s.muted = true
+	s.levels = [2,2,0,0]
+	s.brass = 70
+	game.island.populate(s)
+	game.reset_view()
+	settle()
+	var gear = game.hud.production.gears
+	var src: Vector2 = gear.CREST.get_center()
+	click(src,true,false)
+	assert(gear.routing() and gear.city(game))
+	var roof: Vector2 = gear.projected(game,3)
+	assert(gear.target(game,roof)==3)
+	drag_stock(roof)
+	await capture("forge-roof")
+	key(KEY_ESCAPE)
+	click(roof,false)
+	assert(not s.strike_at and not s.forge_site)
+	pull(src,roof)
+	assert(s.forge_site==3 and s.milling_scrap)
+	var hit := s.strike_at
+	game.fly_to(1)
+	settle()
+	var focus: Vector3 = game.focus
+	assert(s.stage(1,1))
+	click(src,true,false)
+	var target: Vector2 = gear.socket(game,4)
+	drag_stock(target)
+	await capture("forge-options")
+	gear.compare(game.hud,0,true)
+	assert(is_equal_approx(gear.forge_eta,s.forge_seconds()))
+	click(target,false)
+	assert(s.forge_site==4 and s.strike_at==hit)
+	click(src,true,false)
+	drag_stock(gear.STOP.get_center())
+	await capture("forge-stop")
+	click(gear.STOP.get_center(),false)
+	assert(not s.forge_site and s.strike_at==hit)
+	game._process(s.strike_seconds()+.001)
+	assert(s.sectors()==1 and not s.strike_at)
+	s.brass += s.SECTOR_PRICE
+	assert(s.load_sector())
+	hit = s.strike_at
+	pull(src,target)
+	assert(s.forge_site==4 and not s.milling_scrap and s.strike_at==hit)
+	game._process(s.strike_seconds()+.001)
+	assert(s.sectors()==2 and s.milling_scrap)
+	await capture("forge-pending")
+	click(src,true,false)
+	drag_stock(gear.socket(game,3))
+	game._process(s.strike_seconds()+.001)
+	click(gear.socket(game,3),false)
+	assert(s.bridge_gears==[4] and not s.forge_site and game.focus==focus)
+	assert(game.island.roof_coupling.visible)
+	await capture("forge-done")
+	game.state = original
+	game.island.populate(original)
+	game.fly_to(0)
+	settle()
+	print("PASS: route from roof, retarget, pause, resume, stale release")

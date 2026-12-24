@@ -147,6 +147,7 @@ func cell(i: int) -> Rect2:
 func hit(g,p: Vector2) -> int:
 	var map: bool = g.north.browsing
 	if rollers.JACK_TRAY.has_point(p) and rollers.jack_ready(g): return 22
+	if gears.CREST.has_point(p) and gears.blank(g): return 23
 	if gears.box(self,g).has_point(p): return 20
 	if not opened and rollers.visible_on_map(g):
 		if rollers.TRAY.has_point(p): return 8
@@ -273,6 +274,10 @@ func input(g,event) -> bool:
 			rollers.jack_step = g.state.projects[g.region-1]
 			rollers.jack_until = 0
 			rollers.pointer = event.position
+			return true
+		if id==23:
+			gears.begin_blank(event.position)
+			pressed = -1
 			return true
 		if id==20:
 			gears.begin(g.state,gears.box(self,g),event.position)
