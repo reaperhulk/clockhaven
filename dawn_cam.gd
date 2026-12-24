@@ -54,7 +54,7 @@ func connect_gate(g):
 	g.north.begin(g,0)
 
 func refresh(s):
-	var key := [s.drive,s.couplings[4],s.queued_winds,s.reserve>0,s.motor_torque(),
+	var key := [s.get_instance_id(),s.drive,s.couplings[4],s.queued_winds,s.reserve>0,s.motor_torque(),
 		s.brass>=s.North.price(s,0),s.twin_press,s.bank_stop()]
 	if key==stamp and Time.get_ticks_msec()<until: return
 	stamp = key
@@ -130,3 +130,65 @@ func draw(h):
 		help = "Return to the Sun to clear the gear   •   Esc cancels"
 	h.label(227,742,goal,21,tint,true,826)
 	h.label(227,768,help,16,h.WHITE,false,826)
+
+# The first fork shares the Sun cam. Keep the price/name target for
+# straight links. Each socket below it commits gearing and the link
+# together, so passing over a gear never mutates the live city.
+var fork_quotes := {}
+var fork_gain := {}
+var fork_stamp := []
+var fork_until := 0
+
+func socket_box(box: Rect2, pair: int) -> Rect2:
+	return Rect2(box.position+Vector2(0,box.size.y+10+(pair-1)*76),Vector2(box.size.x,68))
+
+func socket(g, site: int, p: Vector2) -> int:
+	if site not in [1,2] or g.north.detail or not g.north.gate_source(g.state): return 0
+	var box: Rect2 = g.north.site_tag(g,site)
+	for pair in [1,2]:
+		if socket_box(box,pair).has_point(p): return pair
+	return 0
+
+func refresh_fork(s):
+	var key := [s.get_instance_id(),s.drive,s.couplings[4],s.queued_winds,s.reserve>0,s.motor_torque(),
+		s.brass>=s.North.price(s,1),s.twin_press,s.bank_stop(),s.jobs.size(),s.planned_job()]
+	if key==fork_stamp and Time.get_ticks_msec()<fork_until: return
+	fork_stamp = key
+	fork_until = Time.get_ticks_msec()+250
+	for pair in [1,2]:
+		var plan = s.simulation_copy()
+		configure(plan,pair)
+		for site in [1,2]:
+			if pair==1: fork_gain[site] = s.North.beacon_gain(plan,site)
+			fork_quotes[Vector2i(site,pair)] = plan.district_quote(site)
+
+func draw_sockets(h,site: int,box: Rect2,color: Color):
+	var g = h.game
+	var choice := socket(g,site,g.north.pointer)
+	for pair in [1,2]:
+		var q = fork_quotes[Vector2i(site,pair)]
+		var area := socket_box(box,pair)
+		var x := area.position.x
+		var y := area.position.y
+		var active: bool = pair==choice
+		h.panel(x,y,area.size.x,area.size.y,h.PANEL if active else h.INK,color if active else h.EDGE,14)
+		h.cog(Vector2(x+28,y+34),17,color,0.,20 if pair==1 else 14)
+		h.label(x+54,y+21,"Steady Reduction" if pair==1 else "Timed shift",16,color,true)
+		if is_finite(q.finish):
+			h.label(x+54,y+41,"Link "+h.duration_text(q.dawn_link)+"   •   Lit "+h.duration_text(q.finish),14,h.WHITE)
+			h.label(x+54,y+59,"≈ "+h.amount(q.balance)+" brass left",14,h.FAINT)
+		else:
+			h.label(x+54,y+46,"Finish current job",15,h.FAINT)
+
+func draw_choice(h,site: int,pair: int):
+	var s = h.game.state
+	var q = fork_quotes[Vector2i(site,pair)]
+	if not is_finite(q.finish):
+		h.label(321,748,"Finish the current job first",18,h.GOLD,true,710)
+		return
+	var cost: int = s.North.price(s,site)
+	var action: String = "Release to link for "+h.balance(cost)+" brass" if s.brass>=cost else "Release to reserve   •   "+h.balance(ceili(cost-s.brass))+" brass short"
+	var local := "Reduction" if pair==1 else "Overdrive → Reduction"
+	h.label(321,722,s.North.NAMES[site]+"   •   "+action,18,h.GOLD,true,710)
+	h.label(321,746,"Torque + "+local+"   •   Link in "+h.duration_text(q.dawn_link),16,h.WHITE,false,710)
+	h.label(321,771,"Tower   •   %.1f N·m available, %.1f needed   •   "%[q.dawn_capacity,q.dawn_load]+fork_gain[site],16,h.MINT,false,710)

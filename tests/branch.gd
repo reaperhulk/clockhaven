@@ -400,6 +400,81 @@ func check_workshop_links(s):
 	assert(total==6)
 	print("Workshop links | 6 bridges, two forks, cancellation and automatic funding")
 
+func check_fork_gears(s):
+	var source: Vector2 = map.grip_point(game,0)
+	for site in [1,2]:
+		var tag: Rect2 = map.site_tag(game,site)
+		for pair in [1,2]:
+			var box: Rect2 = game.dawn.socket_box(tag,pair)
+			assert(Rect2(0,100,1280,590).encloses(box) and not box.intersects(tag))
+			var dest := box.get_center()
+			for cash in [38500,65000,N.price(s,site)-1]:
+				var trial = s.simulation_copy()
+				game.state = trial
+				trial.brass = cash
+				trial.shift(true)
+				trial.couplings[4] = 2
+				click(source,true,false)
+				drag_to(dest)
+				game.dawn.refresh_fork(trial)
+				var q = game.dawn.fork_quotes[Vector2i(site,pair)]
+				assert(map.link_target(game,map.held,dest)==site)
+				assert(q.dawn_load==15+site and q.dawn_capacity==36)
+				assert(q.reward.begins_with(game.dawn.fork_gain[site]))
+				assert(trial.drive and trial.couplings[4]==2 and trial.brass==cash)
+				if cash>=38500:
+					var steady = game.dawn.fork_quotes[Vector2i(site,1)]
+					var timed = game.dawn.fork_quotes[Vector2i(site,2)]
+					assert(timed.dawn_link<steady.dawn_link)
+					if cash==38500:
+						assert(steady.finish<timed.finish)
+						await capture("fit-%s-%d"%[N.NAMES[site],pair])
+					else:
+						assert(timed.finish<steady.finish and timed.balance<steady.balance)
+						if site==2 and pair==2: await capture("mint-funded")
+					var gap := Vector2(dest.x,box.position.y-4)
+					drag_to(gap)
+					click(gap,false,false)
+					assert(trial.north_site==-1 and trial.drive and not trial.dawn_return and trial.brass==cash)
+					click(source,true,false)
+					drag_to(dest)
+				click(dest,false,false)
+				assert(trial.north_site==site and not trial.drive and trial.couplings[4]==pair)
+				assert(trial.dawn_return==(pair==2))
+				if cash<N.price(s,site):
+					assert(trial.brass==cash and trial.north_left==0)
+					map.action(game,"cancel")
+					assert(trial.north_site==-1 and not trial.dawn_return)
+				else:
+					assert(trial.brass==cash-N.price(s,site))
+					var cfg := ConfigFile.new()
+					for key in trial.SAVE_KEYS: cfg.set_value("town",key,trial.get(key))
+					var saved = trial.get_script().new()
+					var disk := ConfigFile.new()
+					assert(disk.parse(cfg.encode_to_text())==OK)
+					saved.restore_config(disk,0.)
+					saved.advance_offline(q.dawn_link-.001)
+					assert(saved.north[site]==0 and saved.couplings[4]==pair)
+					saved.advance(.002)
+					assert(saved.north[site]==1 and saved.couplings[4]==1 and not saved.dawn_return)
+					assert(saved.north_site==-1)
+					var elapsed := 0.
+					while trial.north[site]<3 and elapsed<300:
+						if trial.north_site<0: assert(N.start(trial,site))
+						trial.advance(.04)
+						elapsed += .04
+					print("Fork ",site," pair ",pair," forecast ",q.finish," elapsed ",elapsed," balance ",trial.brass)
+					assert(trial.north[site]==3 and absf(q.finish-elapsed)<1.)
+					assert(absf(trial.brass-q.balance)<trial.yield_per_turn()*.35)
+				game.state = s
+				map.before = -1
+				map.selected = 0
+				map.frame(game,false)
+				if game.flight: game.flight.custom_step(3)
+				game.update_camera()
+				game._process(0.)
+				map.quote_age = 0
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -419,6 +494,7 @@ func run():
 	map.enter(game)
 	map.frame(game,false)
 	settle()
+	await check_fork_gears(s)
 	check_tags(s)
 	check_gate_offers(s)
 	check_districts(s)

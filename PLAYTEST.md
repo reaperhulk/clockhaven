@@ -8,6 +8,10 @@ Once the Sun lights, try reaching Dawn Gate with Speed and Overdrive. Drag towar
 
 Try Timed shift. Watch the local gear as the link seats. Check that the tower still waits for your order. After the beacon lights, can you tell where the new power goes?
 
+## Pick the first workshop
+
+Drag from Dawn Gate toward the Mint. With Speed and Overdrive engaged, can you tell how to get enough torque for the tower without using the keyboard? Try both gear targets before releasing. Which connects first, and which lights the beacon first? Wait for more brass and compare again. Can you explain why your preference changed or stayed the same?
+
 ## Get the city moving again
 
 - Try the Windmill on Speed and Overdrive. When it slows or stops, where do you look first? Can you restart from this view and tell which gear changed?

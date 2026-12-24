@@ -184,13 +184,16 @@ static func lift_drag(s) -> float:
 		return drag*(2*4)/(4*4+1)
 	return drag
 
+static func tower_load(i: int) -> float:
+	return 15.0+i
+
 static func force(s, i: int) -> float:
 	# Suspended tower counterweights make the second stroke a torque test.
 	if engaged(s,i):
 		if s.north[i]==0: return HUB_LOAD
 		return 2.0 if s.north[i]==1 else pickup_load(s,i)
 	if s.north[i]==1 and balanced(s,i): return weight_load(i,minted(s,i))
-	return [PAIR_LOAD,15.0+i,3. if i<3 else 6.][s.north[i]]
+	return [PAIR_LOAD,tower_load(i),3. if i<3 else 6.][s.north[i]]
 
 static func supplies_stage(s, source: int, i: int) -> bool:
 	return SUPPLIES.has(source) and SUPPLIES[source]==i and s.north[source]==3 and s.freight.has(source) and s.north[i]==(1 if i%2 else 2)

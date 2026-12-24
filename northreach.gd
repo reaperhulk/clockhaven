@@ -2012,6 +2012,7 @@ func draw_tag(h, i: int, color: Color, focus_tag: bool):
 	h.draw_circle(mark,3,color,true,-1,true)
 	if i in [1,2] and gate_source(h.game.state):
 		draw_gate_offer(h,i,box,color,focus_tag)
+		if held in [1,2]: h.game.dawn.draw_sockets(h,i,box,color)
 		return
 	h.panel(box.position.x,box.position.y,112,28,h.INK,color if focus_tag else h.EDGE,10)
 	h.label(box.position.x,box.position.y+19,N.NAMES[i],15,color,false,112)
@@ -2030,8 +2031,18 @@ func draw_gate_offer(h, i: int, box: Rect2, color: Color, focus: bool):
 	h.label(x,y+25,N.NAMES[i],21,color,true,w)
 	h.label(x,y+47,gate_price(h,s,i),15,h.WHITE,false,w)
 	h.draw_line(Vector2(x+19,y+56),Vector2(x+w-19,y+56),h.EDGE,1)
-	h.label(x,y+77,"Beacon  •  "+N.beacon_gain(s,i),15,color,false,w)
-	h.label(x,y+97,"Unlocks lens weights" if i==1 else "Unlocks tower weights",14,h.FAINT,false,w)
+	var gain := "Beacon  •  "+N.beacon_gain(s,i)
+	var unlock := "Unlocks lens weights" if i==1 else "Unlocks tower weights"
+	if held in [1,2]:
+		var cam = h.game.dawn
+		if cam.socket(h.game,1,pointer) or cam.socket(h.game,2,pointer):
+			# Compare the two beacons with the same gearing.
+			gain = "Beacon  •  "+cam.fork_gain[i]
+		elif N.forecast(s,s.couplings[4]).x<=N.tower_load(i) and s.reserve<=0 and not s.queued_winds:
+			gain = "Tower needs %.1f N·m"%N.tower_load(i)
+			unlock = "Drop on a gear below"
+	h.label(x,y+77,gain,15,color,false,w)
+	h.label(x,y+97,unlock,14,h.FAINT,false,w)
 
 # A projecting terminal cap can overlap the workshop behind it.
 # Give that cap priority, then the workshop, then the cable rails.
@@ -2417,6 +2428,9 @@ func link_target(game, grip: int, p: Vector2) -> int:
 		var exits := workshop_links(s)
 		if not exits.is_empty(): return workshop_at(game,exits,p)
 	var tag := tag_at(game,p)
+	if N.PARENT[grip]==0 and gate_source(s) and not detail:
+		for id in [1,2]:
+			if game.dawn.socket(game,id,p): return id
 	var target := tag if tag>=0 else site_at(game,p)
 	if not N.ready(s,target) or s.north[target]: return -1
 	if N.PARENT[target]!=N.PARENT[grip]: return -1
@@ -3207,7 +3221,12 @@ func input(game, event):
 		if grip<0: return
 		if s.north[grip]==0:
 			var target := link_target(game,grip,pointer)
-			if target>=0: begin(game,target)
+			if target>=0:
+				var pair: int = game.dawn.socket(game,target,pointer)
+				if pair:
+					if not s.jobs.is_empty() or s.planned_job()>=0: return
+					game.dawn.configure(s,pair,game.island.pending_input())
+				begin(game,target)
 		else:
 			var slot := socket_at(game,grip)
 			if slot: fit_tower(game,grip,slot)
@@ -3412,6 +3431,7 @@ func overlay(h):
 	if aiming and not detail: tracing = N.PARENT[held]
 	trace(tracing,s.north)
 	var fork: bool = open and not busy and gate_source(s)
+	if fork and aiming and not detail: game.dawn.refresh_fork(s)
 	if not busy:
 		for i in sites.size():
 			if detail and selected!=i and (offering or target!=i): continue
@@ -3470,7 +3490,7 @@ func overlay(h):
 			# A name is a larger drop target. Keep the actual connection
 			# between arbors and leave the lettering clear of the cog.
 			var origin := grip_point(game,N.PARENT[held]) if aiming else start
-			var snap := target>=0 and tag_at(game,pointer)==target
+			var snap: bool = target>=0 and (tag_at(game,pointer)==target or game.dawn.socket(game,target,pointer))
 			var tip := point(game,target) if snap else pointer
 			var tint: Color = h.GOLD if (fork and target==1) or weighted else h.MINT
 			if aiming and held==0:
@@ -3667,7 +3687,7 @@ func overlay(h):
 					if N.balanced(s,i) and level==(1 if i%2 else 2):
 						help = "Counterweight fitted   •   "+help
 				if s.dawn_return and not s.latched_slot:
-					goal = "Dawn Gate   •   Link %d%%   •   Reduction at completion"%int(fraction*100)
+					goal = "%s   •   Link %d%%   •   Reduction at completion"%[N.NAMES[i],int(fraction*100)]
 			elif tower_pin(game,i) and not N.can_balance(s,i):
 				preview_tower(s,i)
 				var eta: float = tower_times[slot-1]
@@ -4398,6 +4418,10 @@ func draw_link_choice(h, i: int, aiming: bool, handle := ""):
 	var s = h.game.state
 	var cost := N.price(s,i)
 	var paid: bool = s.brass>=cost
+	var pair: int = h.game.dawn.socket(h.game,i,pointer) if aiming else 0
+	if pair:
+		h.game.dawn.draw_choice(h,i,pair)
+		return
 	var key := [i,0,s.drive,s.couplings[4],s.governor,paid,s.queued_winds,s.reserve>0,s.planned_job(),s.jobs.size()]
 	if quote_age<=0 or quote_key!=key:
 		district_preview = s.district_options(i)

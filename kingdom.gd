@@ -2863,7 +2863,7 @@ func northern_route(sites: Array, fast: bool = drive, slot: int = couplings[4]) 
 				quote.weighted_finish = duration+weighted.finish
 				quote.weighted_balance = weighted.balance
 			if not North.start(trial,site): return quote
-			if site==0 and stage==1:
+			if site==sites[0] and site<=2 and stage==1:
 				quote.dawn_load = North.force(trial,site)
 				quote.dawn_capacity = North.forecast(trial,trial.couplings[4]).x
 			var step := StageQuote.new()
@@ -2881,7 +2881,7 @@ func northern_route(sites: Array, fast: bool = drive, slot: int = couplings[4]) 
 					quote.reduced_capacity = North.forecast(trial,1).x
 				return quote
 			duration += step.seconds
-			if site==0 and stage==0: quote.dawn_link = duration
+			if site==sites[0] and site<=2 and stage==0: quote.dawn_link = duration
 		if is_inf(quote.first_light): quote.first_light = duration
 	quote.finish = duration
 	quote.balance = trial.brass
@@ -3802,7 +3802,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				var completed := north_site
 				# The cam closes after the last link tooth, before the
 				# next stroke. A hand-latched tower still owns its fork.
-				if dawn_return and completed==0:
+				if dawn_return and completed<=2 and not north[completed]:
 					couplings[4] = 1
 					dawn_return = false
 				north[completed] += 1
@@ -4169,7 +4169,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		north_delivery = -1
 		if north_left==0: north_site = -1
 	if north_site<0 or north_left<=0 or north[north_site]>=2 or not is_finite(latch_work): latch_work = 0.
-	if north_site!=0 or north[0]!=0 or couplings[4]!=2: dawn_return = false
+	if north_site not in [0,1,2] or north[north_site]!=0 or couplings[4]!=2: dawn_return = false
 	latch_work = clampf(latch_work,0,LATCH_WORK)
 	if latch_work<LATCH_WORK or latched_slot not in [1,2,3,4]: latched_slot = 0
 	if not cfg.has_section_key("town","couplings"):
