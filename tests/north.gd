@@ -264,7 +264,77 @@ func check_latches():
 	print("Weighted handoffs ",weights)
 	print("Latch routes ",checked," complete, ",stalls," blocked")
 
+# Compare the stop-to-stop motion and beacon quote with actual handoffs.
+func check_tower_cam():
+	var cam := preload("res://tower_cam.gd").new()
+	var cases := 0
+	var worst := 0.
+	for i in range(1,10):
+		for weighted in [false,true]:
+			if weighted and i%2==0: continue
+			var s := State.new()
+			s.levels = [3,2,3,1]
+			s.projects = [3,3,4,4,4]
+			s.couplings.fill(1)
+			s.north.fill(3)
+			s.north[i] = 1
+			s.brass = 500000
+			assert(N.start(s,i,weighted))
+			assert(not s.can_set_tower_cam())
+			s.latch_work = s.LATCH_WORK
+			assert(s.can_set_tower_cam())
+			var scale := N.work(s,i)
+			var change := N.change_at(s,i)
+			var rail = preload("res://northreach.gd")
+			for tick in 101:
+				s.north_left = scale*(1.-tick*.01)
+				var z: float = rail.tower_position(s,i)
+				assert(z>=rail.SLIDER_END-.00001 and z<=rail.SLIDER_START+.00001)
+				if tick==55: assert(is_equal_approx(z,rail.SLIDER_START))
+				if tick==0 or tick==100: assert(is_equal_approx(z,rail.SLIDER_END))
+			s.north_left = scale*.76
+			for funds in [0,250000]:
+				var run = s.simulation_copy()
+				run.brass = funds
+				assert(run.latch(1))
+				var q := cam.route(run,true)
+				assert(is_finite(q.y) and not run.tower_cam and run.brass==funds)
+				run.set_tower_cam()
+				var start: float = run.shafts[4]
+				var elapsed := 0.
+				var step := .1
+				var tripped := false
+				while run.north[i]==1 and elapsed<90:
+					run.advance(step)
+					elapsed += step
+					if run.north[i]==1:
+						var after: bool = run.north_left<=change+1e-8
+						assert(run.couplings[4]==(2 if after else 1))
+						assert(absf((run.shafts[4]-start)-(s.north_left-run.north_left))<.00001)
+						tripped = tripped or after
+				assert(tripped and absf(elapsed-q.x)<.101)
+				assert(not run.tower_cam and run.couplings[4]==1 and run.north_site==i)
+				while run.north[i]==2 and elapsed<240:
+					run.advance(step)
+					elapsed += step
+				worst = maxf(worst,absf(q.y-elapsed))
+				assert(run.north[i]==3 and worst<.101)
+				cases += 1
+			if i==4:
+				# A weighted beacon needs the full price on the handoff tooth.
+				s.north_left = change
+				s.brass = 0.
+				var normal := cam.route(s,false)
+				var fast := cam.route(s,true)
+				assert(normal.z>fast.z)
+				s.brass = N.stage_price(i,2)+N.weight_cost(i)-(normal.z+fast.z)/2
+				assert(s.latch(3))
+				assert(not cam.can_apply(s,cam.route(s,true)))
+				assert(cam.can_apply(s,cam.route(s,false)))
+	print("Tower cams | ",cases," handoffs | peak time error ",worst)
+
 func _initialize():
+	check_tower_cam()
 	check_mint_weights()
 	check_mint_weights(true)
 	check_foundry_choice()

@@ -6639,6 +6639,11 @@ func controls_menu():
 			label(147,673,"Balance all valves to expose inserts at 25%, 50% and 75% of press travel.",17,WHITE,false,986)
 			label(147,698,"Drag the lit press to its table for +3% base value or to the Crown for 15% less press load. Orders also run unattended.",16,MINT,false,986)
 			return
+		var active_tower: int = game.state.north_site
+		if game.north.detail and active_tower>0 and game.north.selected==active_tower and game.state.north[active_tower]==1:
+			label(147,673,"With the governor off, use Torque + Reduction. Turn a bridge gear until the gold bar fills.",17,WHITE,false,986)
+			label(147,698,"Drag to the right target for Overdrive at 55%. It returns to Reduction at the top. Drag left to queue a beacon.",16,MINT,false,986)
+			return
 		label(147,673,"Gear choices show maximum torque and steady rpm at this load, without a spring boost.",17,WHITE,false,986)
 		label(147,698,"The governor checks the load at pickup and when it changes. You can still shift by hand.",16,MINT,false,986)
 		return

@@ -38,6 +38,7 @@ const North = preload("res://north.gd")
 var north := [0,0,0,0,0,0,0,0,0,0]
 var governor := false
 var dawn_return := false
+var tower_cam := false
 var north_site := -1
 var north_delivery := -1
 var north_left := 0.0
@@ -2495,6 +2496,7 @@ func shift(fast: bool, pending_input := 0.0):
 		return
 	payment_shift = false
 	payment_from_speed = false
+	tower_cam = false
 	# Inelastic clutch engagement conserves generalized angular momentum.
 	var old := ratio(drive)
 	var next := ratio(fast)
@@ -3000,11 +3002,23 @@ func governor_comparison() -> Vector2:
 	for i in 2:
 		var trial = simulation_copy()
 		trial.governor = bool(i)
-		if trial.governor and not governor: North.govern(trial)
+		if trial.governor and not governor:
+			trial.tower_cam = false
+			North.govern(trial)
 		var quote := StageQuote.new()
 		trial._integrate(28800.,WATCH_NORTH,quote)
 		times[i] = quote.seconds
 	return times
+
+# A hand-set cam uses Overdrive only on the unloaded part of the
+# tower. Its return stroke precedes any separately latched beacon.
+func can_set_tower_cam() -> bool:
+	return north_site>0 and north[north_site]==1 and latch_ready() and not governor and not drive and couplings[4]==1 and not tower_cam
+
+func set_tower_cam():
+	if not can_set_tower_cam(): return
+	tower_cam = true
+	if North.engaged(self,north_site): couplings[4] = 2
 
 func latch_ready() -> bool:
 	return north_site>=0 and north_left>0 and north[north_site]<2 and latch_work>=LATCH_WORK
@@ -3079,6 +3093,7 @@ func north_seconds(slot: int, fast: bool = drive, start_site := -1) -> float:
 	if north_site<0 and start_site<0: return INF
 	var trial = simulation_copy()
 	trial.shift(fast)
+	if slot!=couplings[4]: trial.tower_cam = false
 	trial.couplings[4] = slot
 	if start_site>=0 and not North.start(trial,start_site): return INF
 	return trial.north_elapsed()
@@ -3805,6 +3820,9 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				if dawn_return and completed<=2 and not north[completed]:
 					couplings[4] = 1
 					dawn_return = false
+				if tower_cam:
+					couplings[4] = 1
+					tower_cam = false
 				north[completed] += 1
 				north_site = -1
 				north_left = 0
@@ -3816,7 +3834,8 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				# advances use the remaining frame on the new load.
 				if next and watch!=WATCH_NORTH: start_latched(completed,next)
 			elif crossing and north_left<=transition+1e-8:
-				North.govern(self)
+				if tower_cam: couplings[4] = 2
+				else: North.govern(self)
 		elif north_site>=0: North.fund(self)
 		elapsed += dt
 		seconds -= dt
@@ -3997,6 +4016,7 @@ func rewind(choice := -1) -> void:
 		latched_slot = 0
 		governor = false
 		dawn_return = false
+		tower_cam = false
 		north_site = -1
 		north_delivery = -1
 		north_left = 0
@@ -4026,7 +4046,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["district_run","district_limit","district_delivery","star_resume","forge_site","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","twin_until","dawn_return","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["district_run","district_limit","district_delivery","star_resume","forge_site","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","twin_until","dawn_return","tower_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -4062,6 +4082,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 
 func restore_config(cfg: ConfigFile,now: float) -> float:
 	dawn_return = false
+	tower_cam = false
 	stop_district()
 	district_limit = 0
 	star_resume = 0
@@ -4172,6 +4193,8 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	if north_site not in [0,1,2] or north[north_site]!=0 or couplings[4]!=2: dawn_return = false
 	latch_work = clampf(latch_work,0,LATCH_WORK)
 	if latch_work<LATCH_WORK or latched_slot not in [1,2,3,4]: latched_slot = 0
+	if tower_cam and (north_site<=0 or north[north_site]!=1 or not latch_ready() or governor or drive or couplings[4]!=(2 if North.engaged(self,north_site) else 1)):
+		tower_cam = false
 	if not cfg.has_section_key("town","couplings"):
 		for i in projects.size():
 			if projects[i] or jobs.has(i+4): couplings[i] = 1

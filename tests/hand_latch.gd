@@ -65,6 +65,7 @@ func run():
 	assert(s.north[0]==3 and s.north_site<0)
 	await forge_weight()
 	await quarry_shift()
+	await split_lift()
 	print("PASS: hand latch | ",first," then both ",eta)
 	game.free()
 	quit()
@@ -189,3 +190,107 @@ func quarry_shift():
 	game._process(.004)
 	assert(s.north[5]==3 and s.north_site<0)
 	print("Quarry beacon | held ",plan.lit.w," s, shift ",plan.alternate.w," s")
+
+func round_trip(s):
+	var cfg := ConfigFile.new()
+	for id in s.SAVE_KEYS: cfg.set_value("town",id,s.get(id))
+	var copy = s.get_script().new()
+	var disk := ConfigFile.new()
+	assert(disk.parse(cfg.encode_to_text())==OK)
+	copy.restore_config(disk,0.)
+	return copy
+
+func split_lift():
+	var s = game.state
+	var cam = map.hoist_cam
+	s.north = [3,1,0,0,0,0,0,0,0,0]
+	s.north_weights = 0
+	s.north_seats.clear()
+	s.couplings[4] = 1
+	s.brass = 150000
+	map.begin(game,1)
+	settle()
+	game._process(1.)
+	var dest: Vector2 = map.assist.RESCUE.get_center()
+	var center: Vector2 = map.assist.center(game)
+	var radius: float = map.assist.radius(game)*.78
+	var grip := center+Vector2.RIGHT*radius
+	pull(grip,dest)
+	assert(not s.tower_cam and not s.latch_ready())
+	click(grip,true,false)
+	for j in 120:
+		move_to(center+Vector2.from_angle(-(j+1)*.08)*Vector2(1.,game.view_sine)*radius)
+		game._process(1./60)
+		if s.latch_ready(): break
+	assert(s.latch_ready() and cam.visible(game))
+	move_to(dest)
+	assert(cam.target(game))
+	await capture("cam-preview")
+	var cash: float = s.brass
+	var left: float = s.north_left
+	click(dest,false,false)
+	assert(s.tower_cam and s.north_left==left and s.brass==cash and s.couplings[4]==1)
+	await capture("cam-set")
+	key(KEY_F1)
+	await capture("cam-help")
+	key(KEY_ESCAPE)
+	key(KEY_1)
+	assert(not s.tower_cam and s.couplings[4]==1)
+	var stop := N.change_at(s,1)
+	# Restore both sides of the change without accruing any idle time.
+	s.north_left = stop+.01
+	s.brass = 35000
+	cam.until = 0
+	cam.refresh(s)
+	print("Forge restrained ",cam.steady," vs timed ",cam.timed)
+	assert(cam.timed.x<cam.steady.x and cam.timed.y>cam.steady.y)
+	await capture("cam-saving")
+	s.brass = 100000
+	cam.until = 0
+	cam.refresh(s)
+	print("Forge funded ",cam.steady," vs timed ",cam.timed)
+	assert(cam.timed.y<cam.steady.y and cam.timed.z<cam.steady.z)
+	pull(grip,dest)
+	assert(s.tower_cam)
+	var copy = round_trip(s)
+	assert(copy.tower_cam and copy.couplings[4]==1)
+	var plain = copy.simulation_copy()
+	var queued = copy.simulation_copy()
+	assert(queued.latch(2))
+	var eta: float = copy.north_seconds(1)
+	assert(absf(eta-cam.timed.x)<.001)
+	plain.advance_offline(eta+.001)
+	assert(not plain.tower_cam and plain.north[1]==2 and plain.couplings[4]==1 and plain.north_site<0)
+	queued.advance_offline(eta+.001)
+	assert(not queued.tower_cam and queued.north[1]==2 and queued.couplings[4]==2 and queued.north_site==1)
+	var before: float = s.shafts[4]
+	var wheel: Node3D = map.sites[1].chain[2]
+	var hub: Node3D = map.sites[1].hub
+	var slider: Node3D = map.sites[1].slider
+	map.sync(s)
+	var peak := 0.
+	for step in 12:
+		var shaft: float = s.shafts[4]
+		var start := wheel.rotation.y
+		var axis := hub.rotation.y
+		var z := slider.position.z
+		game._process(1./120)
+		var arc: float = (s.shafts[4]-shaft)*N.direction_at(1)
+		assert(arc>0 and absf(slider.position.z-z)<.005)
+		peak = maxf(peak,absf(angle_difference(start,wheel.rotation.y)-2.*arc))
+		peak = maxf(peak,absf(angle_difference(axis,hub.rotation.y)-arc))
+	print("Shift phase error ",peak," rad")
+	assert(peak<.00001)
+	assert(s.tower_cam and s.couplings[4]==2 and s.north_left<stop)
+	assert(absf((stop+.01-s.north_left)-(s.shafts[4]-before))<.0001)
+	await capture("cam-engaged")
+	copy = round_trip(s)
+	assert(copy.tower_cam and copy.couplings[4]==2)
+	copy.advance_offline(eta-.1+.001)
+	assert(copy.north[1]==2 and not copy.tower_cam and copy.couplings[4]==1)
+	key(KEY_1)
+	assert(not s.tower_cam and s.couplings[4]==1)
+	pull(grip,dest)
+	assert(s.tower_cam and s.couplings[4]==2)
+	game._process(s.north_seconds(2)+.001)
+	assert(s.north[1]==2 and s.north_site<0 and not s.tower_cam and s.couplings[4]==1)

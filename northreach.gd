@@ -55,6 +55,7 @@ func fit_collar(tower: Node3D, rail: float) -> MeshInstance3D:
 var primer := preload("res://primer.gd").new()
 var polish := preload("res://burnish.gd").new()
 var assist := preload("res://tower_assist.gd").new()
+var hoist_cam := preload("res://tower_cam.gd").new()
 var cutter := preload("res://crown_mill.gd").new()
 var sunline := preload("res://sunline_view.gd").new()
 var hours := preload("res://hours_view.gd").new()
@@ -301,6 +302,13 @@ static func shoe_position(i: int, travel: float) -> float:
 		return lerpf(SLIDER_START,JOURNALS[1],smoothstep(0.,relay,travel))
 	return lerpf(JOURNALS[1],SLIDER_END,smoothstep(relay,N.link_work(i),travel))
 
+# During a tower lift the shoes retrace the same clear rails. The
+# outboard stop is also the load cam, including on weighted lifts.
+static func tower_position(s,i: int) -> float:
+	var stop := N.change_at(s,i)
+	var travel := 1.-smoothstep(stop,N.work(s,i),s.north_left) if s.north_left>stop else smoothstep(0.,stop,s.north_left)
+	return lerpf(SLIDER_END,SLIDER_START,travel)
+
 const ENAMEL = ["227b82","b64420","127485","954827","197f70","8f3956","345693","be6a28","256658","604190"]
 
 func cast_bed(bed: Node3D, tram: bool):
@@ -478,6 +486,8 @@ func sync(s):
 			site.slider.position.z = shoe_position(i,travel) if linking else SLIDER_END
 			site.slider.get_child(0).set_instance_shader_parameter("gear_finish",smoothstep(0.,.75,travel) if linking else -1.)
 		site.chain[2].get_child(0).position.y = N.pin_height(travel-N.relay_angle(i)) if linking else 0.
+		if i>0 and not linking:
+			site.slider.position.z = tower_position(s,i) if s.north_site==i and s.north[i]==1 and s.north_left>0 else SLIDER_END
 		site.link.visible = build>0
 		site.bed.visible = build>0
 		for k in 5:
@@ -2388,7 +2398,8 @@ func action(game, id):
 		"wide": frame(game,not detail)
 		"reduction","overdrive":
 			var slot := 1 if id=="reduction" else 2
-			if s.complete(5) and (s.couplings[4]!=slot or s.dawn_return):
+			if s.complete(5) and (s.couplings[4]!=slot or s.dawn_return or s.tower_cam):
+				s.tower_cam = false
 				s.dawn_return = false
 				s.couplings[4] = slot
 				game.play_sound(game.SHIFT)
@@ -2396,6 +2407,7 @@ func action(game, id):
 		"auto":
 			if s.north[3]!=3 and s.north[4]!=3: return
 			if held>=0 and s.north[held]==1: held = -1
+			s.tower_cam = false
 			s.governor = not s.governor
 			N.govern(s)
 			game.play_sound(game.SHIFT)
@@ -3168,7 +3180,7 @@ func input(game, event):
 				return
 			if not back or start.distance_to(pointer)>=9: return
 		if hand_down or assist.held:
-			if assist.try_shift(game):
+			if assist.try_shift(game) or hoist_cam.drop(game):
 				hand_down = false
 				return
 			var slot := latch_target(game)
@@ -3366,7 +3378,7 @@ func draw_latch_ratio(h, slot: int):
 func refresh_latch(s, i: int):
 	var stage: int = s.north[i]
 	var cost := N.stage_price(i,stage+1)
-	var key := [i,stage,assist.held,N.tooled(s,2),s.couplings[4],s.drive,s.governor,s.queued_winds,s.reserve>0,s.brass>=cost,s.brass>=cost+N.weight_cost(i)]
+	var key := [i,stage,s.tower_cam,assist.held,N.tooled(s,2),s.couplings[4],s.drive,s.governor,s.queued_winds,s.reserve>0,s.brass>=cost,s.brass>=cost+N.weight_cost(i)]
 	if key!=latch_key or Time.get_ticks_msec()>=latch_tick:
 		latch_key = key
 		latch_offer = s.latch_plan(assist.held)
@@ -3380,7 +3392,10 @@ func draw_latch(h, i: int):
 	var task: String = N.STAGES[step]
 	if not s.latch_ready():
 		h.panel(34,681,270,22,h.INK,h.EDGE,9)
-		h.label(34,696,"Turn gear to queue "+task,15,h.GOLD,false,270)
+		var cue := "Turn gear to queue "+task
+		if i>0 and step==2 and not s.governor and not s.drive and s.couplings[4]==1:
+			cue = "Turn for shift + beacon queue"
+		h.label(34,696,cue,15,h.GOLD,false,270)
 		h.draw_rect(Rect2(48,699,242,3),h.EDGE)
 		h.draw_rect(Rect2(48,699,242*s.latch_work/s.LATCH_WORK,3),h.GOLD)
 		return
@@ -4226,7 +4241,10 @@ func overlay(h):
 		h.panel(1139,711,105,63,h.PANEL,h.EDGE,12,"cancel" if cancel else "spring")
 		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
 	var show_lift: bool = (selected==i if detail else hovered==i) and hint_age<=0 and not governor_hover
-	if rescue and not (choosing_latch and dragging_latch(game) and pointer.x<600):
+	var queue_drag := choosing_latch and dragging_latch(game) and pointer.x<600
+	if latch_view and not queue_drag and hoist_cam.visible(game):
+		hoist_cam.draw(h)
+	elif rescue and not queue_drag:
 		assist.draw_shift(h)
 	elif choosing_latch and dragging_latch(game):
 		var target_slot := latch_target(game)
@@ -4489,7 +4507,7 @@ var timing
 
 # The hand target and keyboard tip share the same four simulations.
 func running_plan(s, i: int, fresh := false):
-	var key := ["running",s.get_instance_id(),i,s.north[i],s.north_left>0,s.north_delivery,s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.primed,N.balanced(s,i),N.force(s,i),s.stall_torque()]
+	var key := ["running",s.get_instance_id(),s.tower_cam,i,s.north[i],s.north_left>0,s.north_delivery,s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.primed,N.balanced(s,i),N.force(s,i),s.stall_torque()]
 	if fresh or quote_age<=0 or quote_key!=key:
 		timing = s.north_timing()
 		quote_key = key
