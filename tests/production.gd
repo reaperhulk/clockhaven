@@ -14,6 +14,9 @@ func run():
 	var s = game.state
 	var panel = game.hud.production
 	s.muted = true
+	if "--air-film" in OS.get_cmdline_user_args():
+		await air_film(s)
+		return
 	s.levels = [1,0,0,0]
 	game.island.populate(s)
 	game._process(1)
@@ -121,6 +124,7 @@ func run():
 	assert(future.projects[2]==1)
 	await bearings(s,panel)
 	await airlift(s,panel)
+	check_rigs(s)
 	report_captures()
 	print("PASS: production")
 	quit()
@@ -378,14 +382,17 @@ func airlift(s,panel):
 	assert(r.held and r.shipping)
 	await capture("air-quote")
 	click(b,false,false)
-	assert(s.brass==cash-cost and not s.overloaded() and s.speed==0)
-	assert(s.jobs[6].airlift and not s.airlift_cost(3))
-	game._process(.1)
-	assert(s.speed>0)
+	assert(s.brass==cash-cost and s.overloaded() and s.speed==0)
+	assert(s.jobs[6].has("flight") and not s.airlift_cost(3))
+	game._process(.8)
+	await capture("air-approach")
+	assert(s.speed==0 and s.overloaded())
+	game._process(.81)
+	assert(s.speed>0 and s.jobs[6].airlift and not s.overloaded())
 	key(KEY_ESCAPE)
 	await capture("air-paid")
 	# Restore the stalled configuration and try both quoted gear drops.
-	s.jobs[6].erase("airlift")
+	for field in ["airlift","departure","seated_at"]: s.jobs[6].erase(field)
 	s.speed = 0
 	s.brass = 0
 	for paid in [false,true]:
@@ -399,14 +406,33 @@ func airlift(s,panel):
 		await capture("air-tune" if paid else "air-free")
 		click(motion.position,false,false)
 		assert(not s.drive and s.couplings[2]==1 and not s.overloaded())
-		assert(s.brass==0 and s.jobs[6].has("airlift")==paid)
+		assert(s.brass==0 and s.jobs[6].has("flight")==paid)
 	print("PASS: counterweight restarts a stalled drum")
 
 	key(KEY_K)
 	settle()
 	game.fly_to(3)
 	settle()
-	var weights = game.island.districts.ballast[3]
+	game.pitch = .38
+	game.update_camera()
+	var district = game.island.districts
+	var weights = district.ballast[3]
+	var frame = weights.get_parent()
+	check_clearance(district,3)
+	var height: float = frame.position.y
+	game._process(.75)
+	assert(frame.position.y<height and frame.position.y>0)
+	await capture("weight-inbound")
+	game._process(.45)
+	await capture("weight-near")
+	game._process(s.jobs[6].flight)
+	assert(frame.position.y==0 and is_equal_approx(weights.position.y,.16))
+	await capture("weight-contact")
+	game._process(.48)
+	assert(district.tenders[3].position.y>0 and frame.position.y==0)
+	await capture("weight-return")
+	game._process(1.)
+	assert(not district.tenders.has(3))
 	var start: float = weights.position.y
 	await capture("weight-start")
 	game._process(10.)
@@ -417,3 +443,72 @@ func airlift(s,panel):
 	await capture("weight-side")
 	game._process(120.)
 	assert(not game.island.districts.ballast and not s.jobs)
+
+# The pinion can turn at any phase during the descent. Compare the
+# full swept cylinder with each projected edge of the moving castings.
+func check_clearance(district,site: int):
+	var dock: Node3D = district.docks[site]
+	var shaft := Vector2.ZERO
+	var radius := 0.
+	if site==5:
+		var pin = district.roof_pins[5]
+		var axis: Vector3 = dock.to_local(pin.global_position)
+		shaft = Vector2(axis.x,axis.z)
+		for part in pin.find_children("*","MeshInstance3D",true,false):
+			for v in part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				var offset: Vector3 = v
+				radius = maxf(radius,Vector2(offset.x,offset.z).length())
+		assert(radius>0 and shaft.length()>0)
+	var blocks = district.ballast[site]
+	var clearance := INF
+	for part in [blocks,blocks.get_parent(),district.tenders[site]]:
+		var arrays: Array = part.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for j in indices.size():
+			var a := vertices[indices[j]]
+			var b := vertices[indices[j-2 if j%3==2 else j+1]]
+			var p := Geometry2D.get_closest_point_to_segment(shaft,Vector2(a.x,a.z),Vector2(b.x,b.z))
+			clearance = minf(clearance,p.distance_to(shaft)-radius)
+	assert(clearance>(.12 if site==5 else 2.62))
+	print("Airlift clearance | site ",site," | ",clearance)
+
+func check_rigs(s):
+	for pair in [[4,3],[5,1],[5,3]]:
+		var site: int = pair[0]
+		s.jobs.clear()
+		s.projects = [3,3,4,4,0] if site==5 else [3,3,0,0,0]
+		s.projects[site-1] = pair[1]
+		s.brass = 200000
+		assert(s.invest(site,pair[1]) and s.airlift(site))
+		game.island.populate(s)
+		game._process(.25)
+		check_clearance(game.island.districts,site)
+		s.advance_offline(200.)
+		game.island.sample_builds(s)
+		assert(not game.island.districts.ballast and not game.island.districts.tenders)
+
+# Render a fixed-rate clip with the same update path as play.
+func air_film(s):
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,2,0,0]
+	s.brass = 20000
+	s.shift(true)
+	assert(s.invest(3,2,2))
+	s.advance_offline(150)
+	game.island.populate(s)
+	game.fly_to(3)
+	settle()
+	game.pitch = .42
+	game.zoom = 9.8
+	game.update_camera()
+	single_frame = true
+	for frame in 120:
+		if frame==18: assert(s.airlift(3))
+		game._process(1./24.)
+		if frame==54: assert(s.speed==0)
+		if frame==58: assert(s.speed>0)
+		await capture("air-%03d"%frame)
+	report_captures()
+	print("PASS: airlift film")
+	quit()

@@ -609,6 +609,7 @@ func _initialize():
 	check_press_cam()
 	check_bell_routes()
 	check_airlift()
+	check_late_freight()
 	for route in [DIRECT,TRADE]:
 		var runs := []
 		for cam in 4: runs.append(campaign(route,5,false,State.new(),false,false,cam))
@@ -762,7 +763,14 @@ func check_airlift():
 				var cash := s.brass
 				assert(s.airlift(region) and not s.airlift(region))
 				assert(s.brass==cash-cost and s.speed==speed and s.output_angle==angle)
-				assert(s.peak_weight(id)==force*.5 and s.drag()==friction and not s.overloaded())
+				assert(s.peak_weight(id)==force and s.drag()==friction)
+				var contact = s.simulation_copy()
+				contact.advance(s.FLIGHT_TIME-.01)
+				assert(contact.peak_weight(id)==force and contact.jobs[id].has("flight"))
+				if not is_finite(before.finish): assert(contact.speed==0 and contact.output_angle==angle)
+				contact.advance(.01)
+				assert(contact.peak_weight(id)==force*.5 and not contact.overloaded())
+				assert(contact.drag()==friction)
 				assert(s.lift_torque(id,false)==s.lift_weight(id))
 				var finish := s.lift_path(s.simulation_copy(),id).finish
 				assert(is_finite(finish) and finish<before.finish)
@@ -772,7 +780,7 @@ func check_airlift():
 				assert(disk.parse(cfg.encode_to_text())==OK)
 				var restored := State.new()
 				restored.restore_config(disk,0.)
-				assert(not restored.airlift(region) and restored.peak_weight(id)==force*.5)
+				assert(not restored.airlift(region) and restored.peak_weight(id)==force)
 				restored.advance_offline(finish+.01)
 				for tick in ceili(finish*10)-1: s.advance(.1)
 				assert(s.jobs.has(id))
@@ -788,3 +796,48 @@ func check_airlift():
 		print("Counterweights | press ",mode," | regular ",plain," | shipping ",shipped)
 		assert(carried.brass<base.brass and (shipped<plain if mode==0 else shipped>plain))
 	print("PASS: 16 airlift paths, including two stalled restarts")
+
+func check_late_freight():
+	# A player can wind or change gears during delivery. If a drum
+	# reaches its light cam or finishes first, return the fare once.
+	for site in [3,4]:
+		var s := State.new()
+		s.levels = [3,2,3,1]
+		s.projects = [3,3,2,3,0]
+		s.brass = 50000
+		var id: int = site+3
+		assert(s.invest(site,s.projects[site-1]))
+		var job: Dictionary = s.jobs[id]
+		job.left = .01 if site==3 else job.handoff+.01
+		s.change_cam(id)
+		var regular = s.simulation_copy()
+		assert(s.airlift(site))
+		regular.advance_offline(3.)
+		s.advance_offline(3.)
+		assert(is_equal_approx(s.brass,regular.brass) and is_equal_approx(s.output_angle,regular.output_angle))
+		assert(not s.airlift(site))
+		if site==4: assert(not job.has("flight") and not job.has("airlift"))
+	# Two simultaneous loads can stop the common shaft. The deliveries
+	# must arrive in their original order even on a single offline step.
+	var both := State.new()
+	both.levels = [3,2,3,1]
+	both.projects = [3,3,2,3,0]
+	both.brass = 60000
+	both.shift(true)
+	assert(both.invest(3,2,2) and both.invest(4,3,2))
+	both.jobs[6].left = both.jobs[6].handoff
+	both.change_cam(6)
+	assert(both.overloaded() and both.airlift(3))
+	both.advance(.4)
+	assert(both.airlift(4))
+	var offline = both.simulation_copy()
+	both.advance(1.2)
+	assert(both.jobs[6].airlift and both.jobs[7].has("flight"))
+	both.advance(.4)
+	assert(both.jobs[7].airlift)
+	for tick in 240: both.advance(1./60.)
+	offline.advance_offline(5.6)
+	assert(is_equal_approx(both.brass,offline.brass))
+	assert(is_equal_approx(both.output_angle,offline.output_angle))
+	assert(not offline.jobs[7].has("departure"))
+	print("PASS: missed airlifts refunded, staggered arrivals under shared load")

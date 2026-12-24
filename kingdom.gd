@@ -1032,6 +1032,36 @@ func fit_race(region: int) -> bool:
 
 # One air shipment balances a single paid drum. It changes the
 # suspended weight, leaving velocity-dependent bearing losses alone.
+# The balloons travel independently of the shaft. They can rescue a
+# dead stop, but cannot unload a drum before their brackets seat.
+const FLIGHT_TIME := 1.6
+const DEPARTURE_TIME := 1.25
+
+func flight_stop() -> float:
+	var stop := INF
+	for id in jobs:
+		if jobs[id].has("flight"): stop = minf(stop,jobs[id].flight)
+	return stop
+
+func advance_flight(id: int,dt: float):
+	var job: Dictionary = jobs[id]
+	if job.has("flight"):
+		if job.left<=1e-8 or peak_weight(id)<=0:
+			brass += job.freight_cost
+			job.erase("flight")
+			job.erase("freight_cost")
+			return
+		job.flight -= dt
+		if job.flight<=1e-9:
+			job.erase("flight")
+			job.erase("freight_cost")
+			job.airlift = true
+			job.seated_at = progress(id)
+			job.departure = DEPARTURE_TIME
+	elif job.has("departure"):
+		job.departure -= dt
+		if job.departure<=0: job.erase("departure")
+
 func lift_weight(id: int,resistance := -1.) -> float:
 	if resistance<0: resistance = jobs[id].drag
 	var balanced: bool = jobs.has(id) and jobs[id].get("airlift",false)
@@ -1045,14 +1075,15 @@ func peak_weight(id: int) -> float:
 func airlift_cost(region: int) -> int:
 	var id := region+3
 	if region not in [3,4,5] or not deployment_ready(0) or not jobs.has(id): return 0
-	if jobs[id].get("airlift",false) or peak_weight(id)<=0: return 0
+	if jobs[id].has("flight") or jobs[id].get("airlift",false) or peak_weight(id)<=0: return 0
 	return ceili(lift_price(id)*.2)
 
 func airlift(region: int) -> bool:
 	var price := airlift_cost(region)
 	if not price or brass<price: return false
 	brass -= price
-	jobs[region+3].airlift = true
+	jobs[region+3].flight = FLIGHT_TIME
+	jobs[region+3].freight_cost = price
 	return true
 
 func lift_damping(id: int,resistance: float) -> float:
@@ -2785,9 +2816,17 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		var steady := (motor_torque()+(extra-gravity())*r)/resistance
 		# A pawl holds the load once the flywheel has spent its energy.
 		# Integrate only up to zero speed, never through it into reverse.
+		var landing := flight_stop() if levels[2]>=3 and not jobs.is_empty() else INF
 		if steady<=0 and speed<=1e-10:
 			speed = 0
-			break
+			# Gas cells can still leave after unloading, even if the
+			# combined load on two drums keeps the pawl locked.
+			var wait := minf(seconds,landing)
+			for id in jobs: advance_flight(id,wait)
+			if is_inf(landing): break
+			elapsed += wait
+			seconds -= wait
+			continue
 		var tau := (FLYWHEEL + ROTOR*r*r)/resistance
 		var limit := INF
 		var cam_stop := INF
@@ -2873,7 +2912,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		# A stalled pawl can hold torque indefinitely without doing work.
 		var spring_limit := reserve*CHARGE_ANGLE*r if reserve>0 else INF
 		limit = minf(limit,spring_limit)
-		var dt := seconds
+		var dt := minf(seconds,landing)
 		if steady<0: dt = minf(dt,tau*log(1.0-speed/steady))
 		var angle := maxf(0,integrated_angle(dt,speed,steady,tau)*r)
 		if angle >= limit:
@@ -2994,6 +3033,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		for id in jobs.keys():
 			jobs[id].left -= angle*local_ratio(id)
 			var change := change_cam(id)
+			if jobs[id].has("flight") or jobs[id].has("departure"): advance_flight(id,dt)
 			if id==watch and (change or jobs[id].left<=1e-8): reached = true
 			if jobs[id].left<=1e-8:
 				if id < 4: levels[id] += 1

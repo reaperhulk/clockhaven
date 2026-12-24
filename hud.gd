@@ -2172,6 +2172,11 @@ func reduction_visible(id: int) -> bool:
 		if not Rect2(0,105,1280,598).has_point(point): return false
 	return true
 
+func arrival_hint(s,site: int) -> String:
+	if not s.jobs.has(site+3) or not s.jobs[site+3].has("flight"): return ""
+	var need: float = s.peak_weight(site+3)*.5
+	return "Counterweight in %.1f s   •   Peak load drops to %.2f N·m"%[s.jobs[site+3].flight,need]
+
 func stall_warning(s, region: int) -> Array:
 	var plan = s.recovery(region)
 	var target: int = plan.region
@@ -2180,6 +2185,8 @@ func stall_warning(s, region: int) -> Array:
 	var available: float = s.drum_capacity(target,s.couplings[target-1])
 	var fmt := torque_format(available,need)
 	var title := "%s   •   %s drum   •   %s of %s N·m" % [status,s.REGIONS[target],fmt%available,fmt%need]
+	var incoming := arrival_hint(s,target)
+	if incoming: return [title,incoming]
 	if not region and s.shared_restart():
 		var after: float = s.drum_capacity(target,s.couplings[target-1],false)
 		var control := "Tap the center gear or press X" if not game.inspecting and selector_visible() else "Press X for Torque"
@@ -2468,6 +2475,10 @@ func stages(s, region: int):
 			if not is_finite(funding.x): status = "Funding stalled"
 		elif game.connected_drag and not game.releasing:
 			caption = "If fitted"
+		var inbound: bool = s.jobs.has(id) and s.jobs[id].has("flight")
+		if inbound:
+			status = "Landing in %.1f s"%s.jobs[id].flight
+			tint = GOLD
 		label(41,134,spec[4+current],18,WHITE)
 		label(174,134,status,15,tint,false,141)
 		label(41,157,caption,14,FAINT)
@@ -2519,6 +2530,9 @@ func stages(s, region: int):
 		elif margin_hint:
 			color = GOLD
 			note = margin_hint
+		if inbound:
+			note = "Peak load after landing   •   %.2f N·m"%(s.peak_weight(id)*.5)
+			color = MINT
 		label(41,216,note,14,color)
 	var cue := shift_cue(s,region)
 	var next := next_build(s,region)

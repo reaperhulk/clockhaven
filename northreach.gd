@@ -2121,6 +2121,8 @@ func stall_hint(h, region: int, main: bool) -> Array:
 		s.REGIONS[region],status,fmt%available,fmt%need]
 	if not need:
 		title = "%s   •   %s   •   Shared drive overloaded" % [s.REGIONS[region],status]
+	var incoming: String = h.arrival_hint(s,region)
+	if incoming: return [title,incoming]
 	if plan.main:
 		var after: float = s.drum_capacity(region,slot,false)
 		var torque: String = h.torque_format(after,need)%after

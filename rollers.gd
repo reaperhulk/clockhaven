@@ -134,7 +134,7 @@ var manifest := {}
 func air_visible(s) -> bool:
 	if not s.deployment_ready(0): return false
 	for id in s.jobs:
-		if id>=6 and (s.airlift_cost(id-3) or s.jobs[id].get("airlift",false)): return true
+		if id>=6 and (s.airlift_cost(id-3) or s.jobs[id].has("flight") or s.jobs[id].get("airlift",false)): return true
 	return false
 
 func air_box(height: int) -> Rect2:
@@ -152,7 +152,9 @@ func weight(h,p: Vector2):
 func air_row(h,area: Rect2):
 	var s = h.game.state
 	var price := 0
+	var flight := INF
 	for id in s.jobs:
+		if s.jobs[id].has("flight"): flight = minf(flight,s.jobs[id].flight)
 		var cost: int = s.airlift_cost(id-3)
 		if cost and (not price or cost<price): price = cost
 	var color: Color = h.GOLD if price and s.brass>=price else h.FAINT
@@ -160,7 +162,8 @@ func air_row(h,area: Rect2):
 	weight(h,area.position+Vector2(36,29))
 	var title := "Skyport   •   Counterweight"
 	var line := "Drag to compare   •   %d brass"%price
-	if not price: line = "Fitted   •   Half the suspended load"
+	if not price and is_finite(flight): line = "Landing in %.1f s   •   Load unchanged"%flight
+	elif not price: line = "Fitted   •   Half the suspended load"
 	elif price>s.brass: line = "Drag for free gears   •   %d short"%ceili(price-s.brass)
 	h.label(area.position.x+68,area.position.y+24,title,17,h.WHITE,true)
 	h.label(area.position.x+68,area.position.y+46,line,15,color)
@@ -239,7 +242,7 @@ func air_draw(h):
 			h.label(box.position.x,box.position.y+64,q.get("next","Release outside to cancel"),14,h.FAINT,false,296)
 	h.panel(241,29,798,68,h.INK,h.GOLD,12)
 	h.label(241,56,hint,18,h.WHITE,true,798)
-	h.label(241,80,"Counterweight halves peak load for one lift   •   Release outside to cancel",15,h.MINT,false,798)
+	h.label(241,80,"1.6 s delivery   •   Half load at landing   •   Late deliveries refunded",15,h.MINT,false,798)
 	if hover:
 		var point := air_socket(g,hover)
 		weight(h,point+Vector2(-79 if point.x>640 else 79,0))

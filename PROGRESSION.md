@@ -1893,6 +1893,17 @@ Skyport 3 unlocks counterweights on four paid lifts. Tidal wheel and Eternal sun
 
 While dragging, each card previews the fastest fixed main and local gear combination for that drum, with or without a weight. A solo lift also quotes the time from now to funding the follow-up, assuming no further input. A shared drive can change the speed of other active jobs. Dropping on the ring leaves gearing alone.
 
-In the stalled Tideforge input test, Torque and Reduction alone restart the waterwheel and finish in 31.8 seconds. Spending 1,700 shortens that to 27.5 seconds, while the time to fund Power coupling drops from 41.8 to 41.1 seconds. The simulation checks 16 combinations across both gear pairs and the four lifts, including two recoveries from rest, save and restore, and offline travel.
+In the stalled Tideforge input test, Torque and Reduction alone restart the waterwheel and finish in 31.8 seconds. Spending 1,700 shortens that to 27.7 seconds, while the time to fund Power coupling drops from 41.8 to 41.3 seconds. The simulation checks 16 combinations across both gear pairs and the four lifts, including two recoveries from rest, save and restore, and offline travel.
 
 On the direct route with bearings and five-second winding while saving, buying weights as soon as affordable increases the Single run from 946 to 949 seconds and cuts the Twin run from 780 to 770 seconds. Both end with less brass. These timings are measured by `tests/campaign.gd` and exclude time to inspect the choices.
+
+### Skyport delivery
+
+Starting in 0.13.729, airlift quotes include 1.6 seconds of independent flight time. Payment occurs at dispatch. The solver keeps the original load until contact, splits the stroke at that instant, then lowers the shoes over the remaining heavy travel. Speed and shaft position stay continuous. The balloon frame departs over 1.25 seconds. Finishing the heavy stage before landing refunds the fare exactly once.
+
+The campaign checks staggered shipments on a stalled shaft, refunds on both kinds of cam, and frame-by-frame agreement with offline travel. The production test checks clearance against the swept Zodiac pinion and captures approach, contact and departure. To render the five-second stalled Tideforge replay at 24 fps, run the following in the project directory with a display available.
+
+```sh
+NORTH_SHOTS=/tmp/clockhaven-air godot --audio-driver Dummy --script tests/production.gd -- --air-film
+ffmpeg -framerate 24 -i /tmp/clockhaven-air/air-%03d.png -c:v libx264 -pix_fmt yuv420p -movflags +faststart airlift.mp4
+```

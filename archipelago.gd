@@ -324,14 +324,83 @@ func sync_collar(region: int):
 # descending shoes another. Only the loaded cam moves the weights.
 var ballast := {}
 
+# Five gas cells carry the open arc around the outer edge, away from
+# the drive bridge. The frame, slings and envelopes share one draw.
+var tenders := {}
+var tender_meshes := {}
+
+func gas_cell(m,center: Vector3,paint: Color):
+	var start: int = m.vertices.size()
+	var gold := Color(GOLD)
+	m.shell([[.001,0.,gold],[.135,0.,gold],[.135,.065,Color(SLATE)],
+		[.096,.09,gold],[.096,.25,gold],[.145,.25,gold],[.145,.285,Color(LIGHT)]],16)
+	for j in 16:
+		var a := TAU*j/16
+		var b := TAU*(j+1)/16
+		var silk := paint.lightened(.08) if j%2 else paint
+		for step in 12:
+			var lo := -1.18+2.4*step/12
+			var hi := lo+.2
+			var tint := gold if step in [0,5,11] else Color(SLATE) if step==6 else silk
+			var down := UP*(.785+.54*sin(lo))
+			var up := UP*(.785+.54*sin(hi))
+			for seam in [false,true]:
+				var u := a if seam else a+.038
+				var v := a+.038 if seam else b
+				m.quad(m.radial(u,.37*cos(lo))+down,m.radial(u,.37*cos(hi))+up,
+					m.radial(v,.37*cos(hi))+up,m.radial(v,.37*cos(lo))+down,gold if seam else tint)
+	m.shell([[.128,1.292,gold],[.128,1.32,gold],[.065,1.36,paint],[.04,1.404,gold],[.001,1.404,Color(LIGHT)]],16)
+	for i in range(start,m.vertices.size()): m.vertices[i] += center
+
+# The Zodiac pinion sweeps across Meridian's third sector. Start one
+# sector beyond it and tighten the spacing so all 13 shoes still fit.
+func rig_angle(site: int,step: float) -> float:
+	var dock: Node3D = docks[site]
+	var facing := atan2(-dock.position.x,-dock.position.z)
+	return facing+lerpf(4. if site==5 else 2.,14.,step/12.)*TAU/16.
+
+func rig_mesh(site: int) -> ArrayMesh:
+	if tender_meshes.has(site): return tender_meshes[site]
+	var r: float = city.RADII[site+3]
+	var rail := Metal.new()
+	for i in 48:
+		var a := rig_angle(site,i/4.)
+		var b := rig_angle(site,(i+1)/4.)
+		rail.strip(rail.radial(a,r+.56),rail.radial(b,r+.56),r+.43,1.02,.082,Color(GOLD))
+	for j in 13:
+		var a := rig_angle(site,j)
+		rail.bar(a,r+.128,r+.156,.028,.6135,.653,Color(LIGHT))
+		rail.bar(a,r+.098,r+.62,.085,.9595,.039,Color(TEAL))
+		rail.bar(a,r+.108,r+.18,.075,.31,.046,Color(GOLD))
+		if j%3==0: gas_cell(rail,rail.radial(a,r+.495)+UP*1.061,Color(RED if j%2 else TEAL))
+	tender_meshes[site] = rail.bake()
+	return tender_meshes[site]
+
+func sample_tender(site: int,job: Dictionary):
+	var frame: Node3D = ballast[site].get_parent()
+	var down: float = job.get("flight",0.)/State.FLIGHT_TIME
+	frame.position.y = down*down*(9.+22.*down**8)
+	if not job.has("flight") and not job.has("departure"):
+		if tenders.has(site):
+			tenders[site].free()
+			tenders.erase(site)
+		return
+	if not tenders.has(site):
+		var tender := MeshInstance3D.new()
+		tender.mesh = rig_mesh(site)
+		tender.material_override = city.metal
+		frame.add_child(tender)
+		tenders[site] = tender
+	var up: float = 1.-job.get("departure",State.DEPARTURE_TIME)/State.DEPARTURE_TIME
+	tenders[site].position.y = up*up*(11.+24.*up**8)
+
 func fit_weights(site: int):
 	var dock: Node3D = docks[site]
 	var r: float = city.RADII[site+3]
-	var facing := atan2(-dock.position.x,-dock.position.z)
 	var guides := Metal.new()
 	var shoes := Metal.new()
-	for j in range(2,15):
-		var a := facing+TAU*j/16
+	for j in 13:
+		var a := rig_angle(site,j)
 		guides.bar(a,r-.05,r+.206,.115,.268,.038,city.BRASS)
 		guides.bar(a,r+.078,r+.112,.078,-.046,.59,city.BRONZE)
 		guides.bar(a,r+.072,r+.21,.16,-.361,.04,city.BRASS)
@@ -346,17 +415,25 @@ func fit_weights(site: int):
 
 func sample_weights(state):
 	for site in ballast.keys():
-		if state.jobs.has(site+3) and state.jobs[site+3].get("airlift",false): continue
+		if state.jobs.has(site+3):
+			var active: Dictionary = state.jobs[site+3]
+			if active.get("airlift",false) or active.has("flight"): continue
+		tenders.erase(site)
 		ballast[site].get_parent().free()
 		ballast.erase(site)
 	for id in state.jobs:
 		var job: Dictionary = state.jobs[id]
-		if not job.get("airlift",false): continue
+		if not job.get("airlift",false) and not job.has("flight"): continue
 		var site: int = id-3
 		if not ballast.has(site): fit_weights(site)
+		sample_tender(site,job)
+		if job.has("flight"):
+			ballast[site].position.y = .16
+			continue
 		var split: float = state.LIFTS[id-4][state.projects[id-4]][2]
 		var late: bool = state.holding(job.next_drag)>0
-		var t := inverse_lerp(split if late else 0.,1. if late else split,state.progress(id))
+		var seated := maxf(job.get("seated_at",0.),split if late else 0.)
+		var t := inverse_lerp(seated,1. if late else split,state.progress(id))
 		ballast[site].position.y = lerpf(.16,-.25,clampf(t,0.,1.))
 
 func sample_builds(state):
@@ -599,6 +676,7 @@ func refresh(state, animate: bool):
 		fleet.clear()
 		collar_site = 0
 		ballast.clear()
+		tenders.clear()
 		docks.clear()
 		lines.clear()
 		pinions.clear()
