@@ -51,7 +51,7 @@ func run():
 		game.automatic = false
 		game.hud.mouse = Vector2.ZERO
 		if stage>=2:
-			# At home the next Skyport fitting stays visible. Optional
+			# The Bell fork keeps both supplier roofs visible. Optional
 			# upgrade prices must appear at their own projected sockets.
 			for site in [0,1]:
 				game.hud.mouse = game.screen_point(game.mount_point(site))
@@ -75,7 +75,8 @@ func run():
 					check_frame()
 					if stage>=2:
 						assert(game.hud.pins.has(2),"Lost the next fitting during orbit")
-						assert(not game.hud.pins.has(0) and not game.hud.pins.has(1))
+						assert(not game.hud.pins.has(0))
+						assert(game.hud.pins.has(1)==(stage==3),"Wrong Brassworks visibility during orbit")
 		if stage<2:
 			assert(seen-before>95*hz,"Workshop choices hidden during orbit")
 	game.pitch = 1.09
