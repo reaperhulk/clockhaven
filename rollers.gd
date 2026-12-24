@@ -116,12 +116,164 @@ func target(g,p: Vector2) -> int:
 	for site in ([1,2] if g.state.complete(5) else [3,4,5]):
 		if not g.state.race_socket(site): continue
 		var center := socket(g,site)
+		if shipping:
+			if not manifest.has(site): continue
+			center = air_socket(g,site)
+			if p.distance_to(center)<=48 or air_choice(center,true).has_point(p) or air_choice(center,false).has_point(p): return site
+			continue
 		if site<=2 and Rect2(center+Vector2(-180,54),Vector2(360,136)).has_point(p): return site
 		if center.distance_to(p)<=55 or Rect2(center+Vector2(-148,54),Vector2(296,62)).has_point(p): return site
 	return 0
 
-func begin(g,p: Vector2):
-	if not ready(g.state): return
+# Air freight uses the same district sockets as bearings. The manifest
+# binds the press to this lift so a late release cannot buy a later one.
+const AIR_TRAY := Rect2(33,110,356,63)
+var shipping := false
+var manifest := {}
+
+func air_visible(s) -> bool:
+	if not s.deployment_ready(0): return false
+	for id in s.jobs:
+		if id>=6 and (s.airlift_cost(id-3) or s.jobs[id].get("airlift",false)): return true
+	return false
+
+func air_box(height: int) -> Rect2:
+	return Rect2(box(height).position-Vector2(0,68),Vector2(470,58))
+
+func weight(h,p: Vector2):
+	h.ring(p,12,h.GOLD)
+	h.draw_rect(Rect2(p.x-3,p.y-17,6,12),h.INK)
+	for side in [-1,1]:
+		h.draw_line(p+Vector2(0,-17),p+Vector2(side*15,2),h.GOLD,2,true)
+	h.draw_rect(Rect2(p.x-18,p.y,36,17),h.GOLD)
+	h.draw_rect(Rect2(p.x-16,p.y+2,32,13),h.INK)
+	for j in 4: h.draw_rect(Rect2(p.x-13+j*7,p.y+3,5,11),h.MINT)
+
+func air_row(h,area: Rect2):
+	var s = h.game.state
+	var price := 0
+	for id in s.jobs:
+		var cost: int = s.airlift_cost(id-3)
+		if cost and (not price or cost<price): price = cost
+	var color: Color = h.GOLD if price and s.brass>=price else h.FAINT
+	h.panel(area.position.x,area.position.y,area.size.x,area.size.y,h.INK,color,14)
+	weight(h,area.position+Vector2(36,29))
+	var title := "Skyport   •   Counterweight"
+	var line := "Drag to compare   •   %d brass"%price
+	if not price: line = "Fitted   •   Half the suspended load"
+	elif price>s.brass: line = "Drag for free gears   •   %d short"%ceili(price-s.brass)
+	h.label(area.position.x+68,area.position.y+24,title,17,h.WHITE,true)
+	h.label(area.position.x+68,area.position.y+46,line,15,color)
+
+# Compare the four mechanical settings from identical momentum and
+# spring charge. Hold the displayed ratio through release.
+func air_quote(h,s,site: int,paid: bool) -> Dictionary:
+	var best := INF
+	var quote := {}
+	for fast in [false,true]:
+		for slot in [1,2]:
+			var trial = s.simulation_copy()
+			if paid and not trial.airlift(site): return {}
+			trial.shift(fast)
+			if trial.couplings[site-1]!=slot: trial.fit(site,slot)
+			var follow: bool = trial.jobs.size()==1 and trial.planned_job()<0
+			var path = trial.lift_path(trial,site+3,false,follow)
+			var seconds: float = path.finish
+			if seconds<best:
+				best = seconds
+				var next: String = h.balance(trial.brass)+" brass left"
+				if path.followup and is_finite(path.ready):
+					next = path.followup+" funded in "+h.duration_text(path.ready)
+				quote = {"fast":fast,"slot":slot,"time":h.duration_text(best),"next":next}
+	return quote
+
+func air_socket(g,site: int) -> Vector2:
+	var p := socket(g,site)
+	p.y = minf(p.y,513)
+	return p
+
+func air_choice(p: Vector2,paid: bool) -> Rect2:
+	return Rect2(p.x-148,p.y+(180 if paid else 98),296,77)
+
+func air_draw(h):
+	var g = h.game
+	var s = g.state
+	var hover := target(g,pointer)
+	var hint := "Drop on a card to set gears   •   Ring keeps current gearing"
+	for site in manifest:
+		if s.projects[site-1]!=manifest[site] or not s.airlift_cost(site): continue
+		var id: int = site+3
+		var p := air_socket(g,site)
+		var cost: int = s.airlift_cost(site)
+		var ready: bool = s.brass>=cost
+		var force: float = s.peak_weight(id)
+		var ring: bool = hover==site and pointer.distance_to(p)<=48
+		h.ring(p,48,h.MINT if ring and ready else h.GOLD)
+		if not prices.has(site) or Time.get_ticks_msec()>=prices[site].until or prices[site].ready!=ready:
+			var trial = s.simulation_copy()
+			var after := INF
+			if trial.airlift(site): after = trial.lift_path(trial,id).finish
+			prices[site] = {"until":Time.get_ticks_msec()+350,"ready":ready,"here":after,
+				"rows":[air_quote(h,s,site,false),air_quote(h,s,site,true)]}
+		var load := "%.2f → %.2f N·m"%[force,force*.5]
+		h.panel(p.x-148,p.y+54,296,39,h.INK,h.EDGE,11)
+		h.label(p.x-148,p.y+79,s.job_name(id)+"   •   "+load,15,h.WHITE,true,296)
+		if ring:
+			var after: float = prices[site].here
+			hint = "Fit weight only   •   %d brass   •   "%cost+(h.duration_text(after) if is_finite(after) else "Drive stalled")
+			if not ready: hint = "Need %d more brass"%ceili(cost-s.brass)
+		for paid in [false,true]:
+			var box := air_choice(p,paid)
+			var q: Dictionary = prices[site].rows[int(paid)]
+			var active := box.has_point(pointer) and not q.is_empty()
+			var color: Color = h.MINT if active else h.GOLD if paid else h.WHITE
+			var name := "Weight   •   %d brass"%cost if paid else "Gears only   •   Free"
+			var line := "Need %d more brass"%ceili(cost-s.brass) if paid and not ready else "Check other loads"
+			if q:
+				name += "   •   "+q.time
+				line = ("Speed" if q.fast else "Torque")+" + "+("Reduction" if q.slot==1 else "Overdrive")
+			if active: hint = "Release for "+line+"   •   "+("Fit weight   •   %d left"%floori(s.brass-cost) if paid else "Keep your brass")
+			h.panel(box.position.x,box.position.y,296,77,h.PANEL if active else h.INK,color,11)
+			h.label(box.position.x,box.position.y+22,name,16,color,true,296)
+			h.label(box.position.x,box.position.y+43,line,15,h.WHITE,false,296)
+			h.label(box.position.x,box.position.y+64,q.get("next","Release outside to cancel"),14,h.FAINT,false,296)
+	h.panel(241,29,798,68,h.INK,h.GOLD,12)
+	h.label(241,56,hint,18,h.WHITE,true,798)
+	h.label(241,80,"Counterweight halves peak load for one lift   •   Release outside to cancel",15,h.MINT,false,798)
+	if hover:
+		var point := air_socket(g,hover)
+		weight(h,point+Vector2(-79 if point.x>640 else 79,0))
+	else: weight(h,pointer)
+
+func deliver(g,site: int,pointer_pos: Vector2):
+	var s = g.state
+	if not manifest.has(site) or manifest[site]!=s.projects[site-1] or not s.airlift_cost(site): return
+	var p := air_socket(g,site)
+	var paid := air_choice(p,true).has_point(pointer_pos)
+	var tuning := paid or air_choice(p,false).has_point(pointer_pos)
+	var q := {}
+	if tuning:
+		q = prices[site].rows[int(paid)] if prices.has(site) else air_quote(g.hud,s,site,paid)
+		if q.is_empty(): return
+	elif pointer_pos.distance_to(p)>48: return
+	else: paid = true
+	if paid and not s.airlift(site): return
+	if tuning:
+		s.shift(q.fast,g.island.pending_input())
+		if s.couplings[site-1]!=q.slot: s.fit(site,q.slot)
+	g.hud.quote_age = INF
+	g.play_sound(g.SEAT if paid else g.SHIFT)
+	g.save()
+
+func begin(g,p: Vector2,air := false):
+	shipping = air
+	manifest.clear()
+	prices.clear()
+	if air:
+		for site in [3,4,5]:
+			if g.state.airlift_cost(site): manifest[site] = g.state.projects[site-1]
+		if manifest.is_empty(): return
+	elif not ready(g.state): return
 	held = true
 	origin = p
 	pointer = p
@@ -139,7 +291,10 @@ func input(g,event) -> bool:
 		elif not event.pressed:
 			held = false
 			var site := target(g,event.position)
-			if event.position.distance_to(origin)>24 and g.state.fit_race(site):
+			if event.position.distance_to(origin)<=24: return true
+			if shipping:
+				deliver(g,site,event.position)
+			elif g.state.fit_race(site):
 				g.island.districts.sync_collar(site if site>=3 else 0)
 				g.play_sound(g.SEAT)
 				g.save()
@@ -169,6 +324,9 @@ func draw(h):
 	var g = h.game
 	var s = g.state
 	Input.set_default_cursor_shape(Input.CURSOR_DRAG)
+	if shipping:
+		air_draw(h)
+		return
 	var hover := target(g,pointer)
 	var refresh := Time.get_ticks_msec()>=until or last_hover!=hover
 	last_hover = hover

@@ -1886,3 +1886,13 @@ The campaign test compares the direct route with a city that builds two extra Br
 | Twin after Brassworks 1 | 13m 00s | 12m 45s |
 
 These are simulated times to the Eternal Sun. The slim timing difference leaves room to choose between a working air route and a reusable tool. The foundry route keeps the sky carrier dormant until the player adds Skyport 3.
+
+### Balancing a heavy drum
+
+Skyport 3 unlocks counterweights on four paid lifts. Tidal wheel and Eternal sun put their heavy cam second. Trade fleet and Zodiac dial start under load. The counterweight costs 20% of the lift price and halves the suspended torque for that lift only. It can be fitted before the heavy cam engages. The offer expires when the loaded part has passed. The drum retains its angle and speed at attachment. Bearing friction and the rest of the train are unchanged.
+
+While dragging, each card previews the fastest fixed main and local gear combination for that drum, with or without a weight. A solo lift also quotes the time from now to funding the follow-up, assuming no further input. A shared drive can change the speed of other active jobs. Dropping on the ring leaves gearing alone.
+
+In the stalled Tideforge input test, Torque and Reduction alone restart the waterwheel and finish in 31.8 seconds. Spending 1,700 shortens that to 27.5 seconds, while the time to fund Power coupling drops from 41.8 to 41.1 seconds. The simulation checks 16 combinations across both gear pairs and the four lifts, including two recoveries from rest, save and restore, and offline travel.
+
+On the direct route with bearings and five-second winding while saving, buying weights as soon as affordable increases the Single run from 946 to 949 seconds and cuts the Twin run from 780 to 770 seconds. Both end with less brass. These timings are measured by `tests/campaign.gd` and exclude time to inspect the choices.

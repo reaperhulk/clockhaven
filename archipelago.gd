@@ -319,7 +319,48 @@ func sync_collar(region: int):
 		band.bar(j*TAU/36,radius+.042,radius+.063,.062,.205,.064,Color(GOLD))
 	roller_collar = band.attach(docks[region],city.metal)
 
+# A bank of guided weights on the fixed drum race. Leave the inward
+# sector clear of the input shafts. All guides share one draw, all
+# descending shoes another. Only the loaded cam moves the weights.
+var ballast := {}
+
+func fit_weights(site: int):
+	var dock: Node3D = docks[site]
+	var r: float = city.RADII[site+3]
+	var facing := atan2(-dock.position.x,-dock.position.z)
+	var guides := Metal.new()
+	var shoes := Metal.new()
+	for j in range(2,15):
+		var a := facing+TAU*j/16
+		guides.bar(a,r-.05,r+.206,.115,.268,.038,city.BRASS)
+		guides.bar(a,r+.078,r+.112,.078,-.046,.59,city.BRONZE)
+		guides.bar(a,r+.072,r+.21,.16,-.361,.04,city.BRASS)
+		shoes.bar(a,r+.112,r+.22,.26,0,.17,Color(TEAL))
+		for y in [-.07,.07]:
+			shoes.bar(a,r+.22,r+.232,.26,y,.03,Color(GOLD))
+		shoes.bar(a,r+.232,r+.244,.056,0,.17,Color(LIGHT))
+		shoes.bar(a,r+.244,r+.25,.036,0,.052,Color(AZURE))
+	var frame := guides.attach(dock,city.metal)
+	var blocks := shoes.attach(frame,city.metal)
+	ballast[site] = blocks
+
+func sample_weights(state):
+	for site in ballast.keys():
+		if state.jobs.has(site+3) and state.jobs[site+3].get("airlift",false): continue
+		ballast[site].get_parent().free()
+		ballast.erase(site)
+	for id in state.jobs:
+		var job: Dictionary = state.jobs[id]
+		if not job.get("airlift",false): continue
+		var site: int = id-3
+		if not ballast.has(site): fit_weights(site)
+		var split: float = state.LIFTS[id-4][state.projects[id-4]][2]
+		var late: bool = state.holding(job.next_drag)>0
+		var t := inverse_lerp(split if late else 0.,1. if late else split,state.progress(id))
+		ballast[site].position.y = lerpf(.16,-.25,clampf(t,0.,1.))
+
 func sample_builds(state):
+	if ballast or state.deployment_ready(0): sample_weights(state)
 	var equipped: int = state.bearing_site if state.bearing_site>=3 else 0
 	if collar_site!=equipped: sync_collar(equipped)
 	# This spindle stays keyed to the buried socket through both
@@ -557,6 +598,7 @@ func refresh(state, animate: bool):
 		unfolding = false
 		fleet.clear()
 		collar_site = 0
+		ballast.clear()
 		docks.clear()
 		lines.clear()
 		pinions.clear()

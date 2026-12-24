@@ -5,7 +5,7 @@ const State = preload("res://kingdom.gd")
 const DIRECT = [0,0,1,0,1,4,4,4,2,2,2,5,5,5,3,6,6,6,6,7,7,7,7,8,8,8,8]
 const TRADE = [0,0,1,0,1,0,1,0,1,1,4,4,4,2,2,2,2,2,5,5,5,3,7,7,7,7,6,6,6,6,8,8,8,8]
 
-static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), savings := false, bearings := false, cam := -1) -> int:
+static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), savings := false, bearings := false, cam := -1, cargo := false) -> int:
 	var elapsed := 0
 	var next_wind := 0
 	var fitted := false
@@ -29,6 +29,7 @@ static func campaign(route: Array, cadence: int, assist: bool, s = State.new(), 
 						budget = plan.cost(next)
 			if paid and bearings and task>=6 and s.bearing_site!=task-3 and (s.bearing_site or s.brass>=s.race_price()):
 				assert(s.fit_race(task-3))
+			if cargo and paid and task>=6: s.airlift(task-3)
 			if cam>=0 and not fitted and s.levels[1]:
 				fitted = true
 				if cam: assert(s.set_press_cam(cam))
@@ -607,6 +608,7 @@ func _initialize():
 	transmission()
 	check_press_cam()
 	check_bell_routes()
+	check_airlift()
 	for route in [DIRECT,TRADE]:
 		var runs := []
 		for cam in 4: runs.append(campaign(route,5,false,State.new(),false,false,cam))
@@ -629,7 +631,7 @@ func _initialize():
 	print("Campaign seconds | direct ",direct," | trade ",trade," | hands-off ",idle," | assisted ",active)
 	assert(direct in range(810,991) and trade in range(720,1000))
 	assert(active < direct and idle > direct and idle < 1100)
-	print("PASS: shaft load, concurrent construction, offline integration and twenty fresh campaigns")
+	print("PASS: shaft load, concurrent construction, offline integration and twenty-four fresh campaigns")
 	quit()
 
 func check_press_cam():
@@ -725,3 +727,64 @@ func check_bell_routes():
 		print("Bell supply | cam ",cam," | air ",air," | cast ",local)
 		assert(foundry.bearing_site==5 and not foundry.deployment_ready(0))
 		assert(local>=720 and (local>air if cam<0 else local<air))
+
+func check_airlift():
+	var rescued := 0
+	for pair in [[3,2],[4,3],[5,1],[5,3]]:
+		for fast in [false,true]:
+			for slot in [1,2]:
+				var s := State.new()
+				var region: int = pair[0]
+				var id := region+3
+				s.levels = [3,2,3,1]
+				s.projects = [3,3,0,0,0] if region<5 else [3,3,4,4,0]
+				s.projects[region-1] = pair[1]
+				s.brass = 200000
+				s.shift(fast)
+				assert(s.invest(region,pair[1],slot))
+				var cost := s.airlift_cost(region)
+				assert(cost*5==s.lift_price(id))
+				s.levels[2] = 2
+				assert(not s.airlift(region))
+				s.levels[2] = 3
+				s.brass = cost-1
+				assert(not s.airlift(region))
+				s.brass = cost
+				var before := s.lift_path(s.simulation_copy(),id)
+				if not is_finite(before.finish):
+					s.advance(100)
+					assert(s.overloaded() and s.speed==0)
+					rescued += 1
+				var force := s.peak_weight(id)
+				var friction := s.drag()
+				var angle := s.output_angle
+				var speed := s.speed
+				var cash := s.brass
+				assert(s.airlift(region) and not s.airlift(region))
+				assert(s.brass==cash-cost and s.speed==speed and s.output_angle==angle)
+				assert(s.peak_weight(id)==force*.5 and s.drag()==friction and not s.overloaded())
+				assert(s.lift_torque(id,false)==s.lift_weight(id))
+				var finish := s.lift_path(s.simulation_copy(),id).finish
+				assert(is_finite(finish) and finish<before.finish)
+				var cfg := ConfigFile.new()
+				for key in s.SAVE_KEYS: cfg.set_value("town",key,s.get(key))
+				var disk := ConfigFile.new()
+				assert(disk.parse(cfg.encode_to_text())==OK)
+				var restored := State.new()
+				restored.restore_config(disk,0.)
+				assert(not restored.airlift(region) and restored.peak_weight(id)==force*.5)
+				restored.advance_offline(finish+.01)
+				for tick in ceili(finish*10)-1: s.advance(.1)
+				assert(s.jobs.has(id))
+				s.advance(finish+.01-(ceili(finish*10)-1)*.1)
+				assert(not s.jobs and not restored.jobs and not s.airlift(region))
+				assert(is_equal_approx(s.brass,restored.brass) and is_equal_approx(s.output_angle,restored.output_angle))
+	assert(rescued==2)
+	for mode in [-1,0]:
+		var base := State.new()
+		var carried := State.new()
+		var plain := campaign(DIRECT,5,false,base,false,true,mode)
+		var shipped := campaign(DIRECT,5,false,carried,false,true,mode,true)
+		print("Counterweights | press ",mode," | regular ",plain," | shipping ",shipped)
+		assert(carried.brass<base.brass and (shipped<plain if mode==0 else shipped>plain))
+	print("PASS: 16 airlift paths, including two stalled restarts")

@@ -805,3 +805,9 @@ On chord five, try tuning Reed and Flute together. Can you tell what to do when 
 1. Finish the Starwatch orrery and return to the workshops before finishing both roofs. Which upgrade would you choose to reach the Bell? What do you expect to see change?
 2. Try casting locally with Brassworks 4 and Skyport 2. After raising the Bell, find the bearings and fit them to the first outer district. Did you expect a charge?
 3. Move the bearings during a lift. What happened to the two districts? Did you want to return to the Skyport?
+
+### Skyport counterweights
+
+1. Reach Skyport 3 and start the Tideforge Tidal wheel. Try Speed and Overdrive. Once the waterwheel stalls, find a way to restart it for free.
+2. Drag the counterweight again. Compare both lift completion and when you can afford Power coupling. Would you pay 1,700 brass?
+3. Watch the outside of the platform as the drum turns. Which part changes when you stop or slow the drum? Compare with moving the bearings.

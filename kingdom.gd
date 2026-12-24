@@ -1030,6 +1030,31 @@ func fit_race(region: int) -> bool:
 	bearing_site = region
 	return true
 
+# One air shipment balances a single paid drum. It changes the
+# suspended weight, leaving velocity-dependent bearing losses alone.
+func lift_weight(id: int,resistance := -1.) -> float:
+	if resistance<0: resistance = jobs[id].drag
+	var balanced: bool = jobs.has(id) and jobs[id].get("airlift",false)
+	return holding(resistance)*(.5 if balanced else 1.)
+
+func peak_weight(id: int) -> float:
+	var job: Dictionary = jobs[id]
+	if job.get("handoff",0.)>0: return lift_weight(id,maxf(job.drag,job.next_drag))
+	return lift_weight(id)
+
+func airlift_cost(region: int) -> int:
+	var id := region+3
+	if region not in [3,4,5] or not deployment_ready(0) or not jobs.has(id): return 0
+	if jobs[id].get("airlift",false) or peak_weight(id)<=0: return 0
+	return ceili(lift_price(id)*.2)
+
+func airlift(region: int) -> bool:
+	var price := airlift_cost(region)
+	if not price or brass<price: return false
+	brass -= price
+	jobs[region+3].airlift = true
+	return true
+
 func lift_damping(id: int,resistance: float) -> float:
 	return damping(resistance)*(RACE_DRAG if bearing_site>=3 and id==bearing_site+3 else 1.)
 
@@ -1038,10 +1063,10 @@ func hoist_speed(region: int, slot: int) -> float:
 	var g := gearing(slot)
 	var load_factor: float = jobs[id].drag if jobs.has(id) else LIFTS[region-1][projects[region-1]][1+2*phase_index(id)]
 	var load := drag()+lift_damping(id,load_factor)*g*g
-	var weight := gravity()+holding(load_factor)*g
+	var weight := gravity()+lift_weight(id,load_factor)*g
 	if jobs.has(id):
 		load -= lift_damping(id,jobs[id].drag)*local_ratio(id)**2
-		weight -= holding(jobs[id].drag)*local_ratio(id)
+		weight -= lift_weight(id)*local_ratio(id)
 	var r := ratio(drive)
 	return g*r*maxf(0,motor_torque()-weight*r)/(stall_torque()/FREE_SPEED+load*r*r)
 
@@ -1543,7 +1568,7 @@ func gravity() -> float:
 		weight += trains[0][0].reflected_load(Train.ARBOR+2,jack_torque())
 	for id in jobs:
 		if id>=4:
-			weight += trains[0][couplings[id-4]].reflected_load(Train.DRUM,holding(jobs[id].drag))
+			weight += trains[0][couplings[id-4]].reflected_load(Train.DRUM,lift_weight(id))
 	return weight
 
 # Compare a proposed drum against the torque left after other lifts.
@@ -1551,7 +1576,7 @@ func gravity() -> float:
 func other_shaft_load(region: int) -> float:
 	var others := gravity()
 	var id := region+3
-	if jobs.has(id): others -= holding(jobs[id].drag)*local_ratio(id)
+	if jobs.has(id): others -= lift_weight(id)*local_ratio(id)
 	return maxf(0.,others)
 
 func drum_capacity(region: int, slot: int, fast: bool = drive) -> float:
@@ -1567,7 +1592,7 @@ func overloaded() -> bool:
 func can_tap_reduction(region: int) -> bool:
 	if speed!=0 or region<1 or region>couplings.size() or couplings[region-1]!=2: return false
 	if not jobs.has(region+3) or not overloaded(): return false
-	var need := holding(jobs[region+3].drag)
+	var need := lift_weight(region+3)
 	return need>0 and drum_capacity(region,1)>need
 
 # Both Bell branches must be connected. A main downshift must
@@ -1592,7 +1617,7 @@ func recovery(view: int) -> Recovery:
 	var best := 0.0
 	for id in jobs:
 		if id<4: continue
-		var weight := holding(jobs[id].drag)*local_ratio(id)
+		var weight := lift_weight(id)*local_ratio(id)
 		if weight<=0: continue
 		var region: int = id-3
 		if weight>largest:
@@ -1601,7 +1626,7 @@ func recovery(view: int) -> Recovery:
 		if couplings[region-1]==2 and weight>best:
 			best = weight
 			reduction = region
-		if region==view and couplings[region-1]==2 and drum_capacity(region,1)>holding(jobs[id].drag):
+		if region==view and couplings[region-1]==2 and drum_capacity(region,1)>lift_weight(id):
 			plan.region = region
 			plan.restart = true
 			return plan
@@ -1611,7 +1636,7 @@ func recovery(view: int) -> Recovery:
 		plan.restart = steady_speed(false)>0
 	elif reduction:
 		plan.region = reduction
-		plan.restart = drum_capacity(reduction,1)>holding(jobs[reduction+3].drag)
+		plan.restart = drum_capacity(reduction,1)>lift_weight(reduction+3)
 	else:
 		plan.release = true
 		plan.restart = gravity()-largest<motor_torque()
@@ -1774,7 +1799,7 @@ static func integrated_angle(t: float, initial: float, steady: float, tau: float
 
 func lift_torque(id: int, powered := true) -> float:
 	var resistance: float = jobs[id].drag
-	var load := jack_torque() if id==2 and levels[2]>0 else holding(resistance)
+	var load := jack_torque() if id==2 and levels[2]>0 else lift_weight(id,resistance)
 	if not powered: return load
 	return load+lift_damping(id,resistance)*speed*ratio(drive)*local_ratio(id)
 
@@ -2494,7 +2519,7 @@ func lift_path(trial, id: int, compare_change := false, follow := false) -> Stag
 	if not is_finite(path.finish):
 		path.stop_percent = floori(trial.progress(id)*100+0.000001)
 		path.stop_capacity = trial.drum_capacity(id-3,trial.couplings[id-4])
-		path.stop_need = holding(trial.jobs[id].drag)
+		path.stop_need = trial.lift_weight(id)
 	return path
 
 # Only test charges a player can actually add. More clicks extend
@@ -2580,7 +2605,7 @@ func can_fund_in_parallel(region: int) -> bool:
 		return is_finite(lift.finish) and trial.brass>price+1e-7
 	var balance: float = brass+job.left/local_ratio(id)*yield_per_turn()/TAU
 	if balance<=price+1e-7: return false
-	var peak := maxf(holding(job.drag),holding(job.get("next_drag",0)))
+	var peak := peak_weight(id)
 	if peak*local_ratio(id)*ratio(drive)>=stall_torque():
 		return is_finite(lift_path(simulation_copy(),id).finish)
 	return true

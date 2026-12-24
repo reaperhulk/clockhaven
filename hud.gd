@@ -627,7 +627,7 @@ func bridge_guide(hover):
 		if reduction_visible(id):
 			var pair := pair_outline(line,0)
 			draw_polyline(pair,INK,5,true)
-			var restarts: bool = s.drum_capacity(id,1)>s.holding(s.jobs[id+3].drag)
+			var restarts: bool = s.drum_capacity(id,1)>s.lift_weight(id+3)
 			draw_polyline(pair,MINT if restarts else GOLD,2,true)
 	for quarter in 4:
 		var arc := PackedVector2Array()
@@ -668,7 +668,7 @@ func map_advice(id: int, option: int) -> String:
 		if is_finite(lift_paths[0][1-i].finish): tip += "   •   Try "+PAIRS[1-i]
 		elif is_finite(lift_paths[1][i].finish): tip += "   •   Shift [X]"
 		return tip
-	var need: float = s.holding(s.jobs[id+3].drag)
+	var need: float = s.lift_weight(id+3)
 	var capacity: float = s.drum_capacity(id,option)
 	var fmt := torque_format(capacity,need)
 	if not is_finite(lift_paths[0][i].finish):
@@ -1979,7 +1979,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			continue
 		if restart:
 			var capacity: float = s.drum_capacity(region,1)
-			var need: float = s.holding(s.jobs[region+3].drag)
+			var need: float = s.lift_weight(region+3)
 			label(x,y+41,torque_format(capacity,need)%capacity+" N·m",14,WHITE,false,142)
 			label(x,y+60,"Tap to restart",14,MINT,false,142)
 			continue
@@ -2146,7 +2146,7 @@ func recovery_guide(line, slot: int):
 # Use the torque remaining after every other engaged drum. A forecast
 # can include a later stall, so keep the claim specific to breakaway.
 func load_preview(s, region: int, option: int) -> String:
-	var need: float = s.holding(s.jobs[region+3].drag)
+	var need: float = s.lift_weight(region+3)
 	var capacity: float = s.drum_capacity(region,option)
 	var effect := "Restarts" if capacity>need else "Overloaded"
 	var fmt := torque_format(capacity,need)
@@ -2176,7 +2176,7 @@ func stall_warning(s, region: int) -> Array:
 	var plan = s.recovery(region)
 	var target: int = plan.region
 	var status := "Stalled" if s.speed==0 else "Overloaded"
-	var need: float = s.holding(s.jobs[target+3].drag)
+	var need: float = s.lift_weight(target+3)
 	var available: float = s.drum_capacity(target,s.couplings[target-1])
 	var fmt := torque_format(available,need)
 	var title := "%s   •   %s drum   •   %s of %s N·m" % [status,s.REGIONS[target],fmt%available,fmt%need]
@@ -2403,7 +2403,7 @@ func timed_preview(s, spec: Array):
 	label(231,166,"Needed",14,FAINT,false,84)
 	for stage in 2:
 		var y := 189+stage*46
-		var need: float = s.holding(spec[1+2*stage])
+		var need: float = s.lift_weight(8,spec[1+2*stage])
 		var available: float = path.change_torque if stage else s.drum_capacity(5,first+1)
 		var fmt := torque_format(available,need)
 		label(41,y,spec[4+stage],15,WHITE)
@@ -2439,7 +2439,7 @@ func stages(s, region: int):
 		return
 	var slot := torque_slot(s,region)
 	var current: int = s.phase_index(id)
-	var required: float = s.holding(spec[1+2*current])
+	var required: float = s.lift_weight(id,spec[1+2*current])
 	var waiting: bool = s.waiting_for_brass(region)
 	var margin_hint := ""
 	if spec.size()>2:
@@ -2497,7 +2497,7 @@ func stages(s, region: int):
 			var notch := Vector2(41+265*split,193)
 			draw_circle(notch,6,INK)
 			draw_circle(notch,4,MINT)
-		var next: float = s.holding(spec[3])
+		var next: float = s.lift_weight(id,spec[3])
 		var load := "%.1f N·m" % next if next else "light lift"
 		var note: String = "%d%%   %s   ·   %s" % [roundi(split*100),spec[5],load] if not current else spec[4]+" complete"
 		var color := FAINT
@@ -3091,7 +3091,7 @@ func drum_readings(s,x: float,regions: Array[int]):
 	for region in regions:
 		var id := region+3
 		var slot: int = s.couplings[region-1]
-		var need: float = s.holding(s.jobs[id].drag)
+		var need: float = s.lift_weight(id)
 		var load: float = need*s.local_ratio(id)
 		if slot and load>highest:
 			selected = region
@@ -3521,6 +3521,7 @@ func brass_tip(s) -> Array[String]:
 		"Drag brass down to change dies   •   Click for upgrades"]
 
 func workshop_notice(s,id: int) -> String:
+	if id==2 and s.levels[2]==3: return "Skyport   •   Counterweights for heavy lifts"
 	if id==1 and s.levels[1]==4 and not s.bearing_site:
 		return "Brassworks 4   •   Free bearings after the Bell" if not s.levels[3] else "Free bearings   •   Open the brass balance"
 	if id==3 and not s.race_price(): return "Open the brass balance to fit your free bearings"
@@ -3699,7 +3700,7 @@ func world():
 						var occupied: bool = live>=0 or s.workshop_order>=0
 						var fork: bool = i in [1,2] and s.bell_routes()
 						var detail := ""
-						if fork: detail = "Lv. 4  ·  Free bearings" if i==1 else "Lv. 3  ·  Airship + income"
+						if fork: detail = "Lv. 4  ·  Free bearings" if i==1 else "Lv. 3  ·  Airlift + income"
 						var hover: bool = (occupied or choosing or s.region_open(5) or (destination>=0 and i!=destination and not fork)) and s.levels[i]>0
 						pin(pos+Vector3.UP*h,workshop_pin(s,i),i,s.brass>=s.cost(i),
 							game.screen_point(game.mount_point(i)),maxf(32,1500/game.zoom) if hover else 0.0,
@@ -3765,7 +3766,7 @@ func world():
 	if s.starting() and game.island.taps_pending() and game.island.starter_slack(s)>0.0001:
 		help = "Turn clockwise to catch the ratchet   •   Your progress is held"
 	if destination>=0 and s.bell_routes():
-		help = "Skyport for income   •   Brassworks for free bearings"
+		help = "Skyport for airlifts   •   Brassworks for free bearings"
 	elif destination>=0:
 		help = "Drag the drive gear to the ring   •   Fit early to plan"
 	if s.sunwheel_choice() and not game.region:
@@ -3941,7 +3942,7 @@ func world():
 		elif s.seated[2]>0 and s.jobs.is_empty():
 			help = "Airship held at %d%%   •   Turn the roof wheel to continue" % hand_percent(2)
 		elif s.bell_routes():
-			help = "Skyport for income   •   Brassworks for free bearings"
+			help = "Skyport for airlifts   •   Brassworks for free bearings"
 		elif destination==2:
 			help = "Drag to the roof to fit   •   Turn its wheel to lift the airship"
 		elif s.levels[2]<3 and s.jobs.is_empty():

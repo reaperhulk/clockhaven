@@ -91,7 +91,7 @@ func reserve_target(s) -> Array:
 	return []
 
 func extent(s) -> int:
-	return body_height(s)+(68 if rollers.unlocked(s) else 0)
+	return body_height(s)+(68 if rollers.unlocked(s) else 0)+(68 if rollers.air_visible(s) else 0)
 
 func body_height(s) -> int:
 	if s.jobs or s.planned_job()>=0 or s.north_site>=0: return 360
@@ -106,7 +106,9 @@ func cell(i: int) -> Rect2:
 
 func hit(g,p: Vector2) -> int:
 	var map: bool = g.north.browsing
-	if not opened and rollers.visible_on_map(g) and rollers.TRAY.has_point(p): return 8
+	if not opened and rollers.visible_on_map(g):
+		if rollers.TRAY.has_point(p): return 8
+		if rollers.air_visible(g.state) and rollers.AIR_TRAY.has_point(p): return 9
 	if (MAP if map else CITY).has_point(p): return 0
 	if (KEY_MAP if map else KEY_CITY).has_point(p): return 1
 	if opened and Rect2(CARD.position,Vector2(510,extent(g.state))).has_point(p):
@@ -114,6 +116,7 @@ func hit(g,p: Vector2) -> int:
 		for j in options.size():
 			if row(j).has_point(p): return 10+options[j]
 		if rollers.unlocked(g.state) and rollers.box(extent(g.state)).has_point(p): return 8
+		if rollers.air_visible(g.state) and rollers.air_box(extent(g.state)).has_point(p): return 9
 		if FILL.has_point(p): return 2
 		for i in 4:
 			if cell(i).has_point(p): return 3+i
@@ -159,8 +162,8 @@ func input(g,event) -> bool:
 			start = event.position
 			begin_selector(start,true)
 			return true
-		if id==8:
-			rollers.begin(g,event.position)
+		if id in [8,9]:
+			rollers.begin(g,event.position,id==9)
 			pressed = -1 if rollers.held else id
 			return true
 		pressed = id
@@ -228,12 +231,15 @@ func draw(h):
 		return
 	if hit(h.game,h.mouse)>=0: Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 	if not opened:
-		if rollers.visible_on_map(h.game): rollers.tray(h)
+		if rollers.visible_on_map(h.game):
+			rollers.tray(h)
+			if rollers.air_visible(h.game.state): rollers.air_row(h,rollers.AIR_TRAY)
 		return
 	var s = h.game.state
 	var id := active_id(h.game)
 	forecasts(h.game,id)
 	h.panel(32,105,510,extent(s),h.INK,h.GOLD,16)
+	if rollers.air_visible(s): rollers.air_row(h,rollers.air_box(extent(s)))
 	if rollers.unlocked(s): rollers.row(h,rollers.box(extent(s)))
 	h.label(52,141,"Brass production",24,h.WHITE,true)
 	h.label(295,140,"%.1f rpm   •   %s/turn"%[s.speed*s.ratio(s.drive)*60/TAU,h.amount(s.yield_per_turn())],16,h.MINT,false,226)

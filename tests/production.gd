@@ -120,6 +120,7 @@ func run():
 	future.advance_offline(active+.05)
 	assert(future.projects[2]==1)
 	await bearings(s,panel)
+	await airlift(s,panel)
 	report_captures()
 	print("PASS: production")
 	quit()
@@ -339,3 +340,80 @@ func cams(s,panel):
 	s.advance_offline(60)
 	s.levels = [2,0,0,0]
 	s.brass = 0
+
+func airlift(s,panel):
+	var r = panel.rollers
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,2,0,0]
+	s.bearing_site = 0
+	s.reserve = 0
+	s.brass = 20000
+	s.shift(true)
+	assert(s.invest(3,2,2))
+	s.advance_offline(150)
+	assert(s.overloaded() and s.speed==0)
+	game.island.populate(s)
+	settle()
+	assert(map.browsing and r.air_visible(s))
+	await capture("airlift")
+	var cost: int = s.airlift_cost(3)
+	var cash: float = s.brass
+	var a: Vector2 = r.AIR_TRAY.get_center()
+	var b: Vector2 = r.air_socket(game,3)
+	pull(a,Vector2(20,20))
+	click(a,true,false)
+	assert(r.held and r.shipping)
+	key(KEY_ESCAPE)
+	click(b,false,false)
+	assert(s.brass==cash and s.overloaded())
+	tap(panel.MAP)
+	assert(panel.opened)
+	var tray: Rect2 = r.air_box(panel.extent(s))
+	await capture("air-panel")
+	click(tray.get_center(),true,false)
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	motion.position = b
+	game._input(motion)
+	assert(r.held and r.shipping)
+	await capture("air-quote")
+	click(b,false,false)
+	assert(s.brass==cash-cost and not s.overloaded() and s.speed==0)
+	assert(s.jobs[6].airlift and not s.airlift_cost(3))
+	game._process(.1)
+	assert(s.speed>0)
+	key(KEY_ESCAPE)
+	await capture("air-paid")
+	# Restore the stalled configuration and try both quoted gear drops.
+	s.jobs[6].erase("airlift")
+	s.speed = 0
+	s.brass = 0
+	for paid in [false,true]:
+		if paid: s.brass = cost
+		s.shift(true)
+		assert(s.fit(3,2))
+		assert(s.overloaded())
+		click(a,true,false)
+		motion.position = r.air_choice(b,paid).get_center()
+		game._input(motion)
+		await capture("air-tune" if paid else "air-free")
+		click(motion.position,false,false)
+		assert(not s.drive and s.couplings[2]==1 and not s.overloaded())
+		assert(s.brass==0 and s.jobs[6].has("airlift")==paid)
+	print("PASS: counterweight restarts a stalled drum")
+
+	key(KEY_K)
+	settle()
+	game.fly_to(3)
+	settle()
+	var weights = game.island.districts.ballast[3]
+	var start: float = weights.position.y
+	await capture("weight-start")
+	game._process(10.)
+	assert(weights.position.y<start)
+	await capture("weight-late")
+	game.pitch = .34
+	game.update_camera()
+	await capture("weight-side")
+	game._process(120.)
+	assert(not game.island.districts.ballast and not s.jobs)

@@ -1933,7 +1933,7 @@ func haul(p: Vector2):
 # A moving bridge still leaves the drag gesture free for orbiting.
 func map_reduction(id: int) -> bool:
 	return state.jobs.has(id+3) and state.couplings[id-1]==2 and state.speed==0 \
-		and state.overloaded() and state.holding(state.jobs[id+3].drag)>0 \
+		and state.overloaded() and state.lift_weight(id+3)>0 \
 		and not island.districts.deploying.has(id)
 
 # Fresh placements from Overview must never displace an existing order.
@@ -3186,6 +3186,11 @@ func build_project(step: int, slot := 1):
 		return
 	fit_project(region,step,slot)
 
+func lift_notice(id: int) -> String:
+	if state.airlift_cost(id-3):
+		return state.job_name(id)+"   •   Drag a counterweight from the map"
+	return state.job_name(id)+" engaged"
+
 func fit_project(district: int, step: int, slot: int, timed := false):
 	if not state.invest(district,step,slot):
 		var cost: int = state.PROJECT_COSTS[district-1][state.projects[district-1]]
@@ -3200,7 +3205,7 @@ func fit_project(district: int, step: int, slot: int, timed := false):
 	if timed and state.toggle_cam(district):
 		hud.notify(state.job_name(district+3)+"   •   "+hud.PAIRS[2-slot]+" at 50%")
 	else:
-		hud.notify(state.job_name(district+3)+" engaged")
+		hud.notify(lift_notice(district+3))
 	play_sound(SEAT)
 	save()
 
@@ -3495,7 +3500,7 @@ func _process(delta):
 		elif seating>=0 and not pushing_roof and not (turning_band and seating==3):
 			abort_drag()
 		if state.jobs.has(planned):
-			hud.notify("Funded   •   "+state.job_name(planned)+" engaged")
+			hud.notify(lift_notice(planned) if state.airlift_cost(planned-3) else "Funded   •   "+state.job_name(planned)+" engaged")
 			play_sound(SEAT)
 		save()
 	if before.size() != state.jobs.size(): finish_builds(before)

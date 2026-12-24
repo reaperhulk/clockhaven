@@ -2113,7 +2113,7 @@ func stall_hint(h, region: int, main: bool) -> Array:
 	var s = h.game.state
 	var plan = s.recovery(0 if main else region)
 	var slot: int = s.couplings[region-1]
-	var need: float = s.holding(s.jobs[region+3].drag)
+	var need: float = s.lift_weight(region+3)
 	var available: float = s.drum_capacity(region,slot)
 	var fmt: String = h.torque_format(available,need)
 	var status := "Stalled" if s.speed==0 else "Overloaded"
