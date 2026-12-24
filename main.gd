@@ -2027,6 +2027,7 @@ func abort_drag():
 	hud.production.pressed = -1
 	hud.production.rollers.held = false
 	hud.production.gears.slot = -1
+	hud.production.press_view.grip = -1
 	if state.test_slot: state.test_clutch(0)
 	linking_dawn = false
 	north.held = -1
@@ -2674,6 +2675,7 @@ func follow_focus():
 	flight.tween_callback(update_camera)
 
 func stop_flight():
+	hud.production.press_view.close()
 	roof_focused = false
 	focused_workshop = -1
 	returning_from_map = false
@@ -3518,6 +3520,7 @@ func _process(delta):
 	# Pose the sliding faces before the overview copies their transforms.
 	if connected_drag: preview_clutch(delta)
 	island.tick(delta,state)
+	if hud.production.press_view.active: hud.production.press_view.pose(self)
 	north.sunline.mosaic.sync_sun(island,state)
 	if roof_focused: follow_focus()
 	streets.sync(state,island.districts)

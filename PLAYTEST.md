@@ -819,3 +819,9 @@ After the Great Bell, start a lift on each side of the city. Watch the centre tr
 ### First spare
 
 Start fresh. When the first workshop turns, what can you change about production? What made you choose where to put the next gear? Try the other destination on a second run. Once the first press starts, drag down from the brass total. Can you predict which setting will finish the next lift sooner? At Sunwheel, what would make you return to the mill?
+
+### Tune the press in the city
+
+Build Brassworks and press **D**. Pull the teal die down. Can you tell what changed before looking at the numbers? While saving for the next lift, slide the brass knob one notch right. When the lift takes payment, watch the second tool. Did the change match your expectation? Try both reserve settings and return with **D**. Did you land at your original camera pivot?
+
+The rendered replay in `tests/press_view.gd` checks fitting, cancelling, automatic settings, an interrupted drag, a loaded stall and restart, and the camera at full workshop height. Set `NORTH_SHOTS` to a fresh folder and append `-- --film` to record 216 JPEG frames at 24 simulated frames per second. Each frame checks the visible crank against the output shaft angle.

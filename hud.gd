@@ -3564,7 +3564,7 @@ func workshop_notice(s,id: int) -> String:
 	if id==0 and s.levels[0]==1:
 		return "%s brass per turn   •   Choose a workshop"%amount(s.yield_per_turn())
 	if id==1 and s.levels[1]==1:
-		return "Brassworks   •   Drag brass down for Auto"
+		return "Brassworks   •   Tune the press [D]" if not game.region and not game.north.browsing else "Brassworks   •   Drag brass down for Auto"
 	if id==0 and s.levels[0]==2:
 		return "Gearmill 2   •   More torque for Brassworks"
 	return s.NAMES[id]+"  •  Level "+str(s.levels[id])
@@ -6232,6 +6232,7 @@ func controls_menu():
 		["Drag a mint grip","Follow the arrow or gold ring"],
 		["Tab   /   Book","See upgrades and production"]])
 	control_section(155,423,"Transmission",[
+		["D   /   Brassworks","Tune the press in the city"],
 		["X","Switch Torque and Speed"],
 		["G","Inspect shaft rpm and torque"],
 		["1   /   Reduction","More torque at the drum"],
@@ -6498,6 +6499,9 @@ func _draw():
 	pins = {}
 	var s = game.state
 	hits.clear()
+	if production.press_view.active and production.available(game):
+		production.press_view.draw(self)
+		return
 	if production.selecting() and production.available(game):
 		production.draw_selector(self)
 		return

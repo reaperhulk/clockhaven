@@ -6,6 +6,7 @@ const KEY_CITY := Rect2(682,30,172,39)
 const KEY_MAP := Rect2(384,28,58,51)
 const CARD := Rect2(32,105,510,318)
 const FILL := Rect2(367,359,154,46)
+var press_view = preload("res://press_view.gd").new()
 var gears = preload("res://bridge_gears.gd").new()
 var rollers = preload("res://rollers.gd").new()
 var opened := false
@@ -120,6 +121,7 @@ func hit(g,p: Vector2) -> int:
 		if rollers.unlocked(g.state) and rollers.box(extent(g.state)).has_point(p): return 8
 		if rollers.air_visible(g.state) and rollers.air_box(extent(g.state)).has_point(p): return 9
 		if FILL.has_point(p): return 2
+		if press_view.accessible(g) and press_view.TUNE.has_point(p): return 21
 		for i in 4:
 			if cell(i).has_point(p): return 3+i
 		return 7
@@ -132,6 +134,10 @@ func input(g,event) -> bool:
 		rollers.held = false
 		gears.slot = -1
 		return false
+	if press_view.input(g,event): return true
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_D and pressed==-1 and gears.slot<0 and not rollers.held and press_view.accessible(g):
+		press_view.enter(g)
+		return true
 	if pressed==CANCELLED:
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 			pressed = -1
@@ -178,7 +184,7 @@ func input(g,event) -> bool:
 			pressed = -1 if rollers.held else id
 			return true
 		pressed = id
-		if id>=10: offer = Vector2i(id-10,g.state.levels[id-10])
+		if id in range(10,13): offer = Vector2i(id-10,g.state.levels[id-10])
 		start = event.position
 		if id<0: opened = false
 		return id>=0
@@ -187,6 +193,9 @@ func input(g,event) -> bool:
 	if down<0: return false
 	var s = g.state
 	if id!=down: return true
+	if id==21:
+		if start.distance_to(event.position)<10: press_view.enter(g)
+		return true
 	if id>=10:
 		if event.position.x-start.x>=90 and offer==Vector2i(id-10,s.levels[id-10]) and s.brass>=s.cost(id-10):
 			g.act(id-10)
@@ -283,8 +292,14 @@ func draw(h):
 			var eta: String = h.duration_text(times[i]) if is_finite(times[i]) else "Stopped"
 			result = eta+"   •   "+h.balance(balances[i])+" left" if is_finite(times[i]) else "Stopped"
 		h.label(x+13,y+46,result,16,h.MINT if quote.y>0 else h.GOLD)
-	h.label(52,378,"Space winds one stroke",16,h.WHITE)
-	h.label(52,400,"%.2f turns of spring power left"%(s.reserve*s.CHARGE_ANGLE/TAU),15,h.FAINT)
+	if press_view.accessible(h.game):
+		h.panel(51,355,145,54,h.PANEL,h.GOLD,12)
+		h.label(51,388,"Tune press [D]",16,h.GOLD,true,145)
+		h.label(201,378,"Wind [Space]",16,h.WHITE,false,159)
+		h.label(201,400,"%.2f turns left"%(s.reserve*s.CHARGE_ANGLE/TAU),15,h.FAINT,false,159)
+	else:
+		h.label(52,378,"Space winds one stroke",16,h.WHITE)
+		h.label(52,400,"%.2f turns of spring power left"%(s.reserve*s.CHARGE_ANGLE/TAU),15,h.FAINT)
 	h.panel(367,359,154,46,h.PANEL,h.GOLD if s.wind_slots() else h.EDGE,12)
 	h.label(367,388,"Fill spring" if s.wind_slots() else "Winding…" if s.queued_winds else "Spring full",16,h.GOLD,false,154)
 

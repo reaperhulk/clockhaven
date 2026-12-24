@@ -84,7 +84,20 @@ func build(city, root: Node3D):
 	crank = city.joint(frame,UP*CENTER)
 	for band in [[0.15,0.308,0.044,city.GOLD],[0.181,0.288,0.018,city.DARK],
 			[0.205,0.088,0.03,city.GOLD]]:
-		city.drum(crank,BACK*band[0],band[1],band[2],band[3],-1,32).rotation.x = PI/2
+		var disc: MeshInstance3D = city.drum(crank,BACK*band[0],band[1],band[2],band[3],-1,48)
+		disc.mesh.radial_segments = 48
+		disc.rotation.x = PI/2
+	# A divided crank face makes speed legible between strokes. Leave
+	# room for the eccentric pin, the eight rim bolts and the yoke.
+	for j in 48:
+		var angle := j*TAU/48.
+		var radial := Vector3(sin(angle),-cos(angle),0)
+		var major := j%6==0
+		var tick_length := .126 if major else .024 if j%3 else .052
+		var outer := .224 if major else .242
+		if j in [0,1,47]: continue
+		var tick: Node3D = city.box(crank,radial*(outer-tick_length*.5)+BACK*.194,Vector3(.014 if major else .007,tick_length,.008),city.GOLD if major else city.BRONZE)
+		tick.rotation.z = angle
 	for i in 8:
 		var a := TAU*i/8
 		city.drum(crank,Vector3(sin(a)*0.258,cos(a)*0.258,0.198),0.017,0.016,city.GOLD,-1,8).rotation.x = PI/2
@@ -116,15 +129,22 @@ func stamp(city, head: Node3D, x: float, width: float, pigment):
 		city.drum(head,Vector3(x+side*width*.23,-DIE+.039,.065),.012,.008,city.DARK,-1,8).rotation.x = PI/2
 
 func clutch(twin: bool, delta: float, cam := 0):
-	setting = move_toward(setting,cam,absf(delta)*12.)
-	if is_instance_valid(selector): selector.position.x = (setting-1.5)*NOTCH
+	set_knob(move_toward(setting,cam,absf(delta)*12.))
 	extension = move_toward(extension,1. if twin else 0.,absf(delta)*6.)
+
+func set_knob(index: float):
+	setting = clampf(index,0.,3.)
+	if is_instance_valid(selector): selector.position.x = (setting-1.5)*NOTCH
 
 func sample(angle: float, input: float):
 	riser.rotation.y = fmod(input,TAU)
 	cross.rotation.y = fmod(angle,TAU)
 	crank.rotation.z = fmod(angle,TAU)
 	ram.position.y = (crank.transform*PIN).y
+	set_depth(extension)
+
+func set_depth(depth: float):
+	extension = clampf(depth,0.,1.)
 	# Keep the upper end of the plunger flush with the bottom rail.
 	var lift := RECESS*(1.-smoothstep(0.,1.,extension))
 	plunger.scale.y = 1.-lift/.175
