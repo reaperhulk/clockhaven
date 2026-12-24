@@ -1283,6 +1283,18 @@ func fit_bridge_gear(index: int,site: int) -> bool:
 const RACE_PRICE := PROJECT_COSTS[2][0]
 const RACE_DRAG := .5
 var bearing_site := 0
+# Old saves can already own a paid set alongside an imported jack.
+# Only an explicit loan replaces the Skyport race with a plain bush.
+var jack_loan := false
+
+func lends_race() -> bool:
+	return levels[3]>0 and separate_bearing() and (not bearing_site or jack_loan)
+
+func return_race() -> bool:
+	if not jack_loan or (bearing_site==5 and not complete(5)): return false
+	jack_loan = false
+	bearing_site = 0
+	return true
 
 func race_socket(region: int) -> bool:
 	if region in [1,2]: return complete(5) and north[region]==3
@@ -1291,13 +1303,14 @@ func race_socket(region: int) -> bool:
 # The fourth press stamps a matched race as a by-product. Existing
 # owners still have just one set, with no refund or duplicate.
 func race_price() -> int:
-	return 0 if bearing_site or levels[1]>=4 else RACE_PRICE
+	return 0 if bearing_site or levels[1]>=4 or lends_race() else RACE_PRICE
 
 func fit_race(region: int) -> bool:
 	if region==bearing_site or not race_socket(region): return false
 	var price := race_price()
 	if brass<price: return false
 	brass -= price
+	jack_loan = lends_race()
 	bearing_site = region
 	return true
 
@@ -2084,7 +2097,7 @@ func drag() -> float:
 	# The imported jack runs on its own bearings. When the second
 	# press comes online it recuts the jack for the shared arbor.
 	if sun_rollers and levels[1]==1: works += .35
-	if separate_bearing(): works += .69 + (.90 if star_rollers else 0.)
+	if separate_bearing(): works += .69 + (.90 if star_rollers or jack_loan else 0.)
 	var bearings: float = (0.2 + works + 1.48*levels[2] + 2.6*levels[3])/FREE_SPEED
 	return extra + bearings*(0.4 if guide==Chart.SCALES else 1.0)
 
@@ -3496,6 +3509,8 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 					milling_scrap = false
 					strike_at = 0.
 				if id in [1,4]: return_feed()
+				# Recutting the jack leaves its loaned race on the outer shaft.
+				if id==1: jack_loan = false
 				if id < 4: levels[id] += 1
 				else:
 					projects[id-4] += 1
@@ -3571,6 +3586,7 @@ func rewind(choice := -1) -> void:
 		bridge_gears.clear()
 		matching_angle = 0.
 		bearing_site = 0
+		jack_loan = false
 		twin_press = false
 		guide = next_guide(choice)
 		learned_charts = chart_choices()
@@ -3635,7 +3651,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3683,6 +3699,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	strike_at = 0.
 	matching_angle = 0.
 	bearing_site = 0
+	jack_loan = false
 	twin_press = false
 	test_clutch(0)
 	finished_stamps.clear()
@@ -3719,6 +3736,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	payment_from_speed = false
 	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))
+	if not lends_race() or bearing_site not in [1,2,3,4,5]: jack_loan = false
 	if not sun_transfer(): return_feed()
 	if sun_rollers or not can_stamp(): sun_die = false
 	if not levels[2] or complete(2) or (separate_bearing() and not roller_transfer()): star_rollers = false

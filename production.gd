@@ -430,6 +430,7 @@ func draw(h):
 	if s.dock_routes():
 		heading = "Skyport   •   Gearmill 4 or Brassworks 2"
 		tip = ("Mill adds torque" if s.spring_unlocked() else "Mill unlocks Burst")+"   •   Press saves %d brass on the jack"%s.JACK_PRICE
+	elif s.bell_routes() and s.separate_bearing(): tip = "One press lends Skyport rollers   •   Four make a set"
 	elif s.bell_routes(): tip = "Skyport 3 for income   •   Brassworks 4 for free bearings"
 	h.label(52,441,heading,18,h.GOLD,true,468)
 	for j in options.size():

@@ -445,6 +445,7 @@ func dock_reward(s,site: int) -> String:
 
 func bell_reward(s,site: int) -> String:
 	if site==1: return "Press %d/4   •   Cast Bell + bearings"%(s.levels[1]+1)
+	if s.separate_bearing(): return "Skyport %d/3   •   Lend rollers after Bell"%(s.levels[2]+1)
 	return "Skyport %d/3   •   Deliver Bell by air"%(s.levels[2]+1)
 
 func workshop_return(s, i: int) -> Array:
@@ -457,6 +458,7 @@ func workshop_return(s, i: int) -> Array:
 	if i==0 and s.levels[0]==3 and not s.spring_unlocked(): return [title,"Unlock Burst   •   Payback in %s without winding"%payback]
 	if i==1 and s.separate_bearing() and not s.complete(2):
 		return [title,"Finish first to keep Starwatch rollers" if s.star_rollers else "Move rollers to Starwatch before recutting"]
+	if i==1 and s.lends_race(): return [title,"Keep rollers on the lift" if s.jack_loan else "Borrow Skyport rollers before fitting this press"]
 	if i==1 and s.separate_bearing(): return [title,"Remove bearing drag   •   Payback in %s without winding"%payback]
 	return [title,"Payback after construction   •   %s without winding" % payback]
 
@@ -3492,7 +3494,7 @@ func preview_dock(s):
 		label(x+150,170+site*30,str(total),15,GOLD,false,58)
 	label(x+15,170,"Via Gearmill 4",15,WHITE)
 	label(x+15,200,"Via Brassworks 2",15,WHITE)
-	label(x,232,"Both builds included   •   X to shift",15,FAINT,false,376)
+	label(x,232,"One press   •   Borrow rollers after the Bell",15,FAINT,false,376)
 
 func preview_workshop(s):
 	if s.dock_routes() and not game.ledger and not game.panning:
@@ -3684,6 +3686,7 @@ func workshop_notice(s,id: int) -> String:
 	if id==1 and s.levels[1]==2 and s.early_press(): return "Brassworks 2   •   Forge a bridge gear [D]"
 	if id==1 and s.levels[1]==4 and not s.bearing_site:
 		return "Brassworks 4   •   Free bearings after the Bell" if not s.levels[3] else "Free bearings   •   Open the brass balance"
+	if id==3 and s.lends_race(): return "Open the brass balance to borrow Skyport rollers"
 	if id==3 and not s.race_price(): return "Open the brass balance to fit your free bearings"
 	if id==3: return "Great Bell   •   Open the brass balance to fit roller bearings"
 	if id==0 and s.levels[0]==1:
@@ -3874,6 +3877,7 @@ func world():
 						if dock:
 							detail = "Income  ·  Gear press"
 							if i==0: detail = "Torque  ·  Rollers" if s.spring_unlocked() else "Burst  ·  Rollers"
+						elif fork and i==2 and s.separate_bearing(): detail = "Airlift  ·  Lend rollers"
 						elif fork: detail = "Lv. 4  ·  Free bearings" if i==1 else "Lv. 3  ·  Airlift + income"
 						var hover: bool = (occupied or choosing or s.region_open(5) or (destination>=0 and i!=destination and not fork)) and s.levels[i]>0
 						pin(pos+Vector3.UP*h,workshop_pin(s,i),i,s.brass>=s.cost(i),
@@ -3945,7 +3949,7 @@ func world():
 	elif destination==2 and s.imported_jack():
 		help = "Imported jack +%d   •   Move rollers to Starwatch"%s.JACK_PRICE
 	elif destination>=0 and s.bell_routes():
-		help = "Skyport for airlifts   •   Brassworks for free bearings"
+		help = "Skyport lends rollers   •   Brassworks 4 makes a set" if s.separate_bearing() else "Skyport for airlifts   •   Brassworks for free bearings"
 	elif destination>=0:
 		help = "Drag the drive gear to the ring   •   Fit early to plan"
 	if s.sunwheel_choice() and not game.region:
@@ -4123,7 +4127,7 @@ func world():
 		elif s.seated[2]>0 and s.jobs.is_empty():
 			help = "Airship held at %d%%   •   Turn the roof wheel to continue" % hand_percent(2)
 		elif s.bell_routes():
-			help = "Skyport for airlifts   •   Brassworks for free bearings"
+			help = "Skyport lends rollers   •   Brassworks 4 makes a set" if s.separate_bearing() else "Skyport for airlifts   •   Brassworks for free bearings"
 		elif destination==2:
 			help = "Drag to the roof to fit   •   Turn its wheel to lift the airship"
 		elif s.levels[2]<3 and s.jobs.is_empty():
@@ -4244,7 +4248,7 @@ func world():
 			help = "Mill for torque   •   Press makes the jack and saves %d brass"%s.JACK_PRICE
 		elif s.bell_routes():
 			goal = s.next_goal()
-			help = "Fit either roof   •   Skyport for income or Brassworks for bearings"
+			help = "Keep one press to borrow Skyport rollers after the Bell" if s.separate_bearing() else "Fit either roof   •   Skyport for income or Brassworks for bearings"
 		elif destination>=0:
 			goal = s.next_goal()
 			help = "Drop on the ring to build" if s.brass>=s.cost(destination) else "Drop on the dashed ring to plan"

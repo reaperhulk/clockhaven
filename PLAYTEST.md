@@ -897,3 +897,7 @@ Plan Terraces with Gearmill 3 and one Brassworks. Drag the rollers to the two en
 ### Change jobs mid-lift
 
 Start Terraces with Gearmill 3 and one Brassworks. After paying, try to change jobs without leaving the lift or using the roller tray. What led you to the control? How much brass will you have when the lift finishes? Change your mind halfway through and compare the updated prediction with your final balance. Did the next roof give you a reason to slow this one down?
+
+### Keep one press through the Great Bell
+
+Take Gearmill 4 and the imported jack. Reach the Bell with Skyport 3 and a single Brassworks. Once the Floodgates are paid for, can you speed them up without spending any brass? While dragging the rollers, compare what happens to production during the lift and between jobs. Where would you leave them while saving for Cloudspire? When would you build the second press? Which earlier cue helped you anticipate that decision?

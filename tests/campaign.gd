@@ -736,7 +736,16 @@ func check_dock_routes():
 			var at_dock := start+[site,2]
 			for other in [[],[1-site]]:
 				var route: Array = at_dock+other+DIRECT.slice(9)
-				paths.append(campaign(route,5,false,State.new(),false,true,cam))
+				var town := State.new()
+				paths.append(campaign(route,5,false,town,false,true,cam))
+				assert(town.jack_loan==(site==0 and other.is_empty()))
+				if town.jack_loan:
+					assert(town.complete(5) and town.bearing_site==5)
+					town.north[1] = 3
+					town.north[2] = 3
+					var cash: float = town.brass
+					assert(town.fit_race(1) and town.fit_race(2) and town.return_race())
+					assert(not town.bearing_site and not town.jack_loan and town.brass==cash)
 		print("Skyport to Sun | cam ",cam," | mill, mill + press, press, press + mill ",paths)
 		assert(paths[0]<paths[2] and paths[3]<paths[1])
 

@@ -100,6 +100,7 @@ func run():
 	key(KEY_ESCAPE)
 	assert(map.browsing and not panel.opened)
 	await capture("wind")
+	await jack_bearings(panel)
 	# All three optional ranks compete with a district on the wide map.
 	s.levels = [3,2,3,1]
 	s.projects = [3,3,0,0,0]
@@ -561,3 +562,85 @@ func bridge(s,panel):
 	s.brass = cash
 	tap(panel.MAP)
 	assert(panel.opened)
+
+func jack_bearings(panel):
+	var original = game.state
+	var s = original.get_script().new()
+	game.state = s
+	s.muted = true
+	s.levels = [4,1,3,1]
+	s.projects = [3,3,0,0,0]
+	game.island.populate(s)
+	settle()
+	var r = panel.rollers
+	assert(r.visible_on_map(game) and r.ready(s) and s.lends_race())
+	var source: Vector2 = r.TRAY.get_center()
+	var tide: Vector2 = r.socket(game,3)
+	var cloud: Vector2 = r.socket(game,4)
+	var back: Vector2 = r.RETURN_JACK.get_center()
+	await capture("loan-tray")
+	s.brass = s.PROJECT_COSTS[2][0]
+	assert(s.invest(3,0,1))
+	var normal: float = r.finish(s,3,0)
+	var loan: float = r.finish(s,3,3)
+	assert(loan<normal)
+	var torque: float = s.gravity()
+	var speed: float = s.speed
+	var cash: float = s.brass
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	click(source,true,false)
+	motion.position = tide
+	game._input(motion)
+	await capture("loan-lift")
+	click(tide,false,false)
+	assert(s.jack_loan and s.bearing_site==3 and s.brass==cash)
+	assert(s.gravity()==torque and s.speed==speed)
+	settle()
+	assert(game.island.jack_bushing.visible and not game.island.jack_bearing.visible)
+	assert(game.island.districts.collar_site==3)
+	var cfg := ConfigFile.new()
+	var saved = s.simulation_copy()
+	for k in s.SAVE_KEYS: cfg.set_value("town",k,saved.get(k))
+	var loaded = s.get_script().new()
+	loaded.restore_config(cfg,0.)
+	assert(loaded.jack_loan and loaded.bearing_site==3 and is_equal_approx(s.drag(),loaded.drag()))
+	loaded = loaded.simulation_copy()
+	loaded.advance_offline(loan+.1)
+	assert(loaded.projects[2]==1)
+	var restored = loaded.simulation_copy()
+	assert(restored.return_race())
+	var regular: float = restored.branch_rate()
+	assert(loaded.branch_rate()<regular)
+	print("Jack | Tideforge ",normal," → ",loan," | idle brass/s ",regular," → ",loaded.branch_rate())
+	# A pre-loan save already paid for its own bearings.
+	cfg.erase_section_key("town","jack_loan")
+	var legacy = s.get_script().new()
+	legacy.restore_config(cfg,0.)
+	assert(not legacy.jack_loan and legacy.fit_race(4) and not legacy.return_race())
+	pull(source,cloud)
+	assert(s.bearing_site==4 and s.jack_loan and s.jobs.has(6))
+	click(source,true,false)
+	motion.position = back
+	game._input(motion)
+	await capture("loan-return")
+	click(back,false,false)
+	assert(not s.jack_loan and not s.bearing_site and not game.island.districts.collar_site)
+	settle()
+	assert(game.island.jack_bearing.visible and not game.island.jack_bushing.visible)
+	s.advance_offline(100.)
+	s.brass = 10000
+	assert(s.buy(1))
+	var recut = s.simulation_copy()
+	assert(recut.fit_race(3))
+	recut.advance_offline(60.)
+	assert(recut.levels[1]==2 and recut.bearing_site==3 and not recut.jack_loan and not recut.return_race())
+	click(source,true,false)
+	assert(r.held)
+	s.advance_offline(60.)
+	cash = s.brass
+	click(tide,false,false)
+	assert(s.levels[1]==2 and not s.bearing_site and s.brass==cash)
+	game.state = original
+	game.island.populate(original)
+	settle()

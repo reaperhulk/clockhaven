@@ -1836,7 +1836,9 @@ These timings omit search and decision time. The ordering reverses under the two
 
 ## One bearing set for the outer districts
 
-After the Great Bell, Brassworks 4 supplies a bearing set. Without it, a set costs 4,900 brass, the price of the Floodgates. Drag the roller bearings from the kingdom map or brass panel to Tideforge or Cloudspire. The same set can move between both districts for free and transfer to Meridian once both are complete. A new era resets it.
+After the Great Bell, a single Brassworks lets you borrow the rollers from the imported jack. Its plain bushing adds the same drag as lending the rollers to Starwatch. The preview compares steady brass per second at the current load and with the lifts idle, holding gearing, buildings and die constant. The extra drag ends when you return the rollers or complete Brassworks 2. Finishing the press while the rollers are away leaves them on the receiving shaft permanently available for transfer.
+
+Brassworks 4 supplies a bearing set. Buying an independent set at Brassworks 2 or 3 costs 4,900 brass, the price of the Floodgates. Drag the roller bearings from the kingdom map or brass panel to Tideforge or Cloudspire. The same set can move between both districts for free and transfer to Meridian once both are complete. A new era resets it.
 
 The fitted drum loses half as much torque to friction at the same speed. Gravity, remaining travel and shaft angles stay unchanged. A stationary overloaded lift still needs a lower ratio or more motor torque. Both lifts share a shaft, so transferring the bearings may affect both completion times. The drag shows before and after times for each running lift. An idle lift assumes Reduction and includes time to raise the purchase price. Esc cancels before payment.
 

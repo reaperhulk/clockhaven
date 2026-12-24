@@ -2,6 +2,9 @@ extends RefCounted
 ## The city owns one bearing set. The drag compares the same lift
 ## with and without it, including any extra wait to pay for that lift.
 var held := false
+const RETURN_JACK := Rect2(459,98,362,41)
+var borrowing := false
+var income := ""
 var origin := Vector2.ZERO
 var pointer := Vector2.ZERO
 var prices := {}
@@ -33,6 +36,7 @@ func tray(h):
 	var site: int = s.bearing_site
 	var line := "Drag to fit   •   %d brass"%s.race_price()
 	if site==5: line = "Fitted to Meridian"
+	elif s.lends_race(): line = "Drag to return or transfer" if site else "Skyport rollers   •   Drag to borrow"
 	elif site: line = "Drag to transfer   •   "+s.REGIONS[site]
 	elif not s.race_price(): line = "Made at Brassworks   •   Drag to fit"
 	elif not ready(s): line = "Need %d more brass"%ceili(s.race_price()-s.brass)
@@ -76,6 +80,10 @@ func row(h,area: Rect2):
 		title = "Bearings   •   Made at Brassworks"
 	elif not available:
 		help = "Save %d more   •   One lift gets half friction"%ceili(s.race_price()-s.brass)
+	if s.lends_race():
+		title = "Skyport rollers   •   "+(s.REGIONS[site] if site else "Borrow free")
+		help = "Drag to return or move   •   Jack runs slower" if site else "Drag to halve lift friction   •   Slows the jack"
+		if site==5: help = "Locked in Meridian until the Sun rises"
 	if s.complete(5):
 		if site: title = "Bearings   •   "+assignment(site)
 		if available: help = "Drag to choose faster lifts or more brass"
@@ -113,6 +121,7 @@ func socket(g,site: int) -> Vector2:
 	return p
 
 func target(g,p: Vector2) -> int:
+	if not shipping and g.state.jack_loan and RETURN_JACK.has_point(p): return -1
 	for site in ([1,2] if g.state.complete(5) else [3,4,5]):
 		if not g.state.race_socket(site): continue
 		var center := socket(g,site)
@@ -270,6 +279,7 @@ func deliver(g,site: int,pointer_pos: Vector2):
 
 func begin(g,p: Vector2,air := false):
 	shipping = air
+	borrowing = g.state.lends_race()
 	manifest.clear()
 	prices.clear()
 	if air:
@@ -297,7 +307,11 @@ func input(g,event) -> bool:
 			if event.position.distance_to(origin)<=24: return true
 			if shipping:
 				deliver(g,site,event.position)
-			elif g.state.fit_race(site):
+			elif borrowing and not g.state.lends_race():
+				# A press can finish during the drag. Never turn a free loan into a purchase.
+				g.hud.notify("Jack recut   •   Check bearing price")
+			elif (g.state.return_race() if site==-1 else g.state.fit_race(site)):
+				if g.state.jack_loan: g.hud.notify("Skyport rollers   •   Fit Brassworks 2 to keep them")
 				g.island.districts.sync_collar(site if site>=3 else 0)
 				g.play_sound(g.SEAT)
 				g.save()
@@ -305,7 +319,9 @@ func input(g,event) -> bool:
 
 func finish(s,site: int,destination: int) -> float:
 	var trial = s.simulation_copy()
-	if destination and destination!=trial.bearing_site and not trial.fit_race(destination): return INF
+	if destination==-1:
+		if not trial.return_race(): return INF
+	elif destination and destination!=trial.bearing_site and not trial.fit_race(destination): return INF
 	var id := site+3
 	if not trial.jobs.has(id) and trial.order!=site:
 		if trial.planned_job()>=0 or not trial.stage(site,1): return INF
@@ -334,6 +350,19 @@ func draw(h):
 	var refresh := Time.get_ticks_msec()>=until or last_hover!=hover
 	last_hover = hover
 	if refresh: until = Time.get_ticks_msec()+350
+	if s.lends_race() and refresh:
+		var trial = s.simulation_copy()
+		if hover==-1: trial.return_race()
+		elif hover>0: trial.fit_race(hover)
+		income = "%s → %s brass/s"%[h.amount(s.branch_rate()),h.amount(trial.branch_rate())]
+		if s.jobs and not s.complete(5):
+			# Hold current buildings, die and gearing constant. Clearing
+			# the loads isolates the cost of the jack between lifts.
+			var idle = s.simulation_copy()
+			idle.jobs.clear()
+			trial.jobs.clear()
+			income = "Loaded "+income+"   •   Idle %s → %s brass/s"%[h.amount(idle.branch_rate()),h.amount(trial.branch_rate())]
+		income += "   •   No winding"
 	if s.complete(5):
 		draw_north(h,hover,refresh)
 		return
@@ -351,12 +380,15 @@ func draw(h):
 		h.label(p.x-148,p.y+102,prices[site],15,h.WHITE,false,296)
 	var title := "Move bearings for free" if s.bearing_site else "Fit for %d brass"%s.race_price()
 	if not s.bearing_site and not s.race_price(): title = "Fit the Brassworks bearings for free"
-	if hover and hover!=s.bearing_site:
+	if hover>0 and hover!=s.bearing_site:
 		title = "Move to "+s.REGIONS[hover] if s.bearing_site else "Fit to %s   •   %d brass left"%[s.REGIONS[hover],floori(s.brass-s.race_price())]
-	h.panel(241,29,798,49,h.INK,h.GOLD,12)
-	h.label(241,60,title+"   •   Times include funding   •   Esc cancels",17,h.WHITE,false,798)
-	h.label(321,103,"Before   →   After fitting   •   Drop on a ring or its label",16,h.WHITE,false,638)
-	bearing(h,pointer,0.)
+	if s.lends_race():
+		draw_loan(h,hover)
+	else:
+		h.panel(241,29,798,49,h.INK,h.GOLD,12)
+		h.label(241,60,title+"   •   Times include funding   •   Esc cancels",17,h.WHITE,false,798)
+		h.label(321,103,"Before   →   After fitting   •   Drop on a ring or its label",16,h.WHITE,false,638)
+	bearing(h,Vector2(494,119) if hover==-1 else pointer,0.)
 
 func northern_quote(h,site: int) -> Array:
 	var trial = h.game.state.simulation_copy()
@@ -378,13 +410,29 @@ func northern_quote(h,site: int) -> Array:
 			next = "%s   •   %s"%[stage,"Ready" if trial.brass>=price else h.amount(ceili(price-trial.brass))+" short"]
 	return [rate,result,next]
 
+func draw_loan(h,hover: int):
+	var s = h.game.state
+	var title := "Borrow Skyport rollers   •   Half lift friction, more jack friction"
+	if s.jack_loan: title = "Skyport rollers   •   Finish Brassworks 2 before returning them to keep the set"
+	if hover==-1: title = "Return to Skyport   •   Restore the jack and remove rollers"
+	h.panel(241,20,798,70,h.INK,h.GOLD,12)
+	h.label(241,49,title,18,h.WHITE,true,798)
+	h.label(241,75,income+"   •   Esc cancels",16,h.MINT,false,798)
+	if s.jack_loan:
+		var tint: Color = h.MINT if hover==-1 else h.GOLD
+		h.panel(459,98,362,41,h.INK,tint,12)
+		h.label(459,125,"Return to Skyport",17,tint,true,362)
+
 func draw_north(h,hover: int,refresh: bool):
 	var g = h.game
 	var s = g.state
 	var cost := "Move free" if s.bearing_site else "Made at Brassworks" if not s.race_price() else "%d brass"%s.race_price()
-	h.panel(241,29,798,66,h.INK,h.GOLD,12)
-	h.label(241,56,"One set of bearings   •   "+cost+"   •   Drop on a ring or card",18,h.WHITE,true,798)
-	h.label(241,80,"Rates exclude winding   •   Lift forecasts include stored winds   •   Esc cancels",15,h.MINT,false,798)
+	if s.lends_race():
+		draw_loan(h,hover)
+	else:
+		h.panel(241,29,798,66,h.INK,h.GOLD,12)
+		h.label(241,56,"One set of bearings   •   "+cost+"   •   Drop on a ring or card",18,h.WHITE,true,798)
+		h.label(241,80,"Rates exclude winding   •   Lift forecasts include stored winds   •   Esc cancels",15,h.MINT,false,798)
 	for site in [1,2]:
 		var p := socket(g,site)
 		var open: bool = s.race_socket(site)
@@ -404,7 +452,7 @@ func draw_north(h,hover: int,refresh: bool):
 		h.label(p.x-180,p.y+128,prices[site][0],16,color,true,360)
 		h.label(p.x-180,p.y+151,prices[site][1],15,h.WHITE,false,360)
 		h.label(p.x-180,p.y+174,prices[site][2],15,color,true,360)
-	bearing(h,pointer,0.)
+	bearing(h,Vector2(494,119) if hover==-1 else pointer,0.)
 
 # A jack imported for the first Skyport supplies one removable race.
 # Follow its physical shaft, independently of the later hoist kit.

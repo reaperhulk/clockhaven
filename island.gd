@@ -1912,8 +1912,8 @@ func build_jack(root: Node3D, h: float):
 
 func drive_jack(state):
 	if not is_instance_valid(ship): return
-	jack_bushing.visible = state.separate_bearing() and state.star_rollers
-	jack_bearing.visible = (state.separate_bearing() and not state.star_rollers) or (state.imported_jack() and state.jobs.has(2))
+	jack_bushing.visible = state.separate_bearing() and (state.star_rollers or state.jack_loan)
+	jack_bearing.visible = (state.separate_bearing() and not (state.star_rollers or state.jack_loan)) or (state.imported_jack() and state.jobs.has(2))
 	var level: int = state.levels[2]
 	var stroke: float = state.WORK[2][0]*state.work_factor()
 	# Keep unwrapped arbor displacement through handoff and rebuilds.
