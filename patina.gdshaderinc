@@ -70,6 +70,10 @@ uniform vec3 glow : source_color;
 uniform float feed;
 #endif
 
+#ifdef FUNDING_RIM
+uniform vec2 funding;
+#endif
+
 void fragment() {
 #ifdef PANEL_FEED
 	// The travelling head exposes the folded bay at its true dimensions.
@@ -152,6 +156,19 @@ void fragment() {
 #ifdef BRIDGE_TRACE
 	ALBEDO = mix(ALBEDO, vec3(0.02,0.25,0.26), edge_light);
 	EMISSION += vec3(0.08,0.94,0.79)*edge_light;
+#endif
+#ifdef FUNDING_RIM
+	// Sweep clockwise from the back of the ring. The line is continuous,
+	// while each raised mark lights only when the sweep reaches it.
+	float phase = fract(atan(local_point.x, -local_point.z) / 6.2831853 + 1.);
+	float step_width = min(.004, footprint * .12);
+	float mask = 1. - smoothstep(funding.x-step_width, funding.x+step_width+.00001, phase);
+	vec3 gold = vec3(1., .49, .055);
+	vec3 charge = mix(gold, vec3(.04, .93, .91), funding.y);
+	float head = 1. - smoothstep(.002, .011, abs(phase-funding.x));
+	vec3 enamel = mix(vec3(.008,.048,.080),charge,mask);
+	ALBEDO = mix(ALBEDO,enamel,.82);
+	EMISSION = .13*EMISSION + enamel*.69 + head*vec3(1., .93, .58);
 #endif
 	ROUGHNESS = rough;
 	SPECULAR = 0.12 + finish*0.31;

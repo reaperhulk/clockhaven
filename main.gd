@@ -3157,6 +3157,16 @@ func payment_target() -> Vector3i:
 	if not hud.payment_offer(state,region): return Vector3i.ZERO
 	return Vector3i(region,state.ordered_slot,int(state.payment_shift))
 
+func set_workshop_catch():
+	var fast: bool = state.drive
+	if not state.toggle_workshop_catch(): return
+	if state.drive!=fast: shifts += 1
+	play_sound(SHIFT if state.drive!=fast else LATCH)
+	hud.notify("Speed now   •   Torque at payment" if state.payment_shift else "Automatic shift cancelled")
+	hud.workshop_age = INF
+	hud.production.stamp.clear()
+	save()
+
 func set_cam():
 	if region and state.order==region:
 		hud.lift_times(state,region)
@@ -4052,7 +4062,8 @@ func _input(event):
 			KEY_SPACE: act("wind")
 			KEY_0: uncouple()
 			KEY_C:
-				if region and not ledger and not turning_rim and not connected_drag and not bridge_connecting(): set_cam()
+				if not region and not ledger and not placing and not inspecting and not dragging: set_workshop_catch()
+				elif region and not ledger and not turning_rim and not connected_drag and not bridge_connecting(): set_cam()
 			KEY_1, KEY_2:
 				if region and not ledger and not bridge_connecting():
 					build_project(state.projects[region-1],1 if event.keycode==KEY_1 else 2)

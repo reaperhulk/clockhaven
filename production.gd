@@ -11,6 +11,41 @@ var gears = preload("res://bridge_gears.gd").new()
 var rollers = preload("res://rollers.gd").new()
 var opened := false
 var pressed := -1
+const CATCH := -3
+const DIAL := Vector2(453,60)
+var catch_site := -1
+var catch_rank := -1
+var catch_armed := false
+
+func can_catch(g) -> bool:
+	return g.state.workshop_catch() and not (opened or g.region or g.inspecting or g.north.browsing or g.placing or g.seating>=0 or g.dragging or g.panning or g.winding)
+
+func same_order(g) -> bool:
+	var s = g.state
+	return can_catch(g) and s.workshop_order==catch_site and s.levels[catch_site]==catch_rank and s.payment_shift==catch_armed
+
+func catch_target(g,p: Vector2) -> bool:
+	if not same_order(g) or p.y<105 or p.y>704: return false
+	if g.mount_at(p)==catch_site: return true
+	if catch_site in [1,2] and g.island.cranks.has(catch_site):
+		var d: Vector2 = (p-g.carriage_center(catch_site))/Vector2(1,g.view_sine)
+		return d.length()<=g.carriage_radius(catch_site)+10
+	return false
+
+func draw_catch(h):
+	var g = h.game
+	var hint := "Order changed   •   Release to cancel"
+	if same_order(g):
+		var center: Vector2 = g.screen_point(g.mount_point(catch_site))
+		var title: String = g.state.NAMES[catch_site]
+		var tint: Color = h.GOLD if catch_target(g,pick) else h.MINT
+		h.ring(center,maxf(34,g.placement_axes(catch_site).x),tint)
+		h.draw_dashed_line(pick,center,tint,2,8,true,true)
+		hint = "Drop on "+title+"   •   "+("Cancel automatic shift" if catch_armed else "Speed now, Torque when funded")
+	h.panel(315,710,650,62,h.INK,h.GOLD,16)
+	h.label(315,749,hint,19,h.WHITE,true,650)
+	h.cog(pick,19,h.GOLD,h.brass_phase())
+
 var start := Vector2.ZERO
 
 var times := PackedFloat64Array()
@@ -135,6 +170,15 @@ func input(g,event) -> bool:
 		gears.slot = -1
 		return false
 	if press_view.input(g,event): return true
+	if pressed==CATCH:
+		if event is InputEventMouseMotion: pick = event.position
+		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE: pressed = CANCELLED
+		if event is InputEventMouseButton:
+			if event.button_index!=MOUSE_BUTTON_LEFT: pressed = CANCELLED
+			elif not event.pressed:
+				pressed = -1
+				if catch_target(g,event.position): g.set_workshop_catch()
+		return true
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_D and pressed==-1 and gears.slot<0 and not rollers.held and press_view.accessible(g):
 		press_view.enter(g)
 		return true
@@ -171,6 +215,13 @@ func input(g,event) -> bool:
 	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return false
 	var id := hit(g,event.position)
 	if event.pressed:
+		if id<0 and can_catch(g) and event.position.distance_to(DIAL)<=29:
+			pressed = CATCH
+			pick = event.position
+			catch_site = g.state.workshop_order
+			catch_rank = g.state.levels[catch_site]
+			catch_armed = g.state.payment_shift
+			return true
 		if id<0 and not opened and not event.shift_pressed and die_hit(g,event.position):
 			start = event.position
 			begin_selector(start,true)

@@ -49,6 +49,7 @@ var powered_savings := Vector3(-1,-1,-1)
 var workshop_age := INF
 var workshop_key := []
 var workshop_rows: Array[Vector2] = []
+var catch_times := Vector2.INF
 var workshop_charge := 0.0
 var workshop_clicks := 0
 var grip_wait := INF
@@ -2903,11 +2904,16 @@ func update_workshop_times(s, id: int, single_wind := false):
 	var target: int = s.next_workshop_grip(id) if planned and s.seated[id]>=s.seat_limit(id) else 0
 	var slots: int = mini(1,s.wind_slots()) if single_wind else s.wind_slots()
 	var hand: float = s.workshop_hand(id)
-	var key := [id,planned,hand>0,slots,s.queued_winds,s.levels[id],s.drive,s.seated[id],s.accepts_wind(),s.planned_job(),
+	var key := [id,planned,s.payment_shift,s.payment_from_speed,hand>0,slots,s.queued_winds,s.levels[id],s.drive,s.seated[id],s.accepts_wind(),s.planned_job(),
 		s.brass<target,s.jobs.size(),s.motor_torque(),s.gravity(),s.drag()]
 	if workshop_age>=0.1 or workshop_key!=key or s.reserve>workshop_charge:
 		workshop_clicks = slots
 		workshop_rows = s.workshop_times(id,slots)
+		catch_times = Vector2.INF
+		if planned and s.workshop_catch():
+			var alternative = s.simulation_copy()
+			alternative.toggle_workshop_catch()
+			catch_times = alternative.workshop_elapsed(id)
 		# Keep the same brass, charge, gearing and competing jobs. Remove
 		# only the hand travel. Compare each powered option against
 		# the same action with that much extra shaft travel remaining.
@@ -3492,9 +3498,20 @@ func workshop_forecast(s, id: int):
 		credit = false
 		area.size.x = 218
 		if not forecast_clear(area): return
-	workshop_area = area
 	update_workshop_times(s,id)
-	panel(23,107,area.size.x,132,INK,EDGE,16)
+	var show_catch: bool = planned and s.workshop_catch() and not game.inspecting
+	var larger := Rect2(area.position,Vector2(area.size.x,193))
+	if show_catch and forecast_clear(larger):
+		area = larger
+		var target: Color = MINT if s.payment_shift or catch_times.y<minf(workshop_rows[0].y,workshop_rows[2].y) else WHITE
+		panel(23,107,area.size.x,193,INK,EDGE,16)
+		draw_line(Vector2(36,237),Vector2(area.end.x-13,237),EDGE,1.)
+		label(39,259,"Disarm   [C]" if s.payment_shift else "Speed → Torque",15,target)
+		label(151,259,duration_text(catch_times.x) if is_finite(catch_times.x) else "Stall",14,FAINT,false,83)
+		label(234,259,duration_text(catch_times.y) if is_finite(catch_times.y) else "Stall",15,target,false,83)
+		label(23,284,"Torque at payment   •   Armed" if s.payment_shift else "Drag brass dial to site or press C",15,GOLD,false,301)
+	else: panel(23,107,area.size.x,132,INK,EDGE,16)
+	workshop_area = area
 	label(39,134,s.NAMES[id],17,GOLD,true)
 	if planned: label(151,134,"Power in",14,FAINT,false,83)
 	elif credit: label(151,134,"Saved",14,GOLD,false,83)
@@ -3502,7 +3519,7 @@ func workshop_forecast(s, id: int):
 	label(end,134,"Finish in",14,FAINT,false,83)
 	draw_line(Vector2(36,144),Vector2(area.end.x-13,144),EDGE,1)
 	var wind := "Wind ×%d" % workshop_clicks if workshop_clicks else "Wind"
-	var actions := ["Keep gear",wind+"  [Space]","Torque  [X]" if s.drive else "Speed  [X]"]
+	var actions := ["Speed → Torque" if planned and s.payment_shift else "Keep gear",wind+"  [Space]","Torque  [X]" if s.drive else "Speed  [X]"]
 	for j in 3:
 		var y := 168+j*27
 		var row := workshop_rows[j]
@@ -3536,7 +3553,7 @@ func brass_phase() -> float:
 	return fposmod(game.island.motion,TAU)
 
 func brass_dial(s):
-	var center := Vector2(453,60)
+	var center: Vector2 = production.DIAL
 	if not s.levels[0]:
 		cog(center,18,GOLD)
 		return
@@ -3545,7 +3562,14 @@ func brass_dial(s):
 	draw_circle(center,23,EDGE,false,3,true)
 	draw_arc(center,23,-PI/2,angle-PI/2,45,MINT,3,true)
 	draw_circle(center+Vector2.UP.rotated(angle)*23,4,WHITE)
-	if brass_hover(s): ring(center,29,GOLD)
+	if s.planned_job()>=0:
+		var amount_paid := clampf(s.brass/s.order_price(),0.,1.)
+		draw_circle(center,29,EDGE,false,3,true)
+		draw_arc(center,29,-PI/2,amount_paid*TAU-PI/2,64,MINT if s.payment_shift else GOLD,4,true)
+		if production.can_catch(game) and mouse.distance_to(center)<=29:
+			Input.set_default_cursor_shape(Input.CURSOR_DRAG)
+			draw_circle(center,32,GOLD,false,2,true)
+	elif brass_hover(s): ring(center,29,GOLD)
 
 func brass_hover(s) -> bool:
 	return BRASS_READOUT.has_point(mouse) and s.levels[0]>0 and s.jobs.is_empty() and not s.order and s.planned_job()<0 and not game.region and not game.dragging and not game.ledger and not game.panning and not game.placing and not game.roof_focused and not game.inspecting
@@ -6253,8 +6277,10 @@ func controls_menu():
 		tip = "Carry copper through the teal hub or press X to plan a shift. Drop in the gold ring to fit, elsewhere to cancel."
 	elif game.inspecting:
 		tip = "The dots show torque at your current rpm. The white ring marks the speed where drive meets load."
+	elif not game.region and game.state.workshop_catch():
+		tip = "Drag the brass dial to the site or press C to run Speed until payment, then switch to Torque."
 	elif game.first_roof_fit():
-		tip = "Pass through the teal hub or press X to plan a shift. Drop on the Gearmill roof to fit, elsewhere to cancel."
+		tip = "Pass through the teal hub or press X to plan a shift. Drop on the marked socket to fit, elsewhere to cancel."
 	elif first_pair(game.state):
 		tip = "Hover over a pair to compare times. Hold it at the hub to test the gears. Release there to fit or pull away to cancel."
 	elif game.region==3:
@@ -6499,6 +6525,9 @@ func _draw():
 	pins = {}
 	var s = game.state
 	hits.clear()
+	if production.pressed==production.CATCH and production.available(game):
+		production.draw_catch(self)
+		return
 	if production.press_view.active and production.available(game):
 		production.press_view.draw(self)
 		return

@@ -119,6 +119,7 @@ var latched_slot := 0
 var order := 0
 var ordered_slot := 0
 var payment_shift := false
+var payment_from_speed := false
 # The bench and the district clutches share one automatic purchase.
 var workshop_order := -1
 var spare_reserved := false
@@ -925,7 +926,7 @@ func stage(region: int, slot: int) -> bool:
 	if region < 1 or region > 5 or not region_open(region) or complete(region): return false
 	if jobs.has(region+3) or slot not in [1,2]: return false
 	if queued_after(): jobs[10-order].erase("release_order")
-	if order!=region and payment_shift: shift(false)
+	if order!=region and payment_shift: cancel_order()
 	workshop_order = -1
 	spare_reserved = false
 	if test_slot: test_clutch(0)
@@ -935,6 +936,25 @@ func stage(region: int, slot: int) -> bool:
 
 # A one-shot main clutch on the brass counter. The local drum pair
 # stays fitted. A manual main shift overrides the catch.
+# A workshop catch runs Speed until this specific order takes payment.
+# Disarming an unused catch restores the ratio in use before fitting it.
+func workshop_catch() -> bool:
+	return workshop_order>=0 and (payment_shift or jobs.is_empty())
+
+func toggle_workshop_catch() -> bool:
+	if not workshop_catch(): return false
+	if payment_shift:
+		var restore_fast := payment_from_speed
+		payment_shift = false
+		payment_from_speed = false
+		shift(restore_fast)
+	else:
+		var was_fast := drive
+		shift(true)
+		payment_from_speed = was_fast
+		payment_shift = true
+	return true
+
 func toggle_payment(region: int) -> bool:
 	if not region or order!=region: return false
 	if payment_shift:
@@ -948,8 +968,9 @@ func toggle_payment(region: int) -> bool:
 
 func cancel_order():
 	if queued_after(): jobs[10-order].erase("release_order")
-	if payment_shift: shift(false)
+	if payment_shift: shift(payment_from_speed)
 	payment_shift = false
+	payment_from_speed = false
 	workshop_order = -1
 	spare_reserved = false
 	order = 0
@@ -1811,6 +1832,7 @@ func shift(fast: bool, pending_input := 0.0):
 	if fast == drive:
 		return
 	payment_shift = false
+	payment_from_speed = false
 	# Inelastic clutch engagement conserves generalized angular momentum.
 	var old := ratio(drive)
 	var next := ratio(fast)
@@ -2853,6 +2875,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			brass = maxf(brass,order_price())
 			if workshop_order>=0:
 				if not buy(workshop_order): cancel_order()
+				r = ratio(drive)
 			else:
 				var site := order
 				if not invest(site,projects[site-1],ordered_slot): cancel_order()
@@ -3122,6 +3145,7 @@ func buy(i: int, hand_fitted := false) -> bool:
 		return false
 	brass -= cost(i)
 	engage(i,WORK[i])
+	if workshop_order==i and i in [1,2]: jobs[i].hoop_origin = output_angle
 	if i==0 and not levels[0]: jobs[i].wing_origin = input_angle
 	if hand_socket(i):
 		if i==0: mill_offsets[levels[0]-1] = seated[0]-output_angle
@@ -3134,7 +3158,9 @@ func buy(i: int, hand_fitted := false) -> bool:
 			jobs[i].wall_start = seated[i]/jobs[i].angle
 		jobs[i].left -= seated[i]
 		seated[i] = 0.0
-	if workshop_order==i: cancel_order()
+	if workshop_order==i:
+		if payment_shift: shift(false)
+		cancel_order()
 	return true
 
 func chart_choices() -> int:
@@ -3217,7 +3243,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3289,6 +3315,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	freight.clear()
 	north_delivery = -1
 	payment_shift = false
+	payment_from_speed = false
 	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))
 	if not levels[3] or bridge_gears.size()>GEAR_TURNS.size() or not bridge_gears.all(func(site): return site in [0,3,4]):
@@ -3332,6 +3359,8 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	if workshop_order>=0 and (order or workshop_order>=4 or starting() or not available(workshop_order)):
 		workshop_order = -1
 	if workshop_order!=1 or levels[1]: spare_reserved = false
+	if not drive or planned_job()<0: payment_shift = false
+	if not payment_shift or workshop_order<0: payment_from_speed = false
 	if not cfg.has_section_key("town","turns"):
 		for i in shafts.size():
 			var slot: int = maxi(1,couplings[i])

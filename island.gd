@@ -105,6 +105,20 @@ var ship: Node3D
 var time := 0.0
 var motion := 0.0
 var cranks := {}
+# Only one order can await brass. Reuse its material on the real lift
+# rim without duplicating a mesh or changing other active carriages.
+var funding_finish := ShaderMaterial.new()
+var funded_stroke := 0.0
+var funding_setting := Vector2(-1,-1)
+
+func update_funding(state):
+	var id: int = state.planned_job()
+	if id<1 or id==3: return
+	var setting := Vector2(clampf(state.brass/state.order_price(),0.,1.),float(state.payment_shift))
+	if setting==funding_setting: return
+	funding_setting = setting
+	funding_finish.set_shader_parameter("funding",setting)
+
 var rng := RandomNumberGenerator.new()
 
 func group(parent, pos) -> Node3D:
@@ -2402,7 +2416,7 @@ func turn_flanks(state, input: float, fitting: bool):
 
 func drive_carriage(state, id: int):
 	# Only the hoist advances when its one-way clutch overruns.
-	var turn: float = state.output_angle
+	var turn: float = state.output_angle-state.jobs[id].get("hoop_origin",0.)
 	if id in [1,2] and not state.levels[id]:
 		turn += state.jobs[id].get("roof_hand",0.0)
 	cranks[id].rotation.y = fmod(turn,TAU)
@@ -2457,6 +2471,8 @@ func sample_builds(state, shafts = null):
 	update_bearings(state)
 	districts.sample_builds(state)
 	var live: Array = state.jobs.keys()
+	if state.workshop_order in [1,2]: live.append(state.workshop_order)
+	update_funding(state)
 	for k in 5:
 		if state.prepared[k]>0 or state.order==k+1: live.append(k+4)
 	for id in cranks.keys():
@@ -2465,7 +2481,14 @@ func sample_builds(state, shafts = null):
 			cranks.erase(id)
 	for id in live:
 		var ring: Node3D = cranks[id] if cranks.has(id) else carriage(id)
+		var waiting: bool = state.planned_job()==id
+		var rim := ring.get_child(0) as MeshInstance3D
+		var finish := funding_finish if waiting else metal
+		if rim.material_override!=finish: rim.material_override = finish
 		var t: float = state.progress(id) if state.assembling(id) else 0.0
+		if waiting and id in [1,2]:
+			funded_stroke = state.seated[id]
+			t = funded_stroke/(state.WORK[id][0]*state.work_factor())
 		var radius: float = RADII[id]
 		var height := smoothstep(0.18 if first and id==0 else 0.0,0.32 if first and id==0 else 0.19,t)*(1.0-smoothstep(0.75,1,t))
 		# Clear the center before a hand stroke moves inside the rim.
@@ -2482,16 +2505,18 @@ func sample_builds(state, shafts = null):
 			# Retract the posts above the turning shaft. Even at the
 			# bottom of the stroke the rim must clear its brass collars.
 			ring.position.y += 0.68+0.05*height
-			extension = minf(1,height*4)
+			# The thrust race supports the rim before the uprights extend.
+			extension = (1.-smoothstep(.92,1.,t)) if id in [1,2] else minf(1,height*4)
 		else:
 			ring.position.y += 0.05+0.24*height
 		ring.scale = Vector3(radius,maxf(0.001,extension),radius)*size
 		var posts := ring.get_node("Posts") as Node3D
 		posts.scale.y = maxf(0.001,height*post_height(id))
 		posts.visible = height>0.005
-		if id<4: drive_carriage(state,id)
+		if id<4 and waiting: ring.rotation.y = 0.
+		elif id<4: drive_carriage(state,id)
 		else: ring.rotation.y = fmod(-shafts[id-4],TAU)
-		ring.visible = (dock.visible and extension>0.005) if dock else height>0.005
+		ring.visible = (dock.visible and extension>0.005) if dock else (extension>0.005 if id in [1,2] else height>0.005)
 		if id in [1,2]:
 			var race := ring.get_node("ThrustRace") as MeshInstance3D
 			var top: float = ring.position.y-sites[id].position.y-HOOP_HALF*ring.scale.y
@@ -2599,6 +2624,9 @@ func populate(state, changed := -1):
 func build(state):
 	crank_angle = state.crank
 	rng.seed = 57
+	funding_finish.shader = preload("res://funding.gdshader")
+	funding_finish.set_shader_parameter("use_mesh_color",true)
+	funding_finish.set_shader_parameter("polish",.79)
 	metal.shader = PATINA
 	metal.set_shader_parameter("use_mesh_color",true)
 	metal.set_shader_parameter("polish",0.79)
@@ -2690,8 +2718,11 @@ func tick(delta, state, rewind_travel := 0.0):
 			shafts[k] += rewind_travel*Transmission.gearing(slot)
 	var deploying := not districts.deploying.is_empty()
 	districts.deploy(motion)
-	if deploying or not state.jobs.is_empty() or state.order: sample_builds(state,shafts)
-	else: drive_roofs(state)
+	var moved: bool = state.workshop_order in [1,2] and state.seated[state.workshop_order]!=funded_stroke
+	if deploying or moved or not state.jobs.is_empty() or state.order: sample_builds(state,shafts)
+	else:
+		drive_roofs(state)
+		if state.workshop_order>=0: update_funding(state)
 	districts.tick(race_angle,state,shafts,turns)
 	turn_flanks(state,input,fitting)
 	turn_gears(state,input,shafts)

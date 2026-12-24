@@ -825,3 +825,7 @@ Start fresh. When the first workshop turns, what can you change about production
 Build Brassworks and press **D**. Pull the teal die down. Can you tell what changed before looking at the numbers? While saving for the next lift, slide the brass knob one notch right. When the lift takes payment, watch the second tool. Did the change match your expectation? Try both reserve settings and return with **D**. Did you land at your original camera pivot?
 
 The rendered replay in `tests/press_view.gd` checks fitting, cancelling, automatic settings, an interrupted drag, a loaded stall and restart, and the camera at full workshop height. Set `NORTH_SHOTS` to a fresh folder and append `-- --film` to record 216 JPEG frames at 24 simulated frames per second. Each frame checks the visible crank against the output shaft angle.
+
+### Choosing a gear for the first lift
+
+Plan the Brassworks with the first spare. Before winding, predict which option pays first and which finishes first. Try dragging the gear beside your brass to the press. Can you tell what will happen when the ring fills? Keep the camera on the press and wind while it lifts. On a second start, plan the Gearmill roof instead. Would you use the same shift? What would make you choose differently?

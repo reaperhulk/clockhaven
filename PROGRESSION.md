@@ -1941,3 +1941,14 @@ The campaign test runs six starter clicks, two seconds per fitting, no extra win
 | Speed | Press twice | 42 | 69 | 260.5 |
 
 Staying on Speed with only one mill slows the loaded windmill. The press route lets you upgrade the mill later. A separate simulation with a five-second wind cadence while saving stayed at one mill through the entire opening and reached the Sun at 18m 59s. The direct route at the same cadence took 16m 09s. These are simulation timings.
+
+### Matching the drive to the load
+
+The first two orders reward different choices. With one Gearmill, zero brass and a stationary motor, the simulation in `tests/workshop_shift.gd` gives these seconds to completion without hand work.
+
+| First order | Torque throughout | Speed throughout | Speed until payment, then Torque |
+| --- | ---: | ---: | ---: |
+| Gearmill roof | 19.65 | 12.67 | 13.62 |
+| Brassworks | 37.87 | 27.91 | 25.66 |
+
+The shift spends no extra brass. It affects the whole shaft and leaves it in Torque. Staying in Speed can make sense when the next purchase matters more than the current lift. The forecast includes the motor's current motion and hand work, so a running city can show different times.
