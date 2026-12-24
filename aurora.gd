@@ -181,7 +181,7 @@ static func sweep(s,angle: float,initial: float,steady: float,tau: float) -> flo
 static func duration(s,angle: float,steady: float,resistance: float) -> float:
 	var r: float = s.ratio(s.drive)
 	var tau: float = (s.FLYWHEEL+s.ROTOR*r*r)/resistance
-	var charged := minf(angle,s.reserve*s.CHARGE_ANGLE)
+	var charged := minf(angle,s.reserve*s.charge_angle())
 	if charged<=0.: return sweep(s,angle,s.speed,steady,tau)
 	var boosted: float = steady+(s.motor_torque()-s.stall_torque())/resistance
 	var first := sweep(s,charged,s.speed,boosted,tau)

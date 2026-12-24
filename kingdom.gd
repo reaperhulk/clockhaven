@@ -991,6 +991,31 @@ const CHARGE_ANGLE := TAU/4
 const CAPACITY = 12.0
 const BOOST = 0.14
 var reserve := 0.0
+var spring_burst := false
+# Same shaft centers, same stored energy. Changing from a 24:24 pair
+# to 12:36 triples the barrel travel per turn of the motor.
+const SPRING_PAIRS := [Vector2i(24,24), Vector2i(12,36)]
+
+func spring_ratio(burst: bool = spring_burst) -> float:
+	var pair: Vector2i = SPRING_PAIRS[int(burst)]
+	return float(pair.y)/pair.x
+
+func charge_angle() -> float:
+	return CHARGE_ANGLE/spring_ratio()
+
+func spring_assist(burst: bool = spring_burst) -> float:
+	return (.40 if guide==Chart.FLAME else BOOST)*spring_ratio(burst)
+
+# Drop the fork once for a full winding. Each click still has to
+# reach the ratchet. A burst cannot be topped up under load.
+func spring_pull(burst: bool) -> bool:
+	if levels[0]<4 or spring_burst: return false
+	var slots := wind_slots()
+	if not slots and not burst: return false
+	queued_winds += slots
+	spring_burst = burst
+	return true
+
 const CLICK := TAU/6
 const TAP_SPEED := TAU*1.5
 var queued_winds := 0
@@ -1187,7 +1212,7 @@ func starting() -> bool:
 	return not levels[0] and not jobs.has(0)
 
 func spring_multiplier() -> float:
-	return 1.0+(0.40 if guide==Chart.FLAME else BOOST) if reserve > 0 else 1.0
+	return 1.0+spring_assist() if reserve>0 else 1.0
 
 func motor_torque() -> float:
 	return stall_torque()*spring_multiplier()
@@ -1867,12 +1892,12 @@ func priming_spring() -> bool:
 	return guide>=0 and starting() and brass>=cost(0)
 
 func can_charge() -> bool:
-	return reserve<=CAPACITY-2.0 and (not starting() or priming_spring())
+	return (not spring_burst or queued_winds>0) and reserve<=CAPACITY-2.0 and (not starting() or priming_spring())
 
 # Reserve room for each requested stroke, never an unlimited backlog.
 # Torque becomes available only when the handle reaches the detent.
 func wind_slots() -> int:
-	if not can_charge(): return 0
+	if spring_burst or not can_charge(): return 0
 	return maxi(0,1+floori((CAPACITY-2.0-reserve)/winding_charge())-queued_winds)
 
 func queue_wind() -> bool:
@@ -1881,7 +1906,7 @@ func queue_wind() -> bool:
 	return true
 
 func accepts_wind() -> bool:
-	return brass<cost(0) if starting() else reserve<=CAPACITY-2.0
+	return brass<cost(0) if starting() else not spring_burst and reserve<=CAPACITY-2.0
 
 # The handle follows both directions. Only the forward stroke drives
 # the train. A pawl holds the partial stroke across releases and saves.
@@ -3021,7 +3046,8 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			if brass<mark-1e-7: limit = minf(limit,(mark-brass)/value)
 		# Like a lift, exhaustion is an angular stop on the same train.
 		# A stalled pawl can hold torque indefinitely without doing work.
-		var spring_limit := reserve*CHARGE_ANGLE*r if reserve>0 else INF
+		var per_charge := (charge_angle() if spring_burst else CHARGE_ANGLE)*r
+		var spring_limit := reserve*per_charge if reserve>0 else INF
 		limit = minf(limit,spring_limit)
 		var dt := minf(seconds,landing)
 		if steady<0: dt = minf(dt,tau*log(1.0-speed/steady))
@@ -3125,7 +3151,8 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		elapsed += dt
 		seconds -= dt
 		if reserve>0:
-			reserve = 0.0 if angle>=spring_limit else (spring_limit-angle)/(r*CHARGE_ANGLE)
+			reserve = 0.0 if angle>=spring_limit else (spring_limit-angle)/per_charge
+			if not reserve and not queued_winds: spring_burst = false
 		# Commit the entire shaft stroke before returning a forecast.
 		# Another lift can change cam or finish on the same stroke.
 		var reached := watch==WATCH_NORTH and north_site<0
@@ -3267,6 +3294,7 @@ func rewind(choice := -1) -> void:
 		crank = 0
 		stroke = 0
 		reserve = 0
+		spring_burst = false
 		queued_winds = 0
 		brass = 0
 		levels.fill(0)
@@ -3276,7 +3304,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3311,6 +3339,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	return restore_config(cfg,now)
 
 func restore_config(cfg: ConfigFile,now: float) -> float:
+	spring_burst = false
 	spare_reserved = false
 	bridge_gears = []
 	matching_angle = 0.
@@ -3362,6 +3391,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	if not levels[0] and jobs.has(0) and not jobs[0].has("wing_origin"):
 		jobs[0].wing_origin = input_angle-progress(0)*jobs[0].angle/local_ratio(0)
 	queued_winds = clampi(queued_winds,0,6)
+	if levels[0]<4 or (reserve<=0 and not queued_winds): spring_burst = false
 	saved_deployments.clear()
 	var starts = cfg.get_value("town","deployments",{})
 	if starts is Dictionary:

@@ -13,6 +13,10 @@ Read [Building a working city](CITY.md) for the layout rules, machine types and 
 
 An imported jack uses an extra bearing. Build Brassworks 2 later to remove that drag. Finish the press before the dock takes payment to save 90 brass on the jack. You can also keep the single press all the way to the Eternal Sun.
 
+**Change how the spring releases.** At Gearmill 4, drag **Wind** down in the city, a district or the map. The two gear pairs show how long the current job would take with one winding. Release on **Long pull** to spread the assist over three motor turns. Release on **Burst** to triple the spring assist for one turn. Those spans assume a full spring. If the spring is already full you can put that stored work into Burst without winding again. Wait for Burst to discharge before refilling. Release outside the gears or press **Esc** to cancel.
+
+Try watching the Tidal wheel. The axle is light and the wheel is heavy. Compare the times again when the second cam engages. Tapping **Wind** or pressing **Space** still winds one click.
+
 **Time the lift.** When a workshop is waiting for brass, compare **Power in** (payment) and **Finish in** (completion). Speed fills the gold ring quickly. A heavy press can lift faster in Torque. Drag the little gear beside your brass balance onto the site or press **C** to run Speed until payment, then shift to Torque. The ring turns teal. Repeat to undo before payment. **X** shifts immediately and overrides the plan. You can wind with **Space** while watching the site.
 
 **Tune the press.** Once the first Gearmill is running, drag down from the brass balance to compare Single and Twin at the current gear ratio. Twin stamps 75% more brass per turn and slows the shaft. Try it while saving for Gearmill 2, then compare lift times after payment. Release on a die to fit it, or outside to cancel. A click opens the full upgrade panel. You can also zoom in on the Brassworks and drag from the anvil. Watch the teal die retract on Single.

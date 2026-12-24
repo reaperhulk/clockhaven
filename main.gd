@@ -2025,6 +2025,7 @@ func dawn_drop(p: Vector2) -> bool:
 
 func abort_drag():
 	hud.production.pressed = -1
+	hud.production.spring_fork.held = false
 	hud.production.rollers.held = false
 	hud.production.gears.slot = -1
 	hud.production.press_view.grip = -1

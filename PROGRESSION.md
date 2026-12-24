@@ -1975,3 +1975,16 @@ The longer decision depends on reinvestment. Simulated seconds to the Eternal Su
 | Extra | 774 | 798 | 774 | 770 |
 
 These small differences can change with hand work. The comparison in the city only predicts the two purchases through the dock. It makes no assumptions about the player's plans after launch.
+
+### Gearmill 4 and the spring gearbox
+
+The limited resource is the work stored in the spring. At a fixed motor rating, the 24-tooth pair supplies 14% extra torque for three input revolutions. A 12-tooth pinion driving 36 teeth supplies 42% for one. The two pairs have the same center distance. A winding queues only the clicks the ratchet can accept. Torque starts on the first click and the barrel unwinds according to actual motor travel, including during offline play. Burst disengages at empty. The Flame guide raises both assist values proportionally.
+
+In the Tidal wheel replay, the motor stays in Torque with Overdrive on the drum. Each row starts from the same state for both alternatives and compares a single pull. The second row starts after ten seconds of unassisted axle work.
+
+| Point of winding | Long pull to finish | Burst to finish |
+| --- | ---: | ---: |
+| Starting the axle | 47.6 s | 58.0 s |
+| Waterwheel engaged | 39.1 s | 32.5 s |
+
+With the trade masts lifting at the same time and the main drive in Speed, the two drums require 23.94 N·m at the motor. The long pull holds at 22.8 N·m. Converting that charge to Burst gives 28.4 N·m and starts both drums. Switching to Torque also works. The choice leaves the local drums and their installed gearing intact.

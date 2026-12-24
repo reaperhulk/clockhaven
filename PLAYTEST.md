@@ -835,3 +835,7 @@ Plan the Brassworks with the first spare. Before winding, predict which option p
 Open Sunwheel with three mill levels and one press. Once the windmill turns, return to the city. Before dragging the gear, decide which roof you would use to reach Starwatch. What did you expect the two brass numbers to include? Try shifting with X. Did the change in timing affect your choice?
 
 After the dock opens, decide whether to build the other workshop, extend the Skyport, or go straight to Starwatch. What earned your next investment? Did the choice feel different from the first spare?
+
+### Using the Gearmill's spring gears
+
+Upgrade to Gearmill 4. Find the spring ratios while watching Tideforge. At the start of the Tidal wheel lift, compare the two windings, then release outside both gears. Look again when the axle hands over to the wheel. What changed your choice? Try refilling during a burst. Can you tell when the spring will accept the next stroke?

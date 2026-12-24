@@ -450,6 +450,7 @@ func workshop_return(s, i: int) -> Array:
 	if gain<=0: return [s.NAMES[i],"No extra income at this load"]
 	var title := "%s   •   %d brass   •   +%s/s" % [s.NAMES[i],price,amount(gain)]
 	if i==0: title += "   •   "+mill_reward(s)+" max"
+	if i==0 and s.levels[0]==3: return [title,"Unlock Burst   •   Triple spring assist for one turn"]
 	if i==1 and s.separate_bearing(): return [title,"Cut a local jack   •   Remove bearing drag"]
 	return [title,"Payback after construction   •   %s without winding" % duration_text(price/gain)]
 
@@ -784,7 +785,7 @@ func first_lift_seconds(s) -> float:
 			trial.shift(bool(slot))
 			if not trial.buy(0): return INF
 			if slot==int(s.drive):
-				prime_covered = s.reserve*s.CHARGE_ANGLE*s.ratio(s.drive)*s.local_ratio(0)>=trial.jobs[0].angle
+				prime_covered = s.reserve*s.charge_angle()*s.ratio(s.drive)*s.local_ratio(0)>=trial.jobs[0].angle
 			prime_torque[slot] = trial.shaft_capacity(bool(slot))
 			# workshop_elapsed consumes the job, including any pending
 			# spring clicks. Measure the complete lift on the output shaft.
@@ -1648,6 +1649,7 @@ func plan_tip(s) -> String:
 	if funding.x-funding.y>0.5:
 		if not is_finite(shift): return gear+" funds sooner but stalls"
 		if shift-now>=1.0: return gear+" delays finish "+duration_text(shift-now)
+	if s.spring_burst: return "Burst engaged"
 	return "Wind the hub clockwise" if s.accepts_wind() else "Spring full"
 
 func rim_benefit(held: bool) -> String:
@@ -2190,12 +2192,13 @@ func load_preview(s, region: int, option: int) -> String:
 	return "%s   •   %s N·m available   •   %s required" % [effect,fmt%capacity,fmt%need]
 
 func winding_hint(s) -> String:
+	if s.spring_burst: return "Burst engaged   •   Refill after discharge"
 	if not s.accepts_wind(): return "Spring full"
 	var degrees := click_degrees(s)
 	var progress := mini(99,roundi(100*s.stroke/s.CLICK))
 	var charge := minf(s.winding_charge(),s.CAPACITY-s.reserve)
 	var detail := "Take up slack" if s.crank_slack>0.0001 else "Click %d%% complete" % progress
-	return "%s   •   %d° clockwise for +%.2f rev" % [detail,degrees,charge*s.CHARGE_ANGLE/TAU]
+	return "%s   •   %d° clockwise for +%.2f rev" % [detail,degrees,charge*s.charge_angle()/TAU]
 
 func click_degrees(s) -> int:
 	return maxi(1,ceili(rad_to_deg(s.next_click_travel())-0.001))
@@ -3632,6 +3635,7 @@ func brass_tip(s) -> Array[String]:
 		"Drag brass down to change dies   •   Click for upgrades"]
 
 func workshop_notice(s,id: int) -> String:
+	if id==0 and s.levels[0]==4: return "Gearmill 4   •   Drag Wind down for a torque burst"
 	if id==2 and s.levels[2]==3: return "Skyport   •   Counterweights for heavy lifts"
 	if id==1 and s.levels[1]==4 and not s.bearing_site:
 		return "Brassworks 4   •   Free bearings after the Bell" if not s.levels[3] else "Free bearings   •   Open the brass balance"
@@ -3707,7 +3711,7 @@ func world():
 		elif s.starting() and starter_payout(s)<s.starter_value(): winding_text = "+%s last click" % amount(starter_payout(s))
 		if game.island.taps_pending(): winding_text = "Winding…"
 		if s.queued_winds>0: winding_text = "Winding…"
-		if s.reserve>0: winding_text = "%.2f rev" % (ceilf(s.reserve*s.CHARGE_ANGLE/TAU*100)/100)
+		if s.reserve>0: winding_text = "%.2f rev" % (ceilf(s.reserve*s.charge_angle()/TAU*100)/100)
 		if priming and s.reserve==0 and not s.queued_winds: winding_text = "Wind spring"
 		if not starter or priming:
 			if s.reserve>0: label(763,55,"+%d%% torque" % roundi((s.spring_multiplier()-1)*100),14,MINT)
@@ -3812,7 +3816,7 @@ func world():
 						var dock: bool = i in [0,1] and s.dock_routes()
 						var fork: bool = dock or (i in [1,2] and s.bell_routes())
 						var detail := ""
-						if dock: detail = "Torque  ·  Import jack" if i==0 else "Income  ·  Local jack"
+						if dock: detail = "Burst  ·  Import jack" if i==0 else "Income  ·  Local jack"
 						elif fork: detail = "Lv. 4  ·  Free bearings" if i==1 else "Lv. 3  ·  Airlift + income"
 						var hover: bool = (occupied or choosing or s.region_open(5) or (destination>=0 and i!=destination and not fork)) and s.levels[i]>0
 						pin(pos+Vector3.UP*h,workshop_pin(s,i),i,s.brass>=s.cost(i),
@@ -3879,7 +3883,7 @@ func world():
 	if s.starting() and game.island.taps_pending() and game.island.starter_slack(s)>0.0001:
 		help = "Turn clockwise to catch the ratchet   •   Your progress is held"
 	if destination>=0 and s.dock_routes():
-		help = "Fit either roof   •   Mill for torque or press for a cheaper dock"
+		help = "Mill unlocks Burst   •   Press builds a cheaper dock"
 	elif destination==2 and s.imported_jack():
 		help = "Dock includes a %d brass jack   •   Brassworks 2 makes it locally"%s.JACK_PRICE
 	elif destination>=0 and s.bell_routes():
@@ -4785,7 +4789,12 @@ func world():
 		elif not s.accepts_wind():
 			goal = "Winding the Gearmill"
 			help = "You can fit the spare copper gear now"
-	if recovery:
+	if s.levels[0]>=4 and production.KEY_CITY.has_point(mouse) and not game.dragging:
+		help = "Burst engaged   •   Refill after discharge" if s.spring_burst else "Drag Wind down for 3 turns or a stronger 1-turn burst"
+		if not s.spring_burst and s.speed==0 and s.overloaded() and s.gravity()*s.ratio(s.drive)<s.stall_torque()*(1.+s.spring_assist(true)):
+			help = "Drag Wind down to Burst   •   Enough torque to restart"
+		help_tint = MINT
+	elif recovery:
 		help = recovery
 		help_tint = MINT
 	label(393,740,goal,16 if planning else 17,GOLD,false,475)
@@ -6338,6 +6347,7 @@ func controls_menu():
 	panel(147,CONTROL_FOOTER,986,67,PANEL,EDGE,12)
 	label(147,673,"RPM measures speed. A lift starts when available torque in N·m exceeds the amount needed.",17,WHITE,false,986)
 	var tip := "C sets or cancels a shift at payment while saving, or at the chime during a lift. X shifts the main gear now."
+	if game.state.levels[0]>=4: tip = "Drag Wind down. Long pull gives three turns. Burst triples spring torque for one turn."
 	if game.state.starting():
 		tip = "Carry copper through the teal hub or press X to plan a shift. Drop in the gold ring to fit, elsewhere to cancel."
 	elif game.inspecting:
@@ -6590,6 +6600,9 @@ func _draw():
 	pins = {}
 	var s = game.state
 	hits.clear()
+	if production.spring_fork.held and production.available(game):
+		production.spring_fork.draw(production,self)
+		return
 	if production.pressed==production.CATCH and production.available(game):
 		production.draw_catch(self)
 		return
