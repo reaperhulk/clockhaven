@@ -1758,6 +1758,7 @@ var jack_lead: float
 const JACK_STEP := Transmission.JACK_STEP
 const JACK_AXIS := 1.04
 const JACK_BASE := 0.48
+var jack_bearing: MeshInstance3D
 var jack_driver: MeshInstance3D
 var jack_nut: MeshInstance3D
 var jack_tubes := []
@@ -1855,6 +1856,14 @@ func build_jack(root: Node3D, h: float):
 	var journal := 0.33-JACK_HUB_HALF-0.17
 	drum(base,-offset+UP*(0.17+journal/2),0.15,journal,BRONZE)
 	Batch.bake_upright(base)
+	# Separate bearing for an imported jack. Keep a running clearance
+	# around the 0.046 shaft and seat the top race under the driver hub.
+	var race := Metalwork.new()
+	var top := .33-Train.JACK_TEETH.x*WORKS_PITCH*.21*.8
+	race.ring(.048,.144,.187,.034,Color(BRONZE),32,Metalwork.SEATED)
+	race.ring(.048,.134,.214,.020,EDGE,32,Metalwork.SEATED)
+	race.ring(.048,.079,(top+.224)/2,top-.224,BRASS,32,Metalwork.SEATED)
+	jack_bearing = mount_casting(base,race.bake())
 	jack_driver = MeshInstance3D.new()
 	jack_nut = MeshInstance3D.new()
 	for n in [Train.JACK_TEETH.x,Train.JACK_TEETH.y]:
@@ -1897,6 +1906,7 @@ func build_jack(root: Node3D, h: float):
 
 func drive_jack(state):
 	if not is_instance_valid(ship): return
+	jack_bearing.visible = state.separate_bearing() or (state.imported_jack() and state.jobs.has(2))
 	var level: int = state.levels[2]
 	var stroke: float = state.WORK[2][0]*state.work_factor()
 	# Keep unwrapped arbor displacement through handoff and rebuilds.

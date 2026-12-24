@@ -382,7 +382,7 @@ func check_upgrades():
 	var smallest := INF
 	for mill in range(1,6):
 		for works in range(6):
-			for sky in range(6 if works>=2 else 1):
+			for sky in range(6 if works>=2 or (mill>=4 and works==1) else 1):
 				for bell in range(2 if sky>=3 or (sky and works>=4) else 1):
 					s.levels = [mill,works,sky,bell]
 					s.projects = [3 if works>=2 or (mill>=3 and works) else 0,3 if sky else 0,0,0,0]
@@ -394,7 +394,7 @@ func check_upgrades():
 							assert(gain>0,"Lost output at %s upgrading %s, fast=%s" % [s.levels,s.NAMES[id],fast])
 							if id==1: smallest = minf(smallest,gain)
 							count += 1
-	assert(count==1126,str(count))
+	assert(count==1214,str(count))
 	print("PASS: ",count," steady workshop quotes, minimum Brassworks gain ",smallest)
 
 # Predict the complete lift, including the second cam, then replay it
@@ -609,6 +609,7 @@ func _initialize():
 	assert(extreme > 780 and absf(rapid-extreme) < 5)
 	transmission()
 	check_press_cam()
+	check_dock_routes()
 	check_bell_routes()
 	check_airlift()
 	check_late_freight()
@@ -634,7 +635,7 @@ func _initialize():
 	print("Campaign seconds | direct ",direct," | trade ",trade," | hands-off ",idle," | assisted ",active)
 	assert(direct in range(810,991) and trade in range(720,1000))
 	assert(active < direct and idle > direct and idle < 1100)
-	print("PASS: shaft load, concurrent construction, offline integration and twenty-four fresh campaigns")
+	print("PASS: shaft load, concurrent construction, offline integration and opening campaigns")
 	quit()
 
 func check_press_cam():
@@ -698,6 +699,30 @@ func check_press_cam():
 			assert(s.twin_press and bulk.twin_press and s.jobs.is_empty() and s.north_site<0)
 			assert(absf(s.brass-bulk.brass)<1e-4 and absf(s.output_angle-bulk.output_angle)<1e-6)
 	print("PASS: press cam payment, cancellation, save and 12 offline paths")
+
+func check_dock_routes():
+	# Identical openings up through the windmill. Keep the extra mill
+	# or press through the Eternal Sun, even after the carrier sails.
+	var start := DIRECT.slice(0,4)+[4,4,4]
+	for cam in [-1,0,1,2,3]:
+		var times := []
+		for site in 2:
+			var s := State.new()
+			var elapsed := campaign(start+[site]+DIRECT.slice(8),5,false,s,false,false,cam)
+			assert(elapsed>=720 and elapsed<1100)
+			times.append(elapsed)
+			assert(s.levels[0]==4-site and s.levels[1]==1+site)
+		print("Skyport supply | cam ",cam," | mill / press ",times)
+		# Play both orders with the same transferable bearing policy.
+		# Restoring the missing workshop after launch flips the winner.
+		var paths := []
+		for site in 2:
+			var at_dock := start+[site,2]
+			for other in [[],[1-site]]:
+				var route: Array = at_dock+other+DIRECT.slice(9)
+				paths.append(campaign(route,5,false,State.new(),false,true,cam))
+		print("Skyport to Sun | cam ",cam," | mill, mill + press, press, press + mill ",paths)
+		assert(paths[0]<paths[2] and paths[3]<paths[1])
 
 func check_bell_routes():
 	var s := State.new()

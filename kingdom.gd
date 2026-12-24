@@ -1271,6 +1271,22 @@ func bell_supplier() -> int:
 	if bell_supplied(): return 3
 	return 1 if levels[1]==3 else 2
 
+# A second press cuts the screw jack locally. A fourth mill can
+# drive the same assembly with an imported jack on the first dock.
+const JACK_PRICE := 90
+
+func imported_jack() -> bool:
+	return not levels[2] and levels[0]>=4 and levels[1]<2
+
+func separate_bearing() -> bool:
+	return levels[2]>0 and levels[1]==1
+
+func dock_supplied() -> bool:
+	return levels[0]>=4 or levels[1]>=2
+
+func dock_routes() -> bool:
+	return complete(1) and not levels[2] and not dock_supplied() and jobs.is_empty() and planned_job()<0
+
 func requirement(i: int) -> String:
 	if levels[i]:
 		return ""
@@ -1279,7 +1295,7 @@ func requirement(i: int) -> String:
 			if not levels[0]: return "Gearmill Lv. 1"
 		2:
 			if projects[0] < 3: return "Sunwheel windmill"
-			if levels[1] < 2: return "Brassworks Lv. 2"
+			if not dock_supplied(): return "Gearmill 4 or Brassworks 2"
 		3:
 			if projects[1] < 3: return "Starwatch orrery"
 			if not bell_supplied(): return "Skyport 3 or Brassworks 4"
@@ -1328,7 +1344,7 @@ func sunwheel_outcomes() -> Array[Vector3]:
 # Leave active plans, side jobs and the two opening routes alone.
 func return_site() -> int:
 	if levels[3] or not complete(1) or not jobs.is_empty() or planned_job()>=0: return -1
-	if levels[1]<2: return 1
+	if not levels[2] and not dock_supplied(): return 1
 	if not levels[2]: return 2
 	if not complete(2): return -1
 	return bell_supplier()
@@ -1341,7 +1357,7 @@ func next_goal() -> String:
 	if not levels[1]: return "Build the Brassworks"
 	if not region_open(1): return "Sunwheel   •   Gearmill 3 or Brassworks 2"
 	if projects[0] < 3: return "Sunwheel  •  "+PROJECTS[0][projects[0]]
-	if levels[1] < 2: return "Brassworks 2 unlocks the Skyport"
+	if not levels[2] and not dock_supplied(): return "Skyport   •   Gearmill 4 or Brassworks 2"
 	if not levels[2]: return "Skyport opens Starwatch"
 	if projects[1] < 3: return "Starwatch  •  "+PROJECTS[1][projects[1]]
 	if not bell_supplied(): return "Bell   •   Skyport 3 or Brassworks 4"
@@ -1760,6 +1776,9 @@ func drag() -> float:
 	# The first gear pair establishes the two roof shafts. Extra pairs
 	# reuse the same bearings and only add the drag of the gears.
 	var works := 0.85*mini(2,levels[1]) + 0.16*maxi(0,levels[1]-2)
+	# The imported jack runs on its own bearings. When the second
+	# press comes online it recuts the jack for the shared arbor.
+	if separate_bearing(): works += .69
 	var bearings: float = (0.2 + works + 1.48*levels[2] + 2.6*levels[3])/FREE_SPEED
 	return extra + bearings*(0.4 if guide==Chart.SCALES else 1.0)
 
@@ -2468,7 +2487,7 @@ func finish_skyport_route(elapsed: float) -> Vector2:
 		elapsed += duration
 		if step==2: mill = duration
 	for id in [1,2]:
-		if id==1 and levels[1]>=2: continue
+		if id==1 and dock_supplied(): continue
 		if not buy(id,true) and not plan_workshop(id): return Vector2(mill,INF)
 		elapsed += workshop_elapsed(id).y
 		if not is_finite(elapsed): break
@@ -2501,6 +2520,19 @@ func workshop_preview(id: int, bridge: Dictionary = {}, onward = null) -> Array[
 			if onward!=null and drive==fast:
 				onward.append(route.finish_skyport_route(total[int(fast)]))
 	return rows
+
+# Carry the real handoff speed, surplus and remaining spring turns
+# through both purchases. Compare at a common gear without hand work.
+func dock_quote(site: int, fast: bool) -> float:
+	if site not in [0,1] or not dock_routes(): return INF
+	var trial = simulation_copy()
+	trial.shift(fast)
+	var elapsed := 0.
+	for id in [site,2]:
+		if not trial.buy(id,true) and not trial.plan_workshop(id): return INF
+		elapsed += trial.workshop_elapsed(id).y
+		if not is_finite(elapsed): return INF
+	return elapsed
 
 # Compare two motor-only routes from the same Windmill footing.
 # Keep the main gear, fit Reduction, then build the first Skyport.
@@ -2578,7 +2610,7 @@ class Comparison:
 func followup_job(region: int) -> int:
 	if not complete(region): return region+3
 	if region==1 and not levels[2]:
-		return 1 if levels[1]<2 else 2
+		return 2 if dock_supplied() else 1
 	if region==2 and not levels[3]:
 		return bell_supplier()
 	if region in [3,4]:
@@ -3132,6 +3164,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 	return made
 
 func cost(i: int) -> int:
+	if i==2 and imported_jack(): return COSTS[2]+JACK_PRICE
 	if i == 0 and levels[0] == 1: return 13
 	if i == 0 and levels[0] == 2: return 27
 	if i == 1 and not levels[1]: return 26 if spare_press() else 38

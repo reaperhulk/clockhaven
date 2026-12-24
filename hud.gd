@@ -436,6 +436,10 @@ func choice_tip(s) -> String:
 	return "Drag to either   •   Shaft max %s N·m   •   X for %s (%s N·m)" % [
 		amount(s.shaft_capacity(s.drive)), "Torque" if s.drive else "Speed", amount(s.shaft_capacity(not s.drive))]
 
+func dock_reward(s,site: int) -> String:
+	if site==0: return "%s max   •   Extra bearing   •   Dock %d brass"%[mill_reward(s),s.COSTS[2]+s.JACK_PRICE]
+	return "+%s/s   •   Cut jack locally   •   Dock %d brass"%[amount(s.gain(1)),s.COSTS[2]]
+
 func bell_reward(s,site: int) -> String:
 	if site==1: return "Press %d/4   •   Cast Bell + bearings"%(s.levels[1]+1)
 	return "Skyport %d/3   •   Deliver Bell by air"%(s.levels[2]+1)
@@ -446,11 +450,13 @@ func workshop_return(s, i: int) -> Array:
 	if gain<=0: return [s.NAMES[i],"No extra income at this load"]
 	var title := "%s   •   %d brass   •   +%s/s" % [s.NAMES[i],price,amount(gain)]
 	if i==0: title += "   •   "+mill_reward(s)+" max"
+	if i==1 and s.separate_bearing(): return [title,"Cut a local jack   •   Remove bearing drag"]
 	return [title,"Payback after construction   •   %s without winding" % duration_text(price/gain)]
 
 func workshop_pin(s, i: int) -> String:
 	var title := "%s  ·  %d" % [s.NAMES[i],s.cost(i)]
-	if i in [1,2] and s.bell_routes():
+	if i==2 and s.imported_jack(): return "Skyport  ·  %d  incl. jack"%s.cost(2)
+	if (i in [1,2] and s.bell_routes()) or (i in [0,1] and s.dock_routes()):
 		return "%s %d  ·  %d brass"%[s.NAMES[i],s.levels[i]+1,s.cost(i)]
 	if i in [0,1] and s.workshop_choice():
 		title += " brass\n"
@@ -1072,7 +1078,8 @@ func fit_path(id: int,carry: bool) -> PackedVector2Array:
 	return [start+axis*(rim+6),end-axis*(gap+8)]
 
 func first_fit_guide(carry := false):
-	if game.state.workshop_choice() and (not carry or game.state.bench_choice()):
+	if game.state.dock_routes() and carry and game.mount_at(game.pointer)>=0: return
+	if game.state.dock_routes() or (game.state.workshop_choice() and (not carry or game.state.bench_choice())):
 		var left := fit_path(0,carry)
 		var right := fit_path(1,carry)
 		# A split guide must show both choices without implying one is required.
@@ -3416,7 +3423,45 @@ func preview_sunwheel(s):
 				var tint := MINT if value<=top+.05 else WHITE
 				label(column+152+74*j,y,duration_text(value) if is_finite(value) else "Stall",15,tint if is_finite(value) else CORAL,false,74)
 
+var dock_times: Array[Vector2] = []
+
+func preview_dock(s):
+	var area := Rect2(23,107,376,153)
+	if game.placing: reserve_controls()
+	if not preview_space(area):
+		area.position.x = 881
+		if not preview_space(area): return
+	var key := ["dock",s.drive,s.press_cam,s.twin_press,s.queued_winds,s.seated[0],s.seated[1],s.levels[0],s.levels[1]]
+	if preview_age>=.25 or key!=preview_key:
+		dock_times.clear()
+		for site in 2:
+			dock_times.append(Vector2(s.dock_quote(site,false),s.dock_quote(site,true)))
+		preview_age = 0.
+		preview_key = key
+	workshop_area = area
+	var x := area.position.x
+	panel(x,107,376,153,INK,EDGE,16)
+	label(x+15,134,"Skyport in",17,GOLD,true)
+	for gear in 2:
+		var col := x+209+gear*76
+		label(col,134,"Speed" if gear else "Torque",15,MINT if gear==int(s.drive) else FAINT,false,76)
+		for site in 2:
+			var t := dock_times[site][gear]
+			var best := t<dock_times[1-site][gear]
+			label(col,170+site*30,duration_text(t) if is_finite(t) else "Stall",15,MINT if best else WHITE,false,76)
+	draw_line(Vector2(x+14,144),Vector2(x+362,144),EDGE,1)
+	label(x+150,134,"Brass",15,FAINT,false,58)
+	for site in 2:
+		var total: int = s.cost(site)+s.COSTS[2]+(s.JACK_PRICE if site==0 else 0)
+		label(x+150,170+site*30,str(total),15,GOLD,false,58)
+	label(x+15,170,"Via Gearmill 4",15,WHITE)
+	label(x+15,200,"Via Brassworks 2",15,WHITE)
+	label(x,232,"Both builds included   •   X to shift",15,FAINT,false,376)
+
 func preview_workshop(s):
+	if s.dock_routes() and not game.ledger and not game.panning:
+		preview_dock(s)
+		return
 	if s.starting() and s.brass>=s.cost(0):
 		preview_first_fit(s)
 		return
@@ -3764,9 +3809,11 @@ func world():
 							choice_cue(s,i)
 							continue
 						var occupied: bool = live>=0 or s.workshop_order>=0
-						var fork: bool = i in [1,2] and s.bell_routes()
+						var dock: bool = i in [0,1] and s.dock_routes()
+						var fork: bool = dock or (i in [1,2] and s.bell_routes())
 						var detail := ""
-						if fork: detail = "Lv. 4  ·  Free bearings" if i==1 else "Lv. 3  ·  Airlift + income"
+						if dock: detail = "Torque  ·  Import jack" if i==0 else "Income  ·  Local jack"
+						elif fork: detail = "Lv. 4  ·  Free bearings" if i==1 else "Lv. 3  ·  Airlift + income"
 						var hover: bool = (occupied or choosing or s.region_open(5) or (destination>=0 and i!=destination and not fork)) and s.levels[i]>0
 						pin(pos+Vector3.UP*h,workshop_pin(s,i),i,s.brass>=s.cost(i),
 							game.screen_point(game.mount_point(i)),maxf(32,1500/game.zoom) if hover else 0.0,
@@ -3831,7 +3878,11 @@ func world():
 	var help := stroke_tip(s) if s.starting() else "Drag the drive gear onto a site   •   Fit early to plan"
 	if s.starting() and game.island.taps_pending() and game.island.starter_slack(s)>0.0001:
 		help = "Turn clockwise to catch the ratchet   •   Your progress is held"
-	if destination>=0 and s.bell_routes():
+	if destination>=0 and s.dock_routes():
+		help = "Fit either roof   •   Mill for torque or press for a cheaper dock"
+	elif destination==2 and s.imported_jack():
+		help = "Dock includes a %d brass jack   •   Brassworks 2 makes it locally"%s.JACK_PRICE
+	elif destination>=0 and s.bell_routes():
 		help = "Skyport for airlifts   •   Brassworks for free bearings"
 	elif destination>=0:
 		help = "Drag the drive gear to the ring   •   Fit early to plan"
@@ -4070,7 +4121,9 @@ func world():
 				var preview := workshop_return(s,site)
 				goal = preview[0]
 				help = preview[1]
-				if s.bell_routes() and site in [1,2]:
+				if s.dock_routes() and site in [0,1]:
+					help = dock_reward(s,site)
+				elif s.bell_routes() and site in [1,2]:
 					help = bell_reward(s,site)
 				elif site==destination:
 					goal = "%s   •   %d brass"%[s.next_goal(),s.cost(site)]
@@ -4114,7 +4167,9 @@ func world():
 			if mount==0 and s.levels[0]:
 				goal = "Gearmill   •   %d brass   •   +%s/s   •   %s max" % [price,amount(gain),mill_reward(s)]
 			help = "Release to fit   •   Move away to cancel" if price<=s.brass else ("Replace plan" if s.planned_job()>=0 and s.workshop_order!=mount else "Release to plan")+"   •   %d more brass" % ceili(price-s.brass)
-			if s.bell_routes() and mount in [1,2]:
+			if s.dock_routes() and mount in [0,1]:
+				help = "Release   •   "+dock_reward(s,mount)
+			elif s.bell_routes() and mount in [1,2]:
 				help = "Release to "+("build" if price<=s.brass else "plan")+"   •   "+bell_reward(s,mount)
 			elif mount==destination:
 				goal = "%s   •   %d brass"%[s.next_goal(),price]
@@ -4122,6 +4177,9 @@ func world():
 			if mount in [1,2] and not s.levels[mount]:
 				var feed = game.island.feeds[mount]
 				draw_dashed_line(game.screen_point(feed[0].global_position),game.screen_point(feed[4].move_toward(feed[5],game.island.BEARING_RADIUS-game.island.FEED_INSET)),tint,2.0,6.0,true,true)
+		elif s.dock_routes():
+			goal = s.next_goal()
+			help = "Mill for torque   •   Press makes the jack and saves %d brass"%s.JACK_PRICE
 		elif s.bell_routes():
 			goal = s.next_goal()
 			help = "Fit either roof   •   Skyport for income or Brassworks for bearings"

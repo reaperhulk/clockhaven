@@ -829,3 +829,9 @@ The rendered replay in `tests/press_view.gd` checks fitting, cancelling, automat
 ### Choosing a gear for the first lift
 
 Plan the Brassworks with the first spare. Before winding, predict which option pays first and which finishes first. Try dragging the gear beside your brass to the press. Can you tell what will happen when the ring fills? Keep the camera on the press and wind while it lifts. On a second start, plan the Gearmill roof instead. Would you use the same shift? What would make you choose differently?
+
+### Restoring the Skyport
+
+Open Sunwheel with three mill levels and one press. Once the windmill turns, return to the city. Before dragging the gear, decide which roof you would use to reach Starwatch. What did you expect the two brass numbers to include? Try shifting with X. Did the change in timing affect your choice?
+
+After the dock opens, decide whether to build the other workshop, extend the Skyport, or go straight to Starwatch. What earned your next investment? Did the choice feel different from the first spare?

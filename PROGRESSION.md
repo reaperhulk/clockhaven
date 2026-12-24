@@ -1952,3 +1952,26 @@ The first two orders reward different choices. With one Gearmill, zero brass and
 | Brassworks | 37.87 | 27.91 | 25.66 |
 
 The shift spends no extra brass. It affects the whole shaft and leaves it in Torque. Staying in Speed can make sense when the next purchase matters more than the current lift. The forecast includes the motor's current motion and hand work, so a running city can show different times.
+
+### Two ways to supply the Skyport
+
+After Sunwheel, Gearmill 4 can power an imported jack. Brassworks 2 cuts the screw locally. From Gearmill 3 and Brassworks 1, with an empty treasury, stationary motor and Single selected, the two purchases compare as follows.
+
+| Route | Upgrade | Dock | Total brass | Torque | Speed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Gearmill 4 | 76 | 390 | 466 | 53.7 s | 41.6 s |
+| Brassworks 2 | 104 | 300 | 404 | 48.1 s | 45.3 s |
+
+With 410 brass on hand, the Torque times become 19.1 s and 23.8 s. The earlier mill upgrade has time to help with the heavy lift. An imported jack runs on a separate bearing until a local press can recut it for the shared shaft. Only the first dock carries the import charge. Payment fixes the price, including the reserve used by the automatic press.
+
+The longer decision depends on reinvestment. Simulated seconds to the Eternal Sun below use the same five-second winding cadence and transferable bearings on both routes. Each run starts from scratch. In the last two columns the second workshop upgrade comes immediately after the first dock.
+
+| Press setting | Mill only | Press only | Mill then press | Press then mill |
+| --- | ---: | ---: | ---: | ---: |
+| Single | 963 | 982 | 952 | 945 |
+| Twin | 778 | 804 | 778 | 776 |
+| Lift | 838 | 864 | 838 | 834 |
+| Match | 783 | 807 | 783 | 780 |
+| Extra | 774 | 798 | 774 | 770 |
+
+These small differences can change with hand work. The comparison in the city only predicts the two purchases through the dock. It makes no assumptions about the player's plans after launch.

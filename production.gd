@@ -366,9 +366,12 @@ func draw(h):
 	if target:
 		var price: int = target[1]
 		heading = ("Ready   •   " if s.brass>=price else "Save for ")+"%s   •   %d brass"%target
-	h.label(52,441,heading,18,h.GOLD,true,468)
 	var tip := "Drag right to invest   •   Income gain without spring power"
-	if s.bell_routes(): tip = "Skyport 3 for income   •   Brassworks 4 for free bearings"
+	if s.dock_routes():
+		heading = "Skyport   •   Gearmill 4 or Brassworks 2"
+		tip = "Mill for torque   •   Press makes the jack and saves %d brass"%s.JACK_PRICE
+	elif s.bell_routes(): tip = "Skyport 3 for income   •   Brassworks 4 for free bearings"
+	h.label(52,441,heading,18,h.GOLD,true,468)
 	for j in options.size():
 		if not row(j).has_point(h.mouse): continue
 		var site := options[j]
@@ -490,11 +493,12 @@ func draw_selector(h):
 	var id := active_id(g)
 	var target := []
 	var heading := "Compare dies"
-	var fork: bool = id==-1 and (s.bench_choice() or (s.levels[1]>0 and s.sunwheel_choice()))
+	var fork: bool = id==-1 and (s.dock_routes() or s.bench_choice() or (s.levels[1]>0 and s.sunwheel_choice()))
 	if fork:
 		compare_fork(s)
 		heading = "Open Sunwheel   •   Gearmill 3 or Brassworks 2"
-		if s.bench_choice():
+		if s.dock_routes(): heading = "Time to build   •   Gearmill 4 or Brassworks 2"
+		elif s.bench_choice():
 			heading = "Time to build   •   Gearmill 2 or Brassworks %d"%(s.levels[1]+1)
 	elif id==-1:
 		target = reserve_target(s)

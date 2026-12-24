@@ -2263,7 +2263,7 @@ func bench_hint(s) -> Array[String]:
 	if s.complete(2):
 		return [s.next_goal(),"Workshops   •   Skyport for income or Brassworks for bearings" if not s.bell_supplied() else "Select Workshops and fit the drive gear to the Great Bell"]
 	if s.complete(1):
-		return [s.next_goal(),"Select Workshops and upgrade the Brassworks" if s.levels[1]<2 else "Select Workshops and build the Skyport"]
+		return [s.next_goal(),"Workshops   •   Gearmill for torque or Brassworks for a local jack" if not s.dock_supplied() else "Select Workshops and build the Skyport"]
 	if s.levels[0]==1:
 		return [s.next_goal(),"Select Workshops and drag the drive gear to either site"]
 	if s.sunwheel_choice():
