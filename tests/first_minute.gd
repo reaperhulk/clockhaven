@@ -187,6 +187,10 @@ func place(id: int):
 			await capture("03-carry" if game.state.starting() else "04-carry")
 	assert(game.hud.first_fit_path(true).is_empty())
 	assert(game.mount_at(end)==id)
+	if game.first_roof_fit() and OS.get_environment("CAPTURE_DIR"):
+		await capture("04-mill")
+		assert(game.hud.opening_pair.price==51 and game.hud.workshop_area.size.y>141)
+		assert(not game.hud.workshop_area.has_point(end))
 	if id==1 and not game.state.levels[1] and OS.get_environment("CAPTURE_DIR"):
 		await capture("06-drop")
 		assert(game.hud.choice_cues.is_empty())
@@ -326,6 +330,28 @@ func check_output():
 	assert(h.brass_hover(s))
 	await capture("04-output")
 	h.mouse = pointer_at
+	if not OS.get_environment("CAPTURE_DIR"): return
+	# A die change alters both bids without having to buy either site.
+	var start: Vector2 = h.BRASS_READOUT.get_center()
+	var cash: float = s.brass
+	var focus: Vector3 = game.focus
+	var quotes := []
+	for i in 2: quotes.append(h.choice_cues[i].output)
+	for twin in [true,false]:
+		button(start,true)
+		move(start+Vector2.DOWN*25)
+		assert(h.production.selecting())
+		var target: Vector2 = h.production.choice(twin).get_center()
+		move(target)
+		if twin: await capture("04-dies")
+		button(target,false)
+		assert(s.twin_press==twin and not h.production.selecting())
+		assert(h.message.contains(h.amount(s.yield_per_turn())+" brass per turn"))
+		h.mouse = pointer_at
+		await capture("04-twin" if twin else "04-single")
+		for i in 2:
+			assert((h.choice_cues[i].output!=quotes[i])==twin)
+		assert(s.brass==cash and game.focus==focus and s.bench_choice())
 
 func run():
 	game = preload("res://main.tscn").instantiate()
@@ -396,6 +422,10 @@ func run():
 		if OS.get_environment("CAPTURE_DIR"):
 			assert(game.hud.choice_cues.size()==2)
 			assert("Save 12" in game.hud.choice_cues[1].detail)
+			for id in 2:
+				var cue: Dictionary = game.hud.choice_cues[id]
+				assert("brass/s" in cue.output and "N·m" in cue.output)
+				assert(ThemeDB.fallback_font.get_string_size(cue.output,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x<cue.rect.size.x-12)
 			assert(not game.hud.pins[0].intersects(game.hud.pins[1]))
 		await check_output()
 		if "--spare" in OS.get_cmdline_user_args():
@@ -618,6 +648,9 @@ func fit_spare(s):
 		await capture("press-drop-%d"%rank)
 		if OS.get_environment("CAPTURE_DIR"):
 			assert(game.hud.preview_key[0]==1)
+			if rank==1:
+				assert(game.hud.opening_pair.price==39 and game.hud.workshop_area.size.y>141)
+				assert(not game.hud.workshop_area.has_point(end))
 		button(end,false)
 		assert(s.drive==fast and s.workshop_order==1 and s.order_price()==price)
 		if rank==1: assert(price==26 and s.spare_reserved)

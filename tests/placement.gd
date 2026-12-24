@@ -27,6 +27,8 @@ func rewards():
 # production after payment and construction, without another wind.
 func check_previews():
 	var count := 0
+	var bench_count := 0
+	var opening := {}
 	var bridge_count := 0
 	var bridge_error := 0.0
 	var bridge := {}
@@ -42,7 +44,8 @@ func check_previews():
 					s.reserve = charge
 					for paid in [false,true]:
 						s.brass = s.cost(id) if paid else 0
-						var rows := s.workshop_preview(id,bridge)
+						var rows := s.workshop_preview(id,bridge,null,opening)
+						assert(opening.is_empty()==(levels[0]!=1))
 						var routes: Array = game.hud.sunwheel_times(s)
 						var rewards := s.sunwheel_outcomes()
 						assert(rewards.size()==(2 if levels[0]==2 else 0))
@@ -70,6 +73,20 @@ func check_previews():
 									check_outcome(rewards[id],actual,s.cost(id))
 							worst = maxf(worst,error)
 							count += 1
+							if levels[0]==1:
+								var leg = actual.simulation_copy()
+								actual.reserve = 0
+								var forecast := s.bench_output(id,bool(gear))
+								assert(forecast.is_equal_approx(Vector2(actual.forecast(bool(gear)),actual.shaft_capacity(bool(gear)))))
+								assert(opening.price==s.cost(id)+leg.cost(1-id))
+								assert(leg.buy(1-id,true) or leg.plan_workshop(1-id))
+								var time := elapsed
+								while time<180 and (leg.jobs or leg.planned_job()>=0):
+									leg.advance(.02)
+									time += .02
+								assert(leg.levels==[2,1,0,0] and leg.spring_unlocked()==(id==0))
+								assert(absf(time-opening.times[gear])<.08,str([id,drive,gear,charge,time,opening]))
+								bench_count += 1
 							for next in bridge:
 								var leg = actual.simulation_copy()
 								assert(not leg.region_open(1))
@@ -86,6 +103,8 @@ func check_previews():
 								bridge_error = maxf(bridge_error,delta)
 								assert(delta<0.08,str([drive,charge,paid,id,next,gear,time,bridge[next]]))
 								bridge_count += 1
+	assert(bench_count==48)
+	print("Bench | ",bench_count," income, torque and pair times")
 	assert(bridge_count==72)
 	print("Sunwheel | ",bridge_count," two-lift runs | worst error ",bridge_error)
 	print("PASS: workshop previews | %d purchases | worst error %.4f s" % [count,worst])

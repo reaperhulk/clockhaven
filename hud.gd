@@ -37,6 +37,7 @@ var preview_age := INF
 var preview_key := []
 var preview_rows: Array[Vector2] = []
 var bridge_times := {}
+var opening_pair := {}
 var choice_cues := {}
 var bench_boxes: Array[Rect2] = []
 var choice_origin := Vector2.INF
@@ -464,10 +465,10 @@ func workshop_pin(s, i: int) -> String:
 		return "%s %d  ·  %d brass"%[s.NAMES[i],s.levels[i]+1,s.cost(i)]
 	if i in [0,1] and s.workshop_choice():
 		title += " brass\n"
-		if i==0 and s.bench_choice() and not s.levels[1]:
-			return title+"Unlock Burst  ·  "+mill_reward(s)
+		if i==0 and s.bench_choice():
+			return title+("Lift heavier loads" if s.levels[1] else "Wind for a torque burst")
 		if s.bench_choice() and i==1:
-			return title+("Sunwheel  ·  Gear press" if s.levels[1] else "Unlock Auto  ·  Save 12 brass")
+			return title+("Sunwheel  ·  Gear press" if s.levels[1] else "Save 12 brass on the press")
 		if i==1 and s.levels[1]: return title+"Gear press  ·  +%s brass/s"%amount(s.gain(i))
 		title += "Heavier lifts  ·  "+mill_reward(s)+" max" if not i else "Earn faster  ·  +%s brass/s"%amount(s.gain(i))
 	return title
@@ -3308,8 +3309,10 @@ func choice_cue(s,i: int) -> bool:
 	if opacity<=0.: return false
 	var reach := gap+163.+205.*(1.-absf(radial.x))
 	var offset := Vector2(signf(radial.x)*reach,44. if s.levels[1] else 0.)
-	var box := Rect2(point+offset-Vector2(118,25),Vector2(236,50))
-	box.position = box.position.clamp(Vector2(10,105),Vector2(1034,654))
+	var bench: bool = s.bench_choice()
+	var height := 73 if bench else 50
+	var box := Rect2(point+offset-Vector2(118,height*.5),Vector2(236,height))
+	box.position = box.position.clamp(Vector2(10,105),Vector2(1034,704-height))
 	var count := controls.size()
 	for site in [point,other]:
 		var extent := Vector2(gap-6,(gap-6)*game.view_sine)
@@ -3326,13 +3329,18 @@ func choice_cue(s,i: int) -> bool:
 	var title := lines[0]
 	var detail := lines[1]
 	var color := Color(GOLD if s.brass>=s.cost(i) else MINT,opacity)
-	choice_cues[i] = {"rect":box,"text":title,"detail":detail}
+	var output := ""
+	if bench:
+		var result: Vector2 = s.bench_output(i,s.drive!=(game.placing and game.fit_shift))
+		output = "%s brass/s  ·  %s N·m"%[amount(result.x),amount(result.y)]
+	choice_cues[i] = {"rect":box,"text":title,"detail":detail,"output":output}
 	draw_line(start,end,Color(INK,opacity),6,true)
 	draw_line(start,end,color,2,true)
 	draw_circle(start,4,color,true,-1.,true)
-	panel(box.position.x,box.position.y,236,50,Color(INK,opacity),color,14,null if game.placing else i,true)
+	panel(box.position.x,box.position.y,236,height,Color(INK,opacity),color,14,null if game.placing else i,true)
 	label(box.position.x,box.position.y+20,title,18,color,true,236)
-	label(box.position.x,box.position.y+40,detail,15,Color(WHITE,opacity),false,236)
+	if bench: label(box.position.x,box.position.y+42,output,16,Color(WHITE,opacity),false,236)
+	label(box.position.x,box.position.y+height-10,detail,15,Color(FAINT if bench else WHITE,opacity),false,236)
 	return true
 
 # Compare the best ordering for each outcome in the selected drive.
@@ -3490,15 +3498,15 @@ func preview_workshop(s):
 	if not preview_space(area):
 		area.position.x = 23
 		if not preview_space(area): return
-	var key := [id,s.levels[0],s.levels[1],s.drive,s.seated[0],s.seated[1],s.queued_winds,s.motor_torque(),s.brass>=s.cost(id)]
+	var key := [id,s.levels[0],s.levels[1],s.drive,s.twin_press,s.seated[0],s.seated[1],s.queued_winds,s.motor_torque(),s.brass>=s.cost(id)]
 	if preview_age>=0.1 or key!=preview_key:
-		preview_rows = s.workshop_preview(id,bridge_times)
+		preview_rows = s.workshop_preview(id,bridge_times,null,opening_pair)
 		preview_age = 0
 		preview_key = key
 	if preview_rows.is_empty(): return
-	if not bridge_times.is_empty():
+	if not bridge_times.is_empty() or opening_pair.has("times"):
 		var extended := area
-		extended.size.y += 37+26*bridge_times.size()
+		extended.size.y += 37+26*maxi(1,bridge_times.size())
 		if not preview_space(extended): extended.position.x = 1280-area.end.x
 		if preview_space(extended): area = extended
 	workshop_area = area
@@ -3523,9 +3531,17 @@ func preview_workshop(s):
 
 	if area.size.y>141:
 		draw_line(Vector2(x+13,237),Vector2(x+315,237),EDGE,1)
-		label(x+15,261,"Sunwheel total",16,GOLD,true)
+		var both: bool = opening_pair.has("times")
+		var next_name := "Then Brassworks" if id==0 else "Then Gearmill 2"
+		label(x+15,261,next_name if both else "Sunwheel total",15,GOLD,true)
 		label(x+153,261,"Torque",14,FAINT,false,80)
 		label(x+233,261,"Speed",14,FAINT,false,82)
+		if both:
+			label(x+15,288,"%d brass total"%opening_pair.price,15,WHITE)
+			for j in 2:
+				var seconds: float = opening_pair.times[j]
+				label(x+153+80*j,288,duration_text(seconds) if is_finite(seconds) else "Stall",15,MINT if seconds<opening_pair.times[1-j] else WHITE,false,80)
+			return
 		var quickest := INF
 		for pair in bridge_times.values():
 			quickest = minf(quickest,minf(pair.x,pair.y))
@@ -3651,7 +3667,7 @@ func workshop_notice(s,id: int) -> String:
 	if id==3 and not s.race_price(): return "Open the brass balance to fit your free bearings"
 	if id==3: return "Great Bell   •   Open the brass balance to fit roller bearings"
 	if id==0 and s.levels[0]==1:
-		return "%s brass per turn   •   Choose a workshop"%amount(s.yield_per_turn())
+		return "%s brass per turn   •   Drag brass ↓ for Twin"%amount(s.yield_per_turn())
 	if id==1 and s.levels[1]==1:
 		return "Brassworks   •   Tune the press [D]" if not game.region and not game.north.browsing else "Brassworks   •   Drag brass down for Auto"
 	if id==0 and s.levels[0]==2:
@@ -3922,8 +3938,8 @@ func world():
 			var later := route_lead(s,true)
 			if later: help = later+"   •   No extra winding"
 	if s.bench_choice() and not game.region:
-		goal = "Wind for extra torque or automate the press?"
-		help = "Drag the center gear to either site   •   Dashed rings plan ahead"
+		goal = "More lifting power or faster income?"
+		help = "Drag the center gear   •   Rates show steady output without winding"
 		if s.levels[1]:
 			goal = "Open Sunwheel or build a stronger drive"
 			help = "Drag the center gear to either roof"
@@ -4833,7 +4849,7 @@ func world():
 		if site in [0,1]:
 			goal = "%s   •   %d brass   •   %s"%[s.NAMES[site],s.cost(site),ratio]
 			var action := "Release to build" if s.brass>=s.cost(site) else "Release to plan"
-			var reward := "Burst   •   Press costs 38" if site==0 else "Auto dies   •   Burst at mill 4"
+			var reward := "Burst now   •   Press costs 38" if site==0 else "Save 12   •   Burst at Gearmill 4"
 			help = action+"   •   "+reward
 		elif game.fit_shift: help = "Shift on fit   •   Drop on either site   •   X to undo"
 		elif not game.fit_passed and game.fit_shift_radius()>0:

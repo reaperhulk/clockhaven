@@ -7,7 +7,11 @@ A miniature clockwork kingdom built with Godot 4.8. Turn a winding bench into an
 ## Explore the kingdom
 Read [Building a working city](CITY.md) for the layout rules, machine types and inspection checks. [Lighting and geometry](LIGHTING.md) describes the asset bake and comparison tools.
 
+**Try a different die before buying anything else.** After the first Gearmill starts, drag the brass balance down. Twin punches 75% more brass per turn but slows the shaft. Compare build times and release on either die to fit it for free. Both workshop labels show the resulting steady brass per second and maximum shaft torque without winding. Press **X** to trade torque for speed.
+
 **Choose where to fit the spare.** Once the first Gearmill turns, drag the center gear to the roof for 13 brass and 2 N·m more motor torque, or to the empty Brassworks bearing for 26 brass. The roof unlocks the spring gearbox at Gearmill 2 and leaves the first press at its full price of 38 brass. Fitting the press first saves 12 brass and opens automatic die changes. That route gets the spring gearbox at Gearmill 4. A dashed ring accepts a plan before you have the brass. Turn the fitted gear clockwise while saving. With a press running, either build another press to reach Sunwheel directly or upgrade the mill to pull heavier loads.
+
+Hold the gear over a workshop to see when it will start and finish. The last row includes the other upgrade if you start it as soon as the first finishes, without winding or changing dies. Together they cost 39 brass with the press first or 51 with the mill first. You can still choose a different second project.
 
 **Choose how to raise the Skyport.** Finish the Sunwheel windmill with Gearmill 3 and Brassworks 1, then return to the city. Drag the center gear to either roof. Gearmill 4 gives more torque and lets you import a screw jack with the dock. Brassworks 2 earns more brass and makes the jack locally. The table compares the cost and time of both builds together, assuming you fit the dock immediately and keep the same gear. If you already have one upgrade, you can go straight to the Skyport.
 

@@ -308,10 +308,9 @@ func input(g,event) -> bool:
 			g.save()
 	return true
 
-func header(h,map: bool):
+func balance_header(h,map: bool):
 	var s = h.game.state
 	var box := MAP if map else CITY
-	var key := KEY_MAP if map else KEY_CITY
 	var edge: Color = h.GOLD if opened or box.has_point(h.mouse) else h.MINT if s.twin_press else h.EDGE
 	h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,edge,12)
 	var x := box.position.x
@@ -325,7 +324,12 @@ func header(h,map: bool):
 	h.label(x,70 if map else 80,rate,14 if map else 15,h.MINT,false,box.size.x-14)
 	var p := Vector2(box.end.x-14,65 if map else 75)
 	h.draw_polyline(PackedVector2Array([p+Vector2(-4,-2),p+Vector2(0,2),p+Vector2(4,-2)]),h.GOLD,2,true)
-	x = key.position.x
+
+func header(h,map: bool):
+	balance_header(h,map)
+	var s = h.game.state
+	var key := KEY_MAP if map else KEY_CITY
+	var x := key.position.x
 	h.panel(x,key.position.y,key.size.x,key.size.y,h.PANEL,h.GOLD if key.has_point(h.mouse) else h.EDGE,10)
 	var text := "Wind" if map else "Wind [Space]"
 	if s.queued_winds: text = "×%d"%s.queued_winds if map else "Winding ×%d"%s.queued_winds
@@ -504,6 +508,10 @@ func drop(g,p: Vector2):
 	for twin in [false,true]:
 		if not choice(twin).has_point(p) or (not g.state.press_cam and twin==g.state.twin_press): continue
 		g.state.twin_press = twin
+		if g.state.bench_choice():
+			var mode := "Twin" if twin else "Single"
+			var drag := "More drag" if twin else "Less drag"
+			g.hud.notify("%s   •   %s brass per turn   •   %s"%[mode,g.hud.amount(g.state.yield_per_turn()),drag])
 		g.play_sound(g.SHIFT)
 		g.save()
 		return
@@ -571,7 +579,10 @@ func draw_selector(h):
 		if id in [0,1,2]: heading += " "+str(s.levels[id]+1)
 	Input.set_default_cursor_shape(Input.CURSOR_DRAG)
 	h.draw_line(start,pick,h.GOLD,2,true)
-	h.draw_circle(start,6,h.GOLD)
+	var map: bool = g.north.browsing
+	var origin := MAP if map else CITY
+	if origin.has_point(start): balance_header(h,map)
+	else: h.draw_circle(start,6,h.GOLD)
 	h.panel(anchor.x-304,anchor.y,608,442 if tuning else 346 if s.levels[1] else 202,h.INK,h.EDGE,16)
 	h.label(anchor.x-294,anchor.y+27,heading+"   •   "+("Speed" if s.drive else "Torque"),18,h.WHITE,true,588)
 	var hint := "Drag to choose   •   Release outside to cancel"

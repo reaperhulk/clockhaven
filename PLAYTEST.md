@@ -866,6 +866,8 @@ Open Sunwheel with Brassworks 2. Fit a pair before you can afford Terraces. Drag
 
 ### Who gets the first spare?
 
+Before spending any more brass, can you change how much the first mill earns? Compare the two workshops with each die fitted. Does switching between Speed and Torque change which purchase you prefer? What do you expect the second upgrade to cost?
+
 On a fresh bench, drag the center gear over each site before releasing. Can you tell what waiting for the press buys you? Try Gearmill 2 first. Plan Brassworks and pull **Wind** down. Compare the two spring pairs while saving, then again halfway through construction. Does the change in load affect which pair you pick? On a second start, fit the press first and try automatic die changes instead.
 
 ### Tune the press from Sunwheel

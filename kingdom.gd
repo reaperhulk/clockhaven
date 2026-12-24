@@ -1532,6 +1532,16 @@ func spare_press() -> bool:
 func bench_choice() -> bool:
 	return levels[0]==1 and levels[1]<2 and jobs.is_empty() and planned_job()<0
 
+# Unwound steady income and stall torque at the output shaft, after
+# fitting one of the two bench upgrades at the selected ratio.
+func bench_output(id: int, fast: bool) -> Vector2:
+	levels[id] += 1
+	var torque := stall_torque()
+	var turns_per_second := equilibrium_speed(fast,torque,1.)*ratio(fast)/TAU
+	var output := Vector2(yield_per_turn()*turns_per_second,torque/ratio(fast))
+	levels[id] -= 1
+	return output
+
 func workshop_choice() -> bool:
 	return bench_choice() or sunwheel_choice()
 
@@ -2742,7 +2752,8 @@ func finish_skyport_route(elapsed: float) -> Vector2:
 
 # Optional bridge times are keyed by the second workshop. Each vector
 # holds total elapsed seconds in Torque and Speed, without further input.
-func workshop_preview(id: int, bridge: Dictionary = {}, onward = null) -> Array[Vector2]:
+func workshop_preview(id: int, bridge: Dictionary = {}, onward = null, opening = null) -> Array[Vector2]:
+	if opening!=null: opening.clear()
 	bridge.clear()
 	var rows: Array[Vector2] = []
 	if id<0 or id>=4 or not levels[0] or planned_job()>=0 or not jobs.is_empty() or not available(id): return rows
@@ -2752,6 +2763,16 @@ func workshop_preview(id: int, bridge: Dictionary = {}, onward = null) -> Array[
 		if not trial.buy(id,true) and not trial.plan_workshop(id): return []
 		var elapsed: Vector2 = trial.workshop_elapsed(id)
 		rows.append(elapsed)
+		# Compare the first two upgrades in either order. Pay for the
+		# second only when the first is running, with the same drive.
+		if opening!=null and levels[0]==1 and not levels[1] and is_finite(elapsed.y):
+			var other := 1-id
+			opening.price = cost(id)+trial.cost(other)
+			if trial.buy(other,true) or trial.plan_workshop(other):
+				var times: Vector2 = opening.get("times",Vector2.INF)
+				times[int(fast)] = elapsed.y+trial.workshop_elapsed(other).y
+				opening.times = times
+			continue
 		if onward!=null and drive==fast and levels[1]==1 and levels[0]==2:
 			onward.append(trial.finish_skyport_route(elapsed.y))
 		if levels[0]!=2 or levels[1]!=0 or not is_finite(elapsed.y): continue
