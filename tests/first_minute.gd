@@ -554,6 +554,9 @@ func compare_routes(count: int):
 		assert(cue.text.contains(str(s.cost(i))))
 		assert(hud.TITLE.get_string_size(cue.text,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x<cue.rect.size.x-12)
 		assert(ThemeDB.fallback_font.get_string_size(cue.detail,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x<cue.rect.size.x-12)
+		if count==2:
+			assert("brass/s" in cue.output and ("Forge" in cue.output if i else "Stamp" in cue.detail))
+			assert(ThemeDB.fallback_font.get_string_size(cue.output,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x<cue.rect.size.x-12)
 		labels[i] = cue.rect
 	assert(not labels[0].intersects(labels[1]))
 	for rect in hud.pins.values(): assert(not hud.workshop_area.intersects(rect))

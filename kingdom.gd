@@ -1513,6 +1513,23 @@ var sun_rollers := false
 # A four-blank die can run off the 16-tooth return fork before
 # Windmill needs the same punch for its automatic sail stroke.
 var sun_die := false
+# An advance lift order keeps the race at the press until the
+# payment stroke. The collar moves only when the drum takes load.
+var rollers_at_payment := false
+
+func can_start_feed() -> bool:
+	return levels[0]>=3 and levels[1]==1 and projects[0]<2 and jobs.is_empty() and planned_job()<0
+
+func start_feed(stamp: bool) -> bool:
+	if not can_start_feed(): return false
+	if brass>=lift_price(4):
+		if not invest(1,projects[0],2): return false
+		return place_rollers(3 if stamp else 2,1)
+	if not stage(1,2): return false
+	if stamp: return place_rollers(3,1)
+	rollers_at_payment = true
+	return true
+
 const DIE_FEEDS := 4
 const DIE_DRAG := 3.0
 
@@ -1520,6 +1537,7 @@ func can_stamp() -> bool:
 	return projects[0]<2 and sun_transfer()
 
 func return_feed():
+	rollers_at_payment = false
 	sun_rollers = false
 	sun_die = false
 
@@ -1543,6 +1561,7 @@ func place_rollers(slot: int, region := 2) -> bool:
 		if order==region: ordered_slot = slot
 		elif couplings[region-1]!=slot and not fit(region,slot): return false
 	if region==1:
+		rollers_at_payment = false
 		sun_die = stamping
 		sun_rollers = slot!=0 and not stamping
 	else: star_rollers = slot!=0
@@ -1817,6 +1836,9 @@ func invest(region: int, step: int, slot := 1) -> bool:
 	var mode := pair_mode if region==order and slot==ordered_slot and brass>=order_price() else -1
 	if order == region or pair_mode>=0: cancel_order(true)
 	brass -= price
+	if region==1 and rollers_at_payment:
+		rollers_at_payment = false
+		sun_rollers = true
 	engage(region+3,LIFTS[index][step])
 	jobs[region+3].left -= prepared[index]
 	change_cam(region+3)
@@ -3667,7 +3689,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -3756,6 +3778,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	if not lends_race() or bearing_site not in [1,2,3,4,5]: jack_loan = false
 	if not sun_transfer(): return_feed()
 	if sun_rollers or not can_stamp(): sun_die = false
+	if order!=1 or sun_rollers or sun_die or not can_stamp(): rollers_at_payment = false
 	if not levels[2] or complete(2) or (separate_bearing() and not roller_transfer()): star_rollers = false
 	var limit := GEAR_TURNS.size() if levels[3] else int(early_press())
 	for index in bridge_gears.size():

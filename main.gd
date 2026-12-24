@@ -4424,7 +4424,7 @@ func _input(event):
 					var tap: bool = not moved and event.position.distance_to(start) < 8
 					abort_drag()
 					if timed: fit_project(region,state.projects[region-1],spare,true)
-					elif cross>=0: hud.production.rollers.transfer(self,cross+2)
+					elif cross>=0: hud.production.rollers.cross_release(self,cross)
 					elif detach and not tap: uncouple()
 					elif tap and payment.x:
 						if port_at(event.position)==payment.y and payment==payment_target(): set_cam()

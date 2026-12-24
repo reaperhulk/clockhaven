@@ -905,3 +905,7 @@ Take Gearmill 4 and the imported jack. Reach the Bell with Skyport 3 and a singl
 ### Route the spare
 
 After the first Gearmill, order the mill roof and Brassworks in one drag. Before releasing, which site gets the spare? How much brass will the pair cost, and when will Burst unlock? Try canceling only the second site. On another run, reverse the order and try X before dropping. Was there a reason to take the more expensive route?
+
+### Pick a tool before Terraces
+
+Reach Sunwheel with Gearmill 3 and one Brassworks. Before spending anything, find the two ways to start Terraces with a tool. Which would you use if you wanted the earliest possible Roof spires? Which would you use to see Terraces rise first? Watch the upper left as the balance reaches 175 brass. Can you tell when the tool starts working? Try the other tool while the same lift is running.

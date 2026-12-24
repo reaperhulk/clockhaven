@@ -2043,6 +2043,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			if region!=s.order:
 				if not is_finite(funding.x): note = "Reduce load"
 				elif stuck: note = "Check torque"
+				elif i==1 and region==1 and production.rollers.can_cross(game): note = "Drag wheel to wheel"
 				else: note = pair_reward(i,path.minted,path.seconds)
 			label(x,y+60,note,13,tint,false,142)
 			continue
@@ -2091,7 +2092,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		if s.overloaded() and engaged:
 			label(x,y+60,"%.1f N·m available" % s.drum_capacity(region,i+1),13,MINT,false,142)
 			continue
-		if i==1 and region==1 and s.jobs.has(4) and s.can_stamp() and not game.connected_drag:
+		if i==1 and region==1 and production.rollers.can_cross(game) and not game.connected_drag:
 			label(x,y+60,"Drag wheel to wheel",13,GOLD,false,142)
 		else:
 			label(x,y+60,pair_reward(i,minted[i],times[i]) if not engaged else lift_income(minted[i],times[i]),14,GOLD,false,142)
@@ -2687,7 +2688,7 @@ func lift_times(s, region: int) -> Vector2:
 	# stay the same. Invalidate as soon as the next target changes.
 	var target: int = s.next_tool_price(region) if s.order==region else 0
 	if s.brass>=target or s.hand_remaining(region)>1e-7: target = 0
-	var key := [region,show_next,s.star_rollers,s.sun_rollers,s.sun_die,s.bank_stop(),s.twin_press,s.bearing_site,mill_option(s,region),target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
+	var key := [region,show_next,s.rollers_at_payment,s.star_rollers,s.sun_rollers,s.sun_die,s.bank_stop(),s.twin_press,s.bearing_site,mill_option(s,region),target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
 		s.order,s.workshop_order,s.ordered_slot,s.payment_shift,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
 		s.brass>=s.PROJECT_COSTS[region-1][s.projects[region-1]],s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
@@ -3331,7 +3332,7 @@ func choice_cue(s,i: int) -> bool:
 	var reach := gap+163.+205.*(1.-absf(radial.x))
 	var offset := Vector2(signf(radial.x)*reach,44. if s.levels[1] else 0.)
 	var bench: bool = s.bench_choice()
-	var height := 73 if bench else 50
+	var height := 73 if bench or s.levels[1] else 50
 	var box := Rect2(point+offset-Vector2(118,height*.5),Vector2(236,height))
 	box.position = box.position.clamp(Vector2(10,105),Vector2(1034,704-height))
 	var count := controls.size()
@@ -3354,13 +3355,16 @@ func choice_cue(s,i: int) -> bool:
 	if bench:
 		var result: Vector2 = s.bench_output(i,s.drive!=(game.placing and game.fit_shift))
 		output = "%s brass/s  ·  %s N·m"%[amount(result.x),amount(result.y)]
+	elif s.levels[1]:
+		output = "+%s brass/s  ·  %s"%[amount(s.gain(i)),mill_reward(s) if i==0 else "Forge gear"]
+		detail = "Stamp brass or lift faster" if i==0 else "+15%% brass or +%s N·m"%amount(s.GEAR_TORQUE*s.spring_multiplier()/s.ratio(s.drive))
 	choice_cues[i] = {"rect":box,"text":title,"detail":detail,"output":output}
 	draw_line(start,end,Color(INK,opacity),6,true)
 	draw_line(start,end,color,2,true)
 	draw_circle(start,4,color,true,-1.,true)
 	panel(box.position.x,box.position.y,236,height,Color(INK,opacity),color,14,null if game.placing else i,true)
 	label(box.position.x,box.position.y+20,title,18,color,true,236)
-	if bench: label(box.position.x,box.position.y+42,output,16,Color(WHITE,opacity),false,236)
+	if output: label(box.position.x,box.position.y+42,output,16,Color(WHITE,opacity),false,236)
 	label(box.position.x,box.position.y+height-10,detail,15,Color(FAINT if bench else WHITE,opacity),false,236)
 	return true
 
@@ -3747,7 +3751,12 @@ func world():
 	panel(331,28,77,65,PANEL,MINT if s.complete(5) else EDGE,15,"kingdom")
 	label(331,55,"Map",18,GOLD,true,77)
 	label(331,79,"[K]",15,MINT,false,77)
-	if production.rollers.jack_ready(game):
+	if game.region==1 and s.can_start_feed() and production.rollers.can_cross(game):
+		panel(23,24,301,73,INK,MINT,19)
+		production.rollers.bearing(self,Vector2(59,60),-s.output_angle*s.local_ratio(1))
+		label(94,54,"Stamp or lift",20,GOLD,true)
+		label(94,79,"Drag to Overdrive",16,MINT)
+	elif production.rollers.jack_ready(game):
 		production.rollers.jack_tray(self)
 	elif production.gears.blank(game):
 		production.gears.blank_crest(self)
@@ -4944,10 +4953,11 @@ func world():
 			outline.append(center+Vector2.from_angle(i*TAU/48.)*Vector2(1,game.view_sine)*radius)
 		draw_polyline(outline,INK,4.,true)
 		draw_polyline(outline,MINT,2.,true)
-	if game.region==1 and s.jobs.has(4) and s.can_stamp() and not (game.dragging or game.connected_drag or game.turning_rim or game.winding_hub or game.panning or production.opened):
+	if game.region==1 and production.rollers.can_cross(game) and not (game.dragging or game.connected_drag or game.turning_rim or game.winding_hub or game.panning or production.opened):
 		var grip: int = production.rollers.wheel_at(game,mouse)
 		if grip>=0:
 			goal = "Overdrive   •   Drag across the two wheels"
+			if s.can_start_feed(): goal = "Cross to order %s   •   %d brass"%[s.job_name(4),s.lift_price(4)]
 			help = "Drop on the small wheel to stamp brass" if grip==0 else "Drop on the large wheel to lift faster"
 			help_tint = MINT
 			production.rollers.guide_cross(self,grip)
@@ -6519,7 +6529,7 @@ func controls_menu():
 		tip = "Drag the brass dial to the site or press C to run Speed until payment, then switch to Torque."
 	elif game.first_roof_fit():
 		tip = "Drag through both centers to order both sites. X shifts on release. Esc cancels."
-	elif game.region==1 and game.state.can_stamp():
+	elif game.region==1 and (game.state.can_stamp() or game.state.can_start_feed()):
 		tip = "Drag across the Overdrive pair. Drop on the small wheel for brass or the large wheel to lift faster."
 	elif first_pair(game.state):
 		tip = "Hover over a pair to compare times. Hold it at the hub to test the gears. Release there to fit or pull away to cancel."

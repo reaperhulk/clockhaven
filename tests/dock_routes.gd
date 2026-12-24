@@ -65,6 +65,7 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	map = game.north
+	await start_tools()
 	await roller_replay()
 	await sun_replay()
 	for site in 2:
@@ -221,6 +222,7 @@ func roller_replay():
 	print("PASS: Skyport roller pickup, transfer, paid shift, cancellation and offline")
 
 func roller_sweep(original,r):
+	r.jack_region = 2
 	var count := 0
 	var savings := 0.
 	for step in 3:
@@ -545,3 +547,100 @@ func check_stock(s,r):
 			assert(s.stage(1,1) and s.place_rollers(3,1))
 			game._process(s.funding_seconds(s.drive)+.05)
 	print("PASS: two live funding gauges and stale wheel releases")
+
+func start_tools():
+	var s = game.state.get_script().new()
+	game.state = s
+	s.muted = true
+	s.levels = [3,1,0,0]
+	game.island.populate(s)
+	game.fly_to(1)
+	settle()
+	game._process(4.)
+	settle()
+	var r = game.hud.production.rollers
+	assert(r.can_cross(game))
+	var idle = s.simulation_copy()
+	var focus: Vector3 = game.focus
+	game.hud.mouse = Vector2.ZERO
+	await capture("tools")
+	var tray: Vector2 = r.JACK_TRAY.get_center()
+	var stamp_target: Vector2 = r.wheel_center(game,1)
+	pull(tray,r.jack_hub(game))
+	assert(s.can_start_feed())
+	click(tray,true,false)
+	roll_to(stamp_target)
+	assert(r.jack_target(game,stamp_target)==3 and r.jack_target(game,r.wheel_center(game,0))==2)
+	await capture("tool-drop")
+	click(stamp_target,false,false)
+	assert(s.order==1 and s.sun_die)
+	s.cancel_order()
+	pull(tray,r.wheel_center(game,0))
+	assert(s.order==1 and s.rollers_at_payment)
+	assert(s.place_rollers(0,1) and not s.rollers_at_payment)
+	s.cancel_order()
+	pull(r.wheel_center(game,0),r.jack_hub(game))
+	assert(s.order==1 and not s.rollers_at_payment and not s.sun_die)
+	s.cancel_order()
+	for step in 2:
+		for stamp in [false,true]:
+			for paid in [false,true]:
+				s = idle.simulation_copy()
+				game.state = s
+				s.projects[0] = step
+				var cost: int = s.lift_price(4)
+				s.brass = cost+45 if paid else 30
+				game.island.populate(s)
+				var cash: float = s.brass
+				var batch: float = s.yield_per_turn()
+				var start: Vector2 = r.wheel_center(game,int(not stamp))
+				var stop: Vector2 = r.wheel_center(game,int(stamp))
+				click(start,true,false)
+				roll_to(stop)
+				assert(r.cross_new and r.cross_drop(game,stop)==int(stamp),str([step,stamp,paid,game.region,r.cross_from,game.connected_drag,start,stop,r.wheel_at(game,start)]))
+				key(KEY_ESCAPE)
+				click(stop,false)
+				assert(s.can_start_feed() and s.brass==cash)
+				click(start,true,false)
+				roll_to(stop)
+				r.compare_jack(s)
+				var index := 2+int(stamp)
+				var times: Vector2 = r.jack_quotes[index]
+				var stock: float = r.jack_stock[index]
+				var ready: float = r.next_funds[index]
+				assert(times.is_finite() and times.y>times.x)
+				if not step and not paid: await capture("order-"+str(index))
+				click(stop,false)
+				assert(game.focus==focus and s.sun_die==stamp and not s.can_start_feed())
+				if paid:
+					assert(s.jobs.has(4) and s.brass==cash-cost and not s.rollers_at_payment)
+				else:
+					assert(s.order==1 and s.ordered_slot==2 and s.brass==cash)
+					assert(s.rollers_at_payment!=stamp and not s.sun_rollers and is_equal_approx(s.yield_per_turn(),batch))
+					var cancelled = s.simulation_copy()
+					cancelled.cancel_order()
+					assert(cancelled.can_start_feed() and not cancelled.rollers_at_payment and not cancelled.sun_die)
+					var cfg := ConfigFile.new()
+					var saved = s.simulation_copy()
+					for k in s.SAVE_KEYS: cfg.set_value("town",k,saved.get(k))
+					var loaded = s.get_script().new()
+					loaded.restore_config(cfg,0.)
+					loaded.advance_offline(times.x+.01)
+					assert(loaded.jobs.has(4) and loaded.sun_rollers!=stamp and loaded.sun_die==stamp and not loaded.rollers_at_payment)
+					if not step and not stamp: await capture("await-payment")
+				game._process(times.x+.01)
+				assert(s.jobs.has(4) and s.sun_rollers!=stamp and s.sun_die==stamp and not s.rollers_at_payment)
+				assert(game.island.press.race.visible==stamp)
+				# Finish offscreen so the renderer can reuse the unbaked
+				# construction geometry for the other branch of this test.
+				s.advance_offline(times.y-times.x-.011)
+				assert(s.jobs.has(4))
+				s.advance(.002)
+				assert(s.projects[0]==step+1 and absf(s.brass-stock)<.05)
+				assert(is_finite(ready) and ready>times.y)
+				s.advance_offline(ready-times.y-.002)
+				assert(s.brass<s.lift_price(4))
+				s.advance(.002)
+				assert(s.brass>=s.lift_price(4))
+				print("Tool order ",index," step ",step," payment and finish ",times," stock ",stock)
+	print("PASS: eight Sunwheel tool orders from the wheels")
