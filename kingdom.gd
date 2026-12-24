@@ -1814,6 +1814,14 @@ func next_goal() -> String:
 var jobs := {}
 # Completion notices only. Live stamp totals travel with their job in saves.
 var finished_stamps := {}
+# Transient receipts for the two Bell bridges. Capture the actual stop,
+# before a new order can change the fork in the remainder of this frame.
+var branch_stop: Array[float] = [-INF,-INF]
+var branch_pair := Vector2i.ZERO
+
+func branch_travel(site: int) -> float:
+	return output_angle-branch_stop[site-3]
+
 const WORK = [[10,1.1],[13,3.2],[16,4.8],[24,7.2]]
 # Each staged cam specifies angle, initial resistance, fraction at
 # handoff, final resistance and the two named operations. Resistance
@@ -1997,7 +2005,7 @@ func multiplier(after := 0) -> float:
 	var tide: int = projects[2]+int(after==3)
 	var trade: int = projects[3]+int(after==4)
 	var solar: int = projects[4]+int(after==5)
-	var guilds := (1.0+tide*0.12)*(1.0+trade*0.35)*(1.0+solar*0.5)
+	var guilds := (1.0+tide*0.12)*(1.0+trade*TRADE_GAIN)*(1.0+solar*0.5)
 	var output := North.trade(self) if north[0]==3 else 1.0
 	return output*permanent()*(1.0+0.15*(projects[0]+projects[1]+int(after==1 or after==2)))*guilds
 
@@ -2026,6 +2034,7 @@ static func ratio(fast: bool) -> float:
 
 const MILL_TORQUE := 2.0
 const TIDE_TORQUE := 3.0
+const TRADE_GAIN := 0.35
 
 func stall_torque() -> float:
 	# The first purchase engages a starter spring until the mill takes over.
@@ -3367,7 +3376,9 @@ func advance_offline(seconds: float) -> float:
 	var waiting := {}
 	for slot in range(6):
 		if not deployment_ready(slot): waiting[slot] = true
-	return _integrate(seconds,-1,null,0,waiting)
+	var minted := _integrate(seconds,-1,null,0,waiting)
+	branch_stop.fill(-INF)
+	return minted
 
 # Return gross brass, including production spent by automatic purchases.
 # For a forecast stop at the selected lift's next transition.
@@ -3692,6 +3703,9 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				else:
 					projects[id-4] += 1
 					if id==5 and (separate_bearing() or complete(2)): star_rollers = false
+					if id in [6,7]:
+						branch_stop[id-6] = output_angle
+						branch_pair[id-6] = couplings[id-4]
 					finished_stamps[id] = jobs[id].get("stamped",0.)
 				jobs.erase(id)
 				if id==5: next_star_lift()
@@ -3777,6 +3791,7 @@ func rewind(choice := -1) -> void:
 		last_strike = 0.
 		precision_mask = 0
 		bridge_gears.clear()
+		branch_stop.fill(-INF)
 		matching_angle = 0.
 		bearing_site = 0
 		jack_loan = false
@@ -3901,6 +3916,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	twin_press = false
 	test_clutch(0)
 	finished_stamps.clear()
+	branch_stop.fill(-INF)
 	learned_charts = 0
 	guide = -1
 	primed = 0

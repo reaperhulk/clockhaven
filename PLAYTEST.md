@@ -10,6 +10,8 @@ Open **Display → Start a fresh playtest**. Your regular save stays intact. The
 
 ## The Great Bell fork
 
+- Let a lift finish in Overview. Which gear pair carried the work? Follow the light to the hub. Without opening a panel, can you tell which reward changes motor torque and which changes brass per turn?
+
 - In Overview, drag a Tideforge gear pair over the Tideforge tab and hold. Which district would you choose for a heavier lift? For more brass? Check the forecast for two lifts and then four.
 - Stop at Lift towers or Mooring masts. Try winding from the other side of the city. Did you notice when the second lift started and what the first one earned?
 - Start another sequence. Press **0** in Overview during a paid lift. Check that the current lift finishes without spending on another. Would you now prefer to share power for a bridge gear?

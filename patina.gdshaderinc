@@ -27,6 +27,10 @@ varying float roof_paint;
 
 #ifdef BRIDGE_TRACE
 uniform vec2 bridge_axis;
+uniform vec2 return_front;
+uniform vec2 return_fork;
+uniform vec2 east_dock;
+varying vec3 return_path;
 varying float edge_light;
 #endif
 
@@ -37,6 +41,17 @@ void vertex() {
 	vec2 axis = normalize(MODEL_MATRIX[3].xz);
 	float edge = painted_batch ? smoothstep(0.30,0.38,abs(VERTEX.x)) : smoothstep(0.37,0.51,length(VERTEX.xz));
 	edge_light = step(0.999,dot(axis,bridge_axis))*edge;
+	// Only the southern two bridges run a reward back to the Bell.
+	// Test the instance origin so spokes stay on the selected side.
+	float east = step(0.,axis.x);
+	float front = mix(return_front.x,return_front.y,east);
+	float radius = length((MODEL_MATRIX*vec4(VERTEX,1.)).xz);
+	// The two reductions can instance the same casting on opposite
+	// forks. Test the spindle against the centerline, never a tooth.
+	vec2 lateral = vec2(-east_dock.y,east_dock.x*(2.*east-1.));
+	float lane = dot(MODEL_MATRIX[3].xz,lateral);
+	float seated = step(-.25,lane*mix(return_fork.x,return_fork.y,east));
+	return_path = vec3(radius-front,seated*step(0.,axis.y)*mix(.48,1.,edge),east);
 #endif
 #ifdef TERRACE
 	// The cam stretches each house along local Y. Divide out the
@@ -156,6 +171,11 @@ void fragment() {
 #ifdef BRIDGE_TRACE
 	ALBEDO = mix(ALBEDO, vec3(0.02,0.25,0.26), edge_light);
 	EMISSION += vec3(0.08,0.94,0.79)*edge_light;
+	float arc = return_path.x;
+	float wave = smoothstep(-.52,.02,arc)*(1.-smoothstep(.06,1.2,arc))*return_path.y;
+	vec3 signal_color = mix(vec3(.02,1.,.84),vec3(1.,.54,.035),return_path.z);
+	ALBEDO = mix(ALBEDO,.24*signal_color,wave);
+	EMISSION += wave*(1.85*signal_color+vec3(.40)*wave*wave);
 #endif
 #ifdef FUNDING_RIM
 	// Sweep clockwise from the back of the ring. The line is continuous,

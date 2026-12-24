@@ -3347,11 +3347,14 @@ func finish_builds(before: Array,star_advanced := false,run := 0):
 				abort_drag()
 				moved = true
 			var receipt: String = state.PROJECTS[id-4][state.projects[id-4]-1]+" complete"
+			if id in [6,7]: receipt += "   •   "+hud.branch_bonus(state,id-3)
 			var stamped: float = state.finished_stamps.get(id,0.)
 			if stamped>=.005: receipt += "   •   Roller +%s brass"%hud.amount(stamped)
 			if id==4 and state.clutch_available(0): receipt = "Windmill complete   •   Drag the gear to Auto"
 			hud.notify(receipt)
 			if region == id-3 and state.complete(region): destination = 0
+	if before.has(6) and before.has(7) and not state.jobs.has(6) and not state.jobs.has(7):
+		hud.notify("%s and %s complete"%[state.PROJECTS[2][state.projects[2]-1],state.PROJECTS[3][state.projects[3]-1]])
 	if additions & Districts.WEST: destination = 1
 	elif additions & Districts.EAST: destination = 2
 	elif additions & 32: destination = 5
@@ -3626,8 +3629,7 @@ func _process(delta):
 		finish_builds(before,star_advanced,run if run_advanced else 0)
 	if run_advanced:
 		var restored: String = state.PROJECTS[run-1][state.projects[run-1]-1]
-		var gain := "%.1f N·m motor"%state.stall_torque() if run==3 else "%.1f brass per turn"%state.yield_per_turn()
-		hud.notify(restored+" complete   •   "+gain)
+		hud.notify(restored+" complete   •   "+hud.branch_bonus(state,run))
 	if state.bridge_gears.size()>blanks and state.precision_gear(blanks):
 		hud.notify("Precision gear   •   Open brass to fit")
 	elif state.bridge_gears.size()>blanks and not blanks and state.early_press() and state.bridge_gears[0] in [3,4]:
@@ -3670,7 +3672,7 @@ func _process(delta):
 	var trace := 0
 	if north.browsing and north.dormant and not controls_open and not (flight and flight.is_running()):
 		trace = north.lift_at(self,hud.mouse)
-	island.districts.trace_bridge(trace)
+	island.districts.trace_bridge(trace,state)
 	if north.browsing: north.tick(self,delta)
 	elif north.before>=0 and state.north_site<0:
 		north.before = -1

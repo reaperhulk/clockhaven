@@ -105,21 +105,50 @@ var traced_region := 0
 var trace_originals := {}
 var trace_coats := {}
 
-# Only the hovered bridge uses the accent shader. Keep the normal render
-# pass, depth and instance buffers. A deploying bridge owns its own finish.
-func trace_bridge(region: int):
+# A completed hoist sends a glint down the seated fork and along the
+# rails. Use the same draw in both camera modes, including shared batches.
+const RETURN_ANGLE := TAU*.75
+var returning := Vector2i.ZERO
+var fronts := Vector2.ZERO
+
+func trace_bridge(region: int,state = null):
 	if deploying.has(region) or not lines.has(region): region = 0
-	if region==traced_region: return
-	for part in trace_originals:
-		part.material_override = trace_originals[part]
-	trace_originals.clear()
-	traced_region = region
-	if not region: return
-	var center := location(region)
+	var pair := Vector2i.ZERO
+	var radii := Vector2.ZERO
+	if state and state.levels[3]:
+		for i in 2:
+			var travel: float = state.branch_travel(3+i)
+			if travel<0 or travel>=RETURN_ANGLE or deploying.has(3+i): continue
+			pair[i] = state.branch_pair[i]
+			radii[i] = lerpf(lines[3+i].ports[0].slide(UP).length()+.95,HUB_DISTANCE-2.,travel/RETURN_ANGLE)
+	var changed := region!=traced_region or pair!=returning
+	if not changed and fronts==radii: return
+	if changed:
+		for part in trace_originals: part.material_override = trace_originals[part]
+		trace_originals.clear()
+		traced_region = region
+		returning = pair
+		var parts := []
+		for id in lines:
+			var slot: int = pair[id-3] if id in [3,4] else 0
+			if id!=region and not slot: continue
+			var line = lines[id]
+			parts.append_array([pinions[id].get_child(0),line.winder.get_child(0),
+				hinges[id*2-2].get_child(0),hinges[id*2-1].get_child(0)])
+			if slot:
+				for j in 2: parts.append(line.wheels[slot-1][j].get_child(0))
+		if parts: coat_bridges(parts)
+	fronts = radii
+	if not trace_originals: return
+	var center := location(region) if region else Vector3.ZERO
 	var direction := Vector2(center.x,center.z).normalized()
-	var line = lines[region]
-	var parts := [pinions[region].get_child(0),line.winder.get_child(0),
-		hinges[region*2-2].get_child(0),hinges[region*2-1].get_child(0)]
+	for coat in trace_coats.values():
+		if changed:
+			coat.set_shader_parameter("bridge_axis",direction)
+			coat.set_shader_parameter("return_fork",Vector2(pair)*2.-Vector2(3,3))
+		coat.set_shader_parameter("return_front",radii)
+
+func coat_bridges(parts: Array):
 	var targets := parts.duplicate()
 	for batch in bridge_batches:
 		for part in parts:
@@ -134,11 +163,10 @@ func trace_bridge(region: int):
 			coat.set_shader_parameter("painted_batch",original==Batch.painted)
 			coat.set_shader_parameter("use_mesh_color",original==city.metal)
 			coat.set_shader_parameter("polish",0.79)
+			coat.set_shader_parameter("east_dock",Vector2(OUTER[1].x,OUTER[1].z).normalized())
 			trace_coats[original] = coat
-		var coat: ShaderMaterial = trace_coats[original]
-		coat.set_shader_parameter("bridge_axis",direction)
 		trace_originals[part] = original
-		part.material_override = coat
+		part.material_override = trace_coats[original]
 
 func update_bridges():
 	# Keep individual meshes during the telescoping stroke. The list

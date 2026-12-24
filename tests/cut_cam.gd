@@ -108,6 +108,16 @@ func check_districts():
 	print("PASS: ",checked," district runs with release times, handoffs and offline costs")
 
 func run():
+	if "--record-returns" in OS.get_cmdline_user_args():
+		await record_returns(OS.get_environment("BRANCH_SHOTS"))
+		quit()
+		return
+	if "--returns" in OS.get_cmdline_user_args():
+		var path := OS.get_environment("BRANCH_SHOTS")
+		if path: DirAccess.make_dir_recursive_absolute(path)
+		await return_signals()
+		quit()
+		return
 	check_districts()
 	if "--district-logic" in OS.get_cmdline_user_args():
 		quit()
@@ -248,6 +258,8 @@ func run():
 	game._process(route.finish-route.stops[0])
 	assert(s.complete(3) and not s.district_run and not s.order)
 	await capture("priority-complete")
+	game.free()
+	await return_signals()
 	print("PASS: Windmill precision cam")
 	quit()
 
@@ -410,3 +422,111 @@ func check_payoff():
 		print("Districts to Sun ",runs," cam ",cam)
 		print("Bell ",bell," cam ",cam," then Sun ",[quick,torque,brass])
 		assert(brass<torque and torque<quick if cam<0 else torque<quick and quick<brass)
+
+func return_signals():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	setup(s)
+	game.island.populate(s)
+	game.act("home")
+	game._process(1.)
+	assert(s.invest(3,0,1) and s.invest(4,0,2))
+	# Two clutches seat in a single frame. Their different reductions
+	# require different remaining drum travel for the same shaft angle.
+	for id in [6,7]: s.jobs[id].left = .1*s.local_ratio(id)
+	game.island.sync_sections(s)
+	var docks = game.island.districts
+	var start: float = s.output_angle
+	game._process(.23)
+	assert(s.projects==[3,3,1,1,0])
+	assert(docks.returning==Vector2i(1,2))
+	for mark in s.branch_stop: assert(absf(mark-start-.1)<.000001)
+	assert(game.hud.branch_bonus(s,4)=="+35% brass/turn")
+	var trial = s.simulation_copy()
+	for step in 4:
+		trial.projects[3] = step
+		var prior: float = trial.yield_per_turn()
+		trial.projects[3] += 1
+		var gain: float = (trial.yield_per_turn()/prior-1.)*100.
+		var quoted: String = game.hud.branch_bonus(trial,4)
+		assert(absf(quoted.split("%")[0].to_float()-gain)<.051)
+		var message: String = trial.PROJECTS[3][step]+" complete   •   "+quoted
+		var width := ThemeDB.fallback_font.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
+		assert(width<=390.,str([message,width]))
+	var count := 0
+	for phase in [.22,.42,.61,.82]:
+		while s.branch_travel(3)<docks.RETURN_ANGLE*phase: game._process(.02)
+		var pose: Vector2 = docks.fronts
+		await capture("return-%d"%count)
+		assert(pose==docks.fronts)
+		if count in [0,2] and DisplayServer.get_name()!="headless":
+			await check_return_pixels(count==2)
+		count += 1
+	game._process(8.)
+	assert(docks.returning==Vector2i.ZERO and docks.trace_originals.is_empty())
+	print("PASS: bridge returns follow shaft motion")
+
+# Compare the same frozen pose with and without the material override.
+# Count a change at the real projected wheel centers, not a UI marker.
+func check_return_pixels(hub: bool):
+	var docks = game.island.districts
+	var count := RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME
+	var glowing := root.get_texture().get_image()
+	var calls := RenderingServer.get_rendering_info(count)
+	docks.trace_bridge(0)
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var plain := root.get_texture().get_image()
+	var delta := calls-RenderingServer.get_rendering_info(count)
+	docks.trace_bridge(0,game.state)
+	for site in [3,4]:
+		var line = docks.lines[site]
+		var counts := [0,0]
+		for fork in (1 if hub else 2):
+			for j in (1 if hub else 2):
+				var center: Vector3 = line.origin if hub else line.wheels[fork][j].global_position
+				var pt := Vector2i(game.screen_point(center))
+				var r := 18 if hub else 9
+				for y in range(pt.y-r,pt.y+r):
+					for x in range(pt.x-r,pt.x+r):
+						var a := plain.get_pixel(x,y)
+						var b := glowing.get_pixel(x,y)
+						if (b.b-a.b if site==3 else b.g-a.g)>.17: counts[fork] += 1
+		print("Return ",site," hub ",hub," pixels ",counts," draw delta ",delta)
+		assert(delta==0)
+		if hub: assert(counts[0]>20)
+		else: assert(counts[site-3]>30 and counts[4-site]<5)
+
+# Normal-speed replay. Engage Cloudspire as the incoming shaft closes
+# the gap between the two remaining rotations. No changes to job travel.
+func record_returns(folder: String):
+	assert(folder and DisplayServer.get_name()!="headless")
+	DirAccess.make_dir_recursive_absolute(folder)
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	setup(s)
+	game.island.populate(s)
+	game.act("home")
+	game._process(1.)
+	assert(s.invest(3,0,1))
+	var other: float = s.LIFTS[3][0][0]*s.work_factor()/s.gearing(2)
+	while s.jobs[6].left/s.local_ratio(6)>other-2.5: game._process(.05)
+	assert(s.invest(4,0,2))
+	game.island.sync_sections(s)
+	var delay: float = s.lift_path(s.simulation_copy(),6).finish
+	game._process(delay-2.)
+	game.hud.mouse = Vector2.ZERO
+	for i in 240:
+		game._process(1./30.)
+		game.hud.queue_redraw()
+		await RenderingServer.frame_post_draw
+		var frame := root.get_texture().get_image()
+		assert(frame.save_png(folder.path_join("%03d.png"%i))==OK)
+	assert(s.projects==[3,3,1,1,0] and game.island.districts.returning==Vector2i.ZERO)
+	print("PASS: two live lifts at 30 frames/s")

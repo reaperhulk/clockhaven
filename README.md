@@ -91,6 +91,8 @@ The two columns measure time from now until this lift finishes and until you can
 
 Release on the tab to restore every remaining level, or slide up and release on a project to stop there. Esc or dropping outside cancels. The estimates include saving and assume no further input. Each project takes its normal price at engagement and passes its finishing pair to the next lift. Wind or shift while watching. **0** in Overview stops future orders and keeps a paid lift. Ordering a different build also ends the sequence. You can return for the remaining projects at any time.
 
+**Watch the power return.** When a lift finishes, a teal or gold highlight runs from the working pair to the city hub over three quarters of a shaft turn. Teal marks motor torque from Tideforge. Gold marks extra brass per turn from Cloudspire. The percentage compares this lift with the previous trade level at the same press setting. The live rate also depends on load and speed.
+
 **Cut bridge gears.** After the Great Bell, start a lift in Tideforge and start another in Cloudspire before the first finishes. While both drums turn under power, the slower one fills the ring on the kingdom map. Each gold gear is yours. Drag it to Tideforge for stronger lifts or Cloudspire for more brass per turn. Compare the same lift on both cards before you let go. Move a fitted gear for free from the map or the brass balance. A grey gear with a bright outline offers a shortcut for brass. Release away from both targets to cancel.
 
 Hover over **Goals** to preview your next action and its payoff. Press **9** or select **Goals** from the first wind to explore all 42 destinations. The Kingdom map shows the route through Crown Weir. **Clocks & rail** and **Upper city** show the last nine destinations. Their teal rings track completion. Select a region and choose a destination to visit it. Hover or tap a locked destination to see its prerequisite. You can also browse with **← / →**, select a destination with **1–5**, or press **Enter** to resume an active upper-city route or visit the recommended destination. **Esc** or **9** closes the survey without travelling. The machinery keeps running while you look.
@@ -949,6 +951,13 @@ RIM_CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect
 ```
 
 The `wind-` and `key-` images show each bridge before winding and at full charge. The test traces 24 grip positions per bridge. The two casting runs compare fifteen views with full geometry against optimized geometry and instanced socket gears. The test reads back each visible pinion transform and compares it with the live joint after zooming and turning. Each view must match pixel for pixel and submit fewer primitives. Use the same renderer and resolution for both runs.
+
+To check the bridge lights, run `godot --audio-driver Dummy --script tests/cut_cam.gd -- --returns`. This compares identical poses with and without the effect, measuring changed pixels on active and idle wheels and the difference in draw calls. For an eight-second replay of two separate completions at normal speed, use an empty directory.
+
+```sh
+BRANCH_SHOTS=/tmp/clockhaven-returns godot --audio-driver Dummy --script tests/cut_cam.gd -- --record-returns &&
+ffmpeg -framerate 30 -i /tmp/clockhaven-returns/%03d.png -c:v libx264 -crf 15 -pix_fmt yuv420p -movflags +faststart returns.mp4
+```
 
 To inspect the Sunwheel bridge at half speed, capture 192 frames and play them at 30 fps. The clearance suite checks six journal seats, 505 spindle positions and the walkway while the gear pairs rise. The network test stalls Starwatch during deployment and checks the 144-to-18 mesh after power returns.
 

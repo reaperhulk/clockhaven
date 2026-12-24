@@ -477,7 +477,7 @@ func workshop_pin(s, i: int) -> String:
 		title += "Rollers  ·  "+mill_reward(s)+" max" if not i else "Earn faster  ·  +%s brass/s"%amount(s.gain(i))
 	return title
 
-func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO, radius := 0.0, outboard := false, lift := 0, detail := ""):
+func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO, radius := 0.0, outboard := false, lift := 0, detail := "", detail_color := MINT):
 	var p: Vector2 = game.screen_point(world)
 	var w := maxf(112,ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+29)
 	if p.x < 10 or p.x > 1270 or p.y < 156 or p.y > 695: return
@@ -525,7 +525,7 @@ func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO,
 	draw_circle(p,4,color)
 	panel(rect.position.x,rect.position.y,w,rect.size.y,INK,color,17,id,true)
 	label(rect.position.x,rect.position.y+(21 if detail else 24),title,15,color,false,w)
-	if detail: label(rect.position.x,rect.position.y+41,detail,14,MINT,false,w)
+	if detail: label(rect.position.x,rect.position.y+41,detail,14,detail_color,false,w)
 
 func sun_radius() -> float:
 	return maxf(21,game.Outer.SOLAR_RADIUS*800/game.zoom)
@@ -3963,9 +3963,13 @@ func world():
 					if s.jobs.has(i+3): title = job_status(i+3)
 					elif s.pair_mode>=0 and i==7-s.order: title += "  ·  Second"
 					elif s.order==i: title += "  ·  Queued" if s.queued_after() else "  ·  Planned"
+					var earned: bool = i in [3,4] and s.branch_travel(i)<TAU and not game.connected_drag and not s.overloaded()
+					var detail := ""
+					if earned: detail = "Earned "+branch_bonus(s,i)
+					elif choosing and i in [3,4]: detail = "Next  "+branch_gain(s,i)
 					pin(anchor,title,"visit"+str(i),true,
-						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) else 0.0,false,i if s.jobs.has(i+3) else 0,
-						branch_gain(s,i) if choosing and i in [3,4] else "")
+						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) and not earned else 0.0,false,i if s.jobs.has(i+3) else 0,
+						detail,GOLD if earned and i==4 else MINT)
 			production.rollers.pin_ship(self)
 			production.rollers.pin_spindle(self)
 			preview_workshop(s)
@@ -5104,6 +5108,13 @@ func branch_preview(s, hover) -> Array:
 	var capacity := "Base shaft %s → %s N·m" % [amount(before),amount(after)] if site==3 else "Base shaft %s N·m" % amount(before)
 	return [goal,"%s  •  %s → %s brass/turn  •  +%s/s" % [capacity,
 		amount(roundf(s.yield_per_turn())),amount(roundf(s.yield_per_turn(site))),amount(roundf(s.branch_rate(site)-rate))]]
+
+# Report the permanent gain at unchanged gearing. The press and the
+# Windmill can switch on this same tick, obscuring it in the live rate.
+func branch_bonus(s,id: int) -> String:
+	if id==3: return "+%s N·m motor"%amount(s.TIDE_TORQUE)
+	var before: float = 1.+(s.projects[3]-1)*s.TRADE_GAIN
+	return "+%s%% brass/turn"%String.num(100.*s.TRADE_GAIN/before,1).trim_suffix(".0")
 
 func district_tabs(s):
 	var options := [1,2]
