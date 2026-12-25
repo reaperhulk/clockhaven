@@ -163,6 +163,7 @@ func run():
 	check_cut_lifts(false)
 	check_cut_lifts(true)
 	check_supply_orders()
+	check_star_priority()
 	check_star_orders()
 	check_star_shifts()
 	check_pair_quotes()
@@ -177,6 +178,16 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	map = game.north
+	if "--supplier-only" in OS.get_cmdline_user_args():
+		game.state = star_start(20)
+		game.state.muted = true
+		game.island.populate(game.state)
+		game.reset_view()
+		settle()
+		await supply_roofs(game.state)
+		report_captures()
+		quit()
+		return
 	if "--star-only" in OS.get_cmdline_user_args():
 		game.state = star_start(10000)
 		game.state.muted = true
@@ -1162,8 +1173,33 @@ func supply_roofs(original):
 	var start: Vector2 = game.screen_point(game.bench_source())
 	var press: Vector2 = game.screen_point(game.mount_point(1))
 	var sky: Vector2 = game.screen_point(game.mount_point(2))
+	var bank: float = s.brass
 	click(start,true,false)
 	assert(game.placing)
+	drag_stock(sky)
+	await capture("supply-sky")
+	key(KEY_Q)
+	assert(game.supplier_step==0)
+	await capture("supply-priority")
+	click(sky,false)
+	assert(s.supplier_after_star==2 and s.order==2 and s.workshop_order<0 and s.brass==bank)
+	assert("Queued" in game.hud.workshop_pin(s,2))
+	await capture("supply-queued")
+	key(KEY_0)
+	assert(not s.supplier_after_star and s.order==2 and s.indexing_star())
+	var late = s.simulation_copy()
+	game.state = late
+	click(start,true,false)
+	drag_stock(press)
+	key(KEY_Q)
+	assert(game.supplier_step==0)
+	late.brass = late.order_price()
+	late.advance(.01)
+	click(press,false)
+	assert(late.jobs.has(5) and not late.supplier_after_star and late.workshop_order<0 and not late.jobs.has(1))
+	assert(game.supplier_step<0)
+	game.state = s
+	click(start,true,false)
 	drag_stock(press)
 	await capture("supply-press")
 	assert(game.mount_at(press)==1)
@@ -1195,6 +1231,42 @@ func supply_roofs(original):
 	settle()
 	print("PASS: supply a Bell roof without losing Starwatch")
 
+func check_star_priority():
+	for site in [1,2]:
+		for amount in [20,1900]:
+			for step in 3:
+				for pair in [1,2]:
+					var s = star_start(amount)
+					s.projects[1] = step
+					assert(s.stage(2,pair))
+					if step==2: s.bridge_gears[0] = s.STAR_INDEX # Carried over from Observatory.
+					else: assert(s.index_star())
+					var times: Vector3 = s.supply_schedule(site,true)
+					assert(times.is_finite() and s.brass==amount and not s.supplier_after_star)
+					assert(s.defer_supplier(site) and not s.defer_supplier(3-site))
+					var paused = restore(s)
+					assert(paused.supplier_after_star==site)
+					paused.cancel_order()
+					assert(not paused.supplier_after_star and paused.clutch_fitted())
+					paused = s.simulation_copy()
+					assert(paused.fit_bridge_gear(0,3) and not paused.supplier_after_star)
+					var saved = restore(s)
+					var level: int = s.levels[site]
+					var elapsed := 0.
+					var actual := Vector3.INF
+					while elapsed<maxf(times.x,times.z)+.2:
+						s.advance(.1)
+						elapsed += .1
+						if s.order==2 and s.projects[1]==step: assert(not s.jobs.has(site))
+						if s.levels[site]>level: actual.x = minf(actual.x,elapsed)
+						if s.projects[1]>step: actual.y = minf(actual.y,elapsed)
+						if s.complete(2): actual.z = minf(actual.z,elapsed)
+					for j in 3: assert(absf(actual[j]-times[j])<.101,str([step,site,pair,times,actual]))
+					saved.advance_offline(elapsed)
+					assert(saved.complete(2) and saved.levels[site]>level and saved.clutch_fitted())
+					assert(absf(saved.brass-s.brass)<.01 and not saved.supplier_after_star)
+	print("PASS: 24 Starwatch-first schedules, funding, removal and offline replay")
+
 func check_supply_orders():
 	for site in [1,2]:
 		for amount in [0,300,2000,10000]:
@@ -1205,7 +1277,7 @@ func check_supply_orders():
 				s.advance(.05)
 				var start: float = s.brass
 				var price: int = s.cost(site)
-				var times: Vector2 = s.supply_quote(site)
+				var times: Vector3 = s.supply_schedule(site)
 				assert(s.brass==start and s.workshop_order<0 and not s.star_resume)
 				assert(s.supply_star(site))
 				if start<price:
@@ -1218,13 +1290,13 @@ func check_supply_orders():
 				var level: int = s.levels[site]
 				var roof := INF
 				var orrery := INF
-				while elapsed<maxf(times.x,times.y)+.2:
+				while elapsed<maxf(times.x,times.z)+.2:
 					s.advance(.1)
 					elapsed += .1
 					if s.jobs.has(5): assert(s.couplings[1]==ratio)
 					if s.levels[site]>level: roof = minf(elapsed,roof)
 					if s.complete(2): orrery = minf(elapsed,orrery)
-				assert(absf(times.x-roof)<.101 and absf(times.y-orrery)<.101,str([site,amount,ratio,times,roof,orrery]))
+				assert(absf(times.x-roof)<.101 and absf(times.z-orrery)<.101,str([site,amount,ratio,times,roof,orrery]))
 				saved.advance_offline(elapsed)
 				assert(saved.complete(2) and saved.clutch_fitted() and not saved.star_resume)
 				assert(absf(s.brass-saved.brass)<.01)

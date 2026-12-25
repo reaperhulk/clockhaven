@@ -373,6 +373,7 @@ var crank_dot := Vector2.ZERO
 var placing := false
 var roof_handoff := false
 var fit_shift := false
+var supplier_step := -1
 var first_socket := -1
 var fit_passed := false
 var hidden_drive := MeshInstance3D.new()
@@ -2241,6 +2242,7 @@ func abort_drag():
 	roof_handoff = false
 	first_socket = -1
 	fit_shift = false
+	supplier_step = -1
 	fit_passed = false
 	rest_time = 0.0
 	rest_site = -1
@@ -3317,6 +3319,11 @@ func quote_shortfall(price: int):
 	hud.notify("Need %d more brass   •   %s" % [need,hint])
 
 func uncouple():
+	if not region and state.supplier_after_star:
+		state.supplier_after_star = 0
+		hud.notify("Roof removed   •   Starwatch first")
+		save()
+		return
 	if state.windmill_next and region in [0,1]:
 		var paid: bool = state.jobs.has(0)
 		state.cancel_order()
@@ -4401,6 +4408,10 @@ func _input(event):
 					for stroke in state.wind_slots(): act("wind")
 				else: act("wind")
 			KEY_0: uncouple()
+			KEY_Q:
+				if placing and (supplier_step>=0 or (state.order==2 and state.star_supplier(1))):
+					supplier_step = -1 if supplier_step>=0 else state.projects[1]
+					play_sound(LATCH)
 			KEY_C:
 				if hud.production.rollers.toggle_feed(self): return
 				if not region and not ledger and not placing and not inspecting and not dragging: set_workshop_catch()
@@ -4845,6 +4856,7 @@ func _input(event):
 					if roof_handoff and (not state.sunwheel_choice() or state.levels[1]!=1):
 						abort_drag()
 						return
+					var queued_step := supplier_step
 					var shift_on_fit := fit_shift
 					var first := first_socket if opening_drop(event.position) else -1
 					abort_drag()
@@ -4852,6 +4864,13 @@ func _input(event):
 					# A tap on the drive alone should never spend brass.
 					if start.distance_to(event.position)<CRANK_SLOP: return
 					var nearest := first if first>=0 else mount_at(event.position)
+					if queued_step>=0:
+						if state.projects[1]==queued_step and state.defer_supplier(nearest):
+							hud.notify(state.job_name(5)+" first   •   "+state.NAMES[nearest]+" queued")
+							play_sound(LATCH)
+							save()
+						else: hud.notify("Roof not queued   •   Drag again")
+						return
 					if nearest >= 0:
 						if shift_on_fit: act("hand" if state.drive else "drive")
 						act(nearest,open_bearing(nearest),first>=0)

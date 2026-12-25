@@ -133,6 +133,7 @@ var payment_from_speed := false
 # The bench and the district clutches share one automatic purchase.
 var workshop_order := -1
 var star_resume := 0
+var supplier_after_star := 0
 # The opening spare can trace both sockets. Only the first order owns
 # the spare or spends brass. The second waits for the first roof.
 var opening_next := -1
@@ -1152,6 +1153,7 @@ func toggle_payment(region: int) -> bool:
 
 func cancel_order(engaging := false):
 	if not engaging: stop_district()
+	supplier_after_star = 0
 	var resume := star_resume
 	star_resume = 0
 	opening_next = -1
@@ -1431,8 +1433,13 @@ func index_star(pair := 1) -> bool:
 
 # Give a Bell supplier the next payment without removing the gear
 # from Starwatch. A lift already turning can finish during this order.
+func defer_supplier(id: int) -> bool:
+	if order!=2 or not star_supplier(id): return false
+	supplier_after_star = id
+	return true
+
 func star_supplier(id: int) -> bool:
-	return indexing_star() and id in [1,2] and not bell_supplied() and available(1) and available(2) and workshop_order<0 and (order==2 or jobs.has(5)) and not payment_shift
+	return not supplier_after_star and indexing_star() and id in [1,2] and not bell_supplied() and available(1) and available(2) and workshop_order<0 and (order==2 or jobs.has(5)) and not payment_shift
 
 func supply_star(id: int) -> bool:
 	if not star_supplier(id): return false
@@ -1443,15 +1450,24 @@ func supply_star(id: int) -> bool:
 	workshop_order = id
 	return true
 
-# Both clocks begin at pickup. Resolve the supplier and Orrery on
-# separate copies, since either can finish while the other is working.
-func supply_quote(id: int) -> Vector2:
+# Roof, current Starwatch project and Orrery completion, all from pickup.
+# Stop at the first payment before timing the deferred workshop.
+func supply_schedule(id: int,star_first := false) -> Vector3:
 	var trial = simulation_copy()
-	if not trial.supply_star(id): return Vector2.INF
+	if star_first:
+		if not trial.defer_supplier(id): return Vector3.INF
+	elif not trial.supply_star(id): return Vector3.INF
 	var times: Array = trial.star_times()
-	var finish := INF
-	if times.size()==PROJECTS[1].size()-projects[1]: finish = times.back()
-	return Vector2(trial.workshop_elapsed(id).y,finish)
+	var elapsed := 0.
+	if star_first:
+		var payment := StageQuote.new()
+		trial._integrate(28800.,WATCH_FUNDING,payment)
+		elapsed = payment.seconds
+		if not is_finite(elapsed): return Vector3.INF
+		trial.brass = maxf(trial.brass,trial.order_price())
+		if not trial.invest(2,trial.projects[1],trial.ordered_slot): return Vector3.INF
+	var roof: float = elapsed+trial.workshop_elapsed(id).y
+	return Vector3(roof,times.front() if times else INF,times.back() if times.size()==3-projects[1] else INF)
 
 # The index gear holds one shift until this lift's final tooth. The
 # next order may have to wait for payment or a Bell supplier.
@@ -1554,6 +1570,7 @@ func fit_bridge_gear(index: int,site: int) -> bool:
 	elif bridge_gears[index]!=site:
 		if index==0 and indexing_star():
 			if jobs.has(5): jobs[5].erase("next_pair")
+			supplier_after_star = 0
 			star_resume = 0
 		bridge_gears[index] = site
 		if index==0 and pair_mode==1: cancel_order()
@@ -2193,6 +2210,7 @@ func invest(region: int, step: int, slot := 1) -> bool:
 	var price: int = PROJECT_COSTS[index][step]
 	var delivery := delivery_due(region)
 	if brass < price+delivery or not fit(region,slot): return false
+	var supplier := supplier_after_star if region==2 and order==2 else 0
 	var mode := pair_mode if region==order and slot==ordered_slot and brass>=order_price() else -1
 	if district_run!=region: stop_district()
 	if order == region or pair_mode>=0 or (region==1 and windmill_next): cancel_order(true)
@@ -2207,6 +2225,7 @@ func invest(region: int, step: int, slot := 1) -> bool:
 		district_delivery = -1
 		airlift(region)
 	prepared[index] = 0.0
+	if supplier: supply_star(supplier)
 	match mode:
 		0: stage(7-region,slot)
 		1: stage_cut(7-region,slot)
@@ -3804,7 +3823,8 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				elif held_tool==site and (tool_ready(site) or hand_remaining(site,true)>1e-7):
 					grip_rim(site)
 				r = ratio(drive)
-				if order: continue # Recompute the second release at this exact angle.
+			# Either payment can release a second order on this tooth.
+			if planned_job()>=0: continue
 			# The order is consumed. Its old price must never limit the next
 			# stroke, even if the balance still covers another purchase.
 			price = INF
@@ -4183,6 +4203,7 @@ func buy(i: int, hand_fitted := false) -> bool:
 	if not available(i) or brass < cost(i):
 		return false
 	if district_run: cancel_order()
+	if i in [1,2]: supplier_after_star = 0
 	if opening_next==i: opening_next = -1
 	if i==0 and levels[0]==1 and not levels[1] and not jobs.has(1): spare_in_mill = true
 	if i==1 and spare_press(): spare_in_mill = false
@@ -4305,7 +4326,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["windmill_next","district_run","district_limit","district_delivery","star_resume","forge_site","forge_stock","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","twin_until","dawn_return","tower_cam","lens_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["windmill_next","district_run","district_limit","district_delivery","star_resume","supplier_after_star","forge_site","forge_stock","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","twin_until","dawn_return","tower_cam","lens_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -4345,6 +4366,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	lens_cam = false
 	stop_district()
 	district_limit = 0
+	supplier_after_star = 0
 	star_resume = 0
 	opening_next = -1
 	windmill_next = false
@@ -4480,6 +4502,10 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		district_delivery = -1
 	if star_resume not in [1,2] or not indexing_star() or workshop_order not in [1,2]: star_resume = 0
 	if indexing_star() and not star_resume and not jobs.has(5) and order!=2: bridge_gears[0] = WINDMILL_CLUTCH
+	if supplier_after_star:
+		var supplier := supplier_after_star
+		supplier_after_star = 0
+		defer_supplier(supplier)
 	if jobs.has(5) and (not can_queue_star() or jobs[5].get("next_pair",0) not in [1,2]):
 		jobs[5].erase("next_pair")
 	if windmill_next and (levels[0]!=2 or projects[0]!=2 or jobs.has(4) or order or not (jobs.has(0) or workshop_order==0)):

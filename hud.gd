@@ -473,6 +473,7 @@ func workshop_return(s, i: int) -> Array:
 	return [title,"Payback after construction   •   %s without winding" % payback]
 
 func workshop_pin(s, i: int) -> String:
+	if i and s.supplier_after_star==i: return s.NAMES[i]+"   ·   Queued"
 	var title := "%s  ·  %d" % [s.NAMES[i],s.cost(i)]
 	if i==2 and s.imported_jack(): return "Skyport  ·  %d  incl. jack"%s.cost(2)
 	if (i in [1,2] and s.bell_routes()) or (i in [0,1] and s.dock_routes()):
@@ -4088,6 +4089,29 @@ func opening_arrow(first: int, linked: bool):
 	draw_polyline(head,tint,3,true)
 
 var supplier_times := []
+var supplier_later := {}
+
+func supplier_comparison(s,site: int,x: float):
+	var after: bool = game.supplier_step>=0
+	var final: bool = s.projects[1]==2
+	var roof: String = s.NAMES[site]+" "+str(s.levels[site]+1)
+	label(x+15,136,roof+"   •   %d brass"%s.cost(site),18,GOLD,true)
+	label(x+218,136,"Switch order [Q]",16,MINT,true,178)
+	label(x+15,163,"Pay first",15,FAINT)
+	label(x+139,163,"Roof",15,FAINT,false,76)
+	label(x+215,163,s.job_name(5),15,FAINT,false,179 if final else 100)
+	if not final: label(x+315,163,"Orrery",15,FAINT,false,79)
+	for row in 2:
+		var active := bool(row)==after
+		var y := 191+32*row
+		var tint := GOLD if active else WHITE
+		if active: panel(x+8,y-20,388,28,Color("14433f"),MINT,8)
+		label(x+15,y,roof if not row else "Starwatch",15,tint,true)
+		var times: Vector3 = supplier_later[site] if row else supplier_times[site]
+		label(x+139,y,production.gears.span(self,times.x),15,tint,false,76)
+		label(x+215,y,production.gears.span(self,times.y),15,tint,false,179 if final else 100)
+		if not final: label(x+315,y,production.gears.span(self,times.z),15,tint,false,79)
+	label(x,264,"Finish times from now   •   Both orders automatic",15,MINT,false,404)
 
 func preview_supplier(s):
 	reserve_controls()
@@ -4100,15 +4124,20 @@ func preview_supplier(s):
 			clear = true
 			break
 	if not clear: return
-	var key := ["supplier",s.projects[1],s.levels[1],s.levels[2],s.drive,s.twin_press,s.jobs.keys(),s.order,s.brass>=s.cost(1),s.brass>=s.cost(2)]
+	var key := ["supplier",s.projects[1],s.levels[1],s.levels[2],s.drive,s.twin_press,s.jobs.keys(),s.order,s.ordered_slot,s.couplings[1],s.star_pair(),s.brass>=s.cost(1),s.brass>=s.cost(2)]
 	if preview_age>=.25 or key!=preview_key:
 		var times: Array = s.star_times()
-		supplier_times = [Vector2(0,times.back() if times else INF),s.supply_quote(1),s.supply_quote(2)]
+		supplier_times = [Vector3(0,0,times.back() if times else INF),s.supply_schedule(1),s.supply_schedule(2)]
+		supplier_later.clear()
 		preview_age = 0.
 		preview_key = key
 	workshop_area = area
 	var x := area.position.x
 	panel(x,109,404,176,INK,EDGE,16)
+	if s.order==2 and picked in [1,2]:
+		if not supplier_later.has(picked): supplier_later[picked] = s.supply_schedule(picked,true)
+		supplier_comparison(s,picked,x)
+		return
 	label(x+15,137,"Bell supply   ·   brass",18,GOLD,true)
 	label(x+207,137,"Built in",15,WHITE,false,91)
 	label(x+298,137,"Orrery",15,WHITE,false,94)
@@ -4117,10 +4146,10 @@ func preview_supplier(s):
 		var y := 171+29*site
 		var tint := GOLD if picked==site and site else WHITE
 		var name := "No upgrade" if not site else "%s %d   ·   %d"%[s.NAMES[site],s.levels[site]+1,s.cost(site)]
-		var times: Vector2 = supplier_times[site]
+		var times: Vector3 = supplier_times[site]
 		label(x+15,y,name,16,tint)
 		label(x+207,y,("—" if not site else production.gears.span(self,times.x)),15,tint,false,91)
-		label(x+298,y,production.gears.span(self,times.y),16,MINT if times.y<supplier_times[0].y else tint,true,94)
+		label(x+298,y,production.gears.span(self,times.z),16,MINT if times.z<supplier_times[0].z else tint,true,94)
 	draw_line(Vector2(x+15,242),Vector2(x+389,242),EDGE,1)
 	label(x,269,"Press 4 casts bearings   •   Skyport 3 flies cargo",15,MINT,false,404)
 
@@ -5776,13 +5805,22 @@ func world():
 			help_tint = MINT
 			production.rollers.guide_cross(self,grip)
 	if not game.inspecting and not game.ledger and not game.panning and not game.connected_drag and not game.turning_rim and not game.winding and not game.pushing_roof and game.seating<0:
-		if not game.region and s.star_supplier(1) and not game.roof_focused:
+		if not game.region and game.placing and game.supplier_step>=0 and (s.order!=2 or s.projects[1]!=game.supplier_step):
+			goal = "Starwatch already started"
+			help = "Release and drag again to order a roof"
+		elif not game.region and s.supplier_after_star and not game.placing:
+			goal = s.job_name(5)+" first   •   "+s.NAMES[s.supplier_after_star]+" queued"
+			help = "Remove roof [0]   •   Starwatch keeps its gear"
+		elif not game.region and s.star_supplier(1) and not game.roof_focused:
 			var site: int = game.mount_at(game.pointer) if game.placing else -1
 			if site in [1,2]:
 				goal = "%s %d   •   %d brass"%[s.NAMES[site],s.levels[site]+1,s.cost(site)]
 				help = ("Build now" if s.brass>=s.cost(site) else "Pay this roof first")+"   •   "+bell_reward(s,site)
+				if s.order==2:
+					goal = ("Starwatch then "+s.NAMES[site] if game.supplier_step>=0 else s.NAMES[site]+" then Starwatch")+"   •   Switch [Q]"
+					help = bell_reward(s,site)
 			elif site<0:
-				goal = "Starwatch is running   •   Supply the Great Bell"
+				goal = "Supply the Great Bell   •   "+("Saving for " if s.order==2 else "Building ")+s.job_name(5)
 				help = "Drag the center gear to Brassworks or Skyport"
 				if game.placing: help = "Upgrade either roof   •   Starwatch keeps its gear"
 				help_tint = MINT
