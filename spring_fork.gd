@@ -7,6 +7,22 @@ var pointer := Vector2.ZERO
 var axis := 0.
 var target := []
 var times := Vector2.INF
+var shifted := Vector2.INF
+var initial_fast := false
+var offer_shift := false
+var stops := [-1,-1,-1,-1]
+
+func shift_box(burst: bool) -> Rect2:
+	return Rect2(box(burst).position.x,284,288,68)
+
+func can_shift(s,id: int) -> bool:
+	# A manual shift releases a payment or Northreach cam. Leave those
+	# orders to the normal clutch controls.
+	return id>=0 and not (s.payment_shift or s.tower_cam or s.lens_cam or s.governor)
+
+func peak(s,burst: bool,fast: bool) -> float:
+	return s.stall_torque()*(1.+s.spring_assist(burst))/s.ratio(fast)
+
 var unassisted := INF
 var refresh := 0
 var stage := -1
@@ -27,6 +43,8 @@ func begin(panel,g,origin: Vector2,p: Vector2):
 	axis = clampf(origin.x,317,963)
 	pointer = p
 	target = subject(panel,g)
+	initial_fast = g.state.drive
+	offer_shift = can_shift(g.state,target[0])
 	refresh = 0
 
 func input(panel,g,event) -> bool:
@@ -42,22 +60,37 @@ func input(panel,g,event) -> bool:
 			held = false
 			if subject(panel,g)!=target: return true
 			for burst in [false,true]:
-				if not box(burst).has_point(event.position): continue
-				if g.state.spring_pull(burst):
+				var shift := offer_shift and shift_box(burst).has_point(event.position)
+				if not shift and not box(burst).has_point(event.position): continue
+				if shift:
+					if g.state.drive!=initial_fast or not can_shift(g.state,target[0]): return true
+					if not g.state.spring_unlocked() or g.state.spring_burst: return true
+					g.state.shift(not initial_fast,g.island.pending_input())
+					g.shifts += 1
+				# The long pair can keep an existing full winding on a shift.
+				if g.state.spring_pull(burst) or shift:
 					panel.stamp.clear()
 					panel.investment_key.clear()
 					g.hud.workshop_age = INF
 					g.hud.quote_age = INF
-					g.play_sound(g.SHIFT if burst else g.LATCH)
+					g.play_sound(g.SHIFT if burst or shift else g.LATCH)
 					g.save()
 	return true
 
-func quote(s,id: int,burst = null) -> float:
+func quote(s,id: int,burst = null,shift := false,pending := 0.) -> float:
 	var trial = s.simulation_copy()
+	if shift: trial.shift(not s.drive,pending)
 	if burst!=null: trial.spring_pull(burst)
 	if id==-2: return trial.north_elapsed() if trial.couplings[4] else INF
 	if id<4: return trial.workshop_elapsed(id).y
-	return trial.lift_path(trial,id).finish
+	var path = trial.lift_path(trial,id)
+	if burst!=null: stops[int(burst)+2*int(shift)] = path.stop_percent
+	return path.finish
+
+func outcome(h,id: int,index: int,seconds: float) -> String:
+	if is_finite(seconds): return h.duration_text(seconds)+" finish"
+	if id>=4 and stops[index]>0: return "Stall at %d%%"%stops[index]
+	return "Stall"
 
 const PITCH := 1.28
 
@@ -79,7 +112,9 @@ func draw(panel,h):
 	var s = h.game.state
 	var valid := subject(panel,h.game)==target
 	var id: int = target[0]
-	var title := "Spring gearbox"
+	var extra: bool = valid and offer_shift and s.drive==initial_fast and can_shift(s,id)
+	var title := "Speed" if s.drive else "Torque"
+	title += "   •   Spring gearbox"
 	if valid and id!=-1:
 		title += "   •   "+(s.North.NAMES[target[1]] if id==-2 else s.job_name(id))
 		var phase: int = s.phase_index(id) if id>=4 and s.changing_load(id) else -1
@@ -88,9 +123,16 @@ func draw(panel,h):
 			stage = phase
 			unassisted = quote(s,id)
 			times = Vector2(quote(s,id,false),quote(s,id,true))
+			if extra:
+				var pending: float = h.game.island.pending_input()
+				shifted = Vector2(quote(s,id,false,true,pending),quote(s,id,true,true,pending))
 			refresh = Time.get_ticks_msec()+200
-	h.panel(axis-304,72,608,244,h.INK,h.EDGE,16)
+	h.panel(axis-304,72,608,352 if extra else 274,h.INK,h.EDGE,16)
 	h.label(axis-294,100,title,19,h.WHITE,true,588)
+	var need: float = s.gravity()
+	var demand := "Shaft now   •   %.2f N·m max"%s.shaft_capacity(s.drive)
+	if need>0.: demand += "   •   %.2f N·m to start"%need
+	h.label(axis-294,379 if extra else 297,demand,16,h.CORAL if s.overloaded() else h.WHITE,false,588)
 	var tip := "Release over a pair to wind   •   Pull away to cancel"
 	if not valid: tip = "Order changed   •   Release to cancel"
 	elif id!=-1: tip = "Without winding   %s   •   Pull away to cancel"%(h.duration_text(unassisted) if is_finite(unassisted) else "Stall")
@@ -100,6 +142,7 @@ func draw(panel,h):
 		var over := valid and b.has_point(pointer)
 		var color: Color = h.GOLD if over else h.EDGE
 		h.panel(b.position.x,b.position.y,b.size.x,b.size.y,h.PANEL,color,12)
+		var change := extra and shift_box(burst).has_point(pointer)
 		var pair: Vector2i = s.SPRING_PAIRS[i]
 		var x := b.position.x
 		var a := Vector2(x+12+PITCH*pair.x,208)
@@ -112,29 +155,50 @@ func draw(panel,h):
 		var name := "Burst" if burst else "Long pull"
 		h.label(x+14,140,name,18,h.WHITE,true)
 		h.label(x+128,140,"+%d%% torque"%roundi(100*s.spring_assist(burst)),16,h.GOLD,false,151)
-		h.label(x+141,182,"%d : %d"%[pair.x,pair.y],16,h.FAINT,false,130)
+		var capacity := peak(s,burst,s.drive)
+		h.label(x+128,167,"%.2f N·m max"%capacity,16,h.CORAL if capacity<=need else h.WHITE,false,151)
+		h.label(x+141,190,"%d : %d"%[pair.x,pair.y],15,h.FAINT,false,130)
 		var charge: float = minf(s.CAPACITY,s.reserve+(s.wind_slots()+s.queued_winds)*s.winding_charge())
 		var turns: float = charge*s.CHARGE_ANGLE/(s.spring_ratio(burst)*TAU)
 		var span := "1 turn" if is_equal_approx(turns,1.) else "3 turns" if is_equal_approx(turns,3.) else "%.2f turns"%turns
-		h.label(x+141,208,span,18,h.WHITE,true,130)
+		h.label(x+141,213,span,17,h.WHITE,true,130)
 		if valid and id!=-1:
-			var result: String = "Stall" if not is_finite(times[i]) else h.duration_text(times[i])+" finish"
+			var result := outcome(h,id,i,times[i])
 			h.label(x+128,241,result,16,h.MINT if times[i]<times[1-i] else h.WHITE,false,151)
 		else:
 			h.label(x+128,241,"Heavy load" if burst else "Sustained lift",15,h.MINT,false,151)
-		if over:
+		if extra:
+			var lower := shift_box(burst)
+			var gear := "Torque" if s.drive else "Speed"
+			var tint: Color = h.GOLD if change else h.MINT if shifted[i]<times[i] else h.WHITE
+			h.panel(x,lower.position.y,288,68,h.PANEL,tint if change else h.EDGE,12)
+			h.label(x,310,"Shift to "+gear+" + "+name,17,tint,true,288)
+			var maximum := peak(s,burst,not s.drive)
+			var summary := "%.2f N·m max   •   "%maximum+outcome(h,id,i+2,shifted[i])
+			h.label(x,336,summary,15,h.CORAL if maximum<=need else tint,false,288)
+			if change: name = gear+" + "+name
+		if over or change:
 			if burst: tip = "Release to burst   •   Refill after discharge"
 			else: tip = "Release to wind   •   Top up at any time" if s.wind_slots() else "Keep the long pull"
 			if id!=-1:
-				var base: String = h.duration_text(unassisted) if is_finite(unassisted) else "Stall"
-				var gain := "Stalled"
-				if is_finite(times[i]):
-					if not is_finite(unassisted): gain = "Restarts the drive"
-					elif absf(unassisted-times[i])<.05: gain = "Same finish"
-					elif unassisted>times[i]: gain = "Saves "+str(h.duration_text(unassisted-times[i]))
-					else: gain = "Adds "+str(h.duration_text(times[i]-unassisted))
-				tip = "Without winding   %s   •   %s   •   %s"%[base,name,gain]
-	h.label(axis-294,298,tip,16,h.GOLD,false,588)
+				var base: String = h.duration_text(unassisted)+" now" if is_finite(unassisted) else ("Stalled" if s.overloaded() else "Would stall")
+				var finish := shifted[i] if change else times[i]
+				var gain := "Cannot finish"
+				if is_finite(finish):
+					if not is_finite(unassisted): gain = "Restarts the drive" if s.overloaded() else "Avoids stall"
+					elif absf(unassisted-finish)<.05: gain = "Same finish"
+					elif unassisted>finish: gain = "Saves "+h.duration_text(unassisted-finish)
+					else: gain = "Adds "+h.duration_text(finish-unassisted)
+				tip = "%s   •   %s   •   %s"%[base,name,gain]
+				if not is_finite(finish):
+					if extra and not change and is_finite(shifted[i]):
+						var gear := "Torque" if s.drive else "Speed"
+						tip = "Pull farther to "+gear+" + "+name+"   •   Finish in "+h.duration_text(shifted[i])
+					elif change and is_finite(times[i]):
+						tip = "Keep "+("Speed" if s.drive else "Torque")+"   •   Release on "+("Burst" if burst else "Long pull")+" above"
+					elif peak(s,burst,s.drive!=change)<=need:
+						tip = "Too little torque   •   Try Reduction or lighten the load"
+	h.label(axis-294,406 if extra else 326,tip,16,h.GOLD,false,588)
 	h.draw_circle(pointer,9,h.INK)
 	h.draw_circle(pointer,7,h.GOLD,false,3,true)
 

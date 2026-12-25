@@ -48,7 +48,7 @@ Start the Foundry beacon without a weight on Speed and Overdrive with the govern
 - After the Bell, try the Tideforge shortcut. Drag a pair onto the Tideforge tab and compare the airship and bearings with an unequipped run. Would your decision change if you had to save for the weight?
 
 - With two bridge lifts running, drag from Cloudspire’s hub to Tideforge’s in Overview. Which option finishes both sooner? Which earns a gear? Release and watch the waiting drum reconnect. Can you reverse the decision early?
-- Shift to Speed under heavy load. Can you tell whether the spring can finish both lifts or only get them moving?
+- Shift to Speed under heavy load. Hold Wind over Burst. Can you tell whether the spring will start the lift and whether it will last? Compare the same pull in Torque, then release on your preferred ratio. Did it reach the predicted point?
 
 ## A faster lift or an earlier purchase?
 

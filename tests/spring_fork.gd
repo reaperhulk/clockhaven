@@ -28,7 +28,7 @@ func drive(s,burst: bool):
 	assert(absf(a.output_angle-b.output_angle)<.00001)
 	assert(a.reserve==0 and not a.spring_burst and a.wind_slots()==3)
 
-func check_stall():
+func held_drums() -> State:
 	# The waterwheel and trade masts can hold even a fully wound
 	# spring on Speed. Regear the existing charge without a new click.
 	var s := State.new()
@@ -43,6 +43,10 @@ func check_stall():
 	assert(s.spring_pull(false))
 	s.advance(4.)
 	assert(s.speed==0 and s.reserve==s.CAPACITY and s.overloaded())
+	return s
+
+func check_stall():
+	var s := held_drums()
 	var from := s.input_angle
 	var crank := s.crank
 	var before := s.shafts.duplicate()
@@ -77,6 +81,69 @@ func move_fork(p: Vector2):
 	move.button_mask = MOUSE_BUTTON_MASK_LEFT
 	game._input(move)
 
+func check_shift_pull(panel,origin: Vector2):
+	var fork = panel.spring_fork
+	for burst in [false,true]:
+		var s := held_drums()
+		game.state = s
+		s.muted = true
+		game.island.populate(s)
+		game.fly_to(3)
+		settle()
+		assert(panel.active_id(game)==6 and s.overloaded() and s.drive)
+		var angle := s.input_angle
+		var shaft := s.output_angle
+		var shifts: int = game.shifts
+		var focus: Vector3 = game.focus
+		click(origin,true,false)
+		move_fork(origin+Vector2.DOWN*60)
+		if not burst:
+			move_fork(fork.box(false).get_center())
+			await capture("restart-guide")
+		var end: Vector2 = fork.shift_box(burst).get_center()
+		move_fork(end)
+		await capture("restart-burst" if burst else "restart-long")
+		var expected: float = fork.quote(s,6,burst,true)
+		assert(is_finite(expected) and s.input_angle==angle and s.drive)
+		if output:
+			assert(is_equal_approx(fork.shifted[int(burst)],expected))
+			assert(not is_finite(fork.times[0]))
+		click(end,false)
+		assert(not s.drive and game.shifts==shifts+1 and s.spring_burst==burst)
+		assert(s.input_angle==angle and s.output_angle==shaft and not s.queued_winds)
+		assert(is_equal_approx(fork.peak(s,burst,false),s.shaft_capacity(false)))
+		assert(not s.overloaded() and game.focus.is_equal_approx(focus))
+		s.advance(expected-.02)
+		assert(s.jobs.has(6))
+		s.advance(.04)
+		assert(not s.jobs.has(6))
+		print("Spring restart | Burst ",burst," | ",expected," s")
+	# An empty spring still needs every physical stroke after shifting.
+	var empty := held_drums()
+	empty.reserve = 0.
+	game.state = empty
+	var before := empty.input_angle
+	var count := empty.wind_slots()
+	var expected: float = fork.quote(empty,6,true,true)
+	click(origin,true,false)
+	move_fork(origin+Vector2.DOWN*60)
+	click(fork.shift_box(true).get_center(),false)
+	assert(not empty.drive and empty.queued_winds==count and empty.spring_burst)
+	assert(empty.reserve==0. and empty.input_angle==before)
+	empty.advance(expected-.02)
+	assert(empty.jobs.has(6))
+	empty.advance(.04)
+	assert(not empty.jobs.has(6))
+	# The chosen gear must still be the alternative when the drag ends.
+	var stale := held_drums()
+	game.state = stale
+	click(origin,true,false)
+	move_fork(origin+Vector2.DOWN*60)
+	assert(fork.held)
+	stale.shift(false)
+	click(fork.shift_box(true).get_center(),false)
+	assert(not stale.drive and not stale.spring_burst and not fork.held)
+
 func run():
 	check_spare_claim()
 	check_work()
@@ -96,6 +163,7 @@ func run():
 		quit()
 		return
 	await opening_fork(panel,origin)
+	await check_shift_pull(panel,origin)
 	for burst in [false,true]:
 		var s := State.new()
 		game.state = s

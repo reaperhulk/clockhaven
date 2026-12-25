@@ -474,7 +474,7 @@ func workshop_pin(s, i: int) -> String:
 	if i in [0,1] and s.workshop_choice():
 		title += " brass\n"
 		if i==0 and s.bench_choice():
-			return title+("Lift heavier loads" if s.levels[1] else "Wind for a torque burst")
+			return title+("Lift heavier loads" if s.levels[1] else "Burst   +%d%% torque for 1 turn"%roundi(100*s.spring_assist(true)))
 		if s.bench_choice() and i==1:
 			return title+("Sunwheel  ·  Gear press" if s.levels[1] else "Save 12 brass on the press")
 		if i==1 and s.levels[1]: return title+"Gear press  ·  +%s brass/s"%amount(s.gain(i))
@@ -5099,7 +5099,7 @@ func world():
 		if site in [0,1]:
 			goal = "%s   •   %d brass   •   %s"%[s.NAMES[site],s.cost(site),ratio]
 			var action := "Release to build" if s.brass>=s.cost(site) else "Release to plan"
-			var reward := "Burst now   •   Press costs 38" if site==0 else "Save 12   •   Burst at Gearmill 4"
+			var reward := "Burst at Mill 2   •   Press costs 38" if site==0 else "Save 12   •   Burst at Gearmill 4"
 			help = action+"   •   "+reward
 		elif game.fit_shift: help = "Shift on fit   •   Drop on either site   •   X to undo"
 		elif not game.fit_passed and game.fit_shift_radius()>0:
@@ -5111,7 +5111,7 @@ func world():
 			opening_arrow(first,linked)
 			if linked:
 				goal = "%s → %s   •   %d brass   •   %s"%[s.NAMES[first],s.NAMES[1-first],s.opening_price(first),ratio]
-				help = "Order both   •   Pay as each starts   •   Burst at Gearmill %d"%(4 if first else 2)
+				help = "Order both   •   Burst +%d%% for 1 turn at Gearmill %d"%[roundi(100*s.spring_assist(true)),4 if first else 2]
 			elif first==site:
 				help = "Drop for one   •   Continue to %s for both"%s.NAMES[1-first]
 			elif site<0:
@@ -6819,7 +6819,7 @@ func controls_menu():
 	panel(147,CONTROL_FOOTER,986,67,PANEL,EDGE,12)
 	label(147,673,"RPM measures speed. A lift starts when available torque in N·m exceeds the amount needed.",17,WHITE,false,986)
 	var tip := "C sets or cancels a shift at payment while saving, or at the chime during a lift. X shifts the main gear now."
-	if game.state.spring_unlocked(): tip = "Drag Wind down. Long pull gives three turns. Burst triples spring torque for one turn."
+	if game.state.spring_unlocked(): tip = "Drag Wind down for Long pull or Burst. Drop on a lower row to shift and wind together."
 	if game.state.starting():
 		tip = "Carry copper through the teal hub or press X to plan a shift. Drop in the gold ring to fit, elsewhere to cancel."
 	elif game.inspecting:
