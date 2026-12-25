@@ -2241,6 +2241,20 @@ var twin_until := -1
 func can_borrow_die(site: int) -> bool:
 	return site>=2 and levels[1]>0 and not press_cam and not twin_press and jobs.size()==1 and can_set_cam(site) and not cam_slot(site)
 
+# Once the bridge is programmed, its center can engage or release the
+# second die without replacing the drum cam or a manual press setting.
+func dome_press_available() -> bool:
+	if not levels[1] or projects[1]!=1 or jobs.size()!=1 or not jobs.has(5) or planned_job()>=0: return false
+	if press_cam or (twin_press and twin_until!=5) or overloaded(): return false
+	if phase_index(5)==0: return couplings[1]==2 and cam_slot(2)==1
+	return couplings[1]==1
+
+func swap_dome_press() -> bool:
+	if not dome_press_available(): return false
+	twin_press = not twin_press
+	if twin_press: twin_until = 5
+	return true
+
 func borrow_die(site: int) -> bool:
 	if not can_borrow_die(site): return false
 	twin_press = true

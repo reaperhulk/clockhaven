@@ -168,7 +168,11 @@ func trace_hub(g,p: Vector2):
 func cost_route(trial,id: int):
 	var plan = trial.lift_path(trial,id)
 	plan.balance = trial.brass
-	if is_finite(plan.finish) and trial.planned_job()<0:
+	if is_finite(plan.finish) and id==5 and trial.order==2:
+		# The Starwatch gear staged the Orrery during the completion tick.
+		plan.followup = trial.job_name(id)
+		plan.ready = plan.finish+trial.funding_seconds(trial.drive)
+	elif is_finite(plan.finish) and trial.planned_job()<0:
 		var next: int = trial.followup_job(id-3)
 		if next>=0:
 			plan.followup = trial.job_name(next)
@@ -350,6 +354,103 @@ func draw_dome(h):
 		if absf(delta)>=.1:
 			note = "Twin   •   "+h.purchase_cue(routes[0].followup,delta)
 	h.label(23,379,note,14,h.GOLD,false,301)
+
+const DIE_PAD := Rect2(235,113,76,58)
+var press_pick := []
+var press_key := []
+var press_until := 0
+var presses := []
+
+func press_offer(h) -> bool:
+	var g = h.game
+	if g.region!=2 or g.winding or g.turning_rim or h.production.torque.opened: return false
+	if g.connected_drag and (not press_pick or g.moved): return false
+	var s = g.state
+	if not s.dome_press_available() or h.torque_lesson(s,2): return false
+	var key := [s.get_instance_id(),s.phase_index(5),s.drive,s.twin_press,s.queued_winds,s.motor_torque(),
+		s.drag(),s.bridge_gears.duplicate(),s.brass>=s.PROJECT_COSTS[1][2],s.forge_site,s.forge_stock,s.strike_at,s.reserve>0]
+	if key!=press_key or Time.get_ticks_msec()>=press_until:
+		press_key = key
+		press_until = Time.get_ticks_msec()+200
+		presses.clear()
+		for i in 2:
+			var fork = s.simulation_copy()
+			if fork.twin_press!=bool(i): fork.swap_dome_press()
+			presses.append(cost_route(fork,5))
+	return is_finite(presses[0].ready) and is_finite(presses[1].ready)
+
+func press_center(g) -> Vector2:
+	var hub: Vector2 = g.screen_point(g.island.districts.lines[2].origin)
+	if not Rect2(29,134,1222,539).has_point(hub) or Rect2(23,107,301,268).grow(28).has_point(hub): return Vector2.INF
+	if g.on_key(hub) or g.on_gate(hub) or g.on_dial_handle(hub): return Vector2.INF
+	return hub
+
+func press_target(g,p: Vector2) -> Array:
+	if not press_offer(g.hud): return []
+	var pad := DIE_PAD.has_point(p)
+	if not pad and p.distance_to(press_center(g))>25: return []
+	return [g.state.get_instance_id(),g.state.phase_index(5),g.state.twin_press,pad]
+
+func apply_press(g,pick: Array,p: Vector2):
+	if pick!=press_target(g,p) or not g.state.swap_dome_press(): return
+	g.play_sound(g.SHIFT)
+	g.save()
+
+# Sample the Brassworks yoke and retractable die directly. The two
+# contact faces keep the same travel, recess and width ratio as the press.
+func die_heights(press) -> Vector2:
+	var zero: float = press.BED+press.DIE
+	return (Vector2(press.ram.position.y,press.auxiliary.position.y)-Vector2.ONE*zero)*48.
+
+func draw_dies(h,press):
+	if not is_instance_valid(press.ram): return
+	var faces := die_heights(press)
+	h.panel(DIE_PAD.position.x,DIE_PAD.position.y,DIE_PAD.size.x,DIE_PAD.size.y,h.PANEL,h.GOLD if press_pick else h.EDGE,7,"dome_die")
+	for x in [244,298]: h.draw_rect(Rect2(x,122,4,40),h.EDGE)
+	for y in [119,161]: h.draw_rect(Rect2(241,y,64,4),h.GOLD)
+	for i in 2:
+		var x := 284 if i else 262
+		var width := 15 if i else 20
+		var y := 161.-faces[i]
+		h.draw_rect(Rect2(x-3,123,6,y-129),h.FAINT)
+		h.draw_rect(Rect2(x-width*.5,y-7,width,7),h.MINT if i else h.GOLD)
+		h.draw_rect(Rect2(x-width*.5,y-2,width,2),h.WHITE)
+
+func draw_press(h):
+	var g = h.game
+	var s = g.state
+	var price: int = s.PROJECT_COSTS[1][2]
+	var active := int(s.twin_press)
+	var chosen = presses[active]
+	h.panel(23,107,301,268,h.INK,h.EDGE,16)
+	draw_dies(h,g.island.press)
+	h.label(41,137,"Orrery fund",19,h.GOLD,true)
+	h.label(41,162,"%s / %s brass"%[h.balance(s.brass),h.balance(price)],16,h.WHITE)
+	h.draw_rect(Rect2(41,175,265,6),h.EDGE)
+	h.draw_rect(Rect2(41,175,265*clampf(chosen.balance/price,0,1),6),h.GOLD)
+	h.draw_rect(Rect2(41,175,265*clampf(s.brass/price,0,1),6),h.MINT)
+	h.label(41,206,"At dome finish   •   "+h.balance(chosen.balance)+" brass",14,h.GOLD)
+	h.label(41,232,"Press",14,h.FAINT)
+	h.label(121,232,"Lift ends",14,h.FAINT,false,87)
+	h.label(208,232,"Auto start" if s.indexing_star() else "Orrery ready",14,h.FAINT,false,104)
+	for i in 2:
+		var y := 257+i*32
+		var color: Color = h.MINT if i==active else h.WHITE
+		if i==active: h.panel(34,y-20,279,29,h.PANEL,color,7)
+		h.label(41,y,"Twin" if i else "Single",15,color)
+		h.label(121,y,h.duration_text(presses[i].finish),14,color,false,87)
+		h.label(208,y,h.duration_text(presses[i].ready),14,color,false,104)
+	var hub := press_center(g)
+	if hub.is_finite():
+		h.draw_circle(hub,25,h.PANEL if press_pick else h.INK,true,-1,true)
+		h.draw_circle(hub,25,h.GOLD if active else h.MINT,false,2,true)
+		h.label(hub.x-25,hub.y+5,"Twin" if active else "Single",13,h.WHITE,false,50)
+		h.label(23,326,"Tap hub for "+("Single" if active else "Twin"),16,h.MINT,false,301)
+	else:
+		h.label(23,326,"Tap the press above for "+("Single" if active else "Twin"),15,h.MINT,false,301)
+	var note := "Twin releases at dome finish" if active else "Twin trades speed for more brass"
+	if s.cam_slot(2): note = "Reduction in "+h.duration_text(chosen.seconds)+"   •   50%"
+	h.label(23,354,note,14,h.FAINT,false,301)
 
 func draw_sequence(h,s,spec: Array):
 	var path = paths[9]

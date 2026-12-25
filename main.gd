@@ -2211,6 +2211,7 @@ func abort_drag():
 	pair_shift = Vector2.ZERO
 	spare_pair = 0
 	hud.production.torque.lift.held = []
+	hud.production.torque.lift.press_pick = []
 	hud.production.torque.lift.via_hub = false
 	cam_project = -1
 	restart_pick = 0
@@ -4388,6 +4389,10 @@ func _input(event):
 					return
 				dragging = not blocked and (not ledger or start.x < 850)
 				var hit = hud.target(start)
+				if is_same(hit,"dome_die") and not blocked and not ledger and not inspecting:
+					dragging = false
+					hud.production.torque.lift.press_pick = hud.production.torque.lift.press_target(self,start)
+					return
 				if is_same(hit,"roof_choice") and not blocked:
 					pull_from_roof()
 					return
@@ -4538,6 +4543,7 @@ func _input(event):
 						if spare_pair and state.can_pair_cam(region): cam_project = state.projects[4]
 						restart_pick = region if spare_pair==1 and state.can_tap_reduction(region) else 0
 						if slot or at_hub:
+							if at_hub: hud.production.torque.lift.press_pick = hud.production.torque.lift.press_target(self,start)
 							connected_drag = region
 							if slot==2 and region==1: hud.production.rollers.grip_pair(self,start)
 							update_drag(start)
@@ -4573,6 +4579,12 @@ func _input(event):
 						save()
 					elif not moved and start.distance_to(event.position)<8 and is_same(hit,"cancel_second"):
 						act("cancel_second")
+					return
+				if not connected_drag and hud.production.torque.lift.press_pick:
+					var pick: Array = hud.production.torque.lift.press_pick
+					hud.production.torque.lift.press_pick = []
+					if start.distance_to(event.position)<8 and is_same(hud.target(event.position),"dome_die"):
+						hud.production.torque.lift.apply_press(self,pick,event.position)
 					return
 				if mill_pick>=0:
 					var funded := mill_pick
@@ -4637,6 +4649,7 @@ func _input(event):
 					var payment := payment_pick
 					var spare := spare_pair
 					var restart := restart_pick
+					var press_pick: Array = lift.press_pick
 					var tap: bool = not moved and event.position.distance_to(start) < 8
 					abort_drag()
 					if rig:
@@ -4646,6 +4659,8 @@ func _input(event):
 					elif timed: fit_project(region,state.projects[region-1],spare,true)
 					elif cross>=0: hud.production.rollers.cross_release(self,cross)
 					elif detach and not tap: uncouple()
+					elif tap and press_pick:
+						lift.apply_press(self,press_pick,event.position)
 					elif tap and payment.x:
 						if port_at(event.position)==payment.y and payment==payment_target(): set_cam()
 					elif tap and restart:

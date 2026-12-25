@@ -927,9 +927,94 @@ func dome_routes(star):
 		assert(not replay.jobs.has(5) and not replay.twin_press and replay.twin_until==-1)
 		assert(absf(replay.brass-cash)<.01,str([cash,replay.brass]))
 		print("Dome ",i," | ",eta," s | ",cash," brass")
+		if i==2: await dome_press(trial,hub)
 	assert(routes[1].balance>routes[0].balance and routes[1].finish>routes[0].finish and routes[1].ready<routes[0].ready)
 	game.state = star
 	await capture("dome-reset")
+
+func dome_press(s,hub: Vector2):
+	var lift = game.hud.production.torque.lift
+	await capture("fund-twin")
+	assert(lift.press_offer(game.hud) and lift.press_center(game).is_equal_approx(hub))
+	var wallet: float = s.brass
+	var angle: float = s.shafts[1]
+	var speed: float = s.speed
+	torque_click(hub)
+	assert(not s.twin_press and s.twin_until==-1 and s.cam_slot(2)==1)
+	assert(s.brass==wallet and s.shafts[1]==angle and s.speed==speed)
+	await capture("fund-single")
+	var split: float = lift.presses[0].seconds
+	button(hub,true)
+	assert(lift.press_pick and lift.press_offer(game.hud))
+	s.advance(split+.01)
+	button(hub,false)
+	assert(s.phase_index(5)==1 and not s.twin_press and s.couplings[1]==1)
+	await capture("fund-dome")
+	torque_click(hub)
+	assert(s.twin_press and s.twin_until==5)
+	await capture("fund-return")
+	var path = lift.presses[1]
+	var loaded = restore(s)
+	loaded.advance_offline(path.finish+.0001)
+	assert(not loaded.twin_press and loaded.projects[1]==2 and absf(loaded.brass-path.balance)<.01)
+	assert(loaded.stage(2,1))
+	loaded.advance_offline(path.ready-path.finish-.001)
+	assert(not loaded.jobs.has(5))
+	loaded.advance(.002)
+	assert(loaded.jobs.has(5))
+	assert(not loaded.swap_dome_press())
+	print("PASS: live press swap, chime guard and Orrery payment at ",path.ready)
+	for funded in [false,true]:
+		var auto = s.simulation_copy()
+		auto.bridge_gears = [s.STAR_INDEX]
+		if funded: auto.brass = s.PROJECT_COSTS[1][2]
+		var route = lift.cost_route(auto.simulation_copy(),5)
+		assert(is_finite(route.ready) and route.ready>=route.finish)
+		assert((route.ready==route.finish)==funded)
+		auto.advance_offline(route.ready-.0001)
+		assert(auto.projects[1]==1 if funded else auto.order==2)
+		auto.advance(.0002)
+		assert(auto.projects[1]==2 and auto.jobs.has(5) and not auto.twin_press)
+	var manual = s.simulation_copy()
+	manual.twin_press = true
+	assert(not manual.swap_dome_press())
+	assert(manual.set_bank(4) and not manual.swap_dome_press())
+	var press = game.island.press
+	for twin in [false,true]:
+		if s.twin_press!=twin: torque_click(hub)
+		assert(s.twin_press==twin)
+		for tick in 28:
+			game._process(.02)
+			var faces: Vector2 = lift.die_heights(press)
+			var phase: float = game.island.motion*s.trains[0][0].speeds[s.Train.PRESS]
+			assert(absf(faces.x-48*press.THROW*(1.-cos(phase)))<.0001)
+			if tick>10: assert(absf(faces.y-faces.x-(0. if twin else 48.*press.RECESS))<.0001)
+		await capture("fund-moving-"+str(int(twin)))
+	print("PASS: automatic Orrery payment, press overrides and 56 die samples")
+	var yaw: float = game.yaw
+	var pitch: float = game.pitch
+	var shown := 0
+	for tilt in [.35,.7,1.2]:
+		game.pitch = tilt
+		for i in 12:
+			game.yaw = yaw+i*TAU/12
+			game.update_camera()
+			game.hud.queue_redraw()
+			await process_frame
+			await process_frame
+			var point: Vector2 = lift.press_center(game)
+			if point.is_finite(): shown += 1
+			else:
+				if tilt==1.2 and i==9: await capture("fund-offscreen")
+				point = game.hud.hits.dome_die.get_center()
+			var mode: bool = s.twin_press
+			torque_click(point)
+			assert(s.twin_press!=mode,str([tilt,i,point,game.hud.target(point)]))
+	game.yaw = yaw
+	game.pitch = pitch
+	game.update_camera()
+	print("Orrery press | ",shown," hub taps, ",36-shown," die taps")
+	assert(shown>=30)
 
 func trace_cam(site: int):
 	var s = game.state
