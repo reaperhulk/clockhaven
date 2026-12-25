@@ -3943,6 +3943,7 @@ func forecast_clear(area: Rect2) -> bool:
 	return not game.can_haul() or not margin.grow(26).has_point(game.yoke_point(game.yoke_height()))
 
 func workshop_forecast(s, id: int):
+	if production.torque.opened and production.torque.single_workshop(s)>=0: return
 	if not s.levels[0] or id<0 or id>=4 or game.connected_drag: return
 	var planned: bool = s.workshop_order==id
 	var credit: bool = not planned and s.workshop_hand(id)>0
@@ -3955,6 +3956,13 @@ func workshop_forecast(s, id: int):
 		area.size.x = 218
 		if not forecast_clear(area): return
 	update_workshop_times(s,id)
+	var tool = production.torque
+	var extra := false
+	if not credit and tool.single_workshop(s)==id and tool.slow(s):
+		tool.workshop_quotes(game,id)
+		var expanded := Rect2(area.position,Vector2(area.size.x,160))
+		extra = (tool.recommended==1 or (tool.recommended==2 and s.spring_unlocked())) and forecast_clear(expanded)
+		if extra: area = expanded
 	var show_catch: bool = planned and s.workshop_catch() and not game.inspecting
 	var larger := Rect2(area.position,Vector2(area.size.x,193))
 	if show_catch and forecast_clear(larger):
@@ -3985,11 +3993,15 @@ func workshop_forecast(s, id: int):
 	else: label(end,134,"Finish in",14,FAINT,false,83)
 	draw_line(Vector2(36,144),Vector2(area.end.x-13,144),EDGE,1)
 	var wind := "Wind ×%d" % workshop_clicks if workshop_clicks else "Wind"
+	if extra:
+		var spring := "Burst" if s.spring_unlocked() else "Wind"
+		label(39,249,("Torque + " if tool.recommended==1 else "")+spring,15,MINT)
+		label(end,249,duration_text(tool.finishes[tool.recommended]),15,MINT,false,83)
 	var actions := ["Speed → Torque" if planned and s.payment_shift else "Keep gear",wind+"  [Space]","Torque  [X]" if s.drive else "Speed  [X]"]
 	for j in 3:
 		var y := 168+j*27
 		var row := workshop_rows[j]
-		var tint := MINT if j==best_workshop_action and j!=0 else WHITE
+		var tint := MINT if j==best_workshop_action and j!=0 and not extra else WHITE
 		label(39,y,actions[j],15,tint if row.y>=0 else FAINT)
 		if row.y<0:
 			label(end,y,"At limit",14,FAINT,false,83)

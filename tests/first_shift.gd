@@ -255,7 +255,7 @@ func check_brassworks():
 	assert(not s.drive and game.shifts==shifts+3 and s.shaft_capacity(false)==2*before)
 	game._process(.8)
 	await shot("brassworks-engaged",center)
-	if folder: await parallel_upgrade(s)
+	if folder and "--assist-view" not in OS.get_cmdline_user_args(): await parallel_upgrade(s)
 	assert(not h.hits.has("lift_torque"))
 	shift_key()
 	game._process(.1)
@@ -278,6 +278,8 @@ func check_brassworks():
 	button(tab,true)
 	button(tab,false)
 	assert(not tool.opened and s.drive)
+	await compare_workshop(s)
+	shifts += 4 # Two shifts per comparison, with and without Burst.
 	var expected := s.workshop_times(1)[2].y
 	var delayed = s.simulation_copy()
 	button(chip,true)
@@ -294,6 +296,59 @@ func check_brassworks():
 	s.advance(.004)
 	assert(s.levels[1]==1 and h.torque_lift(s)<0)
 	print("Brassworks shaft | ",before," → ",2*before," N·m | keep / wind / torque ",rows)
+
+func compare_workshop(original):
+	var h = game.hud
+	var tool = h.production.torque
+	for burst in [false,true]:
+		var s = original.simulation_copy()
+		game.state = s
+		if burst:
+			s.levels[0] = 4
+			s.brass = 0.
+		tool.opened = true
+		h.workshop_age = INF
+		tool.workshop_quotes(game,1)
+		var rows: Dictionary = tool.finishes.duplicate()
+		var mill: float = tool.mill_finish
+		print("Workshop finish times | burst ",burst," | ",rows," | mill ",mill)
+		assert(rows.size()==5 and s.drive and not s.queued_winds)
+		if burst: assert(tool.recommended==2 and rows[2]<rows[1])
+		else: assert(tool.recommended==1 and rows[1]<minf(rows[0],rows[2]))
+		var hub: Vector2 = tool.row(1).get_center()
+		await shot("torque-burst" if burst else "torque-wind",hub)
+		button(hub,true)
+		s.advance(60.)
+		button(hub,false)
+		assert(not tool.opened and s.drive and not s.queued_winds)
+		for i in rows:
+			var trial = original.simulation_copy()
+			game.state = trial
+			if burst:
+				trial.levels[0] = 4
+				trial.brass = 0.
+			if i>=0:
+				tool.opened = true
+				var point: Vector2 = tool.row(i).get_center()
+				button(point,true)
+				button(point,false)
+				assert(not tool.opened)
+			assert(trial.drive==(i not in [0,1]))
+			assert((trial.queued_winds>0)==(i in [1,2]))
+			assert(trial.spring_burst==(burst and i in [1,2]))
+			if i==3:
+				var upgrade = trial.simulation_copy()
+				upgrade.advance(mill-.005)
+				assert(upgrade.jobs.has(0))
+				upgrade.advance(.01)
+				assert(not upgrade.jobs.has(0))
+			trial.advance(rows[i]-.005)
+			assert(trial.jobs.has(1))
+			trial.advance(.01)
+			assert(not trial.jobs.has(1))
+	game.state = original
+	h.workshop_age = INF
+	h.timer = 0.
 
 func mill_grip(angle: float) -> Vector2:
 	return game.screen_point(game.socket_face(0)+Vector3.BACK.rotated(Vector3.UP,-angle)*.44)

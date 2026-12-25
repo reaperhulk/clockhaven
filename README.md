@@ -8,6 +8,8 @@ A miniature clockwork kingdom built with Godot 4.8. Turn a winding bench into an
 
 Open the **bar under brass and Wind** in the city or any district. It turns gold under heavy load and red on overload. On a single lift, look for the mint stripe beside a free action that shortens the remaining time. **Torque + Reduction** changes both gears in place. A forecast includes the spring running out and the next change in load.
 
+**Compare one workshop lift.** When a single city workshop is building and no other order is planned, open the torque bar to compare the time remaining. In Speed, **Torque + Wind** shifts the clutch and queues a full winding. Once the spring fork unlocks, **Torque + Burst** uses the stronger, shorter boost. The mint stripe marks the quickest free option in the panel when it saves at least a quarter second. Watch the finish times as the load changes. More torque can come at the cost of a slower shaft. The Gearmill row shows when the permanent gain arrives and when the current workshop will finish if you order the upgrade now.
+
 For permanent power, raise the **Gearmill**. Each extra level adds 2 N·m at the motor, giving 2 N·m at the shaft in Torque or 1 N·m in Speed before spring assistance. Construction itself loads the shaft. Check the predicted time before starting it during another lift.
 
 Compare the shaft maximum with the torque required to start. If the shaft is short, press **X** to shift from Speed to Torque. This doubles available starting torque and halves unloaded shaft speed. Once the lift gets lighter, compare the finish times again.
