@@ -4266,7 +4266,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and (roof_handoff or opening_pick>=0 or hud.production.torque.lift.held or priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit()):
+		if event.keycode==KEY_ESCAPE and (roof_handoff or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit()):
 			abort_drag()
 			moved = true
 			return
@@ -4352,7 +4352,7 @@ func _input(event):
 		if event is InputEventMouseButton and not event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 			abort_drag()
 		if event is InputEventMouseButton or event is InputEventMouseMotion: return
-	if event is InputEventMouseMotion and opening_pick>=0:
+	if event is InputEventMouseMotion and (opening_pick>=0 or mill_pick>=0):
 		pointer = event.position
 		if start.distance_to(pointer)>=8: moved = true
 		return
@@ -4405,7 +4405,9 @@ func _input(event):
 					return
 				if is_same(hit,"mill_torque") and not blocked:
 					dragging = false
-					if hud.mill_offer(state): mill_pick = int(state.brass>=state.cost(0))
+					if hud.mill_offer(state):
+						mill_pick = int(state.brass>=state.cost(0))
+						hud.mill_due = 0
 					return
 				if is_same(hit,"lift_torque") and not blocked:
 					dragging = false
@@ -4591,7 +4593,15 @@ func _input(event):
 				if mill_pick>=0:
 					var funded := mill_pick
 					mill_pick = -1
-					if start.distance_to(event.position)<8 and is_same(hud.target(event.position),"mill_torque") and hud.mill_offer(state) and funded==int(state.brass>=state.cost(0)):
+					if not hud.mill_offer(state): return
+					if moved:
+						var drop: int = hud.mill_target(event.position)
+						if drop==1 and state.defer_mill():
+							hud.notify("Gearmill 2 queued   •   Brassworks finishes first")
+							play_sound(LATCH)
+							save()
+						elif drop==0: act(0)
+					elif start.distance_to(event.position)<8 and is_same(hud.target(event.position),"mill_torque") and funded==int(state.brass>=state.cost(0)):
 						act(0)
 					return
 				if torque_pick>=0:

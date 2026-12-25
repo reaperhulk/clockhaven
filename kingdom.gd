@@ -4052,6 +4052,35 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 const FIRST_PRESS := 38
 const SPARE_DISCOUNT := 12
 
+# Park Gearmill 2 behind the paid press. The normal opening detent
+# transfers the order on completion, including after an offline catch-up.
+func defer_mill() -> bool:
+	if levels[0]!=1 or levels[1] or jobs.size()!=1 or not jobs.has(1): return false
+	if planned_job()>=0 or opening_next>=0 or not available(0): return false
+	opening_next = 0
+	return true
+
+# Finish both workshops, then order Gearmill 3 at the first opportunity.
+# The last time is a comparison only. Neither drop commits that purchase.
+func mill_sequence(defer: bool) -> Vector3:
+	var trial = simulation_copy()
+	if defer:
+		if not trial.defer_mill(): return Vector3.INF
+	elif not trial.buy(0) and not trial.plan_workshop(0): return Vector3.INF
+	var press: float = trial.workshop_elapsed(1).y
+	if not is_finite(press): return Vector3.INF
+	var mill: float
+	if trial.levels[0]==2:
+		var both = simulation_copy()
+		if not both.buy(0) and not both.plan_workshop(0): return Vector3.INF
+		mill = both.workshop_elapsed(0).y
+	else:
+		mill = press+trial.workshop_elapsed(0).y
+	var sun := INF
+	if is_finite(mill) and (trial.buy(0,true) or trial.plan_workshop(0)):
+		sun = maxf(mill,press)+trial.workshop_elapsed(0).y
+	return Vector3(press,mill,sun)
+
 func can_reorder_opening(next: int) -> bool:
 	return next in [0,1] and next==opening_next and workshop_order==1-next and jobs.is_empty() and levels[0]==1 and not levels[1]
 

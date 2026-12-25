@@ -1027,7 +1027,7 @@ func mill_cue(s) -> Array:
 	var together := duration_text(parallel_press)
 	var detail := "Brassworks   "+alone+" → "+together
 	if alone==together: detail = "Brassworks still finishes in "+alone
-	var text := ("Build" if s.brass>=s.cost(0) else "Plan")+" Gearmill 2   •   %d brass"%s.cost(0)
+	var text := "Gearmill 2   •   %d brass   •   Drag"%s.cost(0)
 	var reward := "Permanent +%d N·m in %s"%[s.MILL_TORQUE,duration_text(parallel_mill)]
 	var radius: float = clampf(800/game.zoom,24,80)
 	for d in [Vector2(-1,1),Vector2(-1,-1),Vector2(1,-1),Vector2(1,1)]:
@@ -1043,8 +1043,100 @@ func mill_cue(s) -> Array:
 		return [{"rect":rect,"start":start,"end":end,"text":text,"detail":detail,"tint":GOLD,"mill":reward}]
 	return []
 
+var mill_due := 0
+var mill_funded := -1
+var mill_times: Array[Vector3] = []
+
+func mill_socket(i: int) -> Vector2:
+	return game.screen_point(game.mount_point(i))
+
+func mill_radius() -> float:
+	return minf(clampf(1050/game.zoom,30.,62.),mill_socket(0).distance_to(mill_socket(1))*.4)
+
+func mill_target(p: Vector2) -> int:
+	if not Rect2(0,102,1280,600).has_point(p): return -1
+	for i in 2:
+		if p.distance_to(mill_socket(i))<mill_radius(): return i
+	return -1
+
+# Leave the projected sockets clear at every camera angle. Place
+# their labels first and give the comparison the next free corner.
+func mill_layout() -> Array[Rect2]:
+	var radius := mill_radius()
+	var view := Rect2(10,107,1260,590)
+	var used: Array[Rect2] = []
+	for i in 2:
+		used.append(Rect2(mill_socket(i),Vector2.ZERO).grow(radius+5))
+	var layout: Array[Rect2] = []
+	for i in 2:
+		var box := Rect2()
+		var p := mill_socket(i)
+		if view.has_point(p):
+			for d in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+				var pos: Vector2 = p+d*(Vector2(94,27)+Vector2.ONE*radius)-Vector2(84,17)
+				pos.x = clampf(pos.x,10,1102)
+				var candidate := Rect2(pos,Vector2(168,34))
+				if not view.encloses(candidate) or used.any(func(r):return r.intersects(candidate)): continue
+				box = candidate
+				used.append(box.grow(4))
+				break
+		layout.append(box)
+	for origin in [Vector2(23,107),Vector2(899,107),Vector2(23,530),Vector2(899,530),Vector2(461,107),Vector2(461,530)]:
+		var table := Rect2(origin,Vector2(358,164))
+		if used.any(func(r):return r.intersects(table)): continue
+		layout.append(table)
+		break
+	return layout
+
+func mill_comparison(s) -> Array:
+	if not mill_offer(s): return ["Build order changed","Release to cancel"]
+	var now := Time.get_ticks_msec()
+	var funded: bool = s.brass>=s.cost(0)
+	if now>=mill_due or mill_funded!=int(funded):
+		mill_funded = int(funded)
+		mill_times.assign([s.mill_sequence(false),s.mill_sequence(true)])
+		mill_due = now+120
+	var target := mill_target(game.pointer)
+	var radius := mill_radius()
+	var layout := mill_layout()
+	for i in 2:
+		var box := layout[i]
+		if not box.has_area(): continue
+		var tint := MINT if target==i else GOLD
+		ring(mill_socket(i),radius,tint)
+		panel(box.position.x,box.position.y,168,34,INK,tint,11)
+		var name := "Build alongside" if funded else "Start when funded"
+		label(box.position.x,box.position.y+23,name if not i else "After the press",16,tint,true,168)
+	if layout.size()==3:
+		var x := layout[2].position.x
+		var top := layout[2].position.y
+		panel(x,top,358,164,INK,EDGE,15)
+		label(x+14,top+28,"Finish in",16,GOLD,true)
+		label(x+151,top+28,"Alongside" if funded else "On funding",16,GOLD,true,101)
+		label(x+252,top+28,"After press",16,GOLD,true,101)
+		for j in 3:
+			var y := top+57+29*j
+			label(x+14,y,["Brassworks","Gearmill 2","Sunwheel*"][j],16,WHITE)
+			for i in 2:
+				var t := mill_times[i][j]
+				var tint := MINT if i==target else WHITE
+				label(x+151+i*101,y,duration_text(t) if is_finite(t) else "Stall",16,tint,false,101)
+		label(x,top+145,"* If you build Gearmill 3 next",15,FAINT,false,358)
+	cog(game.pointer,20,MINT if target>=0 else GOLD,s.output_angle)
+	if not funded and mill_times[0].is_equal_approx(mill_times[1]) and target>=0:
+		return ["Release to "+("plan Gearmill 2 now" if target==0 else "queue Gearmill 2 after the press"),"Same timing   •   The press finishes before you have %d brass"%s.cost(0)]
+	var delta := mill_times[1]-mill_times[0]
+	if target>=0 and delta.is_finite() and -delta.x>=.1 and delta.y>=.1:
+		var trade := "Press %s sooner   •   +%d N·m arrives %s later"%[duration_text(-delta.x),s.MILL_TORQUE,duration_text(delta.y)]
+		if target==1: return ["Release to queue Gearmill 2 after Brassworks",trade]
+		trade = "+%d N·m arrives %s sooner   •   Press %s later"%[s.MILL_TORQUE,duration_text(delta.y),duration_text(-delta.x)]
+		return ["Release to "+("build" if funded else "plan")+" Gearmill 2 alongside Brassworks",trade]
+	if target==1: return ["Release to queue Gearmill 2 after Brassworks","Keep the press at full speed   •   Pay %d brass when ready"%s.cost(0)]
+	if target==0: return ["Release to "+("build" if s.brass>=s.cost(0) else "plan")+" Gearmill 2 alongside Brassworks","Both share the shaft   •   Permanent +%d N·m when built"%s.MILL_TORQUE]
+	return ["Drag to the mill or the press","Release elsewhere to cancel   •   Gearmill 3 is optional"]
+
 func draw_bench_cues(s):
-	if production.torque.opened or game.opening_pick>=0: return
+	if production.torque.opened or game.opening_pick>=0 or (game.mill_pick>=0 and game.moved): return
 	var cues := torque_cue(s) if s.jobs else bench_cues(s)
 	if s.jobs and not cues: cues = mill_cue(s)
 	for cue in cues:
@@ -3943,6 +4035,7 @@ func forecast_clear(area: Rect2) -> bool:
 	return not game.can_haul() or not margin.grow(26).has_point(game.yoke_point(game.yoke_height()))
 
 func workshop_forecast(s, id: int):
+	if game.mill_pick>=0 and game.moved: return
 	if production.torque.opened and production.torque.single_workshop(s)>=0: return
 	if not s.levels[0] or id<0 or id>=4 or game.connected_drag: return
 	var planned: bool = s.workshop_order==id
@@ -5512,6 +5605,11 @@ func world():
 			var action := "Release to swap" if onto else "Drag to Planned"
 			help = "%s   •   %s   •   Burst at Gearmill %d"%[action,time,4 if next else 2]
 			help_tint = MINT if onto else WHITE
+	if game.mill_pick>=0 and game.moved:
+		var comparison := mill_comparison(s)
+		goal = comparison[0]
+		help = comparison[1]
+		help_tint = MINT
 	label(393,740,goal,16 if planning else 17,GOLD,false,475)
 	label(391,762,help,14,help_tint,false,480)
 
@@ -7099,6 +7197,8 @@ func controls_menu():
 		tip = "Carry copper through the teal hub or press X to plan a shift. Drop in the gold ring to fit, elsewhere to cancel."
 	elif game.inspecting:
 		tip = "The dots show torque at your current rpm. The white ring marks the speed where drive meets load."
+	elif mill_offer(game.state):
+		tip = "Drag the Gearmill 2 label to its roof to build alongside Brassworks, or to the press to build afterward."
 	elif production.gears.reward_ready(game):
 		tip = "Drag the gold gear to Tideforge for motor torque or Cloudspire for brass per turn. Zoom in to move it again."
 	elif game.state.levels[3] and game.zoom<=10 and (game.state.bridge_gears.has(3) or game.state.bridge_gears.has(4)):
@@ -7538,6 +7638,8 @@ func _draw():
 	if hover is String and hover in ["driver","wind","hub","rim","pair","seat","roof","haul","band"]: cursor = Input.CURSOR_DRAG
 	if coupling_hover or game.linking_dawn or game.turning_rim or game.seating>=0: cursor = Input.CURSOR_DRAG
 	if game.placing or game.connected_drag: cursor = Input.CURSOR_CAN_DROP
+	if is_same(hover,"mill_torque"): cursor = Input.CURSOR_DRAG
+	if game.mill_pick>=0: cursor = Input.CURSOR_CAN_DROP if mill_offer(s) and mill_target(game.pointer)>=0 else Input.CURSOR_DRAG
 	if aiming_pivot(): cursor = Input.CURSOR_CROSS
 	if game.panning: cursor = Input.CURSOR_MOVE if game.moved else Input.CURSOR_CROSS
 	Input.set_default_cursor_shape(cursor)

@@ -472,6 +472,95 @@ func check_handoff(original):
 		else: assert(s.workshop_order==1 and s.brass==purse)
 	print("Roof transfer | tap, paid mill and planned press")
 
+func order_views():
+	var h = game.hud
+	var zoom: float = game.zoom
+	var yaw: float = game.yaw
+	for scale in [.85,1.,1.3,1.6]:
+		game.zoom = zoom*scale
+		for k in 16:
+			game.yaw = k*TAU/16.
+			game.update_camera()
+			var layout: Array = h.mill_layout()
+			assert(layout.size()==3)
+			for i in 2:
+				var p: Vector2 = h.mill_socket(i)
+				if Rect2(10,107,1260,590).has_point(p):
+					assert(h.mill_target(p)==i and layout[i].has_area(),str([scale,k,i,layout]))
+				for box in layout:
+					if box.has_area(): assert(not box.grow(h.mill_radius()).has_point(p))
+			for i in 3:
+				for j in i: assert(not layout[i].intersects(layout[j]))
+	game.zoom = zoom
+	game.yaw = yaw
+	game.update_camera()
+
+func compare_orders(original,chip: Vector2):
+	var h = game.hud
+	var funded: bool = original.brass>=original.cost(0)
+	if funded: order_views()
+	var stale = original.simulation_copy()
+	game.state = stale
+	var press: Vector2 = h.mill_socket(1)
+	button(chip,true)
+	move(press)
+	stale.advance(60.)
+	button(press,false)
+	assert(stale.opening_next<0 and stale.planned_job()<0 and not stale.jobs)
+	for target in [-1,1,0]:
+		var s = original.simulation_copy()
+		game.state = s
+		h.workshop_age = INF
+		h.timer = 0
+		var to: Vector2 = h.mill_socket(target) if target>=0 else Vector2(630,630)
+		if target>=0: assert(h.mill_target(to)==target)
+		button(chip,true)
+		assert(game.mill_pick==int(funded))
+		move(to)
+		assert(game.moved)
+		if target>=0: await shot(("paid" if funded else "saving")+"-drop-"+str(target),to)
+		assert(s.jobs==original.jobs and s.brass==original.brass and s.opening_next<0)
+		button(to,false)
+		assert(game.mill_pick<0)
+		if target<0:
+			assert(s.opening_next<0 and s.jobs==original.jobs and s.planned_job()<0)
+			continue
+		assert(s.opening_next==(0 if target else -1))
+		if target:
+			assert(s.brass==original.brass and s.jobs==original.jobs and not s.defer_mill())
+			await shot("press-queued" if funded else "saving-queued",to)
+		else: assert(s.jobs.has(0) if funded else s.workshop_order==0)
+		if funded:
+			assert(h.mill_times[0].x>h.mill_times[1].x and h.mill_times[0].z<h.mill_times[1].z)
+		else: assert(h.mill_times[0].is_equal_approx(h.mill_times[1]))
+		var times: Vector3 = h.mill_times[target]
+		print("Mill route | funded ",funded," | after press ",target," | ",times)
+		for id in 2:
+			var live = s.simulation_copy()
+			live.advance_offline(times[1-id]-.01)
+			assert(live.jobs.has(id),str([times,id,live.jobs]))
+			live.advance(.02)
+			assert(live.levels[id]==2-id)
+		var end = s.simulation_copy()
+		end.advance(maxf(times.x,times.y)+.001)
+		assert(end.jobs.is_empty() and not end.region_open(1) and end.planned_job()<0)
+		assert(end.buy(0,true) or end.plan_workshop(0))
+		end.advance(times.z-maxf(times.x,times.y)-.011)
+		assert(not end.region_open(1))
+		end.advance(.02)
+		assert(end.region_open(1))
+		if target:
+			var cancel: Vector2 = h.pins.cancel_second.get_center()
+			button(cancel,true)
+			button(cancel,false)
+			assert(s.opening_next<0 and s.jobs==original.jobs and s.brass==original.brass)
+		game.state = original
+		h.workshop_age = INF
+		h.timer = 0
+		await shot("restore-order",chip)
+	game.state = original
+	h.workshop_age = INF
+
 func parallel_upgrade(original):
 	var h = game.hud
 	for funded in [false,true]:
@@ -486,6 +575,7 @@ func parallel_upgrade(original):
 		var rect: Rect2 = h.hits.mill_torque
 		var p := rect.get_center()
 		assert(h.target(p)=="mill_torque" and not rect.intersects(h.workshop_area))
+		await compare_orders(s,p)
 		var mill: float = h.parallel_mill
 		var press: float = h.parallel_press
 		var price: int = s.cost(0)
