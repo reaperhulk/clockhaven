@@ -247,6 +247,49 @@ func crossfeed(original):
 	s.advance(.5)
 	assert(absf(left[0]-B.remaining(s,0))<.000001)
 
+func check_exchange(t):
+	var g = t.game
+	var s = g.state
+	var o: Dictionary = s.fleet.organ
+	var b = t.map.organ
+	var old: int = o.to.find(0)
+	var spare: int = o.rates.find(o.rates.max() if o.rates[old]==o.rates.min() else o.rates.min())
+	var start: Vector2 = b.key(g,old)
+	var dest: Vector2 = b.key(g,spare)
+	var air := B.remaining(s,0)
+	var angle: float = s.Honey.travel(s)
+	var rpm: float = s.Honey.rpm(s)
+	assert(not B.exchange(s,old,spare,1) and not B.exchange(s,old,old,0))
+	var blocked = s.simulation_copy()
+	blocked.fleet.organ.rest.append(spare)
+	assert(not B.exchange(blocked,old,spare,0))
+	blocked.fleet.organ.rest.clear()
+	blocked.fleet.organ.next[spare] = 1
+	assert(not B.exchange(blocked,old,spare,0))
+	t.click(start,true,false)
+	t.move_to(dest)
+	b.listen(g,0.)
+	assert(b.after_drop!=null and o.to[old]==0 and o.to[spare]==-1)
+	await t.capture("swap")
+	var quote = b.after_drop
+	print("Windglass exchange | %.2f → %.2f N·m | %.2f → %.2f s"%[o.load,quote.start_torque,b.before_drop.finish,quote.finish])
+	t.click(dest,false,false)
+	assert(o.to[old]==-1 and o.to[spare]==0 and B.extra(o,0)==1)
+	assert(is_equal_approx(o.load,quote.start_torque) and o.used[old]>0.)
+	assert(absf(air-B.remaining(s,0))<.000001)
+	assert(angle==s.Honey.travel(s) and rpm==s.Honey.rpm(s))
+	var trial = s.simulation_copy()
+	trial.advance(quote.finish-.01)
+	assert(B.count(trial)==0)
+	trial.advance(.02)
+	assert(B.count(trial)==1)
+	t.click(dest,true,false)
+	t.move_to(start)
+	b.listen(g,0.)
+	await t.capture("swap-back")
+	t.click(start,false,false)
+	assert(o.to[old]==0 and o.to[spare]==-1 and B.extra(o,0)==1)
+
 func inspect(t):
 	var g = t.game
 	var original = g.state
@@ -288,6 +331,7 @@ func inspect(t):
 	assert(end>angle and absf(angle_difference(prev,b.banks[0].rotation.y)+end-angle)<.00001)
 	var sent: float = s.fleet.organ.flow[0]*(end-angle)/TAU+B.volume(end,0)-B.volume(angle,0)
 	assert(absf(old-B.remaining(s,0)-sent)<.000001)
+	await check_exchange(t)
 	chambers(t)
 	continuity(s)
 	var left := B.remaining(s,0)

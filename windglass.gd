@@ -326,6 +326,8 @@ var aim := -1
 var dwell := 0.
 var heard := false
 var after_drop
+var source_rank := -1
+var spare := -1
 var before_drop
 var refresh := 0.
 var arrangement := {}
@@ -359,6 +361,23 @@ func wheel_at(game,p: Vector2) -> int:
 
 func audition(game,delta: float):
 	var s = game.state
+	var hit := chord_at(game,game.north.pointer) if source_rank>=0 else -1
+	if hit==held: hit = -1
+	if spare!=hit:
+		spare = hit
+		refresh = 0.
+		after_drop = null
+	if spare>=0:
+		aim = -1
+		refresh -= delta
+		if refresh<=0.:
+			refresh = .15
+			var trial = s.simulation_copy()
+			after_drop = null
+			if B.exchange(trial,held,spare,source_rank):
+				after_drop = trial.advance_chord()
+				before_drop = s.chord_forecast()
+		return
 	var j := wheel_at(game,game.north.pointer)
 	if aim!=j:
 		aim = j
@@ -668,6 +687,8 @@ func press(game,p: Vector2) -> bool:
 	aim = -1
 	heard = false
 	after_drop = null
+	source_rank = -1
+	spare = -1
 	phrase.clear()
 	voiced = 0
 	stage = B.count(game.state)
@@ -721,6 +742,7 @@ func press(game,p: Vector2) -> bool:
 	for i in 18:
 		if key(game,i).distance_to(p)<35:
 			held = i
+			if preparing!=stage and stage<B.SIZE: source_rank = game.state.fleet.organ.to[i]
 			return true
 	return true
 
@@ -804,6 +826,12 @@ func release(game,p: Vector2):
 		elif not B.route(s,k,-1): return
 		game.play_sound(game.SEAT,-9.)
 	else:
+		var hit := chord_at(game,p) if source_rank>=0 else -1
+		if hit>=0:
+			if B.exchange(s,k,hit,source_rank):
+				game.play_sound(game.SHIFT,-9.)
+				game.save()
+			return
 		var j := wheel_at(game,p)
 		var future := B.direct(s,k,j)
 		if j>=0 and (B.queue(s,k,j) if future else B.route(s,k,j)):
@@ -1012,6 +1040,14 @@ func overlay(h) -> Array:
 				if game.north.pointer.distance_to(v)>22:
 					var tip: Vector2 = target(game,dest).move_toward(v,52) if dest>=0 else game.north.pointer
 					game.north.arrow(h,v,tip,tint)
+	# Keep the numbers legible when a swap crosses the entire stop bank.
+	var exchanging := held in range(18) and source_rank>=0 and not complete and stage==n
+	var replacement := chord_at(game,game.north.pointer) if exchanging else -1
+	if replacement==held: replacement = -1
+	if replacement>=0:
+		var start := key(game,held)
+		var end := key(game,replacement)
+		game.north.arrow(h,start.move_toward(end,28.),end.move_toward(start,30.),h.MINT,false)
 	for i in 18:
 		var p := key(game,i)
 		var j: int = routes[i]
@@ -1034,7 +1070,29 @@ func overlay(h) -> Array:
 		var tint: Color = h.MINT
 		title = "Gale tower %d   •   %.2f air / turn"%[held+1,o.rates[held]]
 		help = "Hold over a lit wheel to hear its note   •   Release away to cancel"
-		if unavailable(o,held):
+		if source_rank>=0 and dest<0:
+			help = "Drag onto a spare stop to compare   •   Smaller numbers use less torque"
+			var hit := replacement
+			if hit>=0:
+				if routes[held]!=source_rank or routes[hit]>=0 or unavailable(o,hit):
+					tint = h.CORAL
+					help = "Stop unavailable   •   Choose a spare"
+				elif spare==hit:
+					if after_drop==null:
+						tint = h.CORAL
+						help = "Cannot engage   •   Try a smaller stop or press 1 for reduction"
+					else:
+						title = "%s   •   Pumps %.2f → %.2f N·m"%[B.RANK[source_rank],o.load,after_drop.start_torque]
+						if not is_finite(after_drop.seconds):
+							help = "Still stalled   •   Press 1 and select 24 → 40"
+							tint = h.CORAL
+						else:
+							var was: String = h.duration_text(before_drop.seconds) if is_finite(before_drop.seconds) else "stalled"
+							var job := "Chord" if is_finite(after_drop.finish) else "Pumping"
+							help = job+"   "+was+" → "+h.duration_text(after_drop.seconds)+"   •   Release to swap"
+							if after_drop.seconds>before_drop.seconds: tint = h.GOLD
+				h.ring(key(game,hit),28,tint)
+		elif unavailable(o,held):
 			help = "This tower is resting for one chord" if held in o.rest else ("Already working on this chord" if preview else "Queued for "+B.RANK[o.next[held]]+"   •   Tap to cancel")
 			tint = h.CORAL
 		elif not preview and B.upcoming(s,dest):
@@ -1078,7 +1136,7 @@ func overlay(h) -> Array:
 				else: help = "Chord in "+h.duration_text(after_drop.finish)+"   •   Release to fit"
 			h.ring(hit,52,tint)
 		var start := key(game,held)
-		if start.distance_to(end)>36:
+		if replacement<0 and start.distance_to(end)>36:
 			game.north.arrow(h,start.move_toward(end,28.),end,tint,false)
 	var tip := draw_rack(h,s)
 	if complete:
@@ -1182,6 +1240,8 @@ func overlay(h) -> Array:
 		if hit>=0 and B.matches(s,hit/14,chords[hit]):
 			help = "Release to tune   •   Sweep to another gold pipe" if refs.size()<matches.size() else "Release to tune all selected ranks"
 		else: help = "End on gold to tune   •   Release here to cancel"
+	if busy and not preview and held<0 and v.z>0 and v.x>.8*v.y and not can_tune and not hint and not suggestion:
+		help = "High load   •   Drag a working stop onto a smaller spare to free torque"
 	if held in range(PIN,PIN+3): return pin_advice(s,game.north.pointer)
 	if busy and v.z<=0 and held not in [35,36,MOUTHS] and held not in range(18): help = "Stalled   •   Release a stop or select 24 → 40 and press 1"
 	return [title,help]

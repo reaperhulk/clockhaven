@@ -6416,6 +6416,7 @@ func controls_menu():
 				["Left crank","Bass or Reed"],
 				["Right crank","Reed or Flute"],
 				["Tap a crank","Release its load"],
+				["Working stop → spare","Compare and swap pumps"],
 				["Prepare next chord","Queue unused stops"],
 				["V","Play chords you built"]])
 		elif ice and game.state.Locks.open(game.state):

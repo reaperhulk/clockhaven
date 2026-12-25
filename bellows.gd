@@ -468,6 +468,21 @@ static func route(s,i: int,j: int) -> bool:
 	plan(s)
 	return true
 
+# Keep the rank connected throughout so a paired crank stays engaged.
+static func exchange(s,old: int,spare: int,rank: int) -> bool:
+	if not active(s) or s.Honey.pending(s) or rank not in range(3): return false
+	if old not in range(18) or spare not in range(18): return false
+	var o: Dictionary = s.fleet.organ
+	if o.to[old]!=rank or o.to[spare]>=0 or o.next[spare]>=0 or spare in o.rest: return false
+	if remaining(s,rank)<=.0000001: return false
+	var change: float = (o.rates[spare]-o.rates[old])*pressure(s,rank)
+	if change>=0 and pump_forecast(s,change).z<=0: return false
+	collect(s)
+	o.to[old] = -1
+	o.to[spare] = rank
+	plan(s)
+	return true
+
 static func finish(s):
 	collect(s)
 	var o: Dictionary = s.fleet.organ
