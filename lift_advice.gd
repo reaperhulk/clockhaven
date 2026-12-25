@@ -233,6 +233,10 @@ func guide(h) -> Array:
 	if not visible and not pulling: return []
 	refresh(s,h.production.torque)
 	if not paths.has(9) or is_inf(paths[9].finish): return []
+	if not pulling and not hover and spare==1 and h.torque_lesson(s,g.region):
+		h.draw_circle(a,18,h.INK,false,6,true)
+		h.draw_circle(a,18,h.MINT,false,3,true)
+		return ["Tap Reduction to restart   [1]","Or drag it onto Overdrive to schedule a second shift",h.MINT]
 	if intro and current.finish-paths[9].finish<3.: return []
 	var ready := aimed(g,g.pointer)
 	var tint: Color = h.GOLD if ready else h.MINT

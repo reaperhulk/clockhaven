@@ -2138,6 +2138,13 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			label(x,y+41,("With X · " if route.x else "Finish · ")+finish,14,WHITE,false,142)
 			label(x,y+60,"Shift X first" if stuck else "Drag to hub",14,tint,false,142)
 			continue
+		if current and i==1 and torque_lesson(s,region):
+			var need: float = s.lift_weight(region+3)
+			var capacity: float = s.drum_capacity(region,2)
+			var fmt := torque_format(capacity,need)
+			label(x,y+41,fmt%capacity+" N·m",14,WHITE,false,142)
+			label(x,y+60,"Needs "+fmt%need+" N·m",14,CORAL,false,142)
+			continue
 		if restart:
 			var capacity: float = s.drum_capacity(region,1)
 			var need: float = s.lift_weight(region+3)
@@ -2427,6 +2434,53 @@ func next_build(s, region: int) -> String:
 			if path.followup==name and is_finite(path.ready) and path.ready>path.finish+.05: return name
 	return ""
 
+# Show one change at a time on a solo lift. Keep the full comparison
+# for shared loads, armed shifts, drag previews and the torque menu.
+func torque_lesson(s,site: int) -> bool:
+	if not site or game.connected_drag or game.turning_rim or game.winding or production.torque.opened: return false
+	if s.jobs.size()!=1 or not s.jobs.has(site+3) or s.cam_slot(site) or s.windmill_next or s.test_slot: return false
+	if production.rollers.sling_ready(game) or s.LIFTS[site-1][s.projects[site-1]].size()<=2: return false
+	if quote_key.is_empty() or quote_key[0]!=site or s.other_shaft_load(site)>1e-7: return false
+	var now: float = lift_paths[0][0].finish
+	if s.can_tap_reduction(site): return is_finite(now)
+	# Once the local repair is working, show the main downshift only
+	# when the forecast confirms a substantial improvement under load.
+	return s.drive and s.couplings[site-1]==1 and is_finite(now) and production.torque.slow(s) \
+		and lift_paths[1][0].finish<now*.8 and now-lift_paths[1][0].finish>=3.
+
+func draw_torque_lesson(s,site: int,stage: String):
+	var restart: bool = s.couplings[site-1]==2
+	var required: float = s.lift_weight(site+3)
+	var now: float = s.drum_capacity(site,s.couplings[site-1])
+	var reduced: float = s.drum_capacity(site,1,s.drive if restart else false)
+	var fmt := torque_format(now,required)
+	panel(23,107,301,221,INK,EDGE,16)
+	label(41,136,stage,18,WHITE)
+	var tint := CORAL if restart else GOLD
+	label(174,136,"Drum stalled" if restart else "Slow lift",15,tint,false,141)
+	label(41,163,"Needs "+fmt%required+" N·m to turn",16,WHITE)
+	var scale := 258./reduced
+	for i in 2:
+		var y := 188+i*45
+		var color := MINT if i else tint
+		var value := reduced if i else now
+		var mode := "Reduction" if i else "Overdrive now"
+		if not restart: mode = "Torque" if i else "Speed now"
+		label(41,y,mode,15,color)
+		label(209,y,torque_format(value,required)%value+" N·m",15,WHITE,false,100)
+		draw_rect(Rect2(42,y+8,258,7),EDGE)
+		draw_rect(Rect2(42,y+8,value*scale,7),color)
+		draw_rect(Rect2(41+required*scale,y+4,2,15),WHITE)
+	if restart:
+		var teeth: Vector2i = s.Train.LOCAL[0]
+		label(23,278,"%d teeth driving %d gives more torque"%[teeth.x,teeth.y],14,FAINT,false,301)
+		label(23,307,"Reduction [1]   •   Finish in "+duration_text(lift_paths[0][0].finish),16,MINT,false,301)
+	else:
+		var current := duration_text(lift_paths[0][0].finish)
+		var faster := duration_text(lift_paths[1][0].finish)
+		label(23,278,"Finish time   "+current+"   →   "+faster,15,WHITE,false,301)
+		label(23,307,"Press X to double drum torque",16,MINT,false,301)
+
 func torque_panel() -> Rect2:
 	var s = game.state
 	var region: int = game.region
@@ -2434,6 +2488,7 @@ func torque_panel() -> Rect2:
 	if region==1 and s.windmill_next and not game.connected_drag: return Rect2(23,107,301,191)
 	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
 	if region==1 and s.test_slot: return Rect2(23,107,301,324 if next_build(s,1) else 302)
+	if torque_lesson(s,region): return Rect2(23,107,301,221)
 	var height := 290 if stages else 173
 	if next_build(s,region): height += 40
 	if payment_offer(s,region): height += 52
@@ -2627,6 +2682,9 @@ func stages(s, region: int):
 		return
 	var id := region+3
 	var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
+	if torque_lesson(s,region):
+		draw_torque_lesson(s,region,spec[4+s.phase_index(id)])
+		return
 	var area := torque_panel()
 	if production.rollers.sling_ready(game): area.size.y -= production.rollers.SLING_HEIGHT
 	if first_pair(s) and not game.connected_drag and not game.port_at(mouse):

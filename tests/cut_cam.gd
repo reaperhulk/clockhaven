@@ -627,6 +627,38 @@ func torque_steps():
 	button(tool.row(0).get_center(),false)
 	assert(s.drive and s.couplings[0]==2 and not tool.opened)
 	await capture("torque-alert")
+	assert(game.hud.torque_lesson(s,1))
+	var grip: Vector2 = tool.lift.anchor(game,1,true)
+	assert(grip.is_finite())
+	var trial = s.simulation_copy()
+	game.state = trial
+	torque_click(grip)
+	assert(trial.couplings[0]==1 and trial.drive and trial.brass==s.brass)
+	game._process(.25)
+	assert(trial.speed>0 and trial.shafts[0]>s.shafts[0])
+	await capture("torque-restarted")
+	assert(game.hud.torque_lesson(trial,1))
+	var finishes := Vector2(game.hud.lift_paths[0][0].finish,game.hud.lift_paths[1][0].finish)
+	var unshifted = trial.simulation_copy()
+	var drum: float = trial.drum_capacity(1,1)
+	var event := InputEventKey.new()
+	event.keycode = KEY_X
+	event.pressed = true
+	game._input(event)
+	assert(not trial.drive and trial.couplings[0]==1 and is_equal_approx(trial.drum_capacity(1,1),2*drum))
+	var shifted = trial.simulation_copy()
+	for i in 2:
+		var replay = shifted if i else unshifted
+		replay.advance_offline(finishes[i]-.02)
+		assert(replay.jobs.has(4))
+		replay.advance(.04)
+		assert(not replay.jobs.has(4))
+	print("Windmill replay | Speed and Torque finish times ",finishes)
+	await capture("torque-shifted")
+	assert(not game.hud.torque_lesson(trial,1))
+	game.state = s
+	await capture("torque-reset")
+	print("PASS: highlighted Reduction restarts the drum without changing the main ratio")
 	await trace_cam(1)
 	torque_click(tab)
 	assert(tool.opened)
