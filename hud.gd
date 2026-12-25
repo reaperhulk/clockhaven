@@ -3446,7 +3446,7 @@ func update_workshop_times(s, id: int, single_wind := false):
 	if workshop_age>=0.1 or workshop_key!=key or s.reserve>workshop_charge:
 		workshop_clicks = slots
 		workshop_rows = s.workshop_times(id,slots)
-		other_finish.clear()
+		other_finish = []
 		pair_saved = Vector2.ZERO
 		if pair:
 			other_finish = s.workshop_times(1-id,slots)
@@ -4227,11 +4227,12 @@ func forecast_clear(area: Rect2) -> bool:
 
 func workshop_forecast(s, id: int):
 	if game.mill_pick>=0 and game.moved: return
-	if production.torque.opened and production.torque.single_workshop(s)>=0: return
+	if production.torque.opened and production.torque.quote_id(s)>=0: return
 	if not s.levels[0] or id<0 or id>=4 or game.connected_drag: return
 	var planned: bool = s.workshop_order==id
 	var credit: bool = not planned and s.workshop_hand(id)>0
 	var pair: bool = s.building_pair() and id in [0,1]
+	if pair: id = 0
 	var area := Rect2(23,107,301 if planned or credit or pair else 218,193 if pair else 132)
 	if not forecast_clear(area):
 		if not credit or pair: return
@@ -4241,6 +4242,12 @@ func workshop_forecast(s, id: int):
 		if not forecast_clear(area): return
 	update_workshop_times(s,id)
 	var tool = production.torque
+	var combined := false
+	if pair:
+		tool.workshop_quotes(game,0)
+		var expanded := Rect2(area.position,Vector2(area.size.x,220))
+		combined = tool.pair_times.has(1) and forecast_clear(expanded)
+		if combined: area = expanded
 	var extra := false
 	if not credit and tool.single_workshop(s)==id and tool.slow(s):
 		tool.workshop_quotes(game,id)
@@ -4263,36 +4270,42 @@ func workshop_forecast(s, id: int):
 	label(39,134,"Finish in" if pair else s.NAMES[id],17,GOLD,true)
 	if pair:
 		label(151,134,"Mill",16,GOLD,false,83)
-		draw_line(Vector2(36,235),Vector2(area.end.x-13,235),EDGE,1)
-		label(39,258,"Hand saves",15,MINT)
+		var offset := 27 if combined else 0
+		if combined:
+			var tint := MINT if tool.recommended==1 else WHITE
+			label(39,249,"Torque + Fill",15,tint)
+			for k in 2: label(151+k*83,249,duration_text(tool.pair_times[1][k]),15,tint,false,83)
+		draw_line(Vector2(36,235+offset),Vector2(area.end.x-13,235+offset),EDGE,1)
+		label(39,258+offset,"Hand saves",15,MINT)
 		for k in 2:
 			var gain := pair_saved[k]
 			var delta_text := duration_text(gain) if gain>=.05 else ("<0.1 s" if gain>.0001 else "—")
-			label(151+k*83,258,delta_text,15,MINT,false,83)
-		label(23,284,mill_change(s,false),15,WHITE,false,301)
+			label(151+k*83,258+offset,delta_text,15,MINT,false,83)
+		label(23,284+offset,mill_change(s,false),15,WHITE,false,301)
 	elif planned: label(151,134,"Power in",14,FAINT,false,83)
 	elif credit: label(151,134,"Saved",14,GOLD,false,83)
 	var end := 234 if planned or credit or pair else 151
 	if pair: label(end,134,"Press",16,GOLD,false,83)
 	else: label(end,134,"Finish in",14,FAINT,false,83)
 	draw_line(Vector2(36,144),Vector2(area.end.x-13,144),EDGE,1)
-	var wind := "Wind ×%d" % workshop_clicks if workshop_clicks else "Wind"
+	var wind := "Fill [Shift+Space]" if workshop_clicks>1 else "Wind [Space]"
 	if extra:
-		var spring := "Burst" if s.spring_unlocked() else "Wind"
+		var spring := "Burst" if s.spring_unlocked() else "Fill"
 		label(39,249,("Torque + " if tool.recommended==1 else "")+spring,15,MINT)
 		label(end,249,duration_text(tool.finishes[tool.recommended]),15,MINT,false,83)
-	var actions := ["Speed → Torque" if planned and s.payment_shift else "Keep gear",wind+"  [Space]","Torque  [X]" if s.drive else "Speed  [X]"]
+	var actions := ["Speed → Torque" if planned and s.payment_shift else "Keep gear",wind,"Torque  [X]" if s.drive else "Speed  [X]"]
 	for j in 3:
 		var y := 168+j*27
 		var row := workshop_rows[j]
 		var tint := MINT if j==best_workshop_action and j!=0 and not extra else WHITE
-		label(39,y,actions[j],15,tint if row.y>=0 else FAINT)
+		if pair: tint = MINT if tool.recommended>=0 and tool.recommended==[-1,2,0][j] else WHITE
+		label(39,y,actions[j],13 if j==1 and workshop_clicks>1 else 15,tint if row.y>=0 else FAINT)
 		if row.y<0:
 			label(end,y,"At limit",14,FAINT,false,83)
 			continue
 		if pair:
-			var mill := row.y if id==0 else other_finish[j].y
-			var press := row.y if id==1 else other_finish[j].y
+			var mill := row.y
+			var press := other_finish[j].y
 			label(151,y,duration_text(mill),15,tint,false,83)
 			label(234,y,duration_text(press),15,tint,false,83)
 			continue
@@ -7388,7 +7401,7 @@ func controls_menu():
 		["R   /   Overview","Return to the whole city"]])
 	control_section(670,175,"Wind and build",[
 		["Crank clockwise","Wind the spring"],
-		["Space","Wind here or on the map"],
+		["Space / Shift+Space","Wind once / fill after first mill"],
 		["Brass balance","Drag for Auto, click to invest"],
 		["Drag a loose gear","Fit it into a socket"],
 		["Drag from the drive","Build or upgrade a workshop"],

@@ -263,6 +263,7 @@ func check_brassworks():
 	await shot("brassworks-engaged",center)
 	if folder and "--assist-view" not in OS.get_cmdline_user_args():
 		await parallel_upgrade(s)
+		shifts += 3 # Two panel shifts and one keyboard shift with both lifts.
 		shifts += 1 # One committed shift via the winding hub at Brassworks 2.
 		assert(game.shifts==shifts+3)
 	assert(not h.hits.has("lift_torque"))
@@ -422,7 +423,64 @@ func assist_press(s):
 	assert(assisted.brass>passive.brass)
 	print("Both strokes | saves ",h.pair_saved," seconds | extra brass ",assisted.brass-passive.brass)
 
+func compare_pair(original):
+	var h = game.hud
+	var tool = h.production.torque
+	var fast = original.simulation_copy()
+	fast.shift(true)
+	game.state = fast
+	h.workshop_age = INF
+	await shot("both-heavy",h.selector_center())
+	tool.opened = true
+	var point: Vector2 = tool.row(1).get_center()
+	await shot("both-torque",point)
+	var times: Dictionary = tool.pair_times.duplicate()
+	print("Paired quotes | ",times," | choice ",tool.recommended)
+	assert(times.size()==4 and tool.recommended>=0)
+	for i in times:
+		assert(tool.finishes[tool.recommended]<=tool.finishes[i])
+		var trial = fast.simulation_copy()
+		game.state = trial
+		if i>=0:
+			tool.opened = true
+			var p: Vector2 = tool.row(i).get_center()
+			button(p,true)
+			button(p,false)
+		assert(trial.drive==(i in [-1,2]) and (trial.queued_winds>0)==(i in [1,2]))
+		for k in 2:
+			var check = trial.simulation_copy()
+			check.advance(times[i][k]-.005)
+			assert(check.jobs.has(k))
+			check.advance(.01)
+			assert(not check.jobs.has(k))
+	var keys = fast.simulation_copy()
+	game.state = keys
+	shift_key()
+	var space := InputEventKey.new()
+	space.pressed = true
+	space.keycode = KEY_SPACE
+	space.shift_pressed = true
+	var slots: int = keys.wind_slots()
+	var reserve: float = keys.reserve
+	game._input(space)
+	game._input(space)
+	assert(keys.queued_winds==slots and slots>1 and not keys.drive and keys.reserve==reserve)
+	h.workshop_age = INF
+	await shot("both-filled",h.selector_center())
+	assert(absf(h.workshop_rows[0].y-times[1].x)<.005 and absf(h.other_finish[0].y-times[1].y)<.005)
+	assert(absf(keys.workshop_elapsed(1).y-times[1].y)<.005)
+	game.state = fast
+	tool.opened = true
+	button(point,true)
+	fast.advance(minf(times[-1].x,times[-1].y)+.01)
+	button(point,false)
+	assert(fast.drive and not fast.queued_winds and not tool.opened)
+	game.state = original
+	h.timer = 0.
+	h.workshop_age = INF
+
 func assist_pair(original,mill: float,press: float):
+	await compare_pair(original)
 	var s = original.simulation_copy()
 	game.state = s
 	var h = game.hud

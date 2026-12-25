@@ -4126,7 +4126,7 @@ func act(action, hand_fitted := false, both := false):
 		"shift":
 			shifts += 1
 			state.shift(not state.drive,island.pending_input())
-			if not state.drive and not region and state.jobs.size()==1 and state.jobs.keys()[0]<4:
+			if not state.drive and not region and (state.building_pair() or (state.jobs.size()==1 and state.jobs.keys()[0]<4)):
 				hud.notify("Torque   •   Shaft max %.1f → %.1f N·m"%[state.shaft_capacity(true),state.shaft_capacity(false)])
 			else: hud.notify("Speed   2:1" if state.drive else "Torque   1:1")
 			play_sound(SHIFT)
@@ -4362,7 +4362,10 @@ func _input(event):
 				if not event.meta_pressed and not event.ctrl_pressed:
 					act("mute")
 					hud.notify("Sound off" if state.muted else "Sound on")
-			KEY_SPACE: act("wind")
+			KEY_SPACE:
+				if event.shift_pressed and state.levels[0]:
+					for stroke in state.wind_slots(): act("wind")
+				else: act("wind")
 			KEY_0: uncouple()
 			KEY_C:
 				if hud.production.rollers.toggle_feed(self): return

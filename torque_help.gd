@@ -97,11 +97,11 @@ func header(h):
 				text = "Torque now   •   Reduction at 50%   •   "+h.duration_text(lift.routes[0].finish)
 		if fix<0 and not later and not s.overloaded() and mill_ready(s):
 			text = reason+"   •   Gearmill +%.1f N·m after build"%(s.MILL_TORQUE/s.ratio(s.drive))
-		var solo := single_workshop(s)
-		if solo>=0:
-			workshop_quotes(h.game,solo)
+		var quoted := quote_id(s)
+		if quoted>=0:
+			workshop_quotes(h.game,quoted)
 			if recommended>=0:
-				var spring := "Burst" if s.spring_unlocked() else "Wind"
+				var spring := "Burst" if s.spring_unlocked() else "Fill"
 				var pick: String = ["Torque [X]","Torque + "+spring,spring][recommended]
 				text = reason+"   •   "+pick+"   •   "+left_text(h,finishes[recommended])
 				if not opened and recommended!=0: text = reason+"   •   Open for "+pick
@@ -266,9 +266,19 @@ func wind(s,burst: bool):
 	else:
 		for click in s.wind_slots(): s.queue_wind()
 
+# Paired actions are ranked by the later completion, independent of
+# which handwheel the player is currently turning.
+var pair_times := {}
 var finishes := {}
 var workshop_key := []
 var mill_finish := INF
+
+func quote_id(s) -> int:
+	return 0 if s.building_pair() else single_workshop(s)
+
+func pair_text(h,i: int) -> String:
+	var times: Vector2 = pair_times[i]
+	return "Mill "+left_text(h,times.x)+"   •   Press "+left_text(h,times.y)
 
 func workshop_quotes(g,id: int):
 	var s = g.state
@@ -277,11 +287,13 @@ func workshop_quotes(g,id: int):
 	var h = g.hud
 	h.update_workshop_times(s,id)
 	var rows: Array = h.workshop_rows
-	var key := [s.get_instance_id(),id,s.drive,rows,s.spring_burst,s.spring_unlocked(),
+	var pair: bool = s.building_pair()
+	var key := [s.get_instance_id(),id,s.drive,rows,h.other_finish,s.spring_burst,s.spring_unlocked(),
 		s.wind_slots(),opened,opened and mill_ready(s),s.brass>=s.cost(0)]
 	if key!=workshop_key:
 		workshop_key = key
 		finishes.clear()
+		pair_times.clear()
 		mill_finish = INF
 		finishes[-1] = rows[0].y
 		if s.drive: finishes[0] = rows[2].y
@@ -296,7 +308,17 @@ func workshop_quotes(g,id: int):
 			if i==3:
 				if not trial.buy(0) and not trial.plan_workshop(0): continue
 				mill_finish = trial.simulation_copy().workshop_elapsed(0).y
+			if pair:
+				pair_times[i] = Vector2(trial.simulation_copy().workshop_elapsed(0).y,trial.workshop_elapsed(1).y)
+				continue
 			finishes[i] = trial.workshop_elapsed(id).y
+		if pair:
+			for i in [-1,0,2]:
+				if not finishes.has(i): continue
+				var j := 0 if i==-1 else 2 if i==0 else 1
+				pair_times[i] = Vector2(rows[j].y,h.other_finish[j].y)
+			for i in pair_times:
+				finishes[i] = maxf(pair_times[i].x,pair_times[i].y)
 	recommended = -1
 	for i in [0,2,1]:
 		if finishes.has(i) and finishes[i]<finishes[recommended]: recommended = i
@@ -307,9 +329,9 @@ func left_text(h,seconds: float) -> String:
 
 func action(g,i: int) -> Array:
 	var s = g.state
-	if i==1 and s.drive and single_workshop(s)>=0 and action_for_lift(s,0,2):
-		var id := single_workshop(s)
-		return ["assist",id,s.levels[id],s.spring_unlocked()]
+	if i==1 and s.drive and quote_id(s)>=0 and action_for_lift(s,0,2):
+		var id := quote_id(s)
+		return ["assist",id,s.levels[id],s.spring_unlocked(),s.building_pair()]
 	if i in [REDUCE_TIDE,REDUCE_CLOUD]:
 		if not split_reduction(s): return []
 		return action_for_lift(s,3 if i==REDUCE_TIDE else 4,1)
@@ -347,7 +369,7 @@ func apply(g,a: Array):
 		"assist":
 			g.act("hand")
 			wind(s,a[3])
-			g.hud.notify("Torque engaged   •   "+("Burst" if a[3] else "Winding the spring"))
+			g.hud.notify("Torque   •   %.1f N·m base   •   "%s.base_shaft_capacity()+("Burst" if a[3] else "Filling spring"))
 		"wind":
 			if a[1]: s.spring_pull(true)
 			else:
@@ -484,8 +506,8 @@ func draw(h):
 	lift.refresh(s,self)
 	var panel := PANEL
 	var workshop: bool = not lift.site and not shared and not s.jobs.is_empty()
-	var solo := single_workshop(s)
-	if solo>=0: workshop_quotes(g,solo)
+	var quoted := quote_id(s)
+	if quoted>=0: workshop_quotes(g,quoted)
 	if shared or lift.site or workshop: panel.size.y = 611 if shared else 616
 	h.panel(panel.position.x,panel.position.y,panel.size.x,panel.size.y,h.INK,color,18)
 	h.label(403,138,"More torque",25,h.GOLD,true)
@@ -493,7 +515,7 @@ func draw(h):
 	h.label(567,137,margin(cap,load),17,color,true,200)
 	var ratio := "÷ 2" if s.drive else "× 1"
 	var line := "Motor %.2f %s = %.2f N·m shaft max"%[s.motor_torque(),ratio,cap]
-	line += "   •   %.2f N·m to start"%load if load>0. else ("   •   Load rises with rpm" if solo>=0 else "   •   Friction only")
+	line += "   •   %.2f N·m to start"%load if load>0. else ("   •   Load rises with rpm" if quoted>=0 else "   •   Friction only")
 	var px := 16 if ThemeDB.fallback_font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x>490 else 17
 	h.label(395,169,line,px,color,false,490)
 	var diagnosis := "Upgrade gains show shaft torque before spring boosts."
@@ -506,10 +528,11 @@ func draw(h):
 		if s.drive and s.steady_speed(false)>s.steady_speed(true)*s.ratio(true):
 			diagnosis = "Shift to Torque to restart now." if s.overloaded() else "Shift to Torque to turn faster under this load."
 
-	if solo>=0:
-		diagnosis = s.job_name(solo)+"   •   Keep gear   "+left_text(h,finishes[-1])
+	if quoted>=0:
+		diagnosis = s.job_name(quoted)+"   •   Keep gear   "+left_text(h,finishes[-1])
 		if recommended>=0:
 			diagnosis += "   •   Fastest   "+left_text(h,finishes[recommended])
+	if s.building_pair(): diagnosis = "Keep gear   •   "+pair_text(h,-1)
 	if shared:
 		diagnosis = "At completion   •   "+priority.result(h,priority.routes[0]) if is_finite(priority.routes[0].finish) else "Current gearing stalls before both lifts finish."
 	if lift.site:
@@ -522,14 +545,16 @@ func draw(h):
 	h.label(403,197,diagnosis,16,h.CORAL if lift.site and is_inf(lift.current.finish) else h.WHITE)
 	var shift := "Speed doubles free rpm and halves starting torque."
 	if s.drive: shift = "Under this load   •   "+h.rpm_text(s.steady_speed(true)*s.ratio(true)*60./TAU)+" → "+h.rpm_text(s.steady_speed(false)*60./TAU)+" at steady speed"
-	if solo>=0 and s.drive:
+	if quoted>=0 and s.drive:
 		shift = "Steady %.1f → %.1f rpm   •   Finish %s"%[s.steady_speed(true)*s.ratio(true)*60/TAU,s.steady_speed(false)*60/TAU,left_text(h,finishes[0])]
+	if s.building_pair() and s.drive: shift = pair_text(h,0)
 	if shared and s.drive: shift = "Both in Torque   •   "+priority.result(h,priority.shifted)
 	option(h,0,"Shift to Torque  [X]" if s.drive else "Torque 1:1 engaged",shift,"%.1f → %.1f N·m"%[cap,s.shaft_capacity(false)] if s.drive else "1:1 ratio")
-	if solo>=0 and finishes.has(1):
-		var both := "Torque + Burst" if s.spring_unlocked() else "Torque + Wind"
+	if quoted>=0 and finishes.has(1):
+		var both := "Torque + Burst" if s.spring_unlocked() else "Torque + Fill"
 		var max_torque: float = s.stall_torque()*(1.+s.spring_assist(s.spring_unlocked()))
-		option(h,1,both,"Shift now and wind the spring   •   Finish "+left_text(h,finishes[1]),"Up to %.1f N·m"%max_torque)
+		var result := pair_text(h,1) if s.building_pair() else "Shift now and wind the spring   •   Finish "+left_text(h,finishes[1])
+		option(h,1,both,result,"Up to %.1f N·m"%max_torque)
 	elif split_reduction(s):
 		for id in [3,4]:
 			var change := "%.1f → %.1f N·m"%[s.drum_capacity(id,2),s.drum_capacity(id,1)]
@@ -552,13 +577,13 @@ func draw(h):
 	if s.spring_burst: detail = "Wait for the spring to discharge before winding again."
 	elif peak<=load: detail = "Winding alone cannot restart this load."
 	elif burst: detail = "Spend the spring in one motor turn for a stronger push."
-	if solo>=0 and finishes.has(2):
-		detail = "Temporary boost   •   Finish "+left_text(h,finishes[2])
+	if quoted>=0 and finishes.has(2):
+		detail = pair_text(h,2) if s.building_pair() else "Temporary boost   •   Finish "+left_text(h,finishes[2])
 	if shared and s.spring_burst and is_inf(priority.routes[0].finish) and not s.overloaded():
 		detail = "The lifts will stall when this burst runs out."
 	elif shared and action(g,2):
 		detail = "One winding   •   "+priority.result(h,priority.wound)
-	option(h,2,"Wind for Burst" if burst else "Wind the spring",detail,"Up to %.1f N·m"%peak)
+	option(h,2,"Wind for Burst" if burst else "Fill spring  [Shift+Space]" if quoted>=0 else "Wind the spring",detail,"Up to %.1f N·m"%peak)
 	var mill: int = s.levels[0]
 	var title := "Gearmill %d   •   "%(mill+1)+shaft_gain(s,s.MILL_TORQUE)
 	var status := "%d brass"%s.cost(0)
@@ -576,9 +601,12 @@ func draw(h):
 	elif s.overloaded(): tip = "Restart the shaft to build this upgrade."
 	elif not mill_ready(s): tip = "Finish or cancel your current order first."
 	else: status = ("Build   " if s.brass>=s.cost(0) else "Plan   ")+status
-	if solo>=0 and finishes.has(3):
+	if s.building_pair():
+		tip = "Permanent at "+left_text(h,pair_times[-1].x)+"   •   "
+		tip += "Turn the roof clockwise to help" if s.can_push_roof(0) else "Shaft finishing"
+	if quoted>=0 and finishes.has(3):
 		title = "Gearmill %d   •   +%.1f N·m in %s"%[mill+1,s.MILL_TORQUE/s.ratio(s.drive),"Speed" if s.drive else "Torque"]
-		tip = "Permanent gain at %s   •   %s finishes at %s"%[left_text(h,mill_finish),s.job_name(solo),left_text(h,finishes[3])]
+		tip = "Permanent gain at %s   •   %s finishes at %s"%[left_text(h,mill_finish),s.job_name(quoted),left_text(h,finishes[3])]
 	option(h,3,title,tip,status)
 	var gear := action(g,4)
 	var gear_title := "Bridge gear to Gearmill"
