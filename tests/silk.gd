@@ -235,6 +235,7 @@ func play(t):
 	await t.capture("mill-help")
 	t.check_controls("East silk mill")
 	t.key(KEY_ESCAPE)
+	if guided and not draw: await shift_cases(t)
 	var parallel := 0
 	var fast: bool = t.decision==1.
 	for n in 12:
@@ -378,3 +379,96 @@ func play(t):
 	t.key(KEY_ESCAPE)
 	t.settle()
 	print("PASS: silk mill | %d handoffs | %.2f seconds | %.2f cumulative"%[parallel,t.elapsed-first,t.crown+t.elapsed])
+
+func shift_cases(t):
+	var game = t.game
+	var m = t.map.mill
+	var original = game.state
+	var s = original.simulation_copy()
+	game.state = s
+	for n in 2:
+		s.shuttle.assign(S.card(n,n+1))
+		assert(S.engage(s,true))
+	assert(not S.upshift_offer(s))
+	var heavy = original.simulation_copy()
+	heavy.governor = false
+	heavy.couplings[4] = 2
+	heavy.shuttle.assign(S.card(0,3))
+	assert(S.engage(heavy))
+	for tick in 60: heavy.advance(.05)
+	var tip := S.drive_tip(heavy)
+	assert(tip and tip.after.x>tip.before.x and tip.after.y>tip.before.y,str(tip))
+	game.state = heavy
+	m.sync(t.map,heavy)
+	await t.capture("more-torque")
+	t.key(KEY_1 if tip.shift==N.Shift.REDUCTION else KEY_X)
+	assert(N.forecast(heavy,heavy.couplings[4]).is_equal_approx(tip.after))
+	assert(not S.drive_tip(heavy))
+	heavy.shift(true)
+	# Under heavier tension the governor keeps Reduction on both drives.
+	heavy.silk[0].load = 32.
+	heavy.governor = true
+	N.govern(heavy)
+	var auto_tip := S.drive_tip(heavy)
+	assert(auto_tip and auto_tip.shift==N.Shift.TORQUE,str([auto_tip,N.forecast(heavy,1),N.forecast(heavy,1,-1.,true),N.forecast(heavy,2,-1.,true)]))
+	heavy.shift(false)
+	N.govern(heavy)
+	assert(N.forecast(heavy,heavy.couplings[4]).is_equal_approx(auto_tip.after))
+	game.state = s
+	for tick in 300:
+		if S.current(s).laced: break
+		s.advance(.1)
+	m.sync(t.map,s)
+	var job := S.current(s)
+	var offer := S.upshift_offer(s)
+	assert(offer and offer.pair==3,str([job,offer]))
+	var from: Vector2 = m.keeper(s)
+	var to: Vector2 = m.clutch(game)
+	await t.capture("shift")
+	t.pull(from,Vector2.ZERO)
+	assert(job.parts[0]==1)
+	t.click(from,true,false)
+	assert(m.holding==9)
+	t.move_to(to)
+	s.advance(.6)
+	m.sync(t.map,s)
+	await t.capture("shift-drag")
+	check(t)
+	var next: Dictionary = s.silk[1]
+	var angles: Array = m.rolls.map(func(r):return r.rotation.y)
+	var before := Vector2(next.anchor-next.start,next.finish-next.start)
+	var speed: float = s.speed
+	var brass: float = s.brass
+	var travel: float = s.shafts[4]-job.start
+	var copy = s.simulation_copy()
+	assert(not S.upshift(s,1,3) and not S.upshift(s,0,2))
+	t.click(to,false,false)
+	m.sync(t.map,s)
+	check(t)
+	assert(job.parts[0]==3 and not S.upshift_offer(s))
+	assert(s.speed==speed and s.brass==brass and s.shafts==copy.shafts)
+	assert(is_equal_approx(4*(s.shafts[4]-job.start),travel))
+	assert(next.start==job.finish and before.is_equal_approx(Vector2(next.anchor-next.start,next.finish-next.start)))
+	for i in 3: assert(absf(angle_difference(angles[i],m.rolls[i].rotation.y))<.0001)
+	await t.capture("shifted")
+	var off = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		off.silk.clear()
+		off.restore(0.)
+		assert(off.silk[0].shifted and is_equal_approx(off.silk[1].anchor,next.anchor))
+	var times := []
+	for trial in [copy,s]:
+		for tick in 1200:
+			if S.count(trial)>0:
+				times.append(tick*.05)
+				break
+			trial.advance(.05)
+	assert(times.size()==2 and times[1]<times[0])
+	print("Plain silk remaining | original %.2f s | shifted %.2f s"%times)
+	off.advance_offline(60.)
+	for tick in roundi((60.-times[1])/.05): s.advance(.05)
+	assert(next.laced and S.count(off)==2 and S.count(s)==2)
+	assert(is_equal_approx(off.shafts[4],s.shafts[4]))
+	game.state = original
+	m.sync(t.map,original)

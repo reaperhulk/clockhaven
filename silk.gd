@@ -175,3 +175,73 @@ static func balance(s,n: int,i: int) -> bool:
 	job.keeper = i
 	N.govern(s)
 	return true
+
+# A tighter ratio costs more input torque. Offer it only if the loaded
+# line still delivers the remaining turns sooner, including any keeper.
+static func upshift_offer(s) -> Dictionary:
+	var job := current(s)
+	if not job or not job.laced or job.has("shifted") or job.parts[0]==3: return {}
+	var other: float = N.cam_load(s)-job.load
+	var now := time_left(s,job,other+job.load)
+	if not is_finite(now): return {}
+	var best := now
+	var offer := {}
+	for pair in range(job.parts[0]+1,4):
+		if fault(count(s),speed(card(count(s),pair))): break
+		var factor: int = 1 << (pair-job.parts[0])
+		var load: float = job.load*factor
+		var after := time_left(s,job,other+load)/factor
+		if after<best and now-after>=1.:
+			best = after
+			offer = {"pair":pair,"load":load,"now":now,"after":after}
+	return offer
+
+static func upshift(s,n: int,pair: int) -> bool:
+	if count(s)!=n: return false
+	var offer := upshift_offer(s)
+	if not offer or offer.pair!=pair: return false
+	var job := current(s)
+	var factor: int = 1 << (pair-job.parts[0])
+	var angle: float = s.shafts[4]
+	# Rebase the input zero around the live angle. Both wound and
+	# remaining spindle turns stay continuous at the new ratio.
+	var end: float = job.finish
+	job.start = angle-(angle-job.start)/factor
+	job.finish = angle+(end-angle)/factor
+	job.parts[0] = pair
+	job.load = offer.load
+	job.shifted = true
+	if s.silk.size()>n+1:
+		var next: Dictionary = s.silk[n+1]
+		next.start = job.finish
+		next.finish += job.finish-end
+		if next.has("anchor"): next.anchor += job.finish-end
+	N.govern(s)
+	return true
+
+# Compare steady shaft speeds. The governor can change the drum on
+# its own, but the player still owns the choice of main drive.
+static func drive_tip(s) -> Dictionary:
+	var slot: int = s.couplings[4]
+	if not slot: return {}
+	var before := N.forecast(s,slot)
+	var best := before
+	var shift := N.Shift.NONE
+	if slot==2 and not s.governor:
+		var reduced := N.forecast(s,1)
+		if reduced.y>best.y:
+			best = reduced
+			shift = N.Shift.REDUCTION
+	if s.drive:
+		var strong := N.forecast(s,slot,-1.,true)
+		if s.governor:
+			var other := N.forecast(s,3-slot,-1.,true)
+			if other.y>strong.y: strong = other
+		if strong.y>best.y and strong.x>before.x:
+			best = strong
+			shift = N.Shift.TORQUE
+		if not s.governor and slot==2 and best.y<=0.:
+			best = N.forecast(s,1,-1.,true)
+			shift = N.Shift.BOTH
+	if best.y<=before.y*1.05: return {}
+	return {"before":before,"after":best,"shift":shift}

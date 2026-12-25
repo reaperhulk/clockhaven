@@ -6042,6 +6042,7 @@ func controls_menu():
 				["Shafts 1 → 3","Trace after the first silk"],
 				["Reels 1 → 3","After a wrap, release on 3"],
 				["Clutch → 1","Weave or queue a silk"],
+				["Cog → clutch","Speed up a laced weave"],
 				["Weight → reel","After six silks, halve drag"]])
 		elif glass:
 			control_section(670,175,"Glassworks",[

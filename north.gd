@@ -281,9 +281,9 @@ static func fund(s):
 # The governor and the two gear previews use the same loaded equilibrium.
 # Ignore the spring boost, which can run out before this cam is seated.
 # Return the shaft's torque limit and sustained rpm without shifting it.
-static func forecast(s, slot: int, next_load := -1.0) -> Vector2:
+static func forecast(s, slot: int, next_load := -1.0, torque_drive := false) -> Vector2:
 	var motor: float = s.stall_torque()
-	var r: float = s.ratio(s.drive)
+	var r: float = s.ratio(s.drive and not torque_drive)
 	var current: float = s.gearing(s.couplings[4])
 	var g: float = s.gearing(slot)
 	if g==0.: return Vector2.ZERO

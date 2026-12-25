@@ -4169,6 +4169,7 @@ func overlay(h):
 		help = tips[1]
 	if mill.inside and not busy:
 		var tips := mill.overlay(h)
+		if tips.size()>2: suggested = tips[2]
 		goal = tips[0]
 		help = tips[1]
 	var preview_link: bool = target>=0 or (not aiming and held<0 and (detail or hovered==i) and not level and N.ready(s,i))
@@ -4224,7 +4225,7 @@ func overlay(h):
 				speed = "Stall" if stalled else h.rpm_text(preview.y)
 				hover = "Without spring boost   •   %.2f N·m maximum   •   %s"%[preview.x,speed+" at this load" if not stalled else "Too heavy"]
 			var label := "1  Reduction" if slot==1 else "2  Overdrive"
-			var recommend: bool = slot==recommend_slot or (slot==1 and suggested==N.Shift.REDUCTION)
+			var recommend: bool = slot==recommend_slot or (slot==1 and suggested in [N.Shift.REDUCTION,N.Shift.BOTH])
 			var edge: Color = h.GOLD if recommend else (h.MINT if chosen else h.EDGE)
 			if choosing_latch:
 				draw_latch_ratio(h,slot)

@@ -33,6 +33,7 @@ var last_finish := -2.
 var coupling: Node3D
 var parts := []
 var holding := 0
+var shift_pair := 0
 var seated := false
 var threaded := 0
 var pattern := -1
@@ -268,7 +269,7 @@ func sync(map,s):
 		for part in root.find_children("*","MeshInstance3D",true,false):
 			if part.material_override is ShaderMaterial: patina.append(part)
 			else: lamps.append(part)
-	if holding in [5,7] and pattern!=S.count(s): holding = 0
+	if holding in [5,7,9] and pattern!=S.count(s): holding = 0
 	root.visible = true
 	var a: float = map.sites[6].phase
 	for wheel in fixed:
@@ -357,6 +358,13 @@ func press(game,p: Vector2):
 	if not S.open(s) and GLASS.has_point(p):
 		holding = 8
 		return true
+	if keeper(s).distance_to(p)<=32 and not S.can_balance(s):
+		var offer := S.upshift_offer(s)
+		if offer:
+			holding = 9
+			shift_pair = offer.pair
+			pattern = S.count(s)
+			return true
 	if S.can_balance(s) and keeper(s).distance_to(p)<=32:
 		holding = 7
 		pattern = S.count(s)
@@ -397,7 +405,9 @@ func release(game,p: Vector2):
 			game.north.selected = return_town
 			game.north.frame(game,true,true,false,true,true)
 		return
-	if pair==7:
+	if pair==9:
+		changed = clutch(game).distance_to(p)<=48 and S.upshift(s,pattern,shift_pair)
+	elif pair==7:
 		changed = S.balance(s,pattern,spool_at(game,p))
 	elif pair==5:
 		changed = threaded==3 and eye(game,2).distance_to(p)<=44 and S.lace(s,pattern)
@@ -455,6 +465,7 @@ func overlay(h) -> Array:
 	var n := S.count(s)
 	var page: int = s.silk.size()
 	var enabled := S.editable(s)
+	var offer := S.upshift_offer(s) if current and (holding==9 or (not holding and not S.can_balance(s))) else {}
 	var job: Dictionary = {} if enabled else s.silk.back()
 	var plan: Array = s.shuttle if enabled else job.parts
 	var rates := S.speed(plan)
@@ -540,7 +551,7 @@ func overlay(h) -> Array:
 			h.label(x+91,636,RATIO[i],19,h.WHITE,true,116)
 			h.label(x+91,660,PAIRS[i],15,h.FAINT,false,116)
 		var p := clutch(game)
-		if ready:
+		if ready and holding!=9 and not offer:
 			h.ring(p,44,h.GOLD)
 			if holding!=4 or not seated:
 				h.panel(p.x-71,p.y-86,142,35,h.INK,h.GOLD,11)
@@ -596,8 +607,19 @@ func overlay(h) -> Array:
 		if not enabled and not holding:
 			title = "Drag the weight to a reel to ease the load"
 			help = "The weight halves that reel’s tension for the rest of this silk"
-	if current and N.required_shift(s,N.cam_load(s))!=N.Shift.NONE:
-		help = "Drive overloaded   •   "+N.ACTIONS[N.required_shift(s,N.cam_load(s))]
+	if offer or holding==9:
+		if holding==9 and offer.get("pair",0)!=shift_pair:
+			return ["Shift unavailable   •   Release to cancel","The current weave will keep its ratio"]
+		if offer:
+			shift_marks(h,s,offer)
+			if holding==9:
+				title = "Release on the clutch to speed up "+S.TITLES[n]
+				help = "More torque goes to the reels   •   Release elsewhere to cancel"
+	if current and not holding:
+		var tip := S.drive_tip(s)
+		if tip:
+			help = "%s   •   Max %.1f → %.1f N·m   •   Steady %.1f → %.1f rpm"%[N.ACTIONS[tip.shift],tip.before.x,tip.after.x,tip.before.y,tip.after.y]
+			return [title,help,tip.shift]
 	return [title,help]
 
 func thread_prompt(h,current: Dictionary,y: int):
@@ -658,3 +680,22 @@ func balance_marks(h,s):
 	h.ring(from,28,h.GOLD)
 	h.draw_circle(from+Vector2.UP*9,7,h.GOLD,false,4,true)
 	h.draw_colored_polygon(PackedVector2Array([from+Vector2(-10,-4),from+Vector2(10,-4),from+Vector2(16,13),from+Vector2(-16,13)]),h.GOLD)
+
+func shift_marks(h,s,offer: Dictionary):
+	var from := keeper(s)
+	var hub := clutch(h.game)
+	var p: Vector2 = h.game.north.pointer
+	var on := holding==9 and p.distance_to(hub)<=48
+	var tint: Color = h.MINT if on else h.GOLD
+	var job := S.current(s)
+	h.panel(44,from.y-43,305,86,h.INK,tint,14)
+	h.cog(from,24,tint)
+	h.label(119,from.y-18,"Now   •   %s → %s"%[RATIO[job.parts[0]],RATIO[offer.pair]],16,tint,true,218)
+	h.label(119,from.y+5,"%.1f → %.1f N·m"%[job.load,offer.load],15,h.MINT,false,218)
+	h.label(119,from.y+28,"~%.0f s → ~%.0f s left"%[ceilf(offer.now),ceilf(offer.after)],15,h.WHITE,false,218)
+	h.ring(hub,44,tint)
+	h.panel(hub.x-89,hub.y-90,178,34,h.INK,tint,10)
+	h.label(hub.x-89,hub.y-67,"Release to shift" if on else "Drag cog to clutch",16,tint,true,178)
+	if holding==9:
+		if from.distance_to(p)>30: h.game.north.arrow(h,from,p,tint,false)
+		h.cog(p,21,tint)
