@@ -739,6 +739,76 @@ func compare_orders(original,chip: Vector2):
 	game.state = original
 	h.workshop_age = INF
 
+func press_funds_mill(original):
+	var s = original.simulation_copy()
+	game.state = s
+	var h = game.hud
+	game.focus_roof()
+	settle()
+	game._process(2.)
+	assert(h.paired_view(s) and s.workshop_order==0)
+	var arc: Vector2 = game.carriage_arc(1)
+	var mark := press_grip(arc.x)
+	await shot("press-finance",mark)
+	assert(game.roof_at(mark)==1 and h.target(mark)=="roof")
+	var passive = s.simulation_copy()
+	button(mark,true)
+	assert(game.pushing_roof and game.seating==1)
+	for i in range(1,25):
+		game._process(1./60.)
+		mark = press_grip(arc.x-i*.075)
+		move(mark)
+	button(mark,false)
+	passive.advance(.4)
+	h.workshop_age = INF
+	await shot("press-paid",mark)
+	print("Earlier mill payment | ",h.payment_saved," | finishes ",h.pair_saved)
+	assert(h.payment_saved>.1 and h.pair_saved.x>.1 and h.pair_saved.y>.1)
+	assert(absf(h.payment_saved+h.workshop_rows[0].x-passive.workshop_elapsed(0).x)<.005)
+	var mill: Vector2 = h.workshop_rows[0]
+	var press: float = h.other_finish[0].y
+	assert(h.target(mill_grip(0))=="seat")
+	button(mill_grip(0),true)
+	for i in range(1,17):
+		game._process(1./60.)
+		move(mill_grip(i*.075))
+	button(mill_grip(1.2),false)
+	h.workshop_age = INF
+	await shot("mill-prepared",mill_grip(1.2))
+	var elapsed := 16./60.
+	var paid: float = h.workshop_rows[0].x
+	var saved: float = mill.y-h.workshop_rows[0].y-elapsed
+	print("Manual mill | saved ",saved," | payment delta ",mill.x-paid-elapsed)
+	assert(s.seated[0]>0 and saved>.1)
+	assert(absf(mill.x-paid-elapsed)<.005 and absf(press-h.other_finish[0].y-elapsed)<.005)
+	var fast = s.simulation_copy()
+	fast.shift(true)
+	game.state = fast
+	var tool = h.production.torque
+	tool.opened = true
+	h.workshop_age = INF
+	await shot("funding-options",tool.row(1).get_center())
+	for i in tool.pair_times:
+		var trial = fast.simulation_copy()
+		if i in [0,1]: trial.shift(false)
+		if i in [1,2]: tool.wind(trial,false)
+		trial.advance(tool.mill_payments[i]-.005)
+		assert(trial.workshop_order==0)
+		trial.advance(.01)
+		assert(trial.jobs.has(0))
+	tool.close()
+	game.state = s
+	s.advance(paid-.01)
+	assert(s.workshop_order==0)
+	s.advance(.02)
+	assert(s.jobs.has(0))
+	game.focus_roof()
+	settle()
+	game.state = original
+	game.island.populate(original)
+	h.workshop_age = INF
+	game._process(0.)
+
 func parallel_upgrade(original):
 	var h = game.hud
 	for funded in [false,true]:
@@ -777,6 +847,7 @@ func parallel_upgrade(original):
 		copy.advance(.02)
 		assert(copy.levels[1]==1)
 		if funded: await assist_pair(s,mill,press)
+		else: await press_funds_mill(s)
 		var path := "funded" if funded else "reserved"
 		var elapsed := 0.
 		for at in [1.,4.,mill-1.,mill+.1]:

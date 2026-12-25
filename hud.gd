@@ -63,6 +63,7 @@ var best_workshop_action := 0
 var parallel_press := INF
 var parallel_mill := INF
 var other_finish: Array[Vector2] = []
+var payment_saved := 0.
 var pair_saved := Vector2.ZERO
 var quote_age := INF
 var quote_key := []
@@ -3204,26 +3205,33 @@ func carriage_guide(id: int) -> bool:
 	return helping
 
 func paired_view(s) -> bool:
-	return game.roof_focused and game.focused_workshop==0 and s.building_pair() and not game.region and not game.inspecting and not game.ledger and not (game.flight and game.flight.is_running())
+	return game.roof_focused and game.focused_workshop==0 and s.paired_workshops() and not game.region and not game.inspecting and not game.ledger and not (game.flight and game.flight.is_running())
 
 func workshop_grips(s):
 	for i in 2:
 		var center: Vector2 = game.screen_point(s.PLOTS[i])
 		var box := Rect2(center.x-126,center.y+178,252,66)
 		if not Rect2(12,107,1256,590).encloses(box) or not forecast_clear(box) or workshop_area.intersects(box): continue
-		var active: bool = game.pushing_roof and game.seating==i
-		var ready := offer_roof(s,i)
+		var planned: bool = i==s.workshop_order
+		var progress: float = hand_fraction(s,i) if planned else s.progress(i)
+		var active: bool = game.seating==i
+		var ready: bool = (s.can_seat(i) or s.bearing_ready(i)) if planned else offer_roof(s,i)
 		var tint := GOLD if active else MINT if ready else FAINT
 		var hint := "Shaft finishing"
 		if ready: hint = "Roof clockwise" if i==0 else "Rim counterclockwise"
 		elif i==1 and s.progress(i)<s.CARRIAGE_START: hint = "Rim unlocks at 25%"
+		if planned:
+			if s.bearing_ready(i): hint = "Turn locking ring"
+			elif not ready:
+				hint = "Ring at %d brass"%s.workshop_grip_price(i) if s.brass<s.workshop_grip_price(i) else "Waiting for payment"
 		var reward := "+%s N·m motor"%amount(s.MILL_TORQUE) if not i else "+%s brass/turn"%amount(s.main_batch()*s.YIELDS[1]/s.YIELDS[0])
 		panel(box.position.x,box.position.y,252,66,INK,tint,12)
 		label(box.position.x,box.position.y+23,s.NAMES[i]+"   •   "+reward,15,WHITE,true,252)
-		label(box.position.x,box.position.y+45,"%d%%   •   "%floori(s.progress(i)*100)+hint,15,tint,false,252)
+		label(box.position.x,box.position.y+45,"%d%%   •   "%floori(progress*100)+hint,15,tint,false,252)
 		draw_rect(Rect2(box.position+Vector2(14,53),Vector2(224,4)),EDGE)
-		draw_rect(Rect2(box.position+Vector2(14,53),Vector2(224*s.progress(i),4)),tint)
-		draw_rect(Rect2(box.position+Vector2(125,51),Vector2(2,8)),WHITE)
+		draw_rect(Rect2(box.position+Vector2(14,53),Vector2(224*progress,4)),tint)
+		var stop: float = grip_stop(s,i) if planned else s.CARRIAGE_START if i and progress<s.CARRIAGE_START else s.ROOF_STOP
+		if stop>0: draw_rect(Rect2(box.position+Vector2(13+224*stop,51),Vector2(2,8)),WHITE)
 
 func socket_guide(s, id: int):
 	var c: Vector2 = game.screen_point(game.socket_face(id))
@@ -3378,6 +3386,7 @@ func tool_name(s, region: int) -> String:
 
 func roof_button(stroke := PackedVector2Array()):
 	var back: bool = game.roof_focused
+	if production.torque.opened and game.state.paired_workshops(): return
 	if not back and game.roof_subject()<0 and not game.district_roof_subject(): return
 	# Keep the same screen position if the forecast has to yield to
 	# a district pin. Try another slot only if the button itself overlaps.
@@ -3386,7 +3395,7 @@ func roof_button(stroke := PackedVector2Array()):
 	if workshop_area.has_area(): blockers.append(workshop_area)
 	var slots := [248,107,300,310,362,414]
 	var title := "Focus airship  [F]" if game.roof_subject()==2 else "Focus roof  [F]"
-	if game.state.building_pair(): title = "Both lifts  [F]"
+	if game.state.paired_workshops(): title = "Both lifts  [F]"
 	if game.region:
 		title = "Focus copper  [F]" if game.region==5 or game.early_pinion() else "Focus rings  [F]"
 		if game.globe_view(): title = "Focus globe  [F]"
@@ -3432,7 +3441,7 @@ func workshop_goal(s, id: int, stop: float) -> String:
 	var lift := "Lift %d%%" % hand_percent(id,s)
 	if stop>0: lift += " → %d%%" % roundi(100*stop)
 	var text := "%s • %d/%d brass • %s" % [s.NAMES[id],floori(s.brass),s.cost(id),lift]
-	if workshop_saved>=.05: text += " • "+duration_text(workshop_saved)+" saved"
+	if workshop_saved>=.05 and not s.paired_workshops(): text += " • "+duration_text(workshop_saved)+" saved"
 	return text
 
 func update_workshop_times(s, id: int, single_wind := false):
@@ -3440,7 +3449,7 @@ func update_workshop_times(s, id: int, single_wind := false):
 	var target: int = s.next_workshop_grip(id) if planned and s.seated[id]>=s.seat_limit(id) else 0
 	var slots: int = mini(1,s.wind_slots()) if single_wind else s.wind_slots()
 	var hand: float = s.workshop_hand(id)
-	var pair: bool = id in [0,1] and s.building_pair()
+	var pair: bool = id in [0,1] and s.paired_workshops()
 	var key := [id,planned,pair,s.payment_shift,s.payment_from_speed,hand>0,slots,s.queued_winds,s.levels[id],s.drive,s.seated[id],s.accepts_wind(),s.planned_job(),
 		s.brass<target,id==1 and mill_offer(s),id==1 and s.brass>=s.cost(0),s.jobs.size(),s.motor_torque(),s.gravity(),s.drag()]
 	if workshop_age>=0.1 or workshop_key!=key or s.reserve>workshop_charge:
@@ -3448,17 +3457,21 @@ func update_workshop_times(s, id: int, single_wind := false):
 		workshop_rows = s.workshop_times(id,slots)
 		other_finish = []
 		pair_saved = Vector2.ZERO
+		payment_saved = 0.
 		if pair:
 			other_finish = s.workshop_times(1-id,slots)
 			# Retain the same shafts and spring. Remove just the travel
 			# credited to the player's hands from both running lifts.
-			if hand>0 or s.workshop_hand(1-id)>0:
+			if hand>0 or s.workshop_hand(1-id)>0 or s.seated[0]>0:
 				var unassisted = s.simulation_copy()
-				for k in 2: unassisted.jobs[k].left += s.workshop_hand(k)
+				for k in 2:
+					if unassisted.jobs.has(k): unassisted.jobs[k].left += s.workshop_hand(k)
+					else: unassisted.seated[k] = 0.
 				for k in 2:
 					var actual := workshop_rows[0].y if k==id else other_finish[0].y
-					var alone: float = unassisted.simulation_copy().workshop_elapsed(k).y
-					pair_saved[k] = maxf(0.,alone-actual)
+					var alone: Vector2 = unassisted.simulation_copy().workshop_elapsed(k)
+					if k==0: payment_saved = maxf(0.,alone.x-workshop_rows[0].x)
+					pair_saved[k] = maxf(0.,alone.y-actual)
 		parallel_press = INF
 		parallel_mill = INF
 		if id==1 and mill_offer(s):
@@ -4231,7 +4244,7 @@ func workshop_forecast(s, id: int):
 	if not s.levels[0] or id<0 or id>=4 or game.connected_drag: return
 	var planned: bool = s.workshop_order==id
 	var credit: bool = not planned and s.workshop_hand(id)>0
-	var pair: bool = s.building_pair() and id in [0,1]
+	var pair: bool = s.paired_workshops() and id in [0,1]
 	if pair: id = 0
 	var area := Rect2(23,107,301 if planned or credit or pair else 218,193 if pair else 132)
 	if not forecast_clear(area):
@@ -4268,24 +4281,28 @@ func workshop_forecast(s, id: int):
 	else: panel(23,107,area.size.x,area.size.y,INK,EDGE,16)
 	workshop_area = area
 	label(39,134,"Finish in" if pair else s.NAMES[id],17,GOLD,true)
+	var col := 55 if pair and planned else 83
+	var mill_x := 151+col if pair and planned else 151
 	if pair:
-		label(151,134,"Mill",16,GOLD,false,83)
+		if planned: label(151,134,"Fund",14,FAINT,false,col)
+		label(mill_x,134,"Mill",16,GOLD,false,col)
 		var offset := 27 if combined else 0
 		if combined:
 			var tint := MINT if tool.recommended==1 else WHITE
 			label(39,249,"Torque + Fill",15,tint)
-			for k in 2: label(151+k*83,249,duration_text(tool.pair_times[1][k]),15,tint,false,83)
+			if planned: label(151,249,duration_text(tool.mill_payments[1]),14,tint,false,col)
+			for k in 2: label(mill_x+k*col,249,duration_text(tool.pair_times[1][k]),15,tint,false,col)
 		draw_line(Vector2(36,235+offset),Vector2(area.end.x-13,235+offset),EDGE,1)
 		label(39,258+offset,"Hand saves",15,MINT)
-		for k in 2:
-			var gain := pair_saved[k]
+		for k in range(-1 if planned else 0,2):
+			var gain := payment_saved if k<0 else pair_saved[k]
 			var delta_text := duration_text(gain) if gain>=.05 else ("<0.1 s" if gain>.0001 else "—")
-			label(151+k*83,258+offset,delta_text,15,MINT,false,83)
+			label(mill_x+k*col,258+offset,delta_text,15,MINT,false,col)
 		label(23,284+offset,mill_change(s,false),15,WHITE,false,301)
 	elif planned: label(151,134,"Power in",14,FAINT,false,83)
 	elif credit: label(151,134,"Saved",14,GOLD,false,83)
 	var end := 234 if planned or credit or pair else 151
-	if pair: label(end,134,"Press",16,GOLD,false,83)
+	if pair: label(mill_x+col,134,"Press",16,GOLD,false,col)
 	else: label(end,134,"Finish in",14,FAINT,false,83)
 	draw_line(Vector2(36,144),Vector2(area.end.x-13,144),EDGE,1)
 	var wind := "Fill [Shift+Space]" if workshop_clicks>1 else "Wind [Space]"
@@ -4306,8 +4323,9 @@ func workshop_forecast(s, id: int):
 		if pair:
 			var mill := row.y
 			var press := other_finish[j].y
-			label(151,y,duration_text(mill),15,tint,false,83)
-			label(234,y,duration_text(press),15,tint,false,83)
+			if planned: label(151,y,duration_text(row.x),14,tint,false,col)
+			label(mill_x,y,duration_text(mill),15,tint,false,col)
+			label(mill_x+col,y,duration_text(press),15,tint,false,col)
 			continue
 		if planned: label(151,y,duration_text(row.x) if is_finite(row.x) else "Stall",14,FAINT,false,83)
 		elif credit:
@@ -4414,7 +4432,7 @@ func world():
 	var live: int = -1
 	if not s.jobs.is_empty():
 		live = game.region+3 if game.region and s.jobs.has(game.region+3) else s.jobs.keys()[0]
-	if not game.region and s.building_pair():
+	if not game.region and s.paired_workshops() and s.jobs.has(0):
 		live = 0 if offer_roof(s,0) or not offer_roof(s,1) else 1
 	if game.pushing_roof: live = game.seating
 	var connecting: bool = game.bridge_connecting()
@@ -4539,7 +4557,7 @@ func world():
 				var path := Rect2(game.yoke_point(0),Vector2.ZERO).expand(game.haul_point(1)).grow(24)
 				socket_area = socket_area.merge(path) if socket_area.has_area() else path
 			reserve_controls()
-			if s.building_pair() and live==0 and offer_roof(s,1):
+			if s.paired_workshops() and live==0 and offer_roof(s,1):
 				var rim: Vector2 = Vector2(1,game.view_sine)*game.carriage_radius(1)+Vector2.ONE*18
 				controls.append(Rect2(game.carriage_center(1)-rim,rim*2))
 			for i in 4:
@@ -4570,7 +4588,9 @@ func world():
 						var hint := "Drag to Planned to swap" if s.can_reorder_opening(i) else ""
 						pin(pos+Vector3.UP*h,"%s next   ·   Cancel"%s.NAMES[i],"cancel_second",true,Vector2.ZERO,0,true,0,hint)
 					elif i==s.workshop_order:
+						if s.paired_workshops() and production.torque.opened: continue
 						var title := "Bell  ·  Cancel" if i==3 else "Planned  ·  Cancel"
+						if s.paired_workshops(): title = "Mill  %d/%d brass  ·  Cancel"%[floori(s.brass),s.cost(i)]
 						pin(pos+Vector3.UP*h,title,"cancel_plan",true,Vector2.ZERO,0,i==3 or (i==2 and s.levels[2]>0))
 						if s.can_seat(i): socket_guide(s,i)
 					else:
@@ -4769,8 +4789,7 @@ func world():
 					help = "Helping   •   %.1f%% by hand   •   Motor takes over at 50%%" % (100*hand)
 				else:
 					help = "Turn clockwise faster than the shaft to help"
-		if s.building_pair() and not game.region and not game.inspecting and not game.placing:
-			if paired_view(s): workshop_grips(s)
+		if s.paired_workshops() and not game.region and not game.inspecting and not game.placing:
 			if id==0 and guide and not game.pushing_roof:
 				help = "Turn the roof clockwise for torque sooner"
 				if offer_roof(s,1):
@@ -4795,6 +4814,7 @@ func world():
 		var partner: int = s.sunwheel_partner()
 		if partner>=0 and game.offer_driver() and not game.dragging and not game.roof_focused:
 			help = "Drag to Gearmill now or fit a second press after this lift" if partner==0 else "Drag the center gear to Brassworks during this lift"
+	if paired_view(s) and not game.placing and not production.torque.opened: workshop_grips(s)
 	if planning:
 		var id: int = s.workshop_order
 		var stop := grip_stop(s,id)
@@ -4824,6 +4844,8 @@ func world():
 			else: help = workshop_wait(s,id,true)
 		elif s.seated[id]>0:
 			help = workshop_wait(s,id,true)
+		if s.paired_workshops() and offer_roof(s,1) and game.seating<0 and not s.bearing_ready(id):
+			help = "Turn the press rim counterclockwise to earn brass sooner"
 		# Full brass and full lift share a scale. The lower tick marks
 		# the mechanical stop, the upper tick the next funding threshold.
 		var lift := hand_fraction(s,id)

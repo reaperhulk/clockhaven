@@ -2691,7 +2691,7 @@ func resume_view():
 # still once the trip ends so an advancing lift cannot turn the cursor.
 func roof_subject() -> int:
 	if region or ledger or inspecting or north.browsing or tour_time>=0: return -1
-	if state.building_pair(): return 0
+	if state.paired_workshops(): return 0
 	var id: int = state.workshop_order
 	if id<0 and not state.jobs.is_empty(): id = state.jobs.keys()[0]
 	if id<0: id = state.grip_site()
@@ -2785,7 +2785,7 @@ func focus_roof():
 		target += (pair[1].global_position-pair[0].global_position)*0.5
 	flight = create_tween()
 	flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	if state.building_pair():
+	if state.paired_workshops():
 		# Keep the two handwheels on either side of the same drive.
 		# Offset the framing to clear the forecast at the upper left.
 		var center: Vector3 = state.PLOTS[0].lerp(state.PLOTS[1],.5)
@@ -4126,7 +4126,7 @@ func act(action, hand_fitted := false, both := false):
 		"shift":
 			shifts += 1
 			state.shift(not state.drive,island.pending_input())
-			if not state.drive and not region and (state.building_pair() or (state.jobs.size()==1 and state.jobs.keys()[0]<4)):
+			if not state.drive and not region and (state.paired_workshops() or (state.jobs.size()==1 and state.jobs.keys()[0]<4)):
 				hud.notify("Torque   •   Shaft max %.1f → %.1f N·m"%[state.shaft_capacity(true),state.shaft_capacity(false)])
 			else: hud.notify("Speed   2:1" if state.drive else "Torque   1:1")
 			play_sound(SHIFT)
