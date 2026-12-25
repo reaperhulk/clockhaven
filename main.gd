@@ -366,6 +366,7 @@ var holding_knob := false
 var crank_offset := Vector2.ZERO
 var crank_dot := Vector2.ZERO
 var placing := false
+var roof_handoff := false
 var fit_shift := false
 var first_socket := -1
 var fit_passed := false
@@ -1748,6 +1749,31 @@ func seat_motion(p: Vector2):
 			act(2)
 		elif not state.can_seat(seating): play_sound(LATCH)
 
+func roof_choice() -> bool:
+	return roof_focused and focused_workshop in [0,1] and not region and not ledger and not inspecting and not (flight and flight.is_running()) and state.levels[1]==1 and state.sunwheel_choice()
+
+func roof_hub() -> Vector2:
+	return screen_point(mount_point(focused_workshop))
+
+# A tap reveals the whole bench. Carry a fresh gear only if still
+# holding once the camera settles. Require a new stroke in that view.
+func pull_from_roof():
+	fly_to(0)
+	roof_handoff = true
+	dragging = true
+	hud.timer = 0.
+	flight.tween_callback(func():
+		if not roof_handoff: return
+		if not state.sunwheel_choice() or state.levels[1]!=1:
+			abort_drag()
+			return
+		start = pointer
+		placing = true
+		hud.pins.clear()
+		island.loose.show()
+		update_drag(pointer)
+	)
+
 func offer_driver() -> bool:
 	if region or placing or inspecting or ledger or tour_time>=0 or (flight and flight.is_running()): return false
 	if state.sunwheel_partner()>=0 or state.star_supplier(1): return true
@@ -2201,6 +2227,7 @@ func abort_drag():
 	map_project = -1
 	if placing: island.preview_roof(0,0)
 	placing = false
+	roof_handoff = false
 	first_socket = -1
 	fit_shift = false
 	fit_passed = false
@@ -2363,7 +2390,7 @@ func update_drag(p: Vector2):
 func carry_gear(site: int, p: Vector2, delta: float):
 	var radius := bearing_radius()
 	var travel := p.distance_to(start)
-	var grip := screen_point(bench_source())-start
+	var grip := Vector2.ZERO if roof_handoff else screen_point(bench_source())-start
 	var projected := p+grip*(1-smoothstep(0,1.5*radius,travel))
 	var free := camera.project_position(projected,23.0)
 	var roof: bool = site in [0,1,2] and state.levels[site]>0
@@ -2797,7 +2824,7 @@ func stop_flight():
 	starter_flight = false
 	district_framed = false
 	opening_origin = -1
-	if connected_drag or placing or winding or turning_rim or seating>=0 or hauling: abort_drag()
+	if connected_drag or placing or roof_handoff or winding or turning_rim or seating>=0 or hauling: abort_drag()
 	if flight and flight.is_valid():
 		flight.kill()
 	automatic = false
@@ -3750,6 +3777,14 @@ func _process(delta):
 		play_sound(COUPLING,-7.,screen_point(island.deck_pinion.global_position).x)
 	race_sound.tick(self,island.motion-prior_motion,delta)
 	if not state.freight.is_empty(): north.receipt(self,prior_meridian)
+	if roof_handoff and not placing:
+		# The working wheel stays keyed to the mill. Lift the new part
+		# from the drive tray once the pullback has exposed it.
+		var t := smoothstep(.45,.95,flight.get_total_elapsed_time()/OVERVIEW_PULL)
+		if t>0.:
+			var source := screen_point(bench_source())
+			island.loose.position = camera.project_position(source.lerp(pointer,t),23.)
+			island.loose.show()
 	if placing and not state.starting():
 		var site := mount_at(pointer)
 		if site!=3: carry_gear(site,pointer,delta)
@@ -4228,7 +4263,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and (opening_pick>=0 or hud.production.torque.lift.held or priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit()):
+		if event.keycode==KEY_ESCAPE and (roof_handoff or opening_pick>=0 or hud.production.torque.lift.held or priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit()):
 			abort_drag()
 			moved = true
 			return
@@ -4309,6 +4344,11 @@ func _input(event):
 		# Keep a trackpad scroll from cancelling the held rim.
 		return
 	var blocked := display.opened
+	if roof_handoff and not placing:
+		if event is InputEventMouseMotion: pointer = event.position
+		if event is InputEventMouseButton and not event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+			abort_drag()
+		if event is InputEventMouseButton or event is InputEventMouseMotion: return
 	if event is InputEventMouseMotion and opening_pick>=0:
 		pointer = event.position
 		if start.distance_to(pointer)>=8: moved = true
@@ -4348,6 +4388,9 @@ func _input(event):
 					return
 				dragging = not blocked and (not ledger or start.x < 850)
 				var hit = hud.target(start)
+				if is_same(hit,"roof_choice") and not blocked:
+					pull_from_roof()
+					return
 				if is_same(hit,"cancel_second") and not blocked and state.can_reorder_opening(state.opening_next):
 					dragging = false
 					opening_pick = state.opening_next
@@ -4620,6 +4663,9 @@ func _input(event):
 					return
 				if placing:
 					if state.starting() or first_roof_fit(): update_drag(event.position)
+					if roof_handoff and (not state.sunwheel_choice() or state.levels[1]!=1):
+						abort_drag()
+						return
 					var shift_on_fit := fit_shift
 					var first := first_socket if opening_drop(event.position) else -1
 					abort_drag()

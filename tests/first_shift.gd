@@ -342,17 +342,80 @@ func assist_pair(original,mill: float,press: float):
 	fast.advance(shifted_press-shifted_mill)
 	assert(fast.levels[1]==1)
 	print("Hand turn | mill saves ",mill-.6-earlier," | press saves ",press-.6-other)
-	s.advance(earlier-.01)
+	game._process(earlier-.01)
 	assert(s.jobs.has(0))
-	s.advance(.02)
+	game._process(.02)
+	await shot("roof-done",mill_grip(2.5))
 	assert(s.levels[0]==2 and s.jobs.has(1))
-	s.advance(other-earlier)
+	game._process(other-earlier)
 	assert(s.levels[1]==1)
-	game.focus_roof()
-	settle()
+	await shot("roof-choice",mill_grip(2.5))
+	await check_handoff(s)
 	game.state = original
 	game.island.populate(original)
 	h.workshop_age = INF
+
+func check_handoff(original):
+	var h = game.hud
+	var view: Dictionary = game.current_view()
+	for site in [-3,-2,-1,0,1]:
+		var s = original.simulation_copy()
+		game.state = s
+		game.zoom = view.zoom
+		game.focus = view.focus
+		game.pitch = view.pitch
+		game.yaw = view.yaw
+		game.roof_focused = true
+		game.focused_workshop = 0
+		game.island.populate(s)
+		game.update_camera()
+		var hub: Vector2 = game.roof_hub()
+		if site==0: s.brass = s.cost(0)
+		var purse: float = s.brass
+		await shot("choose-%d"%site,hub)
+		assert(h.target(hub)=="roof_choice",str(h.target(hub)))
+		button(hub,true)
+		assert(game.roof_handoff and not game.placing)
+		game.flight.custom_step(.35)
+		game.update_camera()
+		if site==-1: button(hub,false)
+		else:
+			game.flight.custom_step(.25)
+			game._process(0.)
+			assert(game.island.loose.visible)
+			if site==1: await shot("lift-from-tray",hub)
+			if site==-3:
+				var cancel := InputEventKey.new()
+				cancel.keycode = KEY_ESCAPE
+				cancel.pressed = true
+				game._input(cancel)
+				button(hub,false)
+		settle()
+		assert(s.brass==purse and s.sunwheel_choice())
+		if site==-2:
+			assert(game.placing)
+			button(hub,false)
+		if site<0:
+			assert(not game.island.loose.visible and not game.placing and not game.roof_handoff)
+			await shot("both-choice",h.selector_center())
+			continue
+		assert(game.placing and game.island.loose.visible)
+		assert(game.screen_point(game.island.loose.global_position).distance_to(hub)<.1)
+		await shot("carry-%d"%site,hub)
+		assert(h.choice_cues.size()==2 and h.route_times.size()==2 and h.onward_times.size()==2)
+		assert(not h.workshop_area.intersects(h.choice_cues[0].rect))
+		assert(not h.workshop_area.intersects(h.choice_cues[1].rect))
+		assert(h.route_times[0].x<h.route_times[1].x and h.onward_times[1].y<h.onward_times[0].y)
+		print("Choice | ",h.route_lead(s,false)," | ",h.route_lead(s,true))
+		var socket: Vector2 = game.screen_point(game.mount_point(site))
+		move(socket)
+		game._process(.0)
+		await shot("fit-%d"%site,socket)
+		button(socket,false)
+		assert(not game.placing and not game.roof_handoff)
+		if site==0: assert(s.jobs.has(0) and s.brass==0)
+		else: assert(s.workshop_order==1 and s.brass==purse)
+	print("Roof transfer | tap, paid mill and planned press")
 
 func parallel_upgrade(original):
 	var h = game.hud

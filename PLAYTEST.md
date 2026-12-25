@@ -14,6 +14,8 @@ While Brassworks is still rising, look at the Gearmill roof. When would you get 
 
 While both workshops are rising, press F and turn the mill wheel clockwise. Which finish times changed? How much time did your hand save at each site? Try shifting with X before the wheel stops. How much of the motor upgrade will reach the shaft now?
 
+Stay focused on the mill until both workshops finish. Can you see what the other roof offers? Hold the ringed hub until the city comes into view. Which upgrade opens Sunwheel first, and which reaches Skyport first? Try cancelling before committing to one route.
+
 ## Choose a Windmill route
 
 Reach the Windmill with Gearmill 2 and Brassworks 2. Compare going straight to the hub with dragging Reduction to the Gearmill card. Which would get you to Skyport first? Wind the spring and check which torque reading changes. After paying for the Gearmill, try cancelling the Windmill. Was it clear which construction would continue?

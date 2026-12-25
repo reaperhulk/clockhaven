@@ -167,6 +167,7 @@ func on_selector(p: Vector2) -> bool:
 	return delta.length_squared()<=radius*radius
 
 func world_hit(p):
+	if game.roof_choice() and p.distance_to(game.roof_hub())<=46: return "roof_choice"
 	if game.on_band(p): return "band"
 	if game.can_haul() and p.distance_to(game.yoke_point(game.yoke_height()))<=25: return "haul"
 	if not game.ledger and (game.on_sail(p) or game.on_gate(p) or game.on_dial_handle(p) or game.on_roof_pinion(p)): return "rim"
@@ -3738,6 +3739,9 @@ func preview_workshop(s):
 	if not s.levels[0] or s.region_open(1) or not s.jobs.is_empty() or s.planned_job()>=0 or game.ledger: return
 	if not game.placing and (game.dragging or game.panning): return
 	var id = game.mount_at(game.pointer) if game.placing else target(mouse)
+	if game.roof_choice() or (game.roof_handoff and game.placing and id<0):
+		preview_sunwheel(s)
+		return
 	if s.sunwheel_choice() and not is_same(id,0) and not is_same(id,1):
 		if not game.placing and choice_origin==Vector2.INF and (is_same(id,"driver") or is_same(id,"shift")):
 			preview_sunwheel(s)
@@ -5276,6 +5280,32 @@ func world():
 		if s.forge_site: goal = "Drag the gear to change roofs or stop after this piece"
 		help = "For a faster cut, drag brass left   •   30 brass per piece"
 		help_tint = MINT
+	# Trace the loose wheel over the rotating train until a socket
+	# takes over the highlight.
+	if game.roof_handoff and game.island.loose.visible and (not game.placing or game.mount_at(game.pointer)<0):
+		var wheel: Vector2 = game.screen_point(game.island.loose.global_position)
+		ring(wheel,game.pickup_radius(),MINT)
+	if game.roof_choice() and not game.dragging:
+		var hub: Vector2 = game.roof_hub()
+		if is_same(target(hub),"roof_choice"):
+			ring(hub,46,GOLD if hub.distance_to(mouse)<=46 else MINT)
+			goal = "Sunwheel   •   Gearmill 3 or Brassworks 2"
+			help = "Hold the ringed hub to see both roofs and fit a gear"
+			help_tint = MINT
+	elif game.roof_handoff and not game.placing:
+		goal = "Hold to pick up the next gear"
+		help = "Release now to look around"
+	elif game.roof_handoff and game.mount_at(game.pointer)>=0 and game.start.distance_to(game.pointer)<game.CRANK_SLOP:
+		help = "Slide onto a roof to fit   •   Release now to cancel"
+	elif game.roof_handoff and game.mount_at(game.pointer)<0:
+		goal = "Gearmill for torque   •   Brassworks for income"
+		help = "Drag to either roof   •   Release elsewhere to cancel"
+		if workshop_area.has_area() and not preview_key.is_empty() and is_same(preview_key[0],"routes"):
+			var early := route_lead(s,false)
+			var late := route_lead(s,true)
+			if early and late:
+				goal = early
+				help = late+"   •   Drag to a roof"
 	var advice: Array = production.torque.lift.guide(self)
 	if advice:
 		goal = advice[0]
