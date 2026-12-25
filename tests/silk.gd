@@ -86,6 +86,9 @@ func choices(s,n: int) -> Array:
 var laces := 0
 var weights := 0
 var flags := OS.get_cmdline_user_args()
+var combined := "--silk-pull" in flags
+var manual := combined or "--silk-lace" in flags
+var pulls := 0
 var draw := "--silk-draw" in flags
 var guided := "--silk-guide" in flags
 var cards := "--silk-cards" in flags
@@ -132,9 +135,9 @@ func help_weave(t):
 		weights += 1
 		if index==11: await t.capture("aurora-weave")
 		return
-	if (t.decision>1. and not threading) or not S.can_lace(s): return
+	if (t.decision>1. and not threading and not manual) or not S.can_lace(s): return
 	var n := S.count(s)
-	if guided:
+	if guided or manual:
 		if n==7: await t.capture("guide")
 		t.wait_for_drive(t.decision)
 		if n!=S.count(s): return
@@ -173,12 +176,43 @@ func help_weave(t):
 		if j==1 and laces==0: await t.capture("first-lace")
 		if j==1 and laces==7: await t.capture("thread")
 	var old: float = s.silk[n].load
-	t.click(m.eye(t.game,2),false,false)
-	assert(s.silk[n].laced and is_equal_approx(s.silk[n].load,.4*old) and not S.lace(s,n))
-	m.sync(t.map,s)
+	if combined and m.lace_choice:
+		if n==7: await t.capture("choose7")
+		var to: Vector2 = m.clutch(t.game)
+		t.move_to(to)
+		t.wait_for_drive(.35)
+		m.sync(t.map,s)
+		if n in [0,7]: await t.capture("pull%d"%n)
+		var choice := S.lace_offer(s,n)
+		assert(choice and not s.silk[n].laced and s.silk[n].load==old)
+		var price: float = s.brass
+		var shaft: float = s.shafts[4]
+		var angles: Array = m.rolls.map(func(r):return r.rotation.y)
+		var light = s.simulation_copy()
+		assert(S.lace(light,n))
+		check_finish(light,n,choice.now)
+		t.click(to,false,false)
+		m.sync(t.map,s)
+		var job := S.current(s)
+		assert(job.laced and job.shifted and job.parts[0]==choice.pair)
+		assert(job.load==choice.load and s.brass==price and shaft==s.shafts[4])
+		for i in 3: assert(absf(angle_difference(angles[i],m.rolls[i].rotation.y))<.0001)
+		check_finish(s.simulation_copy(),n,choice.after)
+		check(t)
+		pulls += 1
+	else:
+		t.click(m.eye(t.game,2),false,false)
+		assert(s.silk[n].laced and is_equal_approx(s.silk[n].load,.4*old) and not S.lace(s,n))
+		m.sync(t.map,s)
 	for strand in m.strands: assert(strand.visible)
 	if not laces and "--check-threads" in flags: await t.capture("threaded")
 	laces += 1
+
+func check_finish(s,n: int,eta: float):
+	s.advance_offline(eta-.01)
+	assert(S.count(s)==n)
+	s.advance_offline(.02)
+	assert(S.count(s)==n+1)
 
 func draw_order(t,n: int):
 	var m = t.map.mill
@@ -362,7 +396,15 @@ func play(t):
 		if "--silk-weight" in flags:
 			assert(weights==6 and t.elapsed-t.released<50.)
 			assert(t.gaps.all(func(gap): return gap[0]<50.))
-	assert(laces>=7 if fast or threading or draw else laces==0)
+	assert(laces>=7 if fast or threading or draw or manual else laces==0)
+	if manual:
+		print("Pulls ",pulls)
+		if combined:
+			assert(pulls==10 and absf(t.elapsed-first-547.7)<6.)
+			assert(t.gaps.all(func(gap):return gap[0]<42.) and t.elapsed-t.released<42.)
+		else:
+			assert(pulls==0 and absf(t.elapsed-first-694.2)<6.)
+		assert(laces==12 and weights==0 and parallel==0)
 	print("Threaded ",laces," | Weights ",weights)
 	if guided and not draw:
 		assert(laces==12 and weights==0 and parallel==0)
@@ -380,7 +422,48 @@ func play(t):
 	t.settle()
 	print("PASS: silk mill | %d handoffs | %.2f seconds | %.2f cumulative"%[parallel,t.elapsed-first,t.crown+t.elapsed])
 
+func queued_pull(t):
+	var game = t.game
+	var m = t.map.mill
+	var original = game.state
+	var s = original.simulation_copy()
+	game.state = s
+	for n in 2:
+		s.shuttle.assign(S.card(n,n+1))
+		assert(S.engage(s,n==1))
+	for tick in 300:
+		if S.can_lace(s): break
+		s.advance(.1)
+	m.sync(t.map,s)
+	var job := S.current(s)
+	var next: Dictionary = s.silk[1]
+	var span := Vector2(next.anchor-next.start,next.finish-next.start)
+	var saved: Array = s.silk.duplicate(true)
+	assert(not S.lace_and_shift(s,0,2) and s.silk==saved)
+	m.pattern = 0
+	for attempt in 2:
+		t.click(m.eye(game,0),true,false)
+		t.move_to(m.eye(game,2))
+		t.move_to(m.clutch(game))
+		assert(m.lace_choice.get("pair",0)==3 and s.silk==saved,str([attempt,m.holding,m.pattern,m.threaded,S.lace_offer(s,0),s.silk]))
+		if not attempt:
+			t.click(Vector2.ZERO,false,false)
+			assert(s.silk==saved)
+		else:
+			var trial = s.simulation_copy()
+			assert(S.lace_and_shift(trial,0,3))
+			var queued: Dictionary = trial.silk[1]
+			assert(queued.start==trial.silk[0].finish and queued.start<job.finish)
+			assert(span.is_equal_approx(Vector2(queued.anchor-queued.start,queued.finish-queued.start)))
+			s.advance_offline(s.silk_seconds()+.01)
+			m.sync(t.map,s)
+			t.click(m.clutch(game),false,false)
+			assert(S.count(s)==1 and not m.holding and not job.laced and next==saved[1])
+	game.state = original
+	m.sync(t.map,original)
+
 func shift_cases(t):
+	queued_pull(t)
 	var game = t.game
 	var m = t.map.mill
 	var original = game.state

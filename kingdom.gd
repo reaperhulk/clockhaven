@@ -2884,6 +2884,14 @@ func loom_link_seconds(dye: int,plain := false) -> float:
 	return quote.seconds
 
 # Forecast on a copy so a future governor shift never changes the live train.
+func silk_seconds() -> float:
+	var job := Silk.current(self)
+	if not job or not couplings[4]: return INF
+	var quote := StageQuote.new()
+	quote.shaft_target = job.finish
+	simulation_copy()._integrate(28800.,WATCH_SHAFT,quote)
+	return quote.seconds
+
 func freight_seconds(i: int, back := false) -> float:
 	if not freight.has(i) or (back and not freight[i].has("back")): return INF
 	if (back and not returning(i)) or (not back and delivered(i)): return 0.0

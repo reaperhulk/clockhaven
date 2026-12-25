@@ -219,6 +219,25 @@ static func upshift(s,n: int,pair: int) -> bool:
 	N.govern(s)
 	return true
 
+# Preview both drops with the live governor and shaft inertia. Neither
+# route spends the tension relief until the thread is released.
+static func lace_offer(s,n: int) -> Dictionary:
+	if count(s)!=n or not can_lace(s): return {}
+	var trial = s.simulation_copy()
+	if not lace(trial,n): return {}
+	var pick := upshift_offer(trial)
+	if not pick: return {}
+	var before: float = trial.silk_seconds()
+	if not upshift(trial,n,pick.pair): return {}
+	var after: float = trial.silk_seconds()
+	if not is_finite(before) or not is_finite(after) or before-after<1.: return {}
+	return {"pair":pick.pair,"load":pick.load,"now":before,"after":after}
+
+static func lace_and_shift(s,n: int,pair: int) -> bool:
+	var pick := lace_offer(s,n)
+	if not pick or pick.pair!=pair: return false
+	return lace(s,n) and upshift(s,n,pair)
+
 # Compare steady shaft speeds. The governor can change the drum on
 # its own, but the player still owns the choice of main drive.
 static func drive_tip(s) -> Dictionary:

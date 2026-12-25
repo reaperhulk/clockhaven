@@ -6337,7 +6337,7 @@ func controls_menu():
 				["Pair → shaft","Fit or replace the pair"],
 				["First pair","Set speed and torque"],
 				["Shafts 1 → 3","Trace after the first silk"],
-				["Reels 1 → 3","After a wrap, release on 3"],
+				["Reels 1 → 3","Drop on 3 or pull to clutch"],
 				["Clutch → 1","Weave or queue a silk"],
 				["Cog → clutch","Speed up a laced weave"],
 				["Weight → reel","After six silks, halve drag"]])

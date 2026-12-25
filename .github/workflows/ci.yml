@@ -815,6 +815,12 @@ jobs:
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/delta-loop-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/delta-loops" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Delta station loops" godot --audio-driver Dummy --script tests/focused_route.gd -- delta --explore --follow-loop
 
+      - name: Compare easing reel tension with shifting at the clutch
+        if: matrix.suite == 'chapters'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/silk-lace-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 150 --expect "PASS: silk mill" godot --headless --script tests/focused_route.gd -- silk --explore --silk-lace
+          XDG_DATA_HOME="$RUNNER_TEMP/silk-pull-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/silk-pull" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: silk mill" godot --audio-driver Dummy --script tests/focused_route.gd -- silk --explore --silk-pull --check-threads
+
       - name: Compare tuning alone with a spare Windglass crank
         if: matrix.suite == 'chapters'
         run: |

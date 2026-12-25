@@ -36,6 +36,8 @@ var holding := 0
 var shift_pair := 0
 var seated := false
 var threaded := 0
+var lace_choice := {}
+var refresh_at := 0
 var pattern := -1
 var previous := Vector2.ZERO
 
@@ -68,6 +70,13 @@ func draw_thread(game,p: Vector2):
 		threaded += 1
 		game.play_sound(game.SEAT,-12.,pin.x)
 	previous = p
+	if holding==5 and threaded==3: refresh_choice(s)
+
+func refresh_choice(s):
+	var now := Time.get_ticks_msec()
+	if now<refresh_at: return
+	refresh_at = now+200
+	lace_choice = S.lace_offer(s,pattern)
 
 func lace_marks(h):
 	var game = h.game
@@ -373,6 +382,8 @@ func press(game,p: Vector2):
 		pattern = S.count(s)
 		if eye(game,0).distance_to(p)<=33:
 			holding = 5
+			lace_choice = {}
+			refresh_at = 0
 			previous = p
 			threaded = 1
 			return true
@@ -394,6 +405,7 @@ func press(game,p: Vector2):
 	return true
 
 func release(game,p: Vector2):
+	var armed: int = lace_choice.get("pair",0)
 	draw_thread(game,p)
 	var pair := holding
 	holding = 0
@@ -410,7 +422,10 @@ func release(game,p: Vector2):
 	elif pair==7:
 		changed = S.balance(s,pattern,spool_at(game,p))
 	elif pair==5:
-		changed = threaded==3 and eye(game,2).distance_to(p)<=44 and S.lace(s,pattern)
+		if threaded==3 and eye(game,2).distance_to(p)<=44:
+			changed = S.lace(s,pattern)
+		elif threaded==3 and armed and clutch(game).distance_to(p)<=48:
+			changed = S.lace_and_shift(s,pattern,armed)
 	elif pair==6:
 		if threaded==3 and slot==2 and S.editable(s):
 			var parts_to_fit := S.card(pattern,s.shuttle[0])
@@ -507,6 +522,14 @@ func overlay(h) -> Array:
 			h.label(x,132,"%.1f rpm"%(rpm*spinning[i]),16,h.MINT,false,117)
 	if n==12:
 		return ["Twelve silks woven   •   Harbor restored","Northern bearing drag reduced by another 18% of its original value"]
+	if holding==5 and S.can_lace(s):
+		if threaded==3:
+			refresh_choice(s)
+			if lace_choice:
+				lace_marks(h)
+				return pull_marks(h,n)
+		thread_prompt(h,current,172)
+		return [S.TITLES[n]+"   •   Trace reels 1 → 2 → 3","Release on 3 to cut tension by 60%   •   Release elsewhere to cancel"]
 	for i in 3:
 		var pos := center(game,i)
 		var color: Color = h.GOLD if not plan[i] else h.MINT
@@ -551,7 +574,7 @@ func overlay(h) -> Array:
 			h.label(x+91,636,RATIO[i],19,h.WHITE,true,116)
 			h.label(x+91,660,PAIRS[i],15,h.FAINT,false,116)
 		var p := clutch(game)
-		if ready and holding!=9 and not offer:
+		if ready and holding not in [5,9] and not offer:
 			h.ring(p,44,h.GOLD)
 			if holding!=4 or not seated:
 				h.panel(p.x-71,p.y-86,142,35,h.INK,h.GOLD,11)
@@ -621,6 +644,31 @@ func overlay(h) -> Array:
 			help = "%s   •   Max %.1f → %.1f N·m   •   Steady %.1f → %.1f rpm"%[N.ACTIONS[tip.shift],tip.before.x,tip.after.x,tip.before.y,tip.after.y]
 			return [title,help,tip.shift]
 	return [title,help]
+
+func pull_marks(h,n: int) -> Array:
+	var hub := clutch(h.game)
+	var p: Vector2 = h.game.north.pointer
+	var on := p.distance_to(hub)<=48
+	var reel := eye(h.game,2).distance_to(p)<=44
+	var tint: Color = h.MINT if on else h.GOLD
+	var pick := lace_choice
+	h.ring(hub,44,tint)
+	h.panel(hub.x-89,hub.y-90,178,34,h.INK,tint,10)
+	h.label(hub.x-89,hub.y-67,"Release to shift" if on else "Pull to clutch",16,tint,true,178)
+	var light := S.torque(h.game.state)*.4
+	h.panel(44,172,320,155,h.INK,h.EDGE,12)
+	h.label(44,202,S.TITLES[n]+"   •   Choose where to release",17,h.GOLD,true,320)
+	h.label(53,233,"Drop",15,h.FAINT,false,137)
+	h.label(190,233,"Load",15,h.FAINT,false,85)
+	h.label(275,233,"Time left",15,h.FAINT,false,82)
+	for i in 2:
+		var y := 267+i*36
+		var active: bool = on if i else reel
+		var color: Color = h.MINT if active else h.WHITE
+		h.label(53,y,"Clutch · "+RATIO[pick.pair] if i else "Reel 3",16,color,active,137)
+		h.label(190,y,"%.1f N·m"%(pick.load if i else light),16,color,false,85)
+		h.label(275,y,"%.1f s"%(pick.after if i else pick.now),16,color,false,82)
+	return ["Release on reel 3 to free torque or on the clutch to weave faster","The clutch uses %.1f N·m more to save %.1f s   •   Elsewhere cancels"%[pick.load-light,pick.now-pick.after]]
 
 func thread_prompt(h,current: Dictionary,y: int):
 	var game = h.game
