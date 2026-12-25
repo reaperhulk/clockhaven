@@ -129,6 +129,8 @@ func inspect_view(id: int, home: bool):
 	if home: assert(hud.pins.has(key),"Missing label on return "+str(id))
 	for pin in hud.pins.values():
 		assert(not pin.intersects(bounds),str([id,pin,bounds]))
+		if hud.hits.has("district_panel"):
+			assert(not pin.intersects(hud.hits.district_panel),str([id,pin,"district panel"]))
 	var rect: Rect2 = hud.pins.get(key,Rect2())
 	if rect.has_area():
 		assert(is_same(hud.target(rect.get_center()),key))

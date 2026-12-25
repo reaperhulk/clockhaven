@@ -306,6 +306,7 @@ func reserve_controls():
 		controls.append(Rect2(selector-Vector2.ONE*shift_radius,Vector2.ONE*2*shift_radius))
 		# Remote clutch and lift controls are hidden in the gearbox.
 		if game.inspecting: return
+		if cut_cam.live(game): controls.append(cut_cam.LIVE_PANEL.grow(7))
 		if bell_choice(game.state):
 			for site in [3,4]: reserve_bridge(site)
 		for job in game.state.jobs:

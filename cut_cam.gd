@@ -297,6 +297,7 @@ func draw_district(h):
 	h.label(x,683,comparison,16,h.WHITE,false,872)
 
 
+const LIVE_PANEL := Rect2(24,110,320,202)
 var live_stamp := []
 var live_until := 0
 var live_paths := []
@@ -347,7 +348,7 @@ func draw_live(h):
 	for i in 4:
 		if live_paths[i].finish<live_paths[best-1].finish: best = i+1
 	var fastest: float = live_paths[best-1].finish
-	h.panel(24,110,320,202,h.INK,h.EDGE,16)
+	h.panel(LIVE_PANEL.position.x,LIVE_PANEL.position.y,LIVE_PANEL.size.x,LIVE_PANEL.size.y,h.INK,h.EDGE,16)
 	var title: String = "Through "+s.PROJECTS[site-1][s.district_limit-1] if s.district_run else s.job_name(site+3)
 	h.label(24,135,title,17,h.WHITE,true,320)
 	h.label(28,159,"Drum max",14,h.FAINT,false,120)
@@ -380,7 +381,7 @@ func draw_live(h):
 			tip = "Drag "+h.PAIRS[spare-1]+" to the hub"
 	h.label(24,296,tip,14,h.WHITE,false,320)
 	# Register after the cells so gaps never pick a building underneath.
-	h.hits["district_panel"] = Rect2(24,110,320,202)
+	h.hits["district_panel"] = LIVE_PANEL
 
 func guide_spare(h,site: int,slot: int) -> bool:
 	var g = h.game
@@ -390,7 +391,7 @@ func guide_spare(h,site: int,slot: int) -> bool:
 	if not is_same(h.target(center),"visit"+str(site)) or h.bridge_part(center,site)!=slot: return false
 	var outline: PackedVector2Array = h.pair_outline(line,slot-1)
 	for p in outline:
-		if not Rect2(0,105,1280,598).has_point(p) or Rect2(24,110,320,202).has_point(p): return false
+		if not Rect2(0,105,1280,598).has_point(p) or LIVE_PANEL.has_point(p): return false
 	h.draw_polyline(outline,h.INK,5,true)
 	h.draw_polyline(outline,h.MINT,2,true)
 	h.shared_hub(line,h.GOLD)
