@@ -58,28 +58,48 @@ static func staffed(d: Dictionary,k: int,stations: int) -> int:
 
 # Reassign a trained crew without rebuilding a branch. Return its
 # badge to the home guild to release the loan. Never strand a queue.
-static func lend(s,a: int,b: int) -> bool:
-	if not s.fleet.has("delta") or a not in range(3) or b not in range(3) or a==b: return false
+static func transfer(s,a: int,b: int) -> Dictionary:
+	if not s.fleet.has("delta") or a not in range(3) or b not in range(3) or a==b: return {}
 	var d: Dictionary = s.fleet.delta
-	var back: int = d.loans.find(Vector2i(b,a))
+	var loans: Array = d.loans.duplicate()
+	var back := loans.find(Vector2i(b,a))
 	if back>=0:
-		var v: Vector2i = d.loans.pop_at(back)
-		if d.queue.size()>capacity(s):
-			d.loans.insert(back,v)
-			return false
+		loans.remove_at(back)
 	else:
-		if d.loans.size()>=mini(3,count(s)/9) or level(s,b)>=3: return false
+		if loans.size()>=mini(3,count(s)/9):
+			return {"reason":"Return a crew first" if loans else "Finish nine stations to lend a crew"}
+		if level(s,b)>=3: return {"reason":WORKS[b]+" is fully staffed"}
 		var native: int = d.levels[a]/3
-		for pair in d.loans:
+		for pair in loans:
 			if pair.x==a: native -= 1
-			if pair.x==b or pair.y==a: return false
-		if native<=0: return false
-		d.loans.append(Vector2i(a,b))
-		if d.queue.size()>capacity(s):
-			d.loans.pop_back()
-			return false
+			if pair.x==b or pair.y==a: return {"reason":"Return the borrowed crew first"}
+		if native<=0: return {"reason":"Train a "+WORKS[a]+" crew first"}
+		loans.append(Vector2i(a,b))
+	var team := {"loans":loans}
+	var levels := []
+	for k in 3: levels.append(staffed(team,k,d.levels[k]))
+	if d.queue.size()>2+levels[2]:
+		return {"reason":"Last queue slot in use   •   Finish a station or refund last"}
+	return {"loans":loans,"levels":levels,"returning":back>=0}
+
+static func lend(s,a: int,b: int) -> bool:
+	var plan := transfer(s,a,b)
+	if not plan.has("loans"): return false
+	s.fleet.delta.loans = plan.loans
 	s.Honey.tune(s)
 	return true
+
+# Only Sluice staffing changes a running pump. Leave the current screw
+# and gate positions alone and forecast the new steady pump speed.
+static func pump_change(s,sluices: int) -> Dictionary:
+	var job: Dictionary = s.fleet.delta.queue[0]
+	var r := ratio(job.rank)
+	var load := staffed_load(s,sluices)
+	var extra := load-load_at(s)
+	var k: int = s.Honey.gear(s)
+	if s.Honey.shifting(s) and s.couplings[4]: k = s.Honey.best_gear(s,extra)
+	var rpm: float = s.Honey.forecast(s,k,extra).z
+	return {"load":load/r,"rpm":rpm*r}
 
 static func idle_load(s) -> float:
 	return s.fleet.delta.drag if s.fleet.has("delta") else 0.
@@ -174,8 +194,11 @@ static func progress(s) -> float:
 	return clampf(inverse_lerp(h.start,h.stop,s.Honey.travel(s)),0.,1.)
 
 static func load_at(s) -> float:
+	return staffed_load(s,level(s,0))
+
+static func staffed_load(s,sluices: int) -> float:
 	var job: Dictionary = s.fleet.delta.queue.front()
-	return effort(s,job.site,job.rank)*(1.-relief(job)*.01)*(2. if doubled(s) else 1.)
+	return pump_load(job.site,job.rank,sluices)*(1.-relief(job)*.01)*(2. if doubled(s) else 1.)
 
 # Opening the bypass leaves the yoke coupled but recirculates its water.
 # With the bypass closed both pumps work against the same head.

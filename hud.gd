@@ -5930,7 +5930,7 @@ func controls_menu():
 				["Tap 2× or 1×","Engage or bypass pump"],
 				["Teal → gold","Divert water after 15%"],
 				["Gold → teal","Lay pipe for 15% and 55%"],
-				["Crew loan","Drag between guilds at 9"]])
+				["After 9 sites","Guild → pump to ease load"]])
 		elif game.north.organ.inside:
 			control_section(670,175,"Windglass Hall",[
 				["Drag a stop","Feed a wheel or queue Next"],

@@ -29,6 +29,7 @@ const VALVE := 58
 const GATES := Rect2(1004,170,204,39)
 const VALVE_RADIUS := 17.
 var crew_cache := {}
+var crew_pump := -1
 var valve_site := -1
 var valve_on := false
 var held := -1
@@ -634,6 +635,7 @@ func press(game,p: Vector2) -> bool:
 	for k in 3:
 		if card(k).has_point(p):
 			held = (40 if target>=0 else 53)+k
+			crew_pump = s.fleet.delta.queue[0].site if D.active(s) else -1
 			return true
 	if target<0 and GATES.has_point(p) and D.count(s)<D.SIZE and D.drains(s)==3:
 		held = 59
@@ -710,8 +712,21 @@ func release(game,p: Vector2):
 			game.survey.delta_guild = -1 if game.survey.delta_guild==a-53 else a-53
 			game.play_sound(game.LATCH,-7.)
 			return
+		var donor := a-53
+		var receiver := loan_target(s,donor,p,i)
+		if receiver>=0:
+			var plan := D.transfer(s,donor,receiver)
+			until = Time.get_ticks_msec()+2600
+			if plan.has("reason"):
+				feedback = plan.reason
+				return
+			if not D.lend(s,donor,receiver): return
+			feedback = ("Returned to " if plan.returning else "Lent to ")+D.WORKS[receiver]+"   •   "+benefit(receiver,D.level(s,receiver))
+			game.play_sound(game.SEAT,-6.)
+			game.save()
+			return
 		if i in range(D.SIZE):
-			var sites := D.crew_sites(s,a-53,crew_cache)
+			var sites := D.crew_sites(s,donor,crew_cache)
 			if not sites.has(i): return
 			var link: Dictionary = sites[i]
 			if D.submit(s,link.src,i,link.pair):
@@ -719,17 +734,6 @@ func release(game,p: Vector2):
 				source = -1
 				game.play_sound(game.SEAT,-6.)
 				game.save()
-			return
-		if D.count(s)<9: return
-		for k in 3:
-			if not card(k).has_point(p) or k==a-53: continue
-			if not D.lend(s,a-53,k):
-				feedback = "Need a trained crew, a free loan and room in the other guild"
-				until = Time.get_ticks_msec()+2800
-				return
-			game.play_sound(game.SEAT,-6.)
-			game.save()
-			return
 		return
 	if a in range(40,43):
 		var k := a-40
@@ -963,7 +967,7 @@ func mark_site(h,p: Vector2,phase: float,label := "Fit"):
 	h.draw_arc(p,33,phase*TAU,phase*TAU+1.6,24,h.GOLD,3,true)
 	h.label(p.x-26,p.y+6,label,17,h.GOLD,true,52)
 
-func crew_drag(h,rank: int) -> Array:
+func crew_drag(h,rank: int,pump: bool) -> Array:
 	var g = h.game
 	var s = g.state
 	var name: String = D.WORKS[rank]
@@ -975,11 +979,13 @@ func crew_drag(h,rank: int) -> Array:
 	if pointer.x>=791:
 		if home.distance_to(pointer)>16: g.north.arrow(h,home,pointer,h.MINT)
 		var tip := "Tap to plan   •   Drag to teal to fit gears"
-		if D.count(s)>=9: tip += "   •   Drag to another guild to lend"
+		if pump: tip = "Teal site to fit gears   •   Gold pump to reduce load"
+		elif D.count(s)>=9: tip += "   •   Drag to another guild to lend"
 		return [name+" crew",tip]
 	if not sites.has(dst):
 		var reason := "Aim at a teal site   •   Release here to cancel"
-		if s.fleet.delta.queue.size()>=D.capacity(s): reason = "Queue full   •   Wait for a pump or refund the last pair"
+		if pump: reason = "Aim at the gold pump to reduce load or a teal site to fit gears"
+		if s.fleet.delta.queue.size()>=D.capacity(s): reason = "Queue full   •   Send help to the gold pump" if pump else "Queue full   •   Wait for a pump or refund the last pair"
 		elif dst in range(D.SIZE) and D.rank_at(s,dst)<0:
 			reason = "No compatible neighbour   •   Try another guild"
 			if D.price(dst)>s.brass: reason = "Need %s more brass"%h.amount(ceili(D.price(dst)-s.brass))
@@ -996,6 +1002,51 @@ func crew_drag(h,rank: int) -> Array:
 	var title := "%s   •   %d → %d   •   %.1f N·m   •   %s"%[name,teeth,64-teeth,q.load,eta]
 	var action := "queue" if D.active(s) else "build"
 	return [title,"Release to %s for %dM brass   •   %s"%[action,D.price(dst)/1000000,reward(rank,q)]]
+
+func loan_target(s,donor: int,p: Vector2,site: int) -> int:
+	if D.count(s)<9: return -1
+	for k in 3:
+		if k!=donor and card(k).has_point(p): return k
+	# A station handoff during the drag must never move a crew to
+	# the next pump. Only accept the working hub seen at pickup.
+	if donor!=0 and site==crew_pump and D.active(s) and s.fleet.delta.queue[0].site==site:
+		return 0
+	return -1
+
+func pump_marker(h,s,donor: int) -> bool:
+	if donor==0 or not D.active(s) or D.count(s)<9: return false
+	var j: Dictionary = s.fleet.delta.queue[0]
+	if crew_pump!=j.site: return false
+	var plan := D.transfer(s,donor,0)
+	if not plan.has("levels"): return false
+	var saved := (D.load_at(s)-D.staffed_load(s,plan.levels[0]))/D.ratio(j.rank)
+	if saved<=0.: return false
+	var p := point(h.game,j.site)
+	h.draw_circle(p,27,h.INK)
+	h.ring(p,27,h.GOLD)
+	h.label(p.x-27,p.y,"−%.1f"%saved,15,h.GOLD,true,54)
+	h.label(p.x-27,p.y+16,"N·m",13,h.WHITE,false,54)
+	return true
+
+func change_label(k: int,before: int,after: int) -> String:
+	match k:
+		0: return "Pump load   %d%% → %d%%"%[100-11*before,100-11*after]
+		1: return "Next cuts   %d%% → %d%% turns"%[100-10*before,100-10*after]
+		_: return "Queue   %d → %d slots"%[1+before,1+after]
+
+func loan_hint(s,a: int,b: int,plan: Dictionary,v: Vector3) -> Array:
+	if plan.has("reason"): return [plan.reason,"Release to cancel"]
+	var action := "Return" if plan.returning else "Lend"
+	var title := "Release   •   %s crew to %s"%[action,D.WORKS[b]]
+	var help := "Release on the guild   •   Release in the gap to cancel"
+	if D.active(s) and plan.levels[0]!=D.level(s,0):
+		var after := D.pump_change(s,plan.levels[0])
+		var r := D.ratio(s.fleet.delta.queue[0].rank)
+		var result := "%.1f rpm"%after.rpm if after.rpm>0. else "STALL"
+		help = "Pump   %.1f → %.1f N·m   •   Steady %.1f → %s"%[D.load_at(s)/r,after.load,v.z*r,result]
+	elif D.active(s) and (a==1 or b==1):
+		help = "Current screw unchanged   •   New turns apply from the next station"
+	return [title,help]
 
 func overlay(h) -> Array:
 	var g = h.game
@@ -1044,6 +1095,12 @@ func overlay(h) -> Array:
 	elif not cue:
 		link = g.survey.delta_link(s)
 		if link: cue = link
+	var donor := held-53
+	var receiver := -1
+	var plan := {}
+	if donor in range(3) and n>=9:
+		receiver = loan_target(s,donor,g.north.pointer,hit(g,g.north.pointer))
+		if receiver>=0: plan = D.transfer(s,donor,receiver)
 	var fastest := INF
 	var selected := INF
 	for k in 3:
@@ -1055,6 +1112,10 @@ func overlay(h) -> Array:
 		var guided: bool = link and (link.pair if target>=0 else link.rank)==k
 		var pinned: bool = target<0 and n<D.SIZE and g.survey.delta_guild==k
 		var border: Color = h.MINT if guided or pinned else h.EDGE
+		if receiver>=0:
+			border = h.EDGE
+			if k==donor: border = h.GOLD
+			if k==receiver: border = h.MINT if plan.has("levels") else h.GOLD
 		h.panel(813,y,395,68,h.PANEL if not pinned else h.INK,color if k+40==held else border,13)
 		if target<0:
 			var level := D.level(s,k)
@@ -1062,6 +1123,13 @@ func overlay(h) -> Array:
 			var perks := ["−%d%% pumping torque"%(11*level) if level else "Train for lighter loads","−%d%% turns needed"%(level*10) if level else "Train for shorter cuts","1 queued job" if not level else "%d queued jobs"%(1+level)]
 			if level and n<D.SIZE:
 				perks[k] = ["−%d%% load"%(11*level),"−%d%% turns"%(level*10),"%d slots"%(1+level)][k]+"   •   Drag to fit"
+			if plan.has("levels") and k in [donor,receiver]:
+				perks[k] = change_label(k,level,plan.levels[k])
+			elif n>=9 and held<0:
+				for loan in d.loans:
+					if loan.y==k:
+						perks[k] = "Return → "+D.WORKS[loan.x]
+						break
 			h.label(833,y+52,perks[k],17,h.WHITE)
 			for j in 3:
 				h.draw_circle(Vector2(1114+32*j,y+23),8,color if j<level else h.EDGE)
@@ -1211,7 +1279,9 @@ func overlay(h) -> Array:
 		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.PANEL,ink if on else h.EDGE,11)
 		h.label(r.position.x,r.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,r.size.x)
 	if held in range(53,56):
-		if n<D.SIZE and D.level(s,held-53)>0: return crew_drag(h,held-53)
+		var pump := pump_marker(h,s,donor)
+		if receiver>=0: return loan_hint(s,donor,receiver,plan,v)
+		if n<D.SIZE and D.level(s,donor)>0: return crew_drag(h,donor,pump)
 		if card(held-53).get_center().distance_to(g.north.pointer)>16:
 			g.north.arrow(h,card(held-53).get_center(),g.north.pointer,h.MINT)
 	if held in range(40,43) and g.north.pointer.x<769:
@@ -1229,4 +1299,15 @@ func overlay(h) -> Array:
 			h.ring(p,31,tint)
 			if aimed and link: help = "Release to choose a gear pair"
 			elif aimed and cue.kind!="Cast": help = "Release   •   "+cue.effect
+	# During a long stroke, show where spare staff can ease the load.
+	# Never displace a pipe, gate, recovery or new station suggestion.
+	if n>=9 and d.queue and not cue and target<0 and held<0 and Time.get_ticks_msec()>=until and D.progress(s)<.85 and D.level(s,0)<3:
+		for k in [2,1]:
+			var loan := D.transfer(s,k,0)
+			if not loan.has("levels"): continue
+			var after := D.pump_change(s,loan.levels[0])
+			var r := D.ratio(d.queue[0].rank)
+			if after.rpm>v.z*r*1.05:
+				help = "Drag %s to gold pump   •   %.1f → %.1f N·m"%[D.WORKS[k],D.load_at(s)/r,after.load]
+			break
 	return [title,help]

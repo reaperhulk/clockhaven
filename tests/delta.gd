@@ -434,6 +434,7 @@ func follow(t):
 						t.pull(home,b.point(g,D.GATE))
 						assert(s.brass==budget and d.queue==order)
 					if idx==10:
+						await loan_cases(t)
 						var loan = s.simulation_copy()
 						assert(D.count(loan)>=9 and D.level(loan,link.rank)==1)
 						var other: int = (link.rank+1)%3
@@ -977,3 +978,72 @@ func film(t,folder: String):
 	game.zoom = old.z
 	game.hud.show()
 	game.update_camera()
+
+func loan_cases(t):
+	var g = t.game
+	var s = g.state
+	var b = t.map.coast
+	var d: Dictionary = s.fleet.delta
+	var before: Array = d.queue.duplicate(true)
+	var brass: float = s.brass
+	var angle: float = s.Honey.travel(s)
+	var progress := D.progress(s)
+	var home: Vector2 = b.card(1).get_center()
+	var dest: Vector2 = b.card(0).get_center()
+	var plan := D.transfer(s,1,0)
+	assert(plan.has("levels") and plan.levels==[2,0,1],str([d.levels,plan]))
+	var preview := D.pump_change(s,plan.levels[0])
+	var r := D.ratio(d.queue[0].rank)
+	var load := D.load_at(s)
+	t.click(home,true,false)
+	t.move_to(dest)
+	await t.capture("loan-preview")
+	assert(not d.loans and before==d.queue and load==D.load_at(s))
+	t.click(Vector2(767,170),false,false)
+	assert(not d.loans)
+	var at: Vector2 = b.point(g,d.queue[0].site)
+	t.click(home,true,false)
+	await t.capture("loan-offer")
+	t.move_to(at)
+	assert(b.loan_target(s,1,at,b.hit(g,at))==0)
+	var later = s.simulation_copy()
+	var link: Dictionary = g.survey.delta_link(later)
+	assert(D.submit(later,link.src,link.dst,link.pair))
+	var full = later.simulation_copy()
+	var last := D.branch(full,-1,{})
+	assert(last)
+	assert(D.submit(full,last.src,last.dst,last.pair))
+	assert(D.transfer(full,2,0).reason.begins_with("Last queue slot"))
+	assert(not D.lend(full,2,0) and D.refund(full) and D.lend(full,2,0))
+	var assisted = later.simulation_copy()
+	assert(D.lend(assisted,1,0))
+	var base_time := stroke_time(later)
+	var loan_time := stroke_time(assisted)
+	assert(loan_time<base_time)
+	var cut: float = later.fleet.hive.stop-later.fleet.hive.start
+	var next_cut: float = assisted.fleet.hive.stop-assisted.fleet.hive.start
+	assert(is_equal_approx(cut,.9*next_cut))
+	print("Station 10 | %.2f s with Foundry | %.2f s with Sluice | next cut %.2f → %.2f turns"%[base_time,loan_time,cut/TAU,next_cut/TAU])
+	assert(b.loan_target(later,1,at,later.fleet.delta.queue[0].site)==-1)
+	await t.capture("pump-loan")
+	t.click(at,false,false)
+	assert(d.loans==plan.loans and D.level(s,1)==0)
+	assert(is_equal_approx(preview.load*r,D.load_at(s)) and load>D.load_at(s))
+	var rpm: float = s.Honey.forecast(s,s.Honey.gear(s)).z*r
+	assert(is_equal_approx(rpm,preview.rpm))
+	assert(before==d.queue and D.progress(s)==progress and angle==s.Honey.travel(s))
+	await t.capture("loan-running")
+	t.click(dest,true,false)
+	t.move_to(home)
+	await t.capture("loan-return")
+	t.click(home,false,false)
+	assert(not d.loans and before==d.queue and s.brass==brass)
+	assert(D.load_at(s)==load and D.progress(s)==progress and angle==s.Honey.travel(s))
+	print("Crew loan | %.2f → %.2f Nm at pump | %.2f rpm | stroke %.3f"%[load/r,preview.load,rpm,progress])
+
+func stroke_time(s) -> float:
+	for tick in 1800:
+		if D.count(s)==10: return tick*.1
+		s.advance(.1)
+	assert(false,"Pump did not finish")
+	return INF
