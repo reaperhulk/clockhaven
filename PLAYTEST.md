@@ -10,6 +10,8 @@ Run the first Brassworks lift on Speed with one Gearmill. Before touching the cr
 
 Reach the Windmill with Gearmill 2 and Brassworks 2. Compare going straight to the hub with dragging Reduction to the Gearmill card. Which would get you to Skyport first? Wind the spring and check which torque reading changes. After paying for the Gearmill, try cancelling the Windmill. Was it clear which construction would continue?
 
+Queue the same route with enough brass to pay for both builds. Start turning the teal rim just before the Gearmill finishes. Can you tell when the motor is waiting for you to let go? Release halfway through the stroke. Does the tower pick up smoothly? Compare that with leaving your pointer still on the rim through payment.
+
 ## Take power beyond the Eternal Sun
 
 Once the Sun lights, try reaching Dawn Gate with Speed and Overdrive. Drag toward the marked gate and pause before releasing. Which stage would stall? How much torque is missing? Without leaving the city, find a route that can carry the tower. Would you pick the same gears if your priority were funding the next district?

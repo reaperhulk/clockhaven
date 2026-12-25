@@ -2568,7 +2568,7 @@ func sample_builds(state, shafts = null):
 	if state.workshop_order in [1,2]: live.append(state.workshop_order)
 	update_funding(state)
 	for k in 5:
-		if state.prepared[k]>0 or state.order==k+1: live.append(k+4)
+		if state.prepared[k]>0 or state.parked_rim(k+1): live.append(k+4)
 	for id in cranks.keys():
 		if id not in live:
 			cranks[id].free()
@@ -2836,13 +2836,13 @@ func tick(delta, state, rewind_travel := 0.0):
 		turns = turns.duplicate(true)
 		for k in shafts.size():
 			var slot: int = state.couplings[k]
-			if not slot or state.order==k+1: continue
+			if not slot or state.parked_rim(k+1): continue
 			turns[k][slot-1] += rewind_travel
 			shafts[k] += rewind_travel*Transmission.gearing(slot)
 	var deploying := not districts.deploying.is_empty()
 	districts.deploy(motion)
 	var moved: bool = state.workshop_order in [1,2] and state.seated[state.workshop_order]!=funded_stroke
-	if deploying or moved or not state.jobs.is_empty() or state.order: sample_builds(state,shafts)
+	if deploying or moved or state.windmill_next or not state.jobs.is_empty() or state.order: sample_builds(state,shafts)
 	else:
 		drive_roofs(state)
 		if state.workshop_order>=0: update_funding(state)

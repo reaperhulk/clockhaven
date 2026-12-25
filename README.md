@@ -38,6 +38,8 @@ Each site takes payment when it starts. Select **Cancel** beside the second site
 
 **Choose when to upgrade.** At the Windmill with Gearmill 2, compare the two finish times for the Windmill and Skyport. Drag the Reduction pair to the hub to build directly. Drag it to the Gearmill 3 card to upgrade the motor first, then build the Windmill in Reduction. The card shows drum torque without the spring. A level adds 2 N·m at the motor, which gives 3 N·m at this drum in Torque or 1.5 N·m in Speed. Each lift takes payment when it starts. Press 0 to cancel unpaid orders.
 
+**Lift while the mill builds.** Once both orders are queued, drag the teal dot clockwise around the Windmill rim to the gold ring. The Reduction gears turn with your hand while the motor powers the Gearmill. You can raise the first quarter of the tower this way. If the Windmill takes payment midstroke, release the rim to let the motor take over. Cancelling keeps the work already done.
+
 **Choose a tool for Sunwheel.** Gearmill 3 with one Brassworks lets you switch between making brass and lifting faster. Brassworks 2 lets you forge a gear that can move between the mill and the press.
 
 **Leave Sunwheel running.** While Terraces or Roof spires is rising, drag the finished bridge gear from the upper left onto Reduction or Overdrive. This sets the *next* lift. The current pair stays engaged. The gear leaves its workshop until the current lift finishes, then returns and orders one more lift, including while away. Brass comes out when that lift starts. The workshop cards compare finishing both lifts if you stay and order the second one immediately by hand.

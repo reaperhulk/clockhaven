@@ -323,7 +323,7 @@ func tick(race_angle: float, state, shafts: Array, turns: Array):
 		lines[i].head.rotation.y = pinions[i].rotation.y
 		lines[i].winder.rotation.y = -fmod(city.crank_angle,TAU)
 		if lines[i].visible:
-			var input: int = 0 if i==state.order else state.couplings[i-1]
+			var input: int = 0 if state.parked_rim(i) else state.couplings[i-1]
 			if i==1 and state.test_input(): input = state.test_input()
 			lines[i].tick(motion,turns[i-1],input,state.output_slot(i),shafts[i-1],state.roller_ready(i),city.time,state.payment_shift and state.order==i,i==1 and state.sun_die)
 			if i==1 and state.test_slot:

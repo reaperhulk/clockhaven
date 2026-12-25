@@ -1259,7 +1259,7 @@ func advance_rim(p: Vector2, delta: float):
 	else:
 		moved_by = state.turn_rim(region,delta,rim_takeover)
 		# The first forward stroke holds the clutch through payment.
-		if moved_by>0 and state.order==region and state.progress(region+3)<state.HAND_LIMIT-1e-8:
+		if moved_by>0 and state.parked_rim(region) and state.progress(region+3)<state.HAND_LIMIT-1e-8:
 			rim_takeover = true
 	if moved_by>0:
 		if turning_dial: rim_angle = dial_vector(p).angle()
@@ -3559,6 +3559,7 @@ func _process(delta):
 	var paired := state.pair_mode>=0
 	var planned := state.planned_job()
 	var second := state.opening_next
+	var linked_mill := state.windmill_next
 	# A partial fitting may become powered in the middle of a stroke.
 	# Keep the pointer on it unless the player already hit the hand stop.
 	var carrying := not turning_band and seating in [0,1,2] and seating==planned and state.can_seat(seating)
@@ -3594,7 +3595,7 @@ func _process(delta):
 	# The first tip releases at payment. The last tip holds the clutch.
 	var pulling_tower: bool = gate_start>=0 and state.order==3 and state.tower_pull(region)
 	var held := turning_dial or (gate_start>=0 and not pulling_tower) or pulling_paddle
-	if turning_rim and state.order==turning_rim and rim_takeover: held = true
+	if turning_rim and state.parked_rim(turning_rim) and rim_takeover: held = true
 	var rim_start: float = state.hand_start(turning_rim) if is_finite(rim_pickup) else -1.
 	if region==1 and connected_drag==1 and not releasing:
 		var fork := spare_pair if spare_pair and hub_drop(pointer) else pair_drop(pointer) if not spare_pair else 0
@@ -3669,6 +3670,9 @@ func _process(delta):
 	# one frame. The job count alone would miss the handoff.
 	var passed := second>=0 and state.opening_next<0 and state.jobs.has(second)
 	if passed: before.append(second)
+	# With brass on hand the Windmill can replace the mill within a
+	# single tick. Count both completions even on a long frame.
+	if linked_mill and (state.jobs.has(4) or state.complete(1)): before.append(4)
 	var run_advanced: bool = run and state.projects[run-1]!=run_step
 	if run_advanced and not before.has(run+3): before.append(run+3)
 	var star_advanced: bool = state.projects[1]!=star_step

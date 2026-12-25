@@ -27,6 +27,7 @@ var funding := Vector2.ZERO
 var payment_gain := 0.0
 var mill_routes: Array[Vector2] = []
 var mill_finish := INF
+var mill_rim_gain := 0.
 var mill_visit := 0.0
 var rim_gain := 0.0
 var last_reserve := 0.0
@@ -1501,7 +1502,7 @@ func sunwheel_arc() -> PackedVector2Array:
 	var axes := Vector2(radius,radius*game.view_sine)
 	var left: float = s.hand_remaining(1,true)
 	var start: float = -PI/2+s.hand_stop(1)/2-left
-	var held: bool = is_finite(game.rim_pickup) and (s.order==1 or not s.couplings[0])
+	var held: bool = is_finite(game.rim_pickup) and (s.parked_rim(1) or not s.couplings[0])
 	if held: start = game.rim_pickup+s.shafts[0]
 	var safe := Rect2(17,121,1246,561)
 	var panel := torque_panel().grow(15)
@@ -1525,7 +1526,7 @@ func sunwheel_guide(path: PackedVector2Array):
 		# player picks up a tooth the shaft alone moves the guide.
 		var fraction := .32
 		var s = game.state
-		if not game.turning_rim and s.order==1:
+		if not game.turning_rim and s.parked_rim(1):
 			var pace: float = s.rim_speed_limit(1)*.65
 			var travel := fmod(game.island.time*pace,s.hand_remaining(1,true)+.8)
 			fraction = minf(1.,travel/s.hand_remaining(1,true))
@@ -2339,6 +2340,9 @@ func mill_drop(p: Vector2) -> bool:
 	return game.region==1 and game.connected_drag==1 and game.spare_pair==1 and not game.releasing \
 		and hits.has("mill_detour") and hits.mill_detour.has_point(p) and p.distance_to(game.start)>16 and game.state.can_link_mill()
 
+func queued_rim_percent(s) -> int:
+	return floori(100*s.HAND_LIMIT*s.prepared[0]/s.hand_stop(1)+.00001)
+
 func mill_queue(s):
 	var paid: bool = s.jobs.has(0)
 	var fraction: float = s.progress(0) if paid else clampf(s.brass/s.cost(0),0.,1.)
@@ -2793,7 +2797,9 @@ func lift_times(s, region: int) -> Vector2:
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
 		var comparison = s.compare_drop(region,show_next)
 		mill_routes.clear()
-		if region==1 and s.windmill_next: mill_finish = s.lift_path(s.simulation_copy(),4).finish
+		if region==1 and s.windmill_next:
+			mill_finish = s.lift_path(s.simulation_copy(),4).finish
+			mill_rim_gain = s.mill_hand_gain(mill_finish)
 		if mill_option(s,region):
 			for upgrade in [false,true]: mill_routes.append(s.windmill_route(upgrade))
 		quote = comparison.times
@@ -5185,9 +5191,18 @@ func world():
 			help = "Release to queue both   •   Pay %d then %d brass"%[s.cost(0),s.project_price(1)]
 			help_tint = MINT
 		elif s.windmill_next and not game.connected_drag and not game.winding:
-			goal = "Gearmill 3   •   +2 N·m permanent motor torque"
-			help = "Windmill starts in Reduction once funded"
+			goal = "Windmill   •   %d%% by hand"%queued_rim_percent(s)
+			if not s.prepared[0]:
+				goal = "Windmill   •   Raise 25% by hand"
+				if mill_rim_gain>=.05: goal += "   •   Save up to "+duration_text(mill_rim_gain)
+			elif mill_rim_gain>=.05: goal += "   •   "+duration_text(mill_rim_gain)+" saved"
 			help_tint = MINT
+			if not game.rim_ready(): help = "Rim seated   •   Reduction takes over after payment"
+			elif game.dial_slip*game.rim_radius()>14:
+				help = "Rim slipping   •   Release and turn more slowly"
+				help_tint = GOLD
+			elif stroke.is_empty(): help = "Turn the rim clockwise to raise the first 25%"
+			else: help = "Drag teal clockwise to gold   •   Stop at 25%" if s.prepared[0] else "Drag the teal dot clockwise to the gold ring"
 	label(393,740,goal,16 if planning else 17,GOLD,false,475)
 	label(391,762,help,14,help_tint,false,480)
 
@@ -6777,7 +6792,7 @@ func controls_menu():
 		tip = "Drag a bridge pair to its hub for one lift, a route for both, or the Windmill for a precision gear."
 		if not game.state.clutch_fitted(): tip = "To time a precision cut, open the brass balance and drag your first bridge gear to Windmill Auto."
 	elif game.region==1 and game.state.windmill_next:
-		tip = "Press 0 to cancel unpaid orders. A Gearmill already under construction will finish."
+		tip = "Turn the Windmill rim while the Gearmill builds. Press 0 to cancel unpaid orders and keep your hand work."
 	elif mill_option(game.state,game.region):
 		tip = "Drag Reduction to Gearmill 3 to upgrade before the Windmill, or to the hub to build directly."
 	elif production.gears.blank(game):
