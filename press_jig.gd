@@ -47,14 +47,19 @@ func teeth(m: Metal,finished: bool,count: int,y: float):
 
 # The twelve stamped teeth engage twelve matching dogs. A raised
 # enamel pointer marks the phase of the keyed assembly.
-func coupling(on_pickup := false) -> ArrayMesh:
-	var m := Metal.new(true)
+func coupling(on_pickup := false, upright := true) -> ArrayMesh:
+	var m := Metal.new(upright)
+	add_coupling(m,on_pickup)
+	return m.bake()
+
+func add_coupling(m: Metal,on_pickup: bool,top := true,precision := false):
 	var brass := Color("f6ad4e")
 	var dark := Color("113c49")
 	var mint := Color("50f8e4")
 	if on_pickup:
 		m.ring(0,.047,.037,.074,brass,32)
-		m.ring(0,.058,.080,.012,mint,12)
+		if top: m.ring(0,.058,.080,.012,mint,12)
+		else: m.ring(BORE,.074,.067,.014,brass,32)
 	m.ring(BORE,.079,.010,.020,brass,32)
 	m.ring(BORE,.257,.026,.012,dark,48)
 	teeth(m,true,12,.046)
@@ -69,6 +74,20 @@ func coupling(on_pickup := false) -> ArrayMesh:
 			m.strip(m.radial(u,.114),m.radial(v,.114),.082,.042,.020,brass,Metal.SEATED)
 		m.bar(a,.145,.228,.032,.062,.004,mint if j==0 else brass)
 	m.ring(.139,.235,.058,.004,mint,48,Metal.SEATED)
+	if precision:
+		m.ring(.246,.256,.058,.012,mint,48,Metal.SEATED)
+		m.ring(.117,.127,.058,.012,mint,48,Metal.SEATED)
+
+# One keyed spindle per hub. The spacers run from the tooth face at
+# .060 to the next sleeve at .074, clear of the winding ring below.
+const PITCH_Y := .074
+func bridge_stack(count: int, fine: int) -> ArrayMesh:
+	var m := Metal.new(true)
+	for i in count:
+		var start := m.vertices.size()
+		add_coupling(m,true,i==count-1,bool(fine & (1<<i)))
+		for k in range(start,m.vertices.size()):
+			m.vertices[k] += Vector3.UP*(i*PITCH_Y)
 	return m.bake()
 
 

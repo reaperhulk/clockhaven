@@ -52,11 +52,40 @@ var base: Node3D
 var housing: Node3D
 var head: Node3D
 var winder: Node3D
+var fitted: MeshInstance3D
+var stack_key := 0
+
 const GRIP_RADIUS := 0.63
 const GRIP_Y := 0.115
 var phase := 0.0
 var cradle: Vector3
 var dock_anchor: Vector3
+
+# The gear is keyed to the pickup above the bridge input clutch.
+# Opening the drum must leave the pickup connected to the city race.
+func seat_gears(city,s,site: int):
+	var count := 0
+	var fine := 0
+	for index in s.bridge_gears.size():
+		if s.bridge_gears[index]!=site: continue
+		if s.precision_gear(index): fine |= 1<<count
+		count += 1
+	var key := (count<<3)|fine
+	if key==stack_key: return
+	stack_key = key
+	if not count:
+		if fitted: fitted.hide()
+		return
+	var profile := ["bridge_stack",key]
+	if not city.wheel_meshes.has(profile):
+		city.wheel_meshes[profile] = city.press.jig.bridge_stack(count,fine)
+	var mesh: ArrayMesh = city.wheel_meshes[profile]
+	if not fitted:
+		fitted = city.mount_casting(head,mesh)
+		fitted.position = UP*.18
+	else:
+		fitted.mesh = mesh
+		fitted.show()
 
 func build(c, ends: PackedVector3Array, pin_top: float, region: int):
 	var inner := region<=2

@@ -287,6 +287,12 @@ func input(g,event) -> bool:
 			rollers.begin_cast(g,event.position)
 			pressed = -1
 			return true
+		if id<0 and not opened and not event.shift_pressed:
+			var site: int = gears.top_gear(g,event.position)
+			if site:
+				gears.begin(g,gears.FREE,event.position,site)
+				pressed = -1
+				return true
 		if id<0 and not opened and not event.shift_pressed and gears.pickup(g,event.position):
 			gears.begin(g,gears.CREST,event.position)
 			pressed = -1

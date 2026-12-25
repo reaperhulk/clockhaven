@@ -5,6 +5,7 @@ const AUTO := Rect2(288,624,704,130)
 const CREST := Rect2(23,24,301,73)
 const FREE := Rect2(23,24,222,73)
 var from_reward := false
+var source_site := 0
 const TRAY := Rect2(402,110,476,63)
 var slot := -1
 var ceiling := 0
@@ -64,7 +65,7 @@ func box(panel,g) -> Rect2:
 	if g.north.browsing and not g.north.detail and not g.state.complete(5): return TRAY
 	return Rect2()
 
-func begin(g,b: Rect2,p: Vector2):
+func begin(g,b: Rect2,p: Vector2,site := 0):
 	var s = g.state
 	sun_site = 0
 	queue_step = s.projects[0] if queue_view(g) else -1
@@ -72,9 +73,10 @@ func begin(g,b: Rect2,p: Vector2):
 	star_step = s.projects[1] if star_view(g) else -1
 	sun_step = s.projects[0] if ready_for_pair(g) else -1
 	var index := floori((p.x-b.position.x-5)/47.)
+	source_site = site
 	from_reward = b==FREE
 	if from_reward:
-		index = s.bridge_gears.find(0)
+		index = s.bridge_gears.rfind(site) if site else s.bridge_gears.find(0)
 		if index<0: return
 	elif early(s): index = 0
 	elif index not in range(3):
@@ -130,6 +132,34 @@ func pickup(g,p: Vector2,preview := false) -> bool:
 	hover_hit = local.y>=0 and local.y<=.19 and Vector2(local.x,local.z).length()<=.263
 	return hover_hit
 
+# Only the exposed face of the top coupling is removable. Leave
+# the hand key and the projected bridge control available underneath.
+func top_gear(g,p: Vector2,preview := false) -> int:
+	if not g.state.levels[3] or g.zoom>10 or g.north.browsing or g.inspecting or g.placing: return 0
+	if p.y<110 or p.y>700 or g.on_key(p): return 0
+	for site in [3,4]:
+		if not g.state.bridge_gears.has(site) or not g.island.districts.lines.has(site) or g.island.districts.deploying.has(site): continue
+		var line = g.island.districts.lines[site]
+		var part: MeshInstance3D = line.fitted
+		if not part or not part.is_visible_in_tree(): continue
+		var center := face(g,part)
+		if p.distance_to(center)>224./g.zoom or p.distance_to(reward_hub(g,site))<10: continue
+		for rect in g.hud.hits.values()+g.hud.pins.values():
+			if rect.has_point(p): return 0
+		var key := [site,center,g.zoom,g.pitch,g.yaw,p.round()]
+		if not preview or key!=hover_key or Time.get_ticks_msec()>=hover_until:
+			hover_key = key
+			hover_until = Time.get_ticks_msec()+120
+			var hit := preload("res://orbit_pick.gd").new().pick(g.island,g.camera,p)
+			var local := part.to_local(hit)
+			var depth := part.mesh.get_aabb().end.y-local.y
+			hover_hit = depth>=-.001 and depth<.036 and Vector2(local.x,local.z).length()<=.26
+		if hover_hit: return site
+	return 0
+
+func face(g,part: MeshInstance3D) -> Vector2:
+	return g.screen_point(part.to_global(Vector3.UP*(part.mesh.get_aabb().end.y-.022)))
+
 func pickup_center(g) -> Vector2:
 	if g.state.sun_pair(): return g.screen_point(g.island.star_coupling.to_global(Vector3.UP*.064))
 	return projected(g,g.state.bridge_gears[0])
@@ -141,6 +171,13 @@ func projected(g,site: int) -> Vector2:
 # when the camera crops one district or a tower hides the spindle.
 func reward_hub(g,site: int) -> Vector2:
 	return g.hud.production.torque.priority.hub(g,site)
+
+func drop_center(g,site: int) -> Vector2:
+	var part: MeshInstance3D = g.island.districts.lines[site].fitted
+	return face(g,part) if part and part.is_visible_in_tree() else reward_hub(g,site)
+
+func drop_radius(g) -> float:
+	return maxf(43.,220./g.zoom)
 
 func card(g,site: int) -> Rect2:
 	if from_reward and slot>=0:
@@ -171,13 +208,14 @@ func roof(g,site: int,feed := false) -> Vector2:
 
 func socket(g,site: int) -> Vector2:
 	if from_reward and slot>=0:
-		var spot := reward_hub(g,site)
+		var spot := drop_center(g,site)
+		var radius := drop_radius(g)+3
 		var fallback := card(g,site).get_center()
-		if not Rect2(50,155,1180,590).has_point(spot): return fallback
-		if g.state.clutch_available(slot) and AUTO.grow(46).has_point(spot): return fallback
+		if not Rect2(4,109,1272,687).grow(-radius).has_point(spot): return fallback
+		if g.state.clutch_available(slot) and AUTO.grow(radius).has_point(spot): return fallback
 		for other in [3,4]:
-			if card(g,other).grow(46).has_point(spot): return fallback
-		if spot.distance_to(reward_hub(g,7-site))<96: return fallback
+			if card(g,other).grow(radius).has_point(spot): return fallback
+		if spot.distance_to(drop_center(g,7-site))<2*radius+4: return fallback
 		if not roof_hits.has(site) or roof_hits[site][0]!=spot:
 			var hit := preload("res://orbit_pick.gd").new().pick(g.island,g.camera,spot)
 			roof_hits[site] = [spot,hit.distance_to(g.island.districts.lines[site].origin)<.45]
@@ -214,6 +252,9 @@ func windmill(g,route := false) -> Vector2:
 	if not is_instance_valid(hub) or not hub.is_visible_in_tree(): return Vector2.INF
 	if hub.global_basis.y.normalized().dot(g.camera.basis.z)<.25: return Vector2.INF
 	var center := hub.to_global(CAP)
+	var part: MeshInstance3D = g.island.windmill_coupling
+	if is_instance_valid(part) and part.is_visible_in_tree():
+		center = part.to_global(Vector3.UP*.086)
 	var p: Vector2 = g.screen_point(center)
 	if not Rect2(55,155,1170,420).has_point(p): return Vector2.INF
 	if not route:
@@ -286,7 +327,11 @@ func target(g,p: Vector2) -> int:
 	if g.state.clutch_available(slot) and (AUTO.has_point(p) or p.distance_to(windmill(g))<46): return g.state.WINDMILL_CLUTCH
 	for site in [3,4]:
 		var center := socket(g,site)
-		if p.distance_to(center)<=(46 if city(g) else 54) or card(g,site).has_point(p): return site
+		if card(g,site).has_point(p): return site
+		if from_reward:
+			var r := drop_radius(g)
+			if not card(g,site).has_point(center) and ((p-center)/Vector2(r,maxf(43.,r*g.view_sine))).length()<=1: return site
+		elif p.distance_to(center)<=(46 if city(g) else 54): return site
 	return 0
 
 # A Sunwheel order needs two deliberate contacts in one drag. Dropping
@@ -551,7 +596,9 @@ func fitted(g,site: int):
 
 func valid_drag(g) -> bool:
 	if from_reward:
-		return slot>=0 and slot<g.state.bridge_gears.size() and g.state.bridge_gears[slot]==0 and g.state.bridge_price(slot)==0
+		if slot<0 or slot>=g.state.bridge_gears.size() or g.state.bridge_price(slot)!=0: return false
+		if source_site and g.state.bridge_gears.rfind(source_site)!=slot: return false
+		return g.state.bridge_gears[slot]==source_site
 	if routing() and not blank(g): return false
 	if queue_step>=0 and not queueing(g): return false
 	if sun_step>=0 and not pairing(g): return false
@@ -875,9 +922,10 @@ func draw(h):
 	var hover := target(g,pointer)
 	if from_reward:
 		hint = "Drop on a hub or card   •   "+("Windmill for Auto   •   " if s.clutch_available(slot) else "")+"Esc cancels"
-		if hover:
+		if hover and hover==source_site: hint = "Release to keep this gear here"
+		elif hover:
 			var name: String = "Windmill Auto" if hover==s.WINDMILL_CLUTCH else s.REGIONS[hover]
-			hint = "Release to fit at "+name+"   •   Open brass to move it again"
+			hint = "Release to fit at "+name+"   •   "+("Open brass to move it again" if hover==s.WINDMILL_CLUTCH else "Zoom in to drag it again")
 	if not queueing(g) and not routing() and not star_offer(g): h.label(300,90,hint,16,h.WHITE,false,680)
 	compare(h,price,enough)
 	if queueing(g): draw_queue(h)
@@ -891,10 +939,13 @@ func draw(h):
 		if city(g) or from_reward:
 			if not box.has_point(p):
 				var edge := p.clamp(box.position,box.end)
-				var end := p.move_toward(edge,43.)
+				var radius := drop_radius(g) if from_reward else 43.
+				var height := maxf(43.,radius*g.view_sine)
+				var reach := 1./(p.direction_to(edge)/Vector2(radius,height)).length()
+				var end := p.move_toward(edge,reach)
 				h.draw_line(end,edge,h.INK,6,true)
 				h.draw_line(end,edge,color,2,true)
-				h.ring(p,43,color)
+				h.face_ring(p,radius,height,color)
 				if from_reward and hover==site: h.cog(p,21,h.GOLD,0.,12)
 		else:
 			h.ring(p,47,color)

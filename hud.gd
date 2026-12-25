@@ -787,15 +787,18 @@ func route_label(hub: Vector2, action: String, finish: float, tint: Color):
 
 # Track the enamel index on each input spindle. The surrounding
 # winding key has its own sleeve and may be completely stationary.
+func face_ring(center: Vector2, radius: float, height: float, tint: Color):
+	var rim := PackedVector2Array()
+	for i in 49:
+		rim.append(center+Vector2.from_angle(i*TAU/48)*Vector2(radius,height))
+	draw_polyline(rim,INK,5,true)
+	draw_polyline(rim,tint,2,true)
+
 func shared_hub(line, tint: Color):
 	var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
 	var radius: float = 0.72*800/game.zoom+4
 	if not Rect2(0,105,1280,598).grow(-radius-5).has_point(center): return
-	var rim := PackedVector2Array()
-	for i in 49:
-		rim.append(center+Vector2.from_angle(i*TAU/48)*Vector2(radius,radius*game.view_sine))
-	draw_polyline(rim,INK,5,true)
-	draw_polyline(rim,tint,2,true)
+	face_ring(center,radius,radius*game.view_sine,tint)
 	var tick: Vector2 = game.screen_point(line.head.to_global(Vector3(0,line.GRIP_Y,radius*game.zoom/800)))
 	draw_circle(tick,5,INK,true,-1,true)
 	draw_circle(tick,3,tint,true,-1,true)
@@ -5360,6 +5363,15 @@ func world():
 	elif recovery:
 		help = recovery
 		help_tint = MINT
+	if not (production.opened or production.torque.opened or game.dragging or game.panning or game.placing or game.connected_drag or aiming_pivot()):
+		var site: int = production.gears.top_gear(game,mouse,true)
+		if site:
+			coupling_hover = true
+			var fine: bool = s.precision_gear(s.bridge_gears.rfind(site))
+			goal = s.REGIONS[site]+("   •   Precision gear" if fine else "   •   Bridge gear")
+			help = "Drag to "+s.REGIONS[7-site]+" for "+(("+20% brass" if fine else "+15% brass") if site==3 else ("+3 N·m" if fine else "+2 N·m"))
+			help_tint = MINT
+			face_ring(production.gears.face(game,game.island.districts.lines[site].fitted),220./game.zoom,220.*game.view_sine/game.zoom,MINT)
 	if coupling_hover and production.spring_fork.offer(game):
 		goal = "Drag the roof gear to Brassworks   •   Save %d brass"%s.SPARE_DISCOUNT
 		help = "Keep torque and Wind   •   Burst returns at Gearmill 4"
@@ -7075,6 +7087,10 @@ func controls_menu():
 		tip = "Carry copper through the teal hub or press X to plan a shift. Drop in the gold ring to fit, elsewhere to cancel."
 	elif game.inspecting:
 		tip = "The dots show torque at your current rpm. The white ring marks the speed where drive meets load."
+	elif production.gears.reward_ready(game):
+		tip = "Drag the gold gear to Tideforge for motor torque or Cloudspire for brass per turn. Zoom in to move it again."
+	elif game.state.levels[3] and game.zoom<=10 and (game.state.bridge_gears.has(3) or game.state.bridge_gears.has(4)):
+		tip = "Drag the top gear on a bridge hub to transfer it for free. The outer ring winds the spring in a district."
 	elif not game.region and game.state.levels[3] and not game.state.complete(3) and not game.state.complete(4):
 		tip = "Drag a bridge pair to its hub for one lift, a route for both, or the Windmill for a precision gear."
 		if not game.state.clutch_fitted(): tip = "To time a precision cut, open the brass balance and drag your first bridge gear to Windmill Auto."
@@ -7082,8 +7098,6 @@ func controls_menu():
 		tip = "Turn the Windmill rim while the Gearmill builds. Press 0 to cancel unpaid orders and keep your hand work."
 	elif mill_option(game.state,game.region):
 		tip = "Drag Reduction to Gearmill 3 to upgrade before the Windmill, or to the hub to build directly."
-	elif production.gears.reward_ready(game):
-		tip = "Drag the gold gear to Tideforge for motor torque or Cloudspire for brass per turn. Open brass to move it again."
 	elif production.gears.blank(game):
 		tip = "Drag the gear to a roof to mill scrap and fit it. Drag brass left to stamp a piece for 30 brass."
 	elif not game.region and game.state.workshop_catch():

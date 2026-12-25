@@ -1944,6 +1944,7 @@ func drive_jack(state):
 var coupling_mesh: ArrayMesh
 var roof_coupling: MeshInstance3D
 var star_coupling: MeshInstance3D
+var windmill_coupling: MeshInstance3D
 
 func coupling_point(state,id: int) -> Vector3:
 	var root: Node3D = spindle if id==0 else works_carrier
@@ -1984,6 +1985,15 @@ func present_bearings(s):
 
 func drive_coupling(state):
 	present_bearings(state)
+	if state.clutch_fitted() and is_instance_valid(districts.sail_hub):
+		if not is_instance_valid(windmill_coupling):
+			var rotor: Node3D = districts.sail_hub.get_node("Sails")
+			windmill_coupling = mount_casting(rotor,press.jig.coupling(true,false))
+			windmill_coupling.position = UP*.216
+		windmill_coupling.show()
+	elif is_instance_valid(windmill_coupling): windmill_coupling.hide()
+	if state.levels[3] and districts.lines.has(3):
+		for site in [3,4]: districts.lines[site].seat_gears(self,state,site)
 	# Attach to the pickup cap, not the independent hand key. The cap
 	# ends at .18, above the enamel index (.176) and studs (.17).
 	var pickup := 1 if state.sun_pair() else 2 if state.indexing_star() else 0

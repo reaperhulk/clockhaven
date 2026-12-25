@@ -755,9 +755,116 @@ func earned_gear():
 	settle()
 	print("PASS: fit a free bridge gear at the hub and a precision gear from Cloudspire")
 
+func fitted_gears():
+	var s = bridge_load()
+	s.bridge_gears = [3,0,0]
+	s.precision_mask = 2
+	game.state = s
+	game.island.populate(s)
+	game.act("home")
+	settle()
+	game._process(.2)
+	var map = game.island.districts
+	var tide = map.lines[3]
+	var cloud = map.lines[4]
+	var pose := Vector3(game.pitch,game.zoom,game.yaw)
+	var center: Vector3 = game.focus
+	var automatic: bool = game.automatic
+	game.automatic = false
+	game.hud.timer = 0
+	game.focus = tide.origin
+	game.pitch = .91
+	game.zoom = 3.6
+	game.update_camera()
+	assert(tide.fitted and tide.fitted.is_visible_in_tree())
+	var single: ArrayMesh = tide.fitted.mesh
+	await capture("one-gear")
+	for index in [1,2]:
+		assert(s.fit_bridge_gear(index,3))
+		game._process(.05)
+		var bounds: AABB = tide.fitted.mesh.get_aabb()
+		assert(absf(bounds.position.y)<.0001)
+		assert(absf(bounds.end.y-(.086+index*.074))<.0001)
+		assert(bounds.end.x<.26 and bounds.end.z<.26)
+		if index==1: await capture("two-gears")
+	await capture("three-gears")
+	var held: float = tide.winder.rotation.y
+	var start: float = tide.head.rotation.y
+	for frame in 90:
+		game._process(1./60)
+		assert(tide.fitted.global_basis.is_equal_approx(tide.head.global_basis))
+		assert(absf(angle_difference(tide.fitted.global_rotation.y,map.pinions[3].global_rotation.y))<.0001)
+		assert(tide.winder.rotation.y==held)
+	assert(absf(angle_difference(start,tide.head.rotation.y))>.01)
+	var gears = game.hud.production.gears
+	for index in [2,1,0]:
+		var point: Vector2 = gears.face(game,tide.fitted)
+		await capture("grip-"+str(index),point)
+		assert(gears.top_gear(game,point)==3 and game.hud.coupling_hover)
+		assert(not gears.top_gear(game,gears.reward_hub(game,3)))
+		assert(not gears.top_gear(game,gears.reward_hub(game,3)+Vector2(320./game.zoom,0)))
+		var cash: float = s.brass
+		button(point,true)
+		assert(gears.slot==index and gears.valid_drag(game))
+		assert(gears.target(game,point)==3)
+		var dest: Vector2 = gears.card(game,4).get_center()
+		move(dest)
+		if index==2:
+			await capture("transfer",dest)
+			var cancel := InputEventKey.new()
+			cancel.keycode = KEY_ESCAPE
+			cancel.pressed = true
+			game._input(cancel)
+			button(dest,false)
+			assert(gears.slot<0 and s.bridge_gears[index]==3 and s.brass==cash)
+			button(point,true)
+			move(dest)
+		button(dest,false)
+		assert(gears.slot<0 and s.bridge_gears[index]==4 and s.brass==cash)
+		game._process(.05)
+		assert(cloud.fitted.visible and cloud.fitted.get_parent()==cloud.head)
+		if index==1: assert(tide.fitted.mesh==single)
+	assert(not tide.fitted.visible)
+	assert(s.fit_bridge_gear(0,s.WINDMILL_CLUTCH))
+	game._process(.1)
+	var auto: MeshInstance3D = game.island.windmill_coupling
+	var rotor := auto.get_parent_node_3d()
+	assert(auto.is_visible_in_tree() and rotor.name=="Sails")
+	assert(is_equal_approx(auto.position.y,.216))
+	assert(cloud.stack_key==(2<<3|1))
+	game.focus = auto.global_position
+	game.pitch = .46
+	game.yaw = atan2(auto.global_basis.y.x,auto.global_basis.y.z)
+	game.zoom = 4.4
+	game.update_camera()
+	game.hud.timer = 0
+	await capture("auto-gear")
+	var phase: float = rotor.rotation.y
+	game._process(.5)
+	assert(absf(angle_difference(phase,rotor.rotation.y))>.001)
+	assert(auto.global_basis.is_equal_approx(rotor.global_basis))
+	s.shift(true)
+	game._process(10.)
+	assert(s.overloaded() and s.speed==0)
+	var stopped: Transform3D = cloud.fitted.global_transform
+	var blades := auto.global_transform
+	game._process(.5)
+	assert(stopped.is_equal_approx(cloud.fitted.global_transform) and blades.is_equal_approx(auto.global_transform))
+	assert(s.fit_bridge_gear(0,3))
+	game._process(.1)
+	assert(not auto.visible and tide.fitted.visible)
+	game.pitch = pose.x
+	game.zoom = pose.y
+	game.yaw = pose.z
+	game.focus = center
+	game.automatic = automatic
+	game.update_camera()
+	print("PASS: three keyed bridge gears and 90 spindle samples")
+
 func priority_controls():
 	var original = game.state
 	await earned_gear()
+	await fitted_gears()
 	check_shared_offers(game.hud.production.torque)
 	test_reduction_cards(game.hud.production.torque)
 	var s = bridge_load()
