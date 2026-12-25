@@ -1420,12 +1420,12 @@ func indexing_star() -> bool:
 func can_index_star() -> bool:
 	return early_press() and clutch_available(0) and levels[2]>0 and projects[1]<2 and (planned_job()<0 or order==2)
 
-func index_star() -> bool:
-	if not can_index_star() or indexing_star(): return false
+func index_star(pair := 1) -> bool:
+	if pair not in [1,2] or not can_index_star() or indexing_star(): return false
 	if not jobs.has(5) and order!=2:
 		if brass>=lift_price(5):
-			if not invest(2,projects[1],1): return false
-		elif not stage(2,1): return false
+			if not invest(2,projects[1],pair): return false
+		elif not stage(2,pair): return false
 	bridge_gears[0] = STAR_INDEX
 	return true
 
@@ -1465,10 +1465,10 @@ func next_star_lift():
 
 # Reuse the live handoffs for a cumulative quote, including the dome
 # cam and the money still needed for each individual order.
-func star_times(manual_orders := false) -> Array:
+func star_times(manual_orders := false,pair := 1) -> Array:
 	var trial = simulation_copy()
 	var times := []
-	if not trial.indexing_star() and not trial.index_star(): return times
+	if not trial.indexing_star() and not trial.index_star(pair): return times
 	if manual_orders: trial.fit_bridge_gear(0,WINDMILL_CLUTCH)
 	var elapsed := 0.
 	for step in range(projects[1],PROJECTS[1].size()):

@@ -923,6 +923,39 @@ func run_star(s):
 	settle()
 	var src: Vector2 = gear.CREST.get_center()
 	s.brass = 10000
+	var edge: Vector2 = gear.CREST.end-Vector2(4,4)
+	click(edge,true,false)
+	click(edge,false)
+	assert(not s.order and not s.jobs and s.brass==10000)
+	for fast in [true,false]:
+		var trial = s.simulation_copy()
+		game.state = trial
+		trial.shift(fast)
+		var over: Vector2 = gear.star_card(2).get_center()
+		click(src,true,false)
+		drag_stock(over)
+		gear.refresh_star(trial)
+		gear.compare(game.hud,0,true)
+		for site in [3,4]:
+			assert("Overdrive" in gear.comparisons[site][4].back())
+		await capture("star-warning" if fast else "star-speed")
+		assert(gear.star_preview==2 and gear.target(game,over)==s.STAR_INDEX)
+		assert(gear.star_paths==trial.star_times(false,2))
+		assert(gear.windmill_paths==trial.star_times(true,2))
+		assert(is_finite(gear.star_paths.back())!=fast)
+		if fast:
+			key(KEY_ESCAPE)
+			click(over,false)
+			assert(not trial.jobs and trial.clutch_fitted())
+		else:
+			click(over,false)
+			assert(trial.indexing_star() and trial.jobs.has(5) and trial.couplings[1]==2)
+			assert(is_equal_approx(trial.drum_capacity(2,2),gear.star_drums[2]))
+			assert(restore(trial).couplings[1]==2)
+	game.state = s
+	game.island.populate(s)
+	settle()
+	s.brass = 10000
 	click(src,true,false)
 	assert(gear.star_offer(game),str([s.levels,s.projects,s.planned_job(),s.bridge_gears,game.region,game.bridge_connecting(),gear.star_step,gear.slot,game.inspecting]))
 	var drum: Vector2 = gear.star_drum(game)
@@ -976,8 +1009,17 @@ func check_star_orders():
 			for speed in [false,true]:
 				var s = star_start(cash)
 				s.shift(speed)
+				var direct = s.simulation_copy()
+				assert(not direct.index_star(0) and not direct.index_star(3))
+				var forecast: Array = direct.star_times(false,pair)
+				assert(direct.index_star(pair))
+				assert((direct.ordered_slot if direct.order else direct.couplings[1])==pair)
+				assert(direct.star_times()==forecast)
 				assert(s.stage(2,pair))
 				var quote: Array = s.star_times()
+				assert(forecast.size()==quote.size())
+				for k in quote.size():
+					assert(forecast[k]==quote[k] or is_equal_approx(forecast[k],quote[k]))
 				var hands: Array = s.star_times(true)
 				if cash==2000 and pair==1 and not speed:
 					assert(absf(hands.back()-195.9)<.1 and absf(quote.back()-222.4)<.1)

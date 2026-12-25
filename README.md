@@ -96,7 +96,7 @@ Drag the gear off the turning spindle to change the next pair or put it back on 
 
 An imported jack uses an extra bearing. Build Brassworks 2 later to remove that drag. Finish the press before the dock takes payment to save 90 brass on the jack. You can also keep the single press all the way to the Eternal Sun.
 
-**Let Starwatch place its own orders.** After Skyport opens, bring the gear you forged at Brassworks 2 to Starwatch. Drag it from the top left to the bridge hub or the three-project track. Start before the Observatory finishes. An idle district orders the next lift in Reduction. If you already have a lift planned or turning, it keeps that order.
+**Let Starwatch place its own orders.** After Skyport opens, bring the gear you forged at Brassworks 2 to Starwatch. Drag it from the top left to the bridge hub or the three-project track. Start before the Observatory finishes. For an idle district, drop on **Reduction** or **Overdrive** to choose the first pair. The hub and track default to Reduction. Compare the first lift with the full time to the Orrery. Overdrive can win the first race and stall at the Observatory. Press **1** during a lift to shift to Reduction. If you already have a lift planned or turning, it keeps that order.
 
 The gear gives up its workshop bonus and places each new order when the preceding lift finishes. It keeps the last ratio, charges brass at each start and runs through the Orrery, even while away. You can still shift the pair or wind the spring. The Windmill card compares the same route with you placing each order immediately.
 

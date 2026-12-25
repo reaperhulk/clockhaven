@@ -281,6 +281,7 @@ const STAR_TRACK := Rect2(226,109,828,118)
 var star_step := -1
 var star_paths := []
 var windmill_paths := []
+var windmill_pair := 1
 var star_refresh := 0
 
 func star_view(g) -> bool:
@@ -296,30 +297,89 @@ func star_drum(g) -> Vector2:
 		if p.distance_to(socket(g,site))<102 or card(g,site).grow(50).has_point(p): return Vector2.INF
 	return p
 
+var star_quotes := {}
+var star_drums := {}
+var star_preview := 1
+
+func star_choice(s) -> bool:
+	return not s.indexing_star() and s.order!=2 and not s.jobs.has(5)
+
+func star_card(pair: int) -> Rect2:
+	return Rect2(334+310*(pair-1),13,302,88)
+
+func star_pair(s,p: Vector2) -> int:
+	if star_choice(s):
+		for pair in [1,2]:
+			if star_card(pair).has_point(p): return pair
+	return 0
+
+func draw_star_choices(h,hover: int):
+	var s = h.game.state
+	for pair in [1,2]:
+		var b := star_card(pair)
+		var times: Array = star_quotes[pair]
+		var selected: bool = hover==s.STAR_INDEX and pair==star_preview
+		var blocked := times.is_empty() or not is_finite(times.back())
+		var tint: Color = h.CORAL if blocked else h.MINT
+		var edge: Color = h.GOLD if selected else tint
+		var x := b.position.x
+		h.panel(x,b.position.y,b.size.x,b.size.y,Color("14433f") if selected else h.INK,edge,14)
+		h.label(x,39,"%s   •   %.1f N·m drum"%[h.PAIRS[pair-1],star_drums[pair]],20,edge,true,b.size.x)
+		if times.is_empty(): continue
+		var first: String = s.job_name(5)+"   "+span(h,times.front())
+		h.label(x,65,first,17,h.WHITE,false,b.size.x)
+		var result := "Orrery   "+span(h,times.back())
+		if blocked: result = "Stalls at "+s.PROJECTS[1][star_step+times.size()-1]
+		h.label(x,88,result,17,tint,true,b.size.x)
+
+func refresh_star(s):
+	var choice := star_choice(s)
+	star_preview = maxi(1,star_pair(s,pointer))
+	if Time.get_ticks_msec()>=star_refresh or choice!=star_quotes.has(2):
+		star_quotes = {1:s.star_times()}
+		if choice:
+			star_quotes[2] = s.star_times(false,2)
+			var trial = s.simulation_copy()
+			trial.bridge_gears[0] = s.STAR_INDEX
+			for pair in [1,2]: star_drums[pair] = trial.drum_capacity(2,pair)
+		windmill_paths = []
+		star_refresh = Time.get_ticks_msec()+300
+	star_paths = star_quotes[star_preview]
+	if not windmill_paths or windmill_pair!=star_preview:
+		windmill_pair = star_preview
+		windmill_paths = s.star_times(true,star_preview)
+
 func draw_star(h,hover: int):
 	var g = h.game
 	var s = g.state
-	if Time.get_ticks_msec()>=star_refresh:
-		star_paths = s.star_times()
-		windmill_paths = s.star_times(true)
-		star_refresh = Time.get_ticks_msec()+300
+	var choice := star_choice(s)
+	refresh_star(s)
 	var active: bool = s.indexing_star()
 	var color: Color = h.GOLD if hover==s.STAR_INDEX or active else h.MINT
 	var drum := star_drum(g)
 	if drum.is_finite():
 		h.ring(drum,46,color)
 		h.ring(drum,43,color,.5)
-	var title := "Drop on the hub or track to run Starwatch" if drum.is_finite() else "Drop on the track to run Starwatch"
-	if active: title = "Starwatch running   •   Move gear to stop after this order"
-	elif hover==s.STAR_INDEX:
-		title = "Run through Orrery   •   "+("Keep current order" if s.order==2 or s.jobs.has(5) else "Order "+s.job_name(5)+" in Reduction")
-	h.panel(226,19,828,82,h.INK,color,16)
-	h.label(226,50,title,22,color,true,828)
-	h.label(226,81,"Pay at each start   •   Last ratio carries over   •   Trade roof bonus for automatic orders",16,h.WHITE,false,828)
+	if choice:
+		draw_star_choices(h,hover)
+	else:
+		var title := "Drop on the track to run Starwatch   •   Keep current order"
+		if active: title = "Starwatch running   •   Move gear to stop after this order"
+		h.panel(226,19,828,82,h.INK,color,16)
+		h.label(226,50,title,22,color,true,828)
+		h.label(226,81,"Pay at each start   •   Last ratio carries over   •   Trade roof bonus for automatic orders",16,h.WHITE,false,828)
 	h.panel(226,109,828,118,h.INK,color,16)
+	if choice:
+		var hint := "Drop on a pair for automatic orders   •   Hub or track uses Reduction"
+		if hover==s.STAR_INDEX:
+			hint = h.PAIRS[star_preview-1]+" carries forward   •   Pay at each start   •   Replaces roof bonus"
+			if star_paths and not is_finite(star_paths.back()):
+				var fix := "Switch to Reduction [1]" if star_preview==2 and is_finite(star_quotes[1].back()) else "Check torque before starting"
+				hint = h.PAIRS[star_preview-1]+" stalls   •   "+fix
+		h.label(226,132,hint,16,color,false,828)
 	for i in 3:
 		var x := 226+276*i
-		if i: h.draw_line(Vector2(x,121),Vector2(x,215),h.EDGE,2)
+		if i: h.draw_line(Vector2(x,141 if choice else 121),Vector2(x,215),h.EDGE,2)
 		var current: bool = i==star_step
 		var tint: Color = h.GOLD if current else h.MINT
 		var paid: bool = i<star_step or (current and s.jobs.has(5))
@@ -328,12 +388,13 @@ func draw_star(h,hover: int):
 		if i>=star_step and i-star_step<star_paths.size():
 			var t: float = star_paths[i-star_step]
 			time = "Finish in "+h.duration_text(t) if is_finite(t) else "Stalled"
-		h.label(x,142,s.PROJECTS[1][i],20,tint,true,276)
-		h.label(x,174,cost,17,h.WHITE,false,276)
-		h.label(x,205,time,17,tint,false,276)
+			if not is_finite(t): tint = h.CORAL
+		h.label(x,159 if choice else 142,s.PROJECTS[1][i],20,tint,true,276)
+		h.label(x,186 if choice else 174,cost,17,h.WHITE,false,276)
+		h.label(x,213 if choice else 205,time,17,tint,false,276)
 
 func target(g,p: Vector2) -> int:
-	if star_offer(g) and (STAR_TRACK.has_point(p) or p.distance_to(star_drum(g))<=46): return g.state.STAR_INDEX
+	if star_offer(g) and (star_pair(g.state,p) or STAR_TRACK.has_point(p) or p.distance_to(star_drum(g))<=46): return g.state.STAR_INDEX
 	if forging_auto(g) and (FORGE_AUTO.has_point(p) or p.distance_to(windmill(g))<46): return g.state.WINDMILL_CLUTCH
 	if g.state.clutch_available(slot) and (AUTO.has_point(p) or p.distance_to(windmill(g))<46): return g.state.WINDMILL_CLUTCH
 	for site in [3,4]:
@@ -695,7 +756,7 @@ func input(g,event) -> bool:
 				return true
 			if site==g.state.STAR_INDEX:
 				slot = -1
-				if g.state.index_star():
+				if origin.distance_to(event.position)>24 and g.state.index_star(maxi(1,star_pair(g.state,event.position))):
 					fitted(g,site)
 					g.island.sync_sections(g.state)
 					g.hud.notify("Auto to Orrery   •   R to supply Bell" if g.state.star_supplier(1) else "Starwatch   •   Automatic orders through Orrery")
@@ -806,6 +867,7 @@ var refresh := 0
 var comparisons := {}
 var last_job := -1
 var last_ready := false
+var last_pair := 1
 
 func duration(h,s,id: int) -> String:
 	var t: float = h.production.completion(s,id,s.twin_press,s.drive,false,s.press_cam)
@@ -813,16 +875,16 @@ func duration(h,s,id: int) -> String:
 
 # Advance each alternative until the same order is complete. Faster
 # lifting can leave less in the bank for the next machine.
-func workshop_result(h,trial,id: int) -> Array:
+func workshop_result(h,trial,id: int,pair := 1) -> Array:
 	if id<0:
 		var next: Array = h.production.reserve_target(trial)
 		if not next: return ["No lift ordered",""]
 		# An idle player can be choosing which workshop to power before
-		# planning the lift. Quote the same Reduction pair on both sides.
+		# planning the lift. Compare both workshops at the previewed ratio.
 		for region in [1,2]:
 			if not trial.region_open(region) or trial.complete(region): continue
 			var lift: int = region+3
-			if next[0]!=trial.job_name(lift) or not trial.stage(region,1): continue
+			if next[0]!=trial.job_name(lift) or not trial.stage(region,pair): continue
 			var shortfall := maxi(0,ceili(next[1]-trial.brass))
 			var funding: float = trial.funding_seconds(trial.drive) if shortfall else 0.
 			var done: float = trial.lift_path(trial,lift).finish
@@ -830,7 +892,7 @@ func workshop_result(h,trial,id: int) -> Array:
 			if shortfall: title += " in "+h.duration_text(funding) if is_finite(funding) else " when restarted"
 			var stock := "%s / %s brass"%[h.balance(next[1]-shortfall),h.balance(next[1])]
 			var eta: String = "Finish in "+h.duration_text(done) if is_finite(done) else "Stalled"
-			return [title,stock if shortfall else "Ready to build","Reduction   •   "+eta]
+			return [title,stock if shortfall else "Ready to build",h.PAIRS[pair-1]+"   •   "+eta]
 		if trial.brass>=next[1]:
 			if next[0]==trial.NAMES[2] and trial.buy(2):
 				var preview := workshop_result(h,trial,2)
@@ -856,10 +918,12 @@ func compare(h,price: int,enough: bool):
 	var s = h.game.state
 	var id: int = h.production.active_id(h.game)
 	if not routing() and not early(s) and (id not in [6,7,8] or not s.jobs.has(id)): id = -1
-	if Time.get_ticks_msec()<refresh and last_job==id and enough==last_ready and s.clutch_available(slot)==comparisons.has(s.WINDMILL_CLUTCH): return
+	var pair := maxi(1,star_pair(s,pointer)) if star_offer(h.game) else 1
+	if Time.get_ticks_msec()<refresh and last_pair==pair and last_job==id and enough==last_ready and s.clutch_available(slot)==comparisons.has(s.WINDMILL_CLUTCH): return
 	comparisons.clear()
 	refresh = Time.get_ticks_msec()+300
 	last_ready = enough
+	last_pair = pair
 	last_job = id
 	if queueing(h.game):
 		queue_times = [s.sun_times(1),s.sun_times(2)]
@@ -887,7 +951,7 @@ func compare(h,price: int,enough: bool):
 			outcome = "Both lifts in "+h.duration_text(result.finish) if is_finite(result.finish) else "Both lifts cannot finish"
 		elif current: outcome = s.job_name(id)+"   "+current+" → "+duration(h,trial,id)
 		var result := [changed,trial.stall_torque(),trial.yield_per_turn(),0. if early(s) else trial.forecast(trial.drive),outcome]
-		if early(s): result[4] = workshop_result(h,trial,id)
+		if early(s): result[4] = workshop_result(h,trial,id,pair)
 		comparisons[site] = result
 
 func draw_clutch(h,hover: int):
@@ -914,8 +978,9 @@ func draw_clutch(h,hover: int):
 	h.ring(b,21,h.EDGE)
 	h.cog(a if lifting else b,19,h.GOLD)
 	h.draw_line(Vector2(x+338,y+18),Vector2(x+338,y+112),h.EDGE,2)
-	if star_offer(h.game) and windmill_paths.size()==3-star_step and star_paths.size()==3-star_step:
-		h.label(x+340,y+38,"Orrery with Windmill Auto",19,h.GOLD,true,360)
+	if star_offer(h.game) and windmill_paths and star_paths:
+		var title_pair: String = "Orrery in "+h.PAIRS[star_preview-1] if star_choice(s) else "Orrery with current gearing"
+		h.label(x+340,y+38,title_pair,19,h.GOLD,true,360)
 		h.label(x+340,y+70,span(h,windmill_paths.back())+"   •   Order each lift immediately",16,h.WHITE,false,360)
 		h.label(x+340,y+102,span(h,star_paths.back())+"   •   Let Starwatch order",16,h.MINT,false,360)
 	elif early(s):
