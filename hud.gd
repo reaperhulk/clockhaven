@@ -6223,7 +6223,7 @@ func controls_menu():
 			control_section(670,175,"Saltglass Delta   [D]",[
 				["Guild card","Tap to plan • drag crew to fit"],
 				["Drag hub","Link to a numbered site"],
-				["Fit a pair","Tap or drag onto site"],
+				["Fit a pair","Drag to site • back for pipe"],
 				["Tap 2× or 1×","Engage or bypass pump"],
 				["Teal → gold","Divert water after 15%"],
 				["Gold → teal → gold","One or two drags for 2×"],

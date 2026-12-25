@@ -810,6 +810,11 @@ jobs:
           XDG_DATA_HOME="$RUNNER_TEMP/gale-manual" python3 tools/check_godot.py --timeout 180 --expect "PASS: Gale Reach" godot --headless --script tests/focused_route.gd -- gale --manual-hoist
           XDG_DATA_HOME="$RUNNER_TEMP/gale-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/gale" NORTH_SAVE_TEST=1 xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Gale Reach" godot --audio-driver Dummy --script tests/focused_route.gd -- gale --hoist
 
+      - name: Fit Delta gears with return pipes and follow spare crew and diversion prompts
+        if: matrix.suite == 'chapters'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/delta-loop-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/delta-loops" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Delta station loops" godot --audio-driver Dummy --script tests/focused_route.gd -- delta --explore --follow-loop
+
       - name: Compare tuning alone with a spare Windglass crank
         if: matrix.suite == 'chapters'
         run: |

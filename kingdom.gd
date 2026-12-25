@@ -2695,6 +2695,16 @@ const WATCH_EMBER := -10
 const WATCH_LOCK := -11
 const WATCH_ORCHARD := -12
 const WATCH_STRIKE := -13
+const WATCH_STATION := -14
+
+# Consume a private station proposal through the actual valve events,
+# governor shifts and shaft acceleration, stopping at the next opening.
+func advance_station() -> float:
+	if not Delta.active(self): return INF
+	var quote := StageQuote.new()
+	quote.parts = Delta.count(self)
+	_integrate(28800.,WATCH_STATION,quote)
+	return quote.seconds
 
 func strike_seconds() -> float:
 	if not strike_at: return INF
@@ -3964,6 +3974,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		# Another lift can change cam or finish on the same stroke.
 		var reached := watch==WATCH_NORTH and north_site<0
 		if watch==WATCH_STRIKE: reached = struck
+		if watch==WATCH_STATION: reached = Delta.count(self)>estimate.parts
 		if watch==WATCH_EMBER:
 			reached = not Ember.booked(self)
 			if not reached: (estimate as FurnaceQuote).sample(self)

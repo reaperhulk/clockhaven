@@ -636,8 +636,98 @@ func tracing(s) -> bool:
 	var job: Dictionary = s.fleet.delta.queue[0]
 	return held==job.site and not job.help and not job.has("pipe") and not D.gates(s) and D.progress(s)<.55
 
+# With the inlet already linked, carrying the gear back along that
+# shaft lays a return pipe. Crossing the site first avoids accidental
+# orders when the direct line from the card runs over the inlet.
+var fitting := false
+var crossed_site := false
+var crossed_source := false
+var fit_until := 0
+var fit_times := Vector3(INF,INF,INF)
+
+func can_fit_pipe(s,k: int) -> bool:
+	if k not in range(3) or target<0 or source<0 or D.active(s) or D.gates(s): return false
+	if not D.possible(s,source,target) or D.rank_at(s,source)+k-1 not in range(3): return false
+	return s.brass>=D.price(target) and not s.Honey.pending(s)
+
+func fitting_times(s,k: int) -> Vector3:
+	var times := Vector3(INF,INF,INF)
+	if not can_fit_pipe(s,k): return times
+	var base = s.simulation_copy()
+	if not D.submit(base,source,target,k): return times
+	for mode in 3:
+		var trial = base.simulation_copy()
+		if mode and not D.lay_pipe(trial,target,source,mode==2): continue
+		times[mode] = trial.advance_station()
+	return times
+
+func fit_hint(h) -> Array:
+	var g = h.game
+	if Time.get_ticks_msec()>=fit_until:
+		fit_times = fitting_times(g.state,held-40)
+		fit_until = Time.get_ticks_msec()+250
+	var twin := is_finite(fit_times.z) and fit_times.z<fit_times.y
+	var inlet := point(g,source)
+	var site_hub := point(g,target)
+	var p: Vector2 = g.north.pointer
+	var phase := fposmod(float(g.island.time),1.)
+	pipe_arc(h,site_hub,inlet,h.MINT,phase)
+	if crossed_source and twin: pipe_arc(h,inlet,site_hub,h.GOLD,phase)
+	for i in 2:
+		var pos := site_hub if i else inlet
+		var tint: Color = h.GOLD if i else h.MINT
+		h.draw_circle(pos,23,h.INK)
+		h.ring(pos,24,tint)
+		var label := "1×" if not i else "Fit"
+		if i and crossed_source: label = "2×" if twin else "×"
+		h.label(pos.x-22,pos.y+6,label,17,tint,true,44)
+	var labels := PackedStringArray()
+	for i in 3:
+		var time := fit_times[i]
+		labels.append(["Gear only","Pipe","Twin"][i]+" "+(h.duration_text(time) if is_finite(time) else "—"))
+	var help := "Release on gold to fit   •   Slide to teal to add a pipe"
+	if crossed_source:
+		help = "Drop on teal for one pump   •   Return to gold for two" if twin else "Drop on teal for one pump   •   Twin needs more torque"
+		if p.distance_to(site_hub)<34: help = "Release for twin pumps at 15%   •   Drain at 55%" if twin else "Release to cancel   •   One pump is faster"
+	return ["   •   ".join(labels),help]
+
+# A diversion and a Sluice crew both change torque on a moving shaft.
+# Forecast through any pending drain or collection in both branches.
+var change_key := []
+var change_until := 0
+var change_times := Vector2.ZERO
+var change_load := 0.
+
+func change_hint(h,s,inlet: int,donor := -1,receiver := -1) -> Array:
+	var job: Dictionary = s.fleet.delta.queue.front()
+	var key := [job.site,inlet,donor,receiver,D.load_at(s),s.Honey.gear(s),s.drive,job.has("reserve")]
+	if key!=change_key or Time.get_ticks_msec()>=change_until:
+		change_key = key
+		change_until = Time.get_ticks_msec()+200
+		var trial = s.simulation_copy()
+		if donor<0: D.divert(trial,inlet)
+		else: D.lend(trial,donor,receiver)
+		change_load = D.load_at(trial)/D.ratio(job.rank)
+		change_times = Vector2(s.simulation_copy().advance_station(),trial.advance_station())
+	var load := D.load_at(s)/D.ratio(job.rank)
+	var title := "Pump load   %.1f → %.1f N·m"%[load,change_load]
+	var before: String = h.duration_text(change_times.x) if is_finite(change_times.x) else "stalled"
+	var after: String = h.duration_text(change_times.y) if is_finite(change_times.y) else "stalled"
+	return [title,"Finish in "+before+" → "+after]
+
+func inlet_drive(s,load: float) -> String:
+	var k: int = s.Honey.gear(s)
+	if s.Honey.shifting(s) and s.couplings[4]: k = s.Honey.best_gear(s,load)
+	var drive: Vector3 = s.Honey.forecast(s,k,load)
+	return "%.1f / %.1f N·m"%[drive.x,drive.y]
+
 func trace_pipe(game,p: Vector2):
 	var s = game.state
+	if fitting and held in range(40,43):
+		if not can_fit_pipe(s,held-40): fitting = false
+		elif p.distance_to(point(game,target))<34: crossed_site = true
+		elif crossed_site and p.distance_to(point(game,source))<34: crossed_source = true
+		return
 	if not tracing(s): return
 	var site := hit(game,p)
 	if D.can_help(s,site):
@@ -657,6 +747,11 @@ func trace_pipe(game,p: Vector2):
 	pipe_previous = p
 
 func press(game,p: Vector2) -> bool:
+	fitting = false
+	crossed_site = false
+	crossed_source = false
+	fit_until = 0
+	change_until = 0
 	pipe_previous = p
 	traced_inlet = -1
 	return_site = -1
@@ -676,6 +771,7 @@ func press(game,p: Vector2) -> bool:
 	for k in 3:
 		if card(k).has_point(p):
 			held = (40 if target>=0 else 53)+k
+			fitting = can_fit_pipe(s,k)
 			crew_pump = s.fleet.delta.queue[0].site if D.active(s) else -1
 			return true
 	if target<0 and GATES.has_point(p) and D.count(s)<D.SIZE and D.drains(s)==3:
@@ -795,12 +891,19 @@ func release(game,p: Vector2):
 		return
 	if a in range(40,43):
 		var k := a-40
-		if target<0 or (i!=target and not card(k).has_point(p)): return
+		if target<0: return
+		if crossed_site and i==source: crossed_source = true
+		if crossed_source:
+			if not fitting or not can_fit_pipe(s,k) or i not in [source,target]: return
+			var times := fitting_times(s,k)
+			if not is_finite(times.y) or (i==target and times.z>=times.y): return
+		elif i!=target and not card(k).has_point(p): return
 		if D.rank_at(s,source)+k-1 not in range(3):
 			feedback = "Outside safe speeds   •   Connect from another neighbour"
 			until = Time.get_ticks_msec()+2400
 			return
 		if not D.submit(s,source,target,k): return
+		if crossed_source: D.lay_pipe(s,target,source,i==target)
 		focus = target
 		source = -1
 		target = -1
@@ -962,6 +1065,7 @@ func benefit(rank: int,level: int) -> String:
 	return ["−%d%% pump load"%(level*11),"−%d%% turns"%(level*10),"%d queued jobs"%(1+level)][rank]
 
 func cue_points(g,cue: Dictionary) -> PackedVector2Array:
+	if cue.kind=="Lend": return PackedVector2Array([card(cue.donor).get_center(),point(g,cue.dst)])
 	if cue.has("src"): return PackedVector2Array([point(g,cue.src),point(g,cue.dst)])
 	var pos: Vector2
 	match cue.kind:
@@ -1013,6 +1117,11 @@ func show_cue(h,cue: Dictionary):
 		pipe_route(h,cue,a,b)
 		return
 	var phase := fposmod(float(g.island.time)*.85,1.)
+	if cue.kind=="Lend":
+		var box := card(cue.donor).grow(3)
+		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,Color.TRANSPARENT,h.MINT,16)
+		mark_site(h,b,phase,"Lend")
+		return
 	if cue.kind=="Link":
 		if D.level(g.state,cue.rank)>0:
 			var r := card(cue.rank).grow(3)
@@ -1130,21 +1239,20 @@ func pump_marker(h,s,donor: int) -> bool:
 	return true
 
 func change_label(k: int,before: int,after: int) -> String:
+	if before==after: return "Keep "+benefit(k,before)
 	match k:
 		0: return "Pump load   %d%% → %d%%"%[100-11*before,100-11*after]
 		1: return "Next cuts   %d%% → %d%% turns"%[100-10*before,100-10*after]
 		_: return "Queue   %d → %d slots"%[1+before,1+after]
 
-func loan_hint(s,a: int,b: int,plan: Dictionary,v: Vector3) -> Array:
+func loan_hint(h,s,a: int,b: int,plan: Dictionary) -> Array:
 	if plan.has("reason"): return [plan.reason,"Release to cancel"]
 	var action := "Return" if plan.returning else "Lend"
 	var title := "Release   •   %s crew to %s"%[action,D.WORKS[b]]
 	var help := "Release on the guild   •   Release in the gap to cancel"
 	if D.active(s) and plan.levels[0]!=D.level(s,0):
-		var after := D.pump_change(s,plan.levels[0])
-		var r := D.ratio(s.fleet.delta.queue[0].rank)
-		var result := "%.1f rpm"%after.rpm if after.rpm>0. else "STALL"
-		help = "Pump   %.1f → %.1f N·m   •   Steady %.1f → %s"%[D.load_at(s)/r,after.load,v.z*r,result]
+		var quote := change_hint(h,s,-1,a,b)
+		help = quote[0]+"   •   "+quote[1]
 	elif D.active(s) and (a==1 or b==1):
 		help = "Current screw unchanged   •   New turns apply from the next station"
 	return [title,help]
@@ -1390,12 +1498,18 @@ func overlay(h) -> Array:
 		help = "Tap to plan   •   Drag between guilds to lend a crew" if n>=9 else "Release to plan a route for this guild"
 		if n==D.SIZE: help = "Drag between guilds to lend a crew"
 	elif Time.get_ticks_msec()<until: help = feedback
+	var fitting_now := fitting and crossed_site and held in range(40,43) and can_fit_pipe(s,held-40)
+	if fitting_now: state = "At 15%   •   Drive load / capacity"
 	h.label(814,489,state,18,h.GOLD,true)
 	if d.queue:
 		# A governor upshift can raise the reflected input load even as
 		# the water level falls. Show both sides of the transmission.
 		var local := D.load_at(s)/D.ratio(d.queue[0].rank)
 		h.label(814,527,"Pump %.1f N·m   •   Drive %.1f / %.1f N·m"%[local,v.x,v.y],17,h.MINT)
+	elif fitting_now:
+		var rank := D.rank_at(s,source)+held-41
+		var single := D.effort(s,target,rank)*.77
+		h.label(814,527,"1×  %s     2×  %s"%[inlet_drive(s,single),inlet_drive(s,single*2)],16,h.MINT)
 	else:
 		h.label(814,527,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
 	if n==D.SIZE:
@@ -1423,10 +1537,11 @@ func overlay(h) -> Array:
 		h.label(r.position.x,r.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,r.size.x)
 	if held in range(53,56):
 		var pump := pump_marker(h,s,donor)
-		if receiver>=0: return loan_hint(s,donor,receiver,plan,v)
+		if receiver>=0: return loan_hint(h,s,donor,receiver,plan)
 		if n<D.SIZE and D.level(s,donor)>0: return crew_drag(h,donor,pump)
 		if card(held-53).get_center().distance_to(g.north.pointer)>16:
 			g.north.arrow(h,card(held-53).get_center(),g.north.pointer,h.MINT)
+	if fitting_now: return fit_hint(h)
 	if held in range(40,43) and g.north.pointer.x<769:
 		g.north.arrow(h,Vector2(805,card(held-40).get_center().y),g.north.pointer,h.GOLD)
 	if target<0 and held<=D.GATE and not tracing(s):
@@ -1446,6 +1561,10 @@ func overlay(h) -> Array:
 			h.ring(p,31,tint)
 			if aimed and link: help = "Release to choose a gear pair"
 			elif aimed and cue.kind!="Cast": help = "Release   •   "+cue.effect
+	if target<0 and held in range(37) and D.active(s) and D.progress(s)>=.15 and D.can_help(s,held):
+		if hit(g,g.north.pointer)==d.queue[0].site:
+			var quote := change_hint(h,s,held)
+			return [quote[0],"Release to divert   •   "+quote[1]]
 	# During a long stroke, show where spare staff can ease the load.
 	# Never displace a pipe, gate, recovery or new station suggestion.
 	if n>=9 and d.queue and not cue and target<0 and held<0 and Time.get_ticks_msec()>=until and D.progress(s)<.85 and D.level(s,0)<3:
@@ -1472,7 +1591,10 @@ func overlay(h) -> Array:
 		var remaining := maxf(0.,D.unfunded(s)-refund)
 		var funding: String = "Delta funded" if remaining==0 else h.amount(ceili(remaining))+" still needed"
 		return ["Release for +%s brass   •   %s"%[h.amount(refund),funding],"Twin pumps   %s left   •   Collect and finish at 1×   %s"%[estimate(s,v,false),single]]
-	if target<0 and held<0 and d.queue and d.queue[0].has("primed"):
+	if target<0 and held<0 and cue.get("kind","")=="Lend":
+		title = cue.action
+		help = cue.effect+"   •   Keep "+benefit(cue.donor,D.level(s,cue.donor))
+	elif target<0 and held<0 and d.queue and d.queue[0].has("primed"):
 		help = "Twin pumps at 15%   •   Drain at 55%   •   One pump if torque falls short"
 	if target<0 and held<0 and d.queue and v.z<=0.:
 		help = "Stalled   •   Fit 24 → 40 and press 1 for Reduction"

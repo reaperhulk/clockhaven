@@ -571,6 +571,9 @@ func play(t):
 	var fast: bool = t.decision==1.
 	var focused := "delta" in OS.get_cmdline_user_args() or "prism" in OS.get_cmdline_user_args()
 	var chapter := fast and focused
+	var follow_loop := "--follow-loop" in OS.get_cmdline_user_args()
+	var loop := follow_loop or "--fit-loop" in OS.get_cmdline_user_args()
+	var diverted := 0
 	var prime := "--delta-prime" in OS.get_cmdline_user_args()
 	var bank := prime and "--delta-bank" in OS.get_cmdline_user_args()
 	var pipes := prime or "--delta-pipes" in OS.get_cmdline_user_args()
@@ -681,6 +684,45 @@ func play(t):
 			await t.capture("crew-result%d"%n)
 		if gates and n==10 and D.active(s) and D.progress(s)>=.15:
 			if not d.queue[0].has("boost"): await t.capture("auto-inlet")
+		if follow_loop and D.active(s):
+			var cue := D.cue(s)
+			if cue.get("kind","")=="Lend":
+				var plan := D.transfer(s,cue.donor,0)
+				assert(plan.levels[cue.donor]==D.level(s,cue.donor))
+				assert(g.survey.goal(s,16,-1)==[cue.action,cue.effect])
+				var points: PackedVector2Array = b.cue_points(g,cue)
+				if not d.loans:
+					await t.capture("fit-spare")
+				t.click(points[0],true,false)
+				t.move_to(points[1])
+				b.change_hint(g.hud,s,-1,cue.donor,0)
+				if not d.loans: await t.capture("fit-crew")
+				t.click(points[1],false,false)
+				assert(d.loans==plan.loans and is_equal_approx(b.change_load,D.load_at(s)))
+				assert(absf(s.simulation_copy().advance_station()-b.change_times.y)<.01)
+				t.wait_for_drive(t.decision)
+				continue
+			if cue.get("kind","") in ["Divert","Recover"]:
+				var from: Vector2 = b.point(g,cue.src)
+				var to: Vector2 = b.point(g,cue.dst)
+				var before := D.load_at(s)
+				t.click(from,true,false)
+				t.move_to(to)
+				if cue.kind=="Divert":
+					b.change_hint(g.hud,s,cue.src)
+					if diverted==0 or n==31: await t.capture("fit-divert%d"%n)
+					assert(D.load_at(s)==before)
+				t.click(to,false,false)
+				if cue.kind=="Divert":
+					diverted += 1
+					assert(D.load_at(s)<before)
+					var trial = s.simulation_copy()
+					assert(absf(trial.advance_station()-b.change_times.y)<.01)
+				else:
+					screens += 1
+					assert(d.queue[0].has("reserve") or d.queue[0].has("recovered"))
+				t.wait_for_drive(t.decision)
+				continue
 		if assist and D.active(s) and D.progress(s)>.16:
 			for a in [D.GATE]+d.order:
 				if not D.can_help(s,a): continue
@@ -855,10 +897,47 @@ func play(t):
 				assert(b.feedback.contains("Outside safe speeds"))
 			var card: Vector2 = b.card(pair).get_center()
 			var funds: float = s.brass
+			if loop and i==0:
+				# Hitting the inlet first, a missed release and a changed
+				# balance must all leave the order uncommitted.
+				for mode in ["direct","miss","stale"]:
+					t.click(card,true,false)
+					if mode!="direct": t.move_to(dest)
+					t.move_to(p)
+					if mode=="stale": s.brass = 0.
+					t.click(Vector2(789,105) if mode=="miss" else p,false,false)
+					assert(b.target==i and not d.queue and s.brass==(0. if mode=="stale" else funds))
+					s.brass = funds
 			t.click(card,true,false)
 			t.move_to(dest)
 			if i in [0,3,12,27]: await t.capture("delta-offer%d"%i)
-			t.click(dest,false,false)
+			var release := dest
+			var eta := 0.
+			if loop:
+				assert(b.crossed_site and not b.crossed_source)
+				var times: Vector3 = b.fitting_times(s,pair)
+				assert(times.is_finite(),str([n,times]))
+				for mode in 3:
+					var trial = s.simulation_copy()
+					assert(D.submit(trial,parent,i,pair))
+					if mode: assert(D.lay_pipe(trial,i,parent,mode==2))
+					trial.advance_offline(times[mode]-.01)
+					assert(D.active(trial),str([i,mode,times]))
+					trial.advance_offline(.02)
+					assert(not D.active(trial) and D.count(trial)==n+1,str([i,mode,times]))
+				t.move_to(p)
+				assert(b.crossed_source and not d.queue and s.brass==funds)
+				if i in [0,14]: await t.capture("fit-pipe%d"%i)
+				var twin := i!=0 and times.z<times.y
+				release = dest if twin else p
+				eta = times.z if twin else times.y
+				if twin:
+					t.move_to(dest)
+					if i in [1,14,30]: await t.capture("fit-twin%d"%i)
+			t.click(release,false,false)
+			if loop:
+				assert(d.queue[0].pipe==parent and d.queue[0].has("primed")==(release==dest))
+				assert(absf(s.simulation_copy().advance_station()-eta)<.01)
 			assert(d.queue and d.queue.back().site==i and absf(funds-s.brass-D.price(i))<.001)
 			assert(not D.submit(s,parent,i,pair))
 			if i==1 and fast:
@@ -901,7 +980,7 @@ func play(t):
 	t.settle()
 	print("Manual drains ",drains," | Delta seconds ",t.elapsed-start)
 	assert(drains==(3 if gates else 36 if assist else 0))
-	if not prime: print("Auxiliary pumps ",engaged)
+	if not prime and not loop: print("Auxiliary pumps ",engaged)
 	if pumps: assert(engaged==36)
 	if assist:
 		assert(aids==(23 if gates else 56))
@@ -952,7 +1031,14 @@ func play(t):
 			assert(screens==36)
 			for gap in t.gaps: assert(gap[0]<25.)
 			print("PASS: 36 brass screens")
-	if pipes:
+	if loop:
+		for job in d.links.values(): assert(job.parent==job.pipe and job.outlet==job.pipe)
+		if follow_loop:
+			assert(d.loans.size()==3 and D.level(s,1)==3 and D.level(s,0)==3)
+			assert(diverted>0 and screens>0 and t.elapsed-start<1400.)
+			assert(t.gaps.all(func(gap):return gap[0]<60.) and t.elapsed-t.released<60.)
+		print("PASS: Delta station loops | ",diverted," extra diversions | ",screens," collections")
+	elif pipes:
 		assert(not D.gates(s) and not aids and not drains)
 		for j in d.links.values(): assert(j.outlet==j.pipe and j.help==[j.pipe])
 		if prime:
@@ -971,7 +1057,7 @@ func play(t):
 		print("Crew collections ",d.links.values().filter(func(j): return j.has("automatic")).size()," | manual ",screens)
 		assert(screens==3 and absf(t.elapsed-start-1341.5)<12.)
 	else: assert(absf(t.elapsed-start-expected_seconds)<12.)
-	print("PASS: Saltglass | %.2f seconds | %.2f cumulative | %d manual diversions"%[t.elapsed-start,t.crown+t.elapsed,aids])
+	print("PASS: Saltglass | %.2f seconds | %.2f cumulative | %d manual diversions"%[t.elapsed-start,t.crown+t.elapsed,aids+diverted])
 
 func film(t,folder: String):
 	var game = t.game

@@ -760,6 +760,19 @@ static func cue(s,rpm := -1.) -> Dictionary:
 			if slot>0 and not prefer_brass(s,d.queue[slot].site):
 				var hint := cast_guide(s)
 				return {"kind":"Cast","src":j.site,"dst":d.queue[slot].site,"action":hint[0],"effect":hint[1]}
+		# An idle guild bonus is capped at three crews. Offer to move
+		# only surplus crews while the player's own pipe handles its gates.
+		if j.has("pipe") and progress(s)<.85 and level(s,0)<3 and d.loans.size()<mini(3,count(s)/9):
+			for donor in [1,2]:
+				if d.levels[donor]<12: continue
+				var plan := transfer(s,donor,0)
+				if not plan.has("levels") or plan.levels[donor]!=level(s,donor): continue
+				var before := load_at(s)/ratio(j.rank)
+				var after := staffed_load(s,plan.levels[0])/ratio(j.rank)
+				if after<before:
+					return {"kind":"Lend","donor":donor,"dst":j.site,
+						"action":"Drag spare "+WORKS[donor]+" crew to gold",
+						"effect":"Pump %.1f → %.1f N·m"%[before,after]}
 	if not d.has("gates") and drains(s)==3:
 		return {"kind":"Gate","action":"Tap Auto gate","effect":"Divert at 15% and drain at 55%"}
 	if not d.has("crew") and trained(s)==3:
