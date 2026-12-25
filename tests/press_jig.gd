@@ -160,7 +160,8 @@ func check_feeds():
 
 func run():
 	check_sun_queue()
-	check_cut_lifts()
+	check_cut_lifts(false)
+	check_cut_lifts(true)
 	check_supply_orders()
 	check_star_orders()
 	check_pair_quotes()
@@ -1108,7 +1109,7 @@ func check_supply_orders():
 	assert(not held.star_resume and held.projects[1]==1 and held.levels[2]==2)
 	print("PASS: 16 supplier routes plus interrupted lifts, cancellation and gear removal")
 
-func check_cut_lifts():
+func check_cut_lifts(stamped: bool):
 	var gear = preload("res://bridge_gears.gd").new()
 	gear.slot = 0
 	gear.from_blank = true
@@ -1121,11 +1122,13 @@ func check_cut_lifts():
 				s.projects[0] = step
 				s.shift(fast)
 				s.brass = s.lift_price(4) if paid else 70
+				gear.stamp_cost = s.forge_price() if stamped else 0
+				if stamped: s.brass += gear.stamp_cost if paid else 100
 				gear.sun_step = step
 				gear.refresh = 0
 				gear.compare_pairs(s)
 				assert(not s.strike_at and not s.order and not s.jobs and gear.fit_times.size()==4)
-				if not paid and not fast:
+				if not stamped and not paid and not fast:
 					var mill := Vector2i(3,2)
 					var press := Vector2i(4,2)
 					if step==0:
@@ -1134,7 +1137,10 @@ func check_cut_lifts():
 						assert(gear.sun_paths[mill].finish+9.<gear.sun_paths[press].finish)
 				for key in gear.fit_times:
 					var trial = s.simulation_copy()
-					assert(trial.route_scrap(key.x))
+					if stamped:
+						assert(trial.order_brass_gear())
+						if key.x==4: assert(trial.route_scrap(4))
+					else: assert(trial.route_scrap(key.x))
 					if paid: assert(trial.invest(1,step,key.y))
 					else: assert(trial.stage(1,key.y))
 					var fit: float = gear.fit_times[key]
@@ -1158,7 +1164,21 @@ func check_cut_lifts():
 					for check in [[strike,fit],[finish,path.finish],[funded,path.ready]]:
 						assert(check[0]==check[1] or absf(check[0]-check[1])<.101,str([key,step,paid,fast,check,strike,finish,funded]))
 					paths += 1
-	print("PASS: ",paths," concurrent cutting and Sunwheel quotes")
+	print("PASS: ",paths," concurrent cutting and Sunwheel quotes", " (prepaid)" if stamped else "")
+
+func stamp_key(down: bool):
+	var event := InputEventKey.new()
+	event.keycode = KEY_SHIFT
+	event.pressed = down
+	game._input(event)
+
+func release_stamp(p: Vector2):
+	var event := InputEventMouseButton.new()
+	event.position = p
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.shift_pressed = true
+	game._input(event)
+	stamp_key(false)
 
 func cut_lift():
 	var original = game.state
@@ -1175,6 +1195,44 @@ func cut_lift():
 	var src: Vector2 = gear.CREST.get_center()
 	var wheels = game.island.districts.lines[1].wheels
 	var p: Vector2 = game.screen_point(wheels[1][0].global_position)
+	for mode in ["escape","free","stale","missing","roof","queued","now"]:
+		var trial := State.new()
+		trial.levels = [2,2,0,0]
+		trial.muted = true
+		trial.brass = 175 if mode=="queued" else 265
+		game.state = trial
+		game.island.populate(trial)
+		click(src,true,false)
+		drag_stock(gear.socket(game,4 if mode=="roof" else 3))
+		if mode!="roof": drag_stock(p)
+		stamp_key(true)
+		assert(gear.stamp_cost==90 and not trial.strike_at and not trial.order)
+		gear.compare_pairs(trial)
+		assert(gear.sun_paid==(mode!="queued"))
+		if mode in ["now","queued"]:
+			var route := Vector2i(3,2)
+			var finish: float = gear.sun_paths[route].finish
+			assert((finish>gear.scrap_finish[route])==(mode=="queued"))
+			assert((gear.fit_times[route]<finish)==(mode=="queued"))
+			var cue: String = gear.cutting_hint(game.hud,2)
+			assert(("slower than scrap" in cue)==(mode=="queued"))
+			assert(("after lift" in cue)==(mode=="now"))
+			await capture("stamp-"+mode)
+		match mode:
+			"escape": key(KEY_ESCAPE)
+			"free": stamp_key(false)
+			"stale": trial.brass = 89
+		if mode in ["free","missing"]: click(p,false)
+		else: release_stamp(gear.socket(game,4) if mode=="roof" else p)
+		assert(gear.slot<0)
+		match mode:
+			"escape","stale","missing": assert(not trial.strike_at and not trial.order and not trial.jobs)
+			"roof": assert(trial.brass==175 and trial.forge_site==4 and not trial.order and not trial.jobs)
+			"free": assert(trial.brass==90 and trial.milling_scrap and trial.jobs.has(4))
+			"queued": assert(trial.brass==85 and trial.order==1 and trial.forge_stock==2)
+			"now": assert(not trial.brass and trial.jobs.has(4) and trial.forge_stock==2)
+	game.state = s
+	game.island.populate(s)
 	s.brass = 70
 	click(src,true,false)
 	assert(gear.pairing(game) and gear.routing())

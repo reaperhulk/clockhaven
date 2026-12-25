@@ -13,6 +13,7 @@ var origin := Vector2.ZERO
 var pointer := Vector2.ZERO
 var from_press := false
 var from_blank := false
+var stamp_cost := 0
 var forge_eta := INF
 const STOP := Rect2(469,650,342,66)
 
@@ -28,6 +29,7 @@ func begin_blank(g,p: Vector2):
 	refresh = 0
 	roof_hits.clear()
 	from_blank = true
+	stamp_cost = 0
 	from_press = false
 	slot = 0
 	origin = p
@@ -88,6 +90,7 @@ func begin(g,b: Rect2,p: Vector2,site := 0):
 	roof_hits.clear()
 	hub_point = Vector2.INF
 	from_blank = false
+	stamp_cost = 0
 	from_press = early(s)
 	slot = index
 	origin = p
@@ -410,31 +413,43 @@ var balances := {}
 var sun_key := []
 const OUTLOOK := 120.
 
-# Compare the same drive without the press, with three cuts in progress,
+var scrap_finish := {}
+
+func cut_for(s,site: int) -> bool:
+	if not stamp_cost: return s.route_scrap(site)
+	if site not in [3,4] or stamp_cost!=s.forge_price() or not s.order_brass_gear(): return false
+	return site==3 or s.route_scrap(4)
+
+# Compare the same drive without the press, with cutting in progress,
 # or with a gear that can already be fitted. The bonus begins at impact.
 func compare_pairs(s):
-	var paid: bool = s.brass>=s.lift_price(4)
-	var stamp := [s.drive,s.queued_winds,s.twin_press,s.sectors(),s.strike_at,floor(s.output_angle/TAU+.25)]
+	var paid: bool = s.brass>=s.lift_price(4)+stamp_cost
+	var stamp := [stamp_cost,s.brass>=s.lift_price(4),s.drive,s.queued_winds,s.twin_press,s.sectors(),s.strike_at,floor(s.output_angle/TAU+.25)]
 	if Time.get_ticks_msec()<refresh and paid==sun_paid and stamp==sun_key: return
 	sun_key = stamp
 	refresh = Time.get_ticks_msec()+300
 	sun_paid = paid
 	sun_paths.clear()
+	scrap_finish.clear()
 	fit_times.clear()
 	balances.clear()
 	if routing():
 		var alone = s.simulation_copy()
-		alone.route_scrap(3)
+		cut_for(alone,3)
 		forge_eta = alone.run_forge()
 	for site in ([0,3,4] if routing() else [3,4]):
 		for pair in [1,2]:
 			var trial = s.simulation_copy()
 			if routing():
-				if site: trial.route_scrap(site)
+				if site: cut_for(trial,site)
 			else: trial.fit_bridge_gear(0,site)
-			if paid: trial.invest(1,sun_step,pair)
-			else: trial.stage(1,pair)
+			if not trial.invest(1,sun_step,pair): trial.stage(1,pair)
 			var key := Vector2i(site,pair)
+			if stamp_cost and site:
+				var free_cut = s.simulation_copy()
+				free_cut.route_scrap(site)
+				if not free_cut.invest(1,sun_step,pair): free_cut.stage(1,pair)
+				scrap_finish[key] = free_cut.lift_path(free_cut,4).finish
 			if routing():
 				if site: fit_times[key] = trial.forge_seconds()
 				var saving = trial.simulation_copy()
@@ -447,13 +462,15 @@ func cutting_hint(h,pair: int) -> String:
 	var t: float = fit_times[key]
 	if not is_finite(t): return "Press stalled   •   Check the gearing or cancel with Esc"
 	var cue: String = "Gear fits in "+h.duration_text(t)
-	var normal = sun_paths[Vector2i(0,pair)]
+	var baseline: float = scrap_finish[key] if stamp_cost else sun_paths[Vector2i(0,pair)].finish
 	var cut = sun_paths[key]
 	if not is_finite(cut.finish): return cue+"   •   Lift stalls"
-	if not is_finite(normal.finish): return cue+"   •   Gear prevents a stall"
-	var gain: float = normal.finish-cut.finish
-	if absf(gain)>=.05: cue += "   •   Lift "+h.duration_text(absf(gain))+(" faster" if gain>0 else " slower")+" than alone"
-	cue += "   •   Compare savings if left running"
+	if not is_finite(baseline): return cue+"   •   Gear prevents a stall"
+	var gain: float = baseline-cut.finish
+	if absf(gain)>=.05: cue += "   •   Lift "+h.duration_text(absf(gain))+(" faster" if gain>0 else " slower")+(" than scrap" if stamp_cost else " than alone")
+	if t>=cut.finish: cue += "   •   Bonus starts after lift"
+	elif sun_site==3: cue += "   •   +%s N·m shaft during lift"%h.amount(h.game.state.GEAR_TORQUE/h.game.state.ratio(h.game.state.drive))
+	else: cue += "   •   More brass during lift"
 	return cue
 
 # Place both captions against the same exclusions. At a quarter turn the
@@ -530,16 +547,27 @@ func draw_pairs(h):
 			title += "   •   "+h.PAIRS[pair-1]+(" now" if sun_paid else " when funded")
 			hint = cutting_hint(h,pair)
 		else:
-			title = "Mill scrap   •   Free gear   •   %s costs %d brass"%[s.job_name(4),s.lift_price(4)]
+			title = "%s   •   %s costs %d brass"%["Stamp gear" if stamp_cost else "Mill scrap",s.job_name(4),s.lift_price(4)]
 			hint = "Drop on a workshop to forge only   •   Drag through its cog to a pair to order the lift too"
 			var hover := target(g,pointer)
 			if hover:
-				title = "Forge for "+s.NAMES[hover-3]+"   •   Free   •   "+span(h,forge_eta)
+				title = "Forge for "+s.NAMES[hover-3]+"   •   "+span(h,forge_eta)
 				hint = "Release to forge only   •   Pass through the cog to a pair to add %s for %d brass"%[s.job_name(4),s.lift_price(4)]
 			elif sun_site: hint = s.NAMES[sun_site-3]+" selected   •   Continue to a pair to add the lift   •   Esc cancels"
-	h.panel(203,26,874,86,h.INK,h.GOLD,16)
-	h.label(203,61,title,23,h.GOLD,true,874)
-	h.label(203,93,hint,16,h.WHITE,false,874)
+	if routing() and not s.strike_at:
+		var price: int = s.forge_price()
+		var mode := "Free scrap   •   Hold Shift to stamp for %d brass"%price
+		if s.brass<price: mode = "Free scrap   •   Faster stamping needs %d brass"%price
+		if stamp_cost:
+			mode = "Stamp for %d brass   •   %s left for lift   •   Release Shift for free scrap"%[stamp_cost,h.balance(s.brass-stamp_cost)]
+		h.panel(203,8,874,104,h.INK,h.GOLD,16)
+		h.label(203,38,title,21,h.GOLD,true,874)
+		h.label(203,68,hint,16,h.WHITE,false,874)
+		h.label(203,96,mode,17,h.MINT,true,874)
+	else:
+		h.panel(203,26,874,86,h.INK,h.GOLD,16)
+		h.label(203,61,title,23,h.GOLD,true,874)
+		h.label(203,93,hint,16,h.WHITE,false,874)
 	var best := Vector2(INF,INF)
 	for key in sun_paths:
 		if not key.x: continue
@@ -600,6 +628,7 @@ func valid_drag(g) -> bool:
 		if source_site and g.state.bridge_gears.rfind(source_site)!=slot: return false
 		return g.state.bridge_gears[slot]==source_site
 	if routing() and not blank(g): return false
+	if stamp_cost and (g.state.strike_at or g.state.brass<stamp_cost or stamp_cost!=g.state.forge_price()): return false
 	if queue_step>=0 and not queueing(g): return false
 	if sun_step>=0 and not pairing(g): return false
 	return from_press==early(g.state) and (star_step<0 or star_offer(g))
@@ -609,6 +638,11 @@ func input(g,event) -> bool:
 	if not valid_drag(g):
 		slot = -1
 		return true
+	# Only arm a spend on a fresh keypress during the drag.
+	if routing() and pairing(g) and event is InputEventKey and event.keycode==KEY_SHIFT and not event.echo:
+		stamp_cost = 0
+		if event.pressed and not g.state.strike_at and g.state.brass>=g.state.forge_price():
+			stamp_cost = g.state.forge_price()
 	if event is InputEventMouseMotion:
 		pointer = event.position
 		if pairing(g):
@@ -624,19 +658,22 @@ func input(g,event) -> bool:
 			var site := target(g,event.position)
 			var pair := pair_drop(g,event.position)
 			if routing():
+				if stamp_cost and not event.shift_pressed:
+					slot = -1
+					return true
 				if pair:
 					slot = -1
-					if g.state.route_scrap(sun_site):
+					if cut_for(g.state,sun_site):
 						g.hud.quote_age = INF
 						g.fit_project(1,sun_step,pair)
 					return true
 				if g.state.forge_site and STOP.has_point(event.position): site = 0
 				elif not site: site = -1
-				if origin.distance_to(event.position)>24 and g.state.route_scrap(site):
+				if origin.distance_to(event.position)>24 and site>=0 and cut_for(g.state,site):
 					g.hud.quote_age = INF
 					g.hud.workshop_age = INF
 					g.play_sound(g.SEAT)
-					g.hud.notify("Stop after this piece" if not site else "Scrap → "+g.state.NAMES[site-3]+"   •   Drag to reroute")
+					g.hud.notify("Stop after this piece" if not site else ("Stamp → " if stamp_cost else "Scrap → ")+g.state.NAMES[site-3]+"   •   Drag to reroute")
 					g.save()
 				slot = -1
 				return true
