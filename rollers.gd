@@ -811,6 +811,7 @@ func jack_input(panel,g,event):
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_X,KEY_C]:
 		if not die_offer() or not jack_ready(g) or g.region!=1 or jack_step!=g.state.projects[0]: return
 		if event.keycode==KEY_X: g.act("shift")
+		elif cross_new: toggle_feed(g,true)
 		elif g.state.toggle_payment(1):
 			g.shifts += 1
 			g.play_sound(g.SHIFT)
@@ -838,13 +839,16 @@ func cross_release(g,drop: int):
 		transfer(g,drop+2)
 		return
 	var s = g.state
-	if not s.start_feed(drop==1): return
+	var fast: bool = s.drive
+	if not s.start_feed(drop==1,feed_catch): return
+	if s.drive!=fast: g.shifts += 1
 	g.hud.quote_age = INF
 	g.hud.production.stamp.clear()
 	g.island.sync_sections(s)
 	g.play_sound(g.SEAT if s.jobs.has(4) else g.LATCH)
 	var tool := "Stamp" if drop else "Lift rollers"
-	g.hud.notify(tool+(" engaged" if s.jobs.has(4) else " at payment   •   Full batches now"))
+	if feed_catch and s.payment_shift: g.hud.notify("Speed now   •   Torque + "+tool+" at payment")
+	else: g.hud.notify(tool+(" engaged" if s.jobs.has(4) else " at payment   •   Full batches now"))
 	g.save()
 
 func transfer(g,slot: int):
@@ -884,6 +888,7 @@ func wheel_at(g,p: Vector2) -> int:
 
 func grip_pair(g,p: Vector2):
 	if not can_cross(g): return
+	feed_catch = false
 	cross_new = g.state.can_start_feed()
 	cross_from = wheel_at(g,p)
 	if cross_from<0: return
@@ -900,10 +905,50 @@ func cross_drop(g,p: Vector2) -> int:
 	if target<0 and die_tag(g,1-cross_from).has_point(p): return 1-cross_from
 	return target if target!=cross_from else -1
 
+var feed_catch := false
+var alternate_feed := {}
+
+func toggle_feed(g,tray := false) -> bool:
+	if not cross_new or not g.state.can_start_feed(): return false
+	if not tray and (cross_from<0 or not cross_ready(g)): return false
+	if not g.state.drive and g.state.brass>=g.state.lift_price(4): return false
+	feed_catch = not feed_catch
+	return true
+
+# Leave room for a straight drop on either the gear or its caption.
+func feed_radius(g) -> float:
+	var hub := jack_hub(g)
+	var radius := clampf(320./g.zoom,16.,32.)
+	var j := 1-cross_from
+	var wheel := wheel_center(g,j)
+	var tag := die_tag(g,j)
+	var near := Geometry2D.get_closest_point_to_segment(hub,g.start,wheel)
+	radius = minf(radius,hub.distance_to(near)-maxf(13.,(264 if j else 374)/g.zoom)-3.)
+	if tag.has_area():
+		near = Geometry2D.get_closest_point_to_segment(hub,g.start,tag.get_center())
+		radius = minf(radius,hub.distance_to(near)-tag.size.length()*.5-3.)
+	return radius if radius>=12. and Rect2(0,212,1280,497).grow(-radius).has_point(hub) else 0.
+
+func trace_feed(g,p: Vector2):
+	if cross_from<0 or feed_catch or not cross_new or not cross_ready(g): return
+	var hub := jack_hub(g)
+	if Geometry2D.get_closest_point_to_segment(hub,g.pointer,p).distance_to(hub)<feed_radius(g):
+		toggle_feed(g)
+
+func tool_forecast(trial,region: int) -> Dictionary:
+	var wait: float = trial.funding_seconds(trial.drive) if trial.order==region else 0.
+	var next: bool = region==1 and trial.projects[0]<2
+	var finish: float = trial.lift_path(trial,region+3).finish
+	var stock: float = trial.brass
+	var ready := INF
+	if next and is_finite(finish) and not trial.jobs and trial.planned_job()<0:
+		ready = finish+trial._wait_for_price(trial.lift_price(4))
+	return {"times":Vector2(wait,finish),"stock":stock,"ready":ready}
+
 func compare_jack(s):
 	var region := jack_region
 	var fresh: bool = region==1 and s.can_start_feed()
-	var key := [region,fresh,fresh and s.brass>=s.lift_price(4),s.rollers_at_payment,s.brass>=s.cost(1),s.drive,s.order,s.payment_shift,s.spring_burst,s.queued_winds,s.projects[region-1],s.output_slot(region),s.cam_slot(region),s.bank_stop(),s.twin_press,s.sun_die,s.borrowed(region),s.phase_index(region+3),s.jobs.keys()]
+	var key := [region,fresh,feed_catch,fresh and s.brass>=s.lift_price(4),s.rollers_at_payment,s.brass>=s.cost(1),s.drive,s.order,s.payment_shift,s.spring_burst,s.queued_winds,s.projects[region-1],s.output_slot(region),s.cam_slot(region),s.bank_stop(),s.twin_press,s.sun_die,s.borrowed(region),s.phase_index(region+3),s.jobs.keys()]
 	if key==jack_key and Time.get_ticks_msec()<jack_until: return
 	jack_until = Time.get_ticks_msec()+180
 	jack_key = key
@@ -920,16 +965,15 @@ func compare_jack(s):
 				jack_quotes.append(Vector2.INF)
 				next_funds.append(INF)
 				continue
-			trial.start_feed(slot==3)
+			trial.start_feed(slot==3,feed_catch)
+			var other = s.simulation_copy()
+			other.start_feed(slot==3,not feed_catch)
+			alternate_feed[slot] = tool_forecast(other,region)
 		else: trial.place_rollers(slot,region)
-		var wait: float = trial.funding_seconds(trial.drive) if trial.order==region else 0.
-		var finish: float = trial.lift_path(trial,region+3).finish
-		jack_stock.append(trial.brass)
-		jack_quotes.append(Vector2(wait,finish))
-		var ready := INF
-		if region==1 and s.projects[0]<2 and is_finite(finish) and not trial.jobs and trial.planned_job()<0:
-			ready = finish+trial._wait_for_price(trial.lift_price(4))
-		next_funds.append(ready)
+		var quote := tool_forecast(trial,region)
+		jack_stock.append(quote.stock)
+		jack_quotes.append(quote.times)
+		next_funds.append(quote.ready)
 
 func draw_jack(h):
 	var region := jack_region
@@ -1076,6 +1120,11 @@ func draw_cross(h,tray := false):
 	var drop := jack_target(g,pointer)-2 if tray else cross_drop(g,g.pointer)
 	var hub := jack_hub(g)
 	var docked: bool = not tray and g.hub_drop(g.pointer)
+	var saving: bool = s.brass<s.lift_price(4)
+	var offer: bool = cross_new and (saving or s.drive)
+	var radius := feed_radius(g) if offer and not tray else 0.
+	var direct := "Speed" if s.drive else "Torque"
+	var plan := "Speed → Torque" if saving else "Torque"
 	var current: String = s.PROJECTS[0][jack_step]
 	var upcoming: String = s.PROJECTS[0][jack_step+1]
 	var price: float = s.PROJECT_COSTS[0][jack_step+1]
@@ -1088,7 +1137,7 @@ func draw_cross(h,tray := false):
 		var active: bool = s.couplings[0]==2 and (s.sun_die if j else s.sun_rollers)
 		var title := "Stamp brass" if j else "Lift faster"
 		if active: title += "   •   Fitted"
-		h.panel(x,24,437,148,h.INK,color,17)
+		h.panel(x,24,437,190 if offer else 148,h.INK,color,17)
 		h.label(x+20,54,title,21,color,true)
 		var eta: String = h.duration_text(q.y) if is_finite(q.y) else "Stalled"
 		h.label(x+238,54,"Finish in "+eta if is_finite(q.y) else eta,17,h.WHITE,true,182)
@@ -1102,7 +1151,16 @@ func draw_cross(h,tray := false):
 			outcome = upcoming+" funded in "+h.duration_text(ready)
 			if ready<=q.y+.01: outcome = upcoming+" ready at finish"
 		h.label(x+20,143,outcome,18,h.WHITE,true,397)
+		if offer:
+			var alt: Vector2 = alternate_feed[j+2].times
+			var name := "Stay in "+direct if feed_catch else plan
+			var limit: float = s.stall_torque()/s.ratio(feed_catch and s.drive)
+			name += " %.1f N·m"%limit
+			var result := "Stalled"
+			if is_finite(alt.y): result = "finish in "+h.duration_text(alt.y)
+			h.label(x+14,190,name+"   •   "+result,16,h.FAINT,false,409)
 	if not tray: h.ring(hub,maxf(29,470/g.zoom),h.GOLD if docked else h.MINT)
+	if radius>0: h.ring(hub,radius,h.GOLD if feed_catch else h.MINT)
 	var message := "Drag to the other wheel   •   Esc cancels"
 	if docked: message = "Release to open the clutch" if g.releasing else "Release to fit Overdrive"
 	elif drop>=0:
@@ -1112,7 +1170,9 @@ func draw_cross(h,tray := false):
 	if cross_new:
 		var cost: int = s.lift_price(4)
 		var order := "Pay %d brass"%cost if s.brass>=cost else "Plan at %d brass"%cost
-		if docked: message = order+"   •   Overdrive without tools"
+		if docked:
+			message = order+"   •   Overdrive without tools"
+			if feed_catch and offer: message = "Drop here for plain Overdrive   •   Continue to "+("Lift" if cross_from else "Stamp")+" for Torque"
 		elif drop>=0: message = order+"   •   "+current+"   •   "+("Stamp brass" if drop else "Lift faster")
 		elif tray: message = current+"   •   Drop on Lift or Stamp   •   Esc cancels"
 		else: message = current+"   •   Cross to order with a tool or drag to the hub"
@@ -1122,5 +1182,20 @@ func draw_cross(h,tray := false):
 		h.draw_line(source,p,h.INK,5,true)
 		h.draw_dashed_line(source,p,h.MINT,2,7,true,true)
 	bearing(h,p,0.)
+	if offer and not docked:
+		var mode := "Torque" if feed_catch else direct
+		var peak: float = s.stall_torque()/s.ratio(s.drive and not feed_catch)
+		mode += " %.1f N·m"%peak
+		if feed_catch and saving: mode = "Speed %.1f → "%(s.stall_torque()/s.ratio(true))+mode
+		var hint := "C for "+plan
+		if radius>0: hint = "Via hub or "+hint
+		if feed_catch: hint = "C to cancel shift"
+		if saving:
+			var wait: float = jack_quotes[2].x
+			if is_finite(wait): mode += "   •   Pay in "+h.duration_text(wait)
+		h.panel(202,697,876,88,h.INK,h.GOLD,15)
+		h.label(202,730,message,19,h.WHITE,true,876)
+		h.label(202,763,mode+"   •   "+hint,18,h.MINT,true,876)
+		return
 	h.panel(330,709,620,65,h.INK,h.GOLD,15)
-	h.label(330,749,message,19,h.WHITE,true,620)
+	h.label(330,749,message,17 if docked and offer else 19,h.WHITE,true,620)

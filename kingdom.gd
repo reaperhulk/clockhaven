@@ -1820,7 +1820,15 @@ var rollers_at_payment := false
 func can_start_feed() -> bool:
 	return levels[0]>=3 and levels[1]==1 and projects[0]<2 and jobs.is_empty() and planned_job()<0
 
-func start_feed(stamp: bool) -> bool:
+func start_feed(stamp: bool, catch_torque := false) -> bool:
+	if not fit_feed(stamp): return false
+	if catch_torque:
+		# No extra clutch impulse when the shaft is already in Speed.
+		shift(order==1)
+		payment_shift = order==1
+	return true
+
+func fit_feed(stamp: bool) -> bool:
 	if not can_start_feed(): return false
 	if brass>=lift_price(4):
 		if not invest(1,projects[0],2): return false

@@ -66,6 +66,10 @@ func run():
 	game.set_process(false)
 	map = game.north
 	await start_tools()
+	if "--feed" in OS.get_cmdline_user_args():
+		print("PASS: dock routes for Sunwheel tools")
+		quit()
+		return
 	await roller_replay()
 	await sun_replay()
 	for site in 2:
@@ -636,7 +640,7 @@ func start_tools():
 				s.advance_offline(times.y-times.x-.011)
 				assert(s.jobs.has(4))
 				s.advance(.002)
-				assert(s.projects[0]==step+1 and absf(s.brass-stock)<.05)
+				assert(s.projects[0]==step+1 and absf(s.brass-stock)<.05,str([s.brass,stock,times,s.projects,r.feed_catch]))
 				assert(is_finite(ready) and ready>times.y)
 				s.advance_offline(ready-times.y-.002)
 				assert(s.brass<s.lift_price(4))
@@ -644,3 +648,54 @@ func start_tools():
 				assert(s.brass>=s.lift_price(4))
 				print("Tool order ",index," step ",step," payment and finish ",times," stock ",stock)
 	print("PASS: eight Sunwheel tool orders from the wheels")
+	for i in 8:
+		s = idle.simulation_copy()
+		game.state = s
+		s.projects[0] = (i >> 1)%2
+		s.shift(i>=4)
+		var paid := i>=6
+		s.brass = s.lift_price(4)+30 if paid else 30
+		game.island.populate(s)
+		var stamp := i%2
+		var start: Vector2 = tray if i>=4 else r.wheel_center(game,1-stamp)
+		var stop: Vector2 = r.wheel_center(game,stamp)
+		click(start,true,false)
+		if i>=4: key(KEY_C)
+		else: roll_to(r.jack_hub(game))
+		roll_to(stop)
+		assert(r.feed_catch,str([i,start,stop,r.jack_hub(game),r.cross_from]))
+		key(KEY_C)
+		assert(not r.feed_catch)
+		key(KEY_ESCAPE)
+		click(stop,false)
+		assert(s.drive==(i>=4) and s.can_start_feed())
+		click(start,true,false)
+		if i>=4: key(KEY_C)
+		else: roll_to(r.jack_hub(game))
+		roll_to(stop)
+		r.compare_jack(s)
+		var times: Vector2 = r.jack_quotes[2+stamp]
+		var alt: Vector2 = r.alternate_feed[2+stamp].times
+		if i==1: await capture("feed-shift")
+		assert(times.y<alt.y)
+		if i==6: await capture("feed-paid")
+		assert(s.can_start_feed() and s.drive==(i>=4))
+		click(stop,false)
+		assert(s.drive==(not paid) and s.payment_shift==(not paid))
+		if not paid:
+			var cfg := ConfigFile.new()
+			var snapshot = s.simulation_copy()
+			for k in s.SAVE_KEYS: cfg.set_value("town",k,snapshot.get(k))
+			var loaded = s.get_script().new()
+			loaded.restore_config(cfg,0.)
+			loaded.advance_offline(times.x+.01)
+			assert(loaded.jobs.has(4) and not loaded.drive and loaded.sun_die==bool(stamp))
+			s.advance_offline(times.x-.01)
+			assert(s.drive and s.payment_shift and s.order==1)
+			s.advance(.02)
+		assert(not s.drive and not s.payment_shift and s.jobs.has(4),str([i,s.drive,s.payment_shift,s.order,s.brass,times]))
+		s.advance_offline(times.y-times.x-(.001 if paid else .011))
+		assert(s.jobs.has(4))
+		s.advance(.002)
+		assert(not s.jobs.has(4))
+		print("Tool catch ",i," payment/finish ",times," direct ",alt)
