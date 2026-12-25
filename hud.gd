@@ -5597,9 +5597,12 @@ func world():
 				cut_cam.draw_district(self)
 				var limit := cut_cam.limit_at(game,game.pointer)
 				goal = "Release for "+s.REGIONS[id]+"   •   All lifts"
-				help = "Pay per lift   •   Slide up to stop earlier   •   Esc cancels"
+				help = "Slide to a stop or equipment   •   Esc cancels"
 				if not limit:
 					goal = "Release outside to cancel"
+				elif cut_cam.supply_at(game,game.pointer)==s.Supply.BOTH:
+					goal = "All lifts   •   Bearings + counterweight"
+					help = "Move bearings now   •   Pay freight at the heavy lift"
 				elif cut_cam.supply_at(game,game.pointer):
 					var air: bool = cut_cam.supply_at(game,game.pointer)==s.Supply.AIRSHIP
 					goal = "All lifts   •   "+("Fly a counterweight" if air else "Move bearings")
@@ -5751,7 +5754,8 @@ func world():
 			if not s.order and s.projects[id-1]+1==s.district_limit:
 				help = "Last lift   •   "+("Adds %s N·m motor torque"%amount(s.TIDE_TORQUE) if id==3 else "Increases brass per turn")
 			if s.district_delivery>=0:
-				help = "Airship at "+s.PROJECTS[id-1][s.district_delivery]+"   •   [0] Stop orders"
+				var equipped := "Bearings   •   " if s.bearing_site==id else ""
+				help = equipped+"Airship at "+s.PROJECTS[id-1][s.district_delivery]+"   •   [0] Stop orders"
 			if s.overloaded(): help = "Stalled   •   Open More torque below Wind"
 		elif s.pair_mode>=0:
 			goal = "%s   •   %s then %s"%[cut_cam.TITLES[s.pair_mode],s.job_name(s.order+3),s.job_name(10-s.order)]
@@ -6101,7 +6105,7 @@ func district_tabs(s):
 			var hot := b.has_point(game.pointer)
 			panel(b.position.x,b.position.y,b.size.x,b.size.y,INK,GOLD if hot else MINT,13)
 			label(x,742,"Restore "+s.REGIONS[i],15,GOLD,true,width-8)
-			label(x,759,"Drop for all %d lifts"%(s.PROJECTS[i-1].size()-s.projects[i-1]),14,WHITE,false,width-8)
+			label(x,759,"Slide up for supplies",14,WHITE,false,width-8)
 			continue
 		panel(x,724,width-8,41,PANEL, MINT if game.region==i else EDGE,13,"visit"+str(i) if open else null)
 		var count := "   %d/%d" % [s.projects[i-1],s.PROJECTS[i-1].size()]

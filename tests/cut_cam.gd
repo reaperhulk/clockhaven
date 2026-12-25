@@ -126,6 +126,15 @@ func run():
 		await torque_steps()
 		quit()
 		return
+	if "--suppliers" in OS.get_cmdline_user_args():
+		check_suppliers()
+		game = preload("res://main.tscn").instantiate()
+		game.benchmarking = true
+		root.add_child(game)
+		game.set_process(false)
+		await supply_drag()
+		quit()
+		return
 	check_districts()
 	check_suppliers()
 	if "--district-logic" in OS.get_cmdline_user_args():
@@ -1027,7 +1036,7 @@ func torque_steps():
 func check_suppliers():
 	var checks := 0
 	for id in [3,4]:
-		for supply in [State.Supply.BEARINGS,State.Supply.AIRSHIP]:
+		for supply in [State.Supply.BEARINGS,State.Supply.AIRSHIP,State.Supply.BOTH]:
 			for slot in [1,2]:
 				for fast in [false,true]:
 					for bank in [0.,50000.]:
@@ -1040,8 +1049,8 @@ func check_suppliers():
 						assert(not s.order and not s.bearing_site and s.district_delivery<0)
 						assert(s.start_district(id,slot,4,supply))
 						assert(s.brass==bank)
-						if supply==State.Supply.BEARINGS: assert(s.bearing_site==id)
-						else: assert(s.district_delivery==id-1)
+						assert(s.bearing_site==(id if supply!=State.Supply.AIRSHIP else 0))
+						assert(s.district_delivery==(id-1 if supply!=State.Supply.BEARINGS else -1))
 						var saved = restore(s)
 						var elapsed := 0.
 						assert(is_finite(path.finish))
@@ -1051,6 +1060,12 @@ func check_suppliers():
 						assert(s.complete(id) and absf(elapsed-path.finish)<.251)
 						saved.advance_offline(elapsed)
 						assert(saved.complete(id) and absf(saved.brass-s.brass)<.05)
+						assert(saved.bearing_site==s.bearing_site)
+						if supply==State.Supply.BOTH:
+							assert(saved.bearing_site==id)
+							var total := 0
+							for price in s.PROJECT_COSTS[id-1]: total += price
+							assert(path.price==total+s.freight_price(s.PROJECT_COSTS[id-1][id-1]))
 						assert(not saved.district_run and saved.district_delivery<0)
 						checks += 1
 	var t := State.new()
@@ -1058,6 +1073,8 @@ func check_suppliers():
 	t.projects[2] = 2
 	t.brass = 8500.
 	assert(not t.start_district(3,1,4,State.Supply.BEARINGS))
+	assert(not t.start_district(3,1,4,State.Supply.BOTH))
+	assert(not t.order and not t.bearing_site and t.brass==8500.)
 	assert(t.start_district(3,1,4,State.Supply.AIRSHIP))
 	assert(t.order_price()==10200 and not t.invest(3,2))
 	var unpaid = restore(t)
@@ -1092,6 +1109,45 @@ func supply_drag():
 	var tab: Vector2 = menu.district_tab(3).get_center()
 	var air: Vector2 = menu.supply_box(s.Supply.AIRSHIP).get_center()
 	var bearing: Vector2 = menu.supply_box(s.Supply.BEARINGS).get_center()
+	var both: Vector2 = menu.supply_box(s.Supply.BOTH).get_center()
+	var trial = s.simulation_copy()
+	trial.brass = 0
+	game.state = trial
+	pull(3,1,true)
+	move(tab)
+	move(air)
+	await capture("district-freight",air)
+	if DisplayServer.get_name()!="headless": assert(menu.forecast.finish>menu.baseline)
+	var outside := Vector2(80,210)
+	move(outside)
+	button(outside,false)
+	assert(not trial.order and trial.district_delivery<0 and not trial.bearing_site)
+	trial.shift(true)
+	pull(3,2,true)
+	move(tab)
+	await capture("district-slow",tab)
+	move(both)
+	assert(menu.supply_at(game,both)==s.Supply.BOTH)
+	await capture("district-combined",both)
+	var event := InputEventKey.new()
+	event.keycode = KEY_1
+	event.pressed = true
+	game._input(event)
+	assert(game.spare_pair==1 and not trial.order and not trial.bearing_site)
+	await capture("district-switch",both)
+	if DisplayServer.get_name()!="headless":
+		assert(is_equal_approx(menu.forecast.finish,trial.district_path(3,1,4,s.Supply.BOTH).finish))
+		assert(is_equal_approx(menu.alternatives[s.Supply.BOTH].finish,trial.district_path(3,2,4,s.Supply.BOTH).finish))
+	button(both,false)
+	assert(trial.ordered_slot==1 and trial.bearing_site==3 and trial.district_delivery==2 and not trial.brass)
+	game._process(.01)
+	assert(game.island.districts.collar_site==3)
+	await capture("district-loaded")
+	game.uncouple()
+	assert(trial.bearing_site==3 and trial.district_delivery<0 and not trial.order)
+	game.state = s
+	game.island.populate(s)
+	settle()
 	pull(3,2,true)
 	move(tab)
 	move(air)

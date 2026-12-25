@@ -153,15 +153,42 @@ func stop_box(step: int, first: int) -> Rect2:
 # Only a deliberate drop on a supplier reserves equipment. The tab and
 # individual project stops always keep the player's existing setup.
 var supplied := {}
+var alternatives := {}
+var baseline := INF
+const Supply = preload("res://kingdom.gd").Supply
 
 func supply_box(kind: int) -> Rect2:
+	if kind==Supply.BOTH: return Rect2(204,328,872,60)
 	return Rect2(204+440*(kind-1),396,432,112)
 
 func supply_at(g,p: Vector2) -> int:
 	if not district_menu or not district_offer(g): return 0
-	for kind in [g.state.Supply.BEARINGS,g.state.Supply.AIRSHIP]:
+	for kind in [Supply.BEARINGS,Supply.AIRSHIP,Supply.BOTH]:
 		if supply_box(kind).has_point(p) and g.state.can_supply(g.connected_drag,4,kind): return kind
 	return 0
+
+# Keep the comparison on four stops even when the pointer crosses a
+# shorter itinerary. Freight can cost more time than it saves.
+func supply_result(h,plan: Dictionary) -> String:
+	if not is_finite(plan.finish): return "Stall at "+plan.stop
+	var delta: float = baseline-plan.finish
+	var gain := "Avoids stall"
+	if is_finite(delta):
+		gain = "Same time" if absf(delta)<.1 else h.duration_text(absf(delta))+(" sooner" if delta>0 else " later")
+	return "All lifts   "+h.duration_text(plan.finish)+"   •   "+gain
+
+func draw_both(h,id: int,chosen: int):
+	var s = h.game.state
+	var plan: Dictionary = supplied[Supply.BOTH]
+	var b := supply_box(Supply.BOTH)
+	var fee: int = s.freight_price(s.PROJECT_COSTS[id-1][s.heavy_step(id,4)])
+	var tint: Color = h.GOLD if chosen==Supply.BOTH else h.MINT
+	if not is_finite(plan.finish): tint = h.CORAL
+	h.panel(b.position.x,b.position.y,b.size.x,b.size.y,h.INK,tint,16)
+	h.production.rollers.bearing(h,Vector2(241,358),h.production.rollers.phase(s,s.bearing_site))
+	h.production.rollers.weight(h,Vector2(296,358))
+	h.label(336,365,"Bearings + airship   •   Pay %d brass"%fee,19,tint,true)
+	h.label(706,365,supply_result(h,plan),17,h.CORAL if plan.finish>baseline+.1 else h.WHITE,false,354)
 
 func draw_supply(h,id: int,kind: int,chosen: int):
 	var s = h.game.state
@@ -176,15 +203,12 @@ func draw_supply(h,id: int,kind: int,chosen: int):
 		var plan: Dictionary = supplied[kind]
 		if flight:
 			var step: int = s.heavy_step(id,4)
-			tip = "+%d brass at %s"%[s.freight_price(s.PROJECT_COSTS[id-1][step]),s.PROJECTS[id-1][step]]
+			tip = "Pay %d brass at %s"%[s.freight_price(s.PROJECT_COSTS[id-1][step]),s.PROJECTS[id-1][step]]
 		elif s.bearing_site: tip = "Move set from "+s.REGIONS[s.bearing_site]+"   •   Free"
 		elif s.lends_race(): tip = "Borrow from Skyport   •   Slower jack"
 		else: tip = "Fit from Brassworks   •   Free"
-		if is_finite(plan.finish):
-			result = "All lifts   %s   •   %s brass left"%[h.duration_text(plan.finish),h.balance(plan.brass)]
-		else:
-			result = "Stall at "+plan.stop
-			tint = h.CORAL
+		result = supply_result(h,plan)
+		if not is_finite(plan.finish): tint = h.CORAL
 	else:
 		tint = h.FAINT
 		if flight and s.deployment_ready(0): tip = "No heavy lift remaining"
@@ -195,7 +219,7 @@ func draw_supply(h,id: int,kind: int,chosen: int):
 	var x := b.position.x+77
 	h.label(x,428,title,19,tint,true)
 	h.label(x,459,tip,16,h.WHITE)
-	h.label(x,488,result,16,tint)
+	h.label(x,488,result,16,h.CORAL if supplied.has(kind) and supplied[kind].finish>baseline+.1 else tint)
 
 func limit_at(g,p: Vector2) -> int:
 	if not district_menu or not district_offer(g): return 0
@@ -217,12 +241,18 @@ func draw_district(h):
 		run_stamp = stamp
 		run_until = Time.get_ticks_msec()+300
 		supplied.clear()
-		for kind in [s.Supply.NONE,s.Supply.BEARINGS,s.Supply.AIRSHIP]:
+		alternatives.clear()
+		supplied[Supply.NONE] = s.district_path(id,slot,limit)
+		baseline = supplied[Supply.NONE].finish if limit==4 else s.district_path(id,slot).finish
+		for kind in [Supply.BEARINGS,Supply.AIRSHIP,Supply.BOTH]:
 			if s.can_supply(id,4,kind):
-				supplied[kind] = s.district_path(id,slot,limit if not kind else 4,kind)
+				supplied[kind] = s.district_path(id,slot,4,kind)
 		var other_limit: int = s.projects[6-id]+limit-g.map_project
 		other_path = s.district_path(7-id,slot,other_limit) if other_limit<=4 else {}
 	forecast = supplied[chosen]
+	if not alternatives.has(chosen):
+		alternatives[chosen] = s.district_path(id,3-slot,limit,chosen)
+	if supplied.has(Supply.BOTH): draw_both(h,id,chosen)
 	draw_supply(h,id,s.Supply.BEARINGS,chosen)
 	draw_supply(h,id,s.Supply.AIRSHIP,chosen)
 	var possible := is_finite(forecast.get("finish",INF))
@@ -230,8 +260,15 @@ func draw_district(h):
 	var x := 204
 	h.panel(x,516,872,182,h.INK,color,18)
 	var cost: String = "%d brass total"%forecast.price if possible else "Stall at "+forecast.stop
-	var title := "%s   •   %s   •   %s"%[s.REGIONS[id],h.PAIRS[slot-1],cost]
-	h.label(x,550,title,22,color,true,872)
+	h.label(x,549,"%s   •   %s"%[s.REGIONS[id],cost],18,color,true,344)
+	for pair in [1,2]:
+		var route: Dictionary = forecast if slot==pair else alternatives[chosen]
+		var time: String = h.duration_text(route.finish) if is_finite(route.finish) else "Stall"
+		var tint: Color = h.GOLD if pair==slot else h.WHITE
+		if not is_finite(route.finish): tint = h.CORAL
+		var left: int = x+344+254*(pair-1)
+		if slot==pair: h.panel(left,524,250,34,Color("14433f"),tint,10)
+		h.label(left,548,"%s [%d]   •   %s"%[h.PAIRS[pair-1],pair,time],17,tint,true,250)
 	for step in range(g.map_project,4):
 		var b := stop_box(step,g.map_project)
 		var i: int = step-g.map_project
@@ -242,11 +279,19 @@ func draw_district(h):
 		if i<forecast.stops.size(): t = h.duration_text(forecast.stops[i])
 		h.label(b.position.x,616,t,16,h.WHITE,false,b.size.x)
 	if not possible:
-		h.label(x,670,"Choose an earlier stop or try Reduction",18,h.WHITE,false,872)
+		var tip := "Choose an earlier stop or change the main drive [X]"
+		if is_finite(alternatives[chosen].finish): tip = "Switch to %s [%d] to finish this route"%[h.PAIRS[2-slot],3-slot]
+		h.label(x,670,tip,18,h.WHITE,false,872)
 		return
 	var reward := "At finish   •   %.1f N·m motor   •   %.1f brass/s   •   %s brass left"%[forecast.torque,forecast.rate,h.balance(forecast.brass)]
 	h.label(x,657,reward,18,h.GOLD,false,872)
 	var comparison := "One district at a time   •   No shared turns for bridge gears"
-	if is_finite(other_path.get("finish",INF)):
+	if chosen:
+		comparison = "Current equipment   •   "+(h.duration_text(baseline) if is_finite(baseline) else "Stalls")+"   •   Times include saving for freight"
+	elif is_finite(other_path.get("finish",INF)):
 		comparison = "Same pair at %s   •   %s   •   %.1f N·m   •   %.1f brass/s"%[s.REGIONS[7-id],h.duration_text(other_path.finish),other_path.torque,other_path.rate]
+	var faster: float = forecast.finish-alternatives[chosen].finish
+	if faster>=1.:
+		comparison = "%s [%d] saves %s   •   Drum capacity now   %.1f → %.1f N·m"%[
+			h.PAIRS[2-slot],3-slot,h.duration_text(faster),s.drum_capacity(id,slot),s.drum_capacity(id,3-slot)]
 	h.label(x,683,comparison,16,h.WHITE,false,872)

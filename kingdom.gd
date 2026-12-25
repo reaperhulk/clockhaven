@@ -125,7 +125,7 @@ var district_limit := 0
 # Only the next heavy drum gets a delivery. The job owns the flight
 # once funded, so stopping future orders never cancels paid freight.
 var district_delivery := -1
-enum Supply { NONE, BEARINGS, AIRSHIP }
+enum Supply { NONE, BEARINGS, AIRSHIP, BOTH }
 var order := 0
 var ordered_slot := 0
 var payment_shift := false
@@ -1065,6 +1065,7 @@ func can_supply(region: int,limit: int,supply: int) -> bool:
 		Supply.NONE: return true
 		Supply.BEARINGS: return bearing_site!=region and race_socket(region) and race_price()==0
 		Supply.AIRSHIP: return heavy_step(region,limit)>=0
+		Supply.BOTH: return can_supply(region,limit,Supply.BEARINGS) and can_supply(region,limit,Supply.AIRSHIP)
 	return false
 
 func stop_district():
@@ -1077,8 +1078,8 @@ func start_district(region: int, slot: int, limit := 4, supply := Supply.NONE) -
 	if region not in [3,4] or not jobs.is_empty() or planned_job()>=0: return false
 	if limit<=projects[region-1] or limit>PROJECTS[region-1].size(): return false
 	if not can_supply(region,limit,supply) or not stage(region,slot): return false
-	if supply==Supply.BEARINGS: fit_race(region)
-	if supply==Supply.AIRSHIP: district_delivery = heavy_step(region,limit)
+	if supply in [Supply.BEARINGS,Supply.BOTH]: fit_race(region)
+	if supply in [Supply.AIRSHIP,Supply.BOTH]: district_delivery = heavy_step(region,limit)
 	district_limit = limit
 	district_run = region
 	return true

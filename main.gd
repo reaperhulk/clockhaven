@@ -4450,7 +4450,9 @@ func _input(event):
 				if not region and not ledger and not placing and not inspecting and not dragging: set_workshop_catch()
 				elif region and not ledger and not turning_rim and not connected_drag and not bridge_connecting(): set_cam()
 			KEY_1, KEY_2:
-				if region and not ledger and not bridge_connecting():
+				if hud.cut_cam.district_menu and hud.cut_cam.district_offer(self):
+					spare_pair = 1 if event.keycode==KEY_1 else 2
+				elif region and not ledger and not bridge_connecting():
 					build_project(state.projects[region-1],1 if event.keycode==KEY_1 else 2)
 			KEY_X:
 				if placing and (state.starting() or first_roof_fit() or sunwheel_fit()): plan_fit_shift()
