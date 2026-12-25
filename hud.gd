@@ -1295,6 +1295,7 @@ func first_fit_guide(carry := false):
 			for i in 2: socket_outline(placement_outline(i),false,game.state.brass>=game.state.cost(i))
 		return
 	if game.state.bell_routes() or game.state.star_supplier(1):
+		if carry and game.bell_target().is_finite(): return
 		if not carry and (not game.offer_driver() or game.dragging): return
 		if carry and game.mount_at(game.pointer)>=0: return
 		# Both roofs are on the same side of the drive. At low angles
@@ -4207,7 +4208,62 @@ func preview_roof_fit(s,id: int) -> bool:
 	label(x,y+154,"Base output after fitting   •   Skyport via Reduction",15,FAINT,false,461)
 	return true
 
+var bell_quotes := {}
+
+func preview_bell_routes(s):
+	reserve_controls()
+	var bell: Vector2 = game.bell_target()
+	if bell.is_finite():
+		var radius: float = game.bell_radius()
+		var tint := GOLD if game.bell_drop(game.pointer) else MINT
+		var roof: Vector2 = game.screen_point(game.mount_point(game.bell_via))
+		var edge := roof.move_toward(bell,game.bearing_radius()+5)
+		if edge.distance_to(bell)>radius+15:
+			fit_arrow(PackedVector2Array([edge,bell.move_toward(roof,radius+4)]),true)
+		ring(bell,radius,tint)
+		panel(bell.x-62,bell.y-radius-30,124,27,INK,tint,10)
+		label(bell.x-62,bell.y-radius-11,"Great Bell",16,tint,true,124)
+	var area := Rect2(23,107,424,186)
+	var visible_area := false
+	for x in [23,833,428]:
+		area.position.x = x
+		if not preview_space(area): continue
+		if area.grow(game.bearing_radius()+6).has_point(game.screen_point(game.mount_point(2))): continue
+		if bell.is_finite() and area.grow(game.bell_radius()+32).has_point(bell): continue
+		visible_area = true
+		break
+	if not visible_area: return
+	var key := ["bell",s.get_instance_id(),s.levels.duplicate(),s.drive,s.twin_press,s.queued_winds,s.motor_torque(),s.seated.duplicate(),s.bridge_gears.duplicate(),s.press_cam]
+	if preview_age>=.25 or key!=preview_key:
+		preview_key = key
+		preview_age = 0.
+		for site in [1,2]: bell_quotes[site] = s.bell_quote(site,s.drive)
+	workshop_area = area
+	var x := area.position.x
+	panel(x,107,424,186,INK,EDGE,16)
+	label(x+14,135,"Through the Great Bell",18,GOLD,true)
+	label(x+246,135,("Speed" if s.drive else "Torque")+"   •   Shift [X]",15,MINT,false,168)
+	label(x+14,161,"Supplier",15,FAINT)
+	label(x+158,161,"Total brass",15,FAINT,false,88)
+	label(x+246,161,"Bell in",15,FAINT,false,84)
+	label(x+330,161,"Brass/s",15,FAINT,false,84)
+	for site in [1,2]:
+		var y: int = 160+site*35
+		var result: Dictionary = bell_quotes[site]
+		var selected: bool = game.bell_via==site
+		if selected: panel(x+8,y-23,408,32,Color("14433f"),MINT,9)
+		var tint := GOLD if selected else WHITE
+		label(x+14,y,"Brassworks 4" if site==1 else "Skyport 3",16,tint,true)
+		label(x+158,y,str(result.cost),16,tint,false,88)
+		label(x+246,y,production.gears.span(self,result.finish),16,MINT if result.finish<bell_quotes[3-site].finish else tint,false,84)
+		label(x+330,y,"%.1f"%result.output,16,MINT if result.output>bell_quotes[3-site].output else tint,false,84)
+	label(x,258,"Brassworks casts bearings   •   Skyport opens airlifts",15,MINT,false,424)
+	label(x,280,"Trace roof → Bell   •   Pay at each start",14,FAINT,false,424)
+
 func preview_workshop(s):
+	if game.placing and s.bell_routes():
+		preview_bell_routes(s)
+		return
 	if game.placing and s.star_supplier(1):
 		preview_supplier(s)
 		return
@@ -5829,6 +5885,21 @@ func world():
 			help = "Overview [R] to help   •   Starwatch resumes at payment"
 		elif not game.region and s.star_resume and not game.placing and s.can_seat(s.workshop_order):
 			help = "Turn copper clockwise   •   Starwatch keeps its gear"
+	if not game.region and not game.inspecting and not game.ledger:
+		if game.placing and s.bell_routes():
+			if game.bell_drop(game.pointer):
+				var via: int = game.bell_via
+				var count: int = (4 if via==1 else 3)-s.levels[via]
+				goal = "Queue "+s.NAMES[via]+" → Great Bell"
+				help = "Release for %d roof level%s + Bell   •   Pay at each start"%[count,"s" if count>1 else ""]
+			elif game.bell_target().is_finite():
+				help = "Drop on roof for one level   •   Continue to Bell for all"
+			else:
+				help = "Touch a roof spindle to choose a route"
+		elif s.bell_routes() and not game.dragging and not game.panning:
+			help = "Drag the center gear to compare both routes"
+		elif s.bell_chain and not game.placing:
+			help = s.NAMES[s.bell_chain]+" → Great Bell   •   Cancel queue [0]"
 	if production.gears.blank(game) and production.gears.CREST.has_point(mouse) and not game.dragging:
 		goal = "Drag the gear to forge and fit it from scrap"
 		if s.can_forge_auto(): goal = "Drag to Windmill Auto for torque on lifts and brass between"

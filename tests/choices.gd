@@ -1146,7 +1146,40 @@ func check_window(site: int, late := false):
 
 # The two Windmill routes meet here. Follow the guide at normal
 # camera framing, first planning, then funding the same fitting.
+func check_bell_links():
+	for cash in [2,9000]:
+		for levels in [[3,2,1,0],[3,3,2,0],[4,1,1,0]]:
+			for fast in [false,true]:
+				for site in [1,2]:
+					var s = preload("res://kingdom.gd").new()
+					s.levels = levels.duplicate()
+					s.projects = [3,3,0,0,0]
+					s.brass = cash
+					s.shift(fast)
+					var quote: Dictionary = s.bell_quote(site,fast)
+					assert(s.brass==cash and s.bell_routes() and s.link_bell(site))
+					var cfg := ConfigFile.new()
+					for k in s.SAVE_KEYS: cfg.set_value("town",k,s.get(k))
+					var saved = preload("res://kingdom.gd").new()
+					var disk := ConfigFile.new()
+					assert(disk.parse(cfg.encode_to_text())==OK)
+					saved.restore_config(disk,0.)
+					assert(saved.bell_chain==site)
+					var elapsed := 0.
+					var income := 0.
+					while elapsed<quote.finish+.1 and not s.levels[3]:
+						income += s.advance(.1)
+						elapsed += .1
+						if elapsed<quote.supplier-.001: assert(not s.bell_supplied())
+					assert(s.levels[3] and not s.bell_chain and absf(elapsed-quote.finish)<.101,str([levels,cash,fast,site,quote,elapsed]))
+					assert(absf(cash+income-quote.cost-s.brass)<.01)
+					assert(is_equal_approx(s.forecast(fast),quote.output))
+					saved.advance_offline(elapsed)
+					assert(saved.levels==s.levels and absf(saved.brass-s.brass)<.01 and not saved.bell_chain,str([levels,cash,site,fast,saved.levels,s.levels,saved.brass,s.brass]))
+	print("PASS: 24 Bell chains, total spend, output, funding and offline replay")
+
 func check_returns():
+	check_bell_links()
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
@@ -1180,6 +1213,22 @@ func check_returns():
 				assert(game.hud.pins.has(1) and game.hud.pins.has(2))
 				assert(not game.hud.pins[1].intersects(game.hud.pins[2]))
 			assert(not game.hud.pins[site].grow(5).has_point(end))
+		if s.bell_routes():
+			button(start,true)
+			move(end)
+			game._process(0.)
+			assert(game.bell_via==site)
+			var bell: Vector2 = game.bell_target()
+			assert(bell.is_finite(),str([j,end,game.screen_point(game.mount_point(3)),start]))
+			await photo("bell-route-%d"%j)
+			move(bell)
+			game._process(0.)
+			assert(game.bell_drop(bell))
+			await photo("bell-drop-%d"%j)
+			button(bell,false)
+			assert(s.bell_chain==site and s.workshop_order==site)
+			game.uncouple()
+			assert(not s.bell_chain and s.bell_routes())
 		for paid in [false,true]:
 			if paid: s.brass = price
 			button(start,true)
@@ -1191,7 +1240,7 @@ func check_returns():
 			game._process(0.)
 			if not paid and j in [1,4]: await photo("return-fit-%d"%j)
 			button(end,false)
-			assert(s.return_site()==-1)
+			assert(not s.bell_chain and s.return_site()==-1)
 			if paid: assert(s.jobs.has(site))
 			else:
 				assert(s.workshop_order==site)
@@ -1201,7 +1250,44 @@ func check_returns():
 			s.projects[1] = 1
 			s.jobs.clear()
 			assert(s.return_site()==-1)
+	await run_bell_link()
 	game.free()
+
+func run_bell_link():
+	var s = preload("res://kingdom.gd").new()
+	game.state = s
+	s.muted = true
+	s.levels = [3,2,1,0]
+	s.projects = [3,3,0,0,0]
+	s.brass = 9000.
+	game.island.populate(s)
+	game.fly_to(0)
+	settle()
+	var start: Vector2 = game.screen_point(game.bench_source())
+	for site in [1,2]:
+		button(start,true)
+		move(game.screen_point(game.mount_point(site)))
+		var bell: Vector2 = game.bell_target()
+		assert(bell.is_finite())
+		move(bell)
+		var cash: float = s.brass
+		var price: int = s.cost(site)
+		button(bell,false)
+		assert(s.bell_chain==site and s.jobs.has(site) and s.brass==cash-price)
+		if site==1:
+			game.uncouple()
+			assert(not s.bell_chain and s.jobs.has(1))
+			game._process(s.simulation_copy().workshop_elapsed(1).y+.02)
+			assert(s.bell_routes() and s.levels[1]==3)
+	game._process(s.simulation_copy().workshop_elapsed(2).y+.1)
+	assert(s.jobs.has(2) and s.levels[2]==2 and s.bell_chain==2 and game.island.rising.has(2))
+	await photo("bell-second")
+	game._process(s.simulation_copy().workshop_elapsed(2).y+.1)
+	assert(s.levels[2]==3 and not s.bell_chain and s.jobs.has(3))
+	await photo("bell-start")
+	game._process(s.simulation_copy().workshop_elapsed(3).y+.1)
+	assert(s.levels[3] and s.region_open(3) and s.region_open(4))
+	await photo("bell-open")
 
 func check_meridian_times():
 	var count := 0
