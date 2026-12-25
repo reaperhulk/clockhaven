@@ -351,6 +351,7 @@ var releasing := false
 var spare_pair := 0
 var cam_project := -1
 var restart_pick := 0
+var drum_pick := []
 var rescue_pick := []
 var rescue_label := ""
 var cam_pick := Vector2i.ZERO
@@ -2218,6 +2219,7 @@ func abort_drag():
 	hud.production.torque.lift.via_hub = false
 	cam_project = -1
 	restart_pick = 0
+	drum_pick = []
 	rescue_pick = []
 	rescue_label = ""
 	cam_pick = Vector2i.ZERO
@@ -3368,6 +3370,26 @@ func set_cam():
 	play_sound(LATCH)
 	save()
 
+func holding_drum() -> bool:
+	if moved or drum_pick.is_empty() or not state.drive or not state.jobs.has(region+3): return false
+	return drum_pick==[state.get_instance_id(),region,state.projects[region-1],state.phase_index(region+3)]
+
+func torque_target(p: Vector2) -> Array:
+	if not region or not state.jobs.has(region+3) or not state.drive: return []
+	var center: Vector2 = hud.torque_hub(state,region)
+	if not center.is_finite() or center.distance_to(p)>19 or not is_same(hud.target(p),"hub"): return []
+	return [state.get_instance_id(),region,state.projects[region-1],state.phase_index(region+3)]
+
+func shift_at_hub(p: Vector2,offer: Array):
+	if not region or not state.jobs.has(region+3): return
+	hud.quote_age = INF
+	hud.lift_times(state,region)
+	if offer!=torque_target(p): return
+	var before: float = state.drum_capacity(region,1)
+	act("hand")
+	hud.production.torque.confirm_shift(self,before)
+	save()
+
 func apply_rescue(offer: Array):
 	if not offer or region!=offer[0] or not state.jobs.has(region+3): return
 	hud.quote_age = INF
@@ -4336,7 +4358,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and (rescue_label!="" or not rescue_pick.is_empty() or roof_handoff or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
+		if event.keycode==KEY_ESCAPE and (rescue_label!="" or not drum_pick.is_empty() or not rescue_pick.is_empty() or roof_handoff or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
 			abort_drag()
 			moved = true
 			return
@@ -4631,7 +4653,9 @@ func _input(event):
 						if spare_pair and state.can_pair_cam(region): cam_project = state.projects[4]
 						restart_pick = region if spare_pair==1 and state.can_tap_reduction(region) else 0
 						if slot or at_hub:
-							if at_hub: hud.production.torque.lift.press_pick = hud.production.torque.lift.press_target(self,start)
+							if at_hub:
+								hud.production.torque.lift.press_pick = hud.production.torque.lift.press_target(self,start)
+								drum_pick = torque_target(start)
 							connected_drag = region
 							if slot==2 and region==1: hud.production.rollers.grip_pair(self,start)
 							update_drag(start)
@@ -4758,6 +4782,7 @@ func _input(event):
 					var cross: int = hud.production.rollers.cross_drop(self,event.position)
 					var payment := payment_pick
 					var spare := spare_pair
+					var downshift := drum_pick
 					var restart := restart_pick
 					var rescue := rescue_pick
 					var press_pick: Array = lift.press_pick
@@ -4772,6 +4797,8 @@ func _input(event):
 					elif detach and not tap: uncouple()
 					elif tap and press_pick:
 						lift.apply_press(self,press_pick,event.position)
+					elif tap and downshift:
+						shift_at_hub(event.position,downshift)
 					elif tap and payment.x:
 						if port_at(event.position)==payment.y and payment==payment_target(): set_cam()
 					elif tap and rescue:

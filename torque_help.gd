@@ -73,6 +73,15 @@ func shared_stall(s) -> bool:
 	priority.refresh(s)
 	return not is_finite(priority.routes[0].finish)
 
+var shift_key := []
+var shift_from := 0.
+var shift_until := 0
+
+func confirm_shift(g,before: float):
+	shift_key = [g.state.get_instance_id(),g.region,g.state.projects[g.region-1]]
+	shift_from = before
+	shift_until = Time.get_ticks_msec()+2200
+
 func header(h):
 	var s = h.game.state
 	var stop: int = lift.warning(s,self)
@@ -107,6 +116,12 @@ func header(h):
 				if not opened and recommended!=0: text = reason+"   •   Open for "+pick
 			elif not s.overloaded():
 				text = reason+"   •   Gearmill +%.1f N·m after build"%(s.MILL_TORQUE/s.ratio(s.drive)) if mill_ready(s) else reason+"   •   Compare torque"
+	if Time.get_ticks_msec()<shift_until and not s.drive and stop<0 and not later and not s.overloaded():
+		var site: int = h.game.region
+		if site and s.couplings[site-1]==1 and s.jobs.has(site+3) and shift_key==[s.get_instance_id(),site,s.projects[site-1]]:
+			text = "Torque   •   Drum %.1f → %.1f N·m"%[shift_from,s.drum_capacity(site,1)]
+			low = false
+			color = h.MINT
 	var fill: Color = Color("492333") if s.overloaded() else Color("45341c") if low else h.PANEL
 	h.panel(TAB.position.x,TAB.position.y,TAB.size.x,TAB.size.y,fill,color if low or hover or opened else h.EDGE,8)
 	var px := 15

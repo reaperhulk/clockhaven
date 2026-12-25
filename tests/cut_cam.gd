@@ -118,6 +118,14 @@ func run():
 		await return_signals()
 		quit()
 		return
+	if "--hub" in OS.get_cmdline_user_args():
+		game = preload("res://main.tscn").instantiate()
+		game.benchmarking = true
+		root.add_child(game)
+		game.set_process(false)
+		await torque_steps()
+		quit()
+		return
 	check_districts()
 	check_suppliers()
 	if "--district-logic" in OS.get_cmdline_user_args():
@@ -593,6 +601,93 @@ func torque_forge(original):
 	torque_click(tab)
 	await capture("torque-forge",paid)
 
+func check_drum_hub(s):
+	var h = game.hud
+	var hub: Vector2 = h.torque_hub(s,1)
+	assert(hub.is_finite())
+	assert(h.drum_equation(s,1)=="Shaft 5.0 × 24/16 ≈ 7.5 N·m drum")
+	var old: int = game.shifts
+	var view: Vector3 = game.focus
+	var key: Vector2 = hub+Vector2.RIGHT*.61*800/game.zoom
+	button(key,true)
+	assert(game.winding_hub==1 and game.drum_pick.is_empty())
+	button(key,false)
+	button(hub,true)
+	assert(game.connected_drag==1 and not game.drum_pick.is_empty())
+	button(hub+Vector2.RIGHT*13,false)
+	assert(s.drive and game.shifts==old)
+	var trial = s.simulation_copy()
+	game.state = trial
+	var before: float = trial.drum_capacity(1,1)
+	button(hub,true)
+	game._process(.12)
+	await capture("drum-hub-held",hub)
+	var shaft: float = trial.shafts[0]
+	var wallet: float = trial.brass
+	button(hub,false)
+	assert(not trial.drive and game.shifts==old+1 and trial.couplings[0]==1)
+	assert(is_equal_approx(trial.drum_capacity(1,1),2*before))
+	assert(trial.shafts[0]==shaft and trial.brass==wallet and game.focus==view)
+	assert(h.drum_equation(trial,1)=="Shaft 10.0 × 24/16 ≈ 15.0 N·m drum")
+	await capture("drum-hub-shift",hub)
+	game.state = s
+	await capture("drum-hub-ready",hub)
+	var yaw: float = game.yaw
+	var pitch: float = game.pitch
+	var shown := 0
+	for tilt in [.35,.7,1.2]:
+		game.pitch = tilt
+		for i in 12:
+			game.yaw = yaw+i*TAU/12
+			game.update_camera()
+			var center: Vector2 = h.torque_hub(s,1)
+			if not center.is_finite(): continue
+			shown += 1
+			button(center,true)
+			assert(not game.drum_pick.is_empty())
+			game.abort_drag()
+	game.yaw = yaw
+	game.pitch = pitch
+	game.update_camera()
+	assert(shown>=24)
+	button(hub,true)
+	assert(not game.drum_pick.is_empty())
+	var changed = s.simulation_copy()
+	game.state = changed
+	button(hub,false)
+	assert(changed.drive and game.shifts==old+1)
+	# A drag must still select a local pair, even from the marked center.
+	button(hub,true)
+	var spare: Vector2 = game.screen_point(game.island.districts.lines[1].ports[1])
+	move(spare)
+	assert(game.pair_drop(spare)==2 and not game.holding_drum())
+	button(spare,false)
+	assert(changed.drive and changed.couplings[0]==2)
+	game.state = s
+	h.lift_times(s,1)
+	var cancel := InputEventKey.new()
+	cancel.keycode = KEY_ESCAPE
+	cancel.pressed = true
+	button(hub,true)
+	assert(game.holding_drum())
+	game._input(cancel)
+	button(hub,false)
+	assert(not game.connected_drag and s.drive and s.couplings[0]==1)
+	var override = s.simulation_copy()
+	game.state = override
+	button(hub,true)
+	assert(game.holding_drum())
+	var event := InputEventKey.new()
+	event.keycode = KEY_X
+	event.pressed = true
+	var count: int = game.shifts
+	game._input(event)
+	button(hub,false)
+	assert(not override.drive and game.shifts==count+1)
+	game.state = s
+	h.lift_times(s,1)
+	print("PASS: drum hub doubles torque, ",shown," of 36 views, winding and stale taps")
+
 func torque_steps():
 	var original = game.state
 	var s := State.new()
@@ -627,6 +722,7 @@ func torque_steps():
 	button(tool.row(0).get_center(),false)
 	assert(s.drive and s.couplings[0]==2 and not tool.opened)
 	await capture("torque-alert")
+	assert(game.hud.drum_equation(s,1)=="Shaft 5.0 × 16/24 ≈ 3.3 N·m drum")
 	assert(game.hud.torque_lesson(s,1))
 	var grip: Vector2 = tool.lift.anchor(game,1,true)
 	assert(grip.is_finite())
@@ -638,6 +734,8 @@ func torque_steps():
 	assert(trial.speed>0 and trial.shafts[0]>s.shafts[0])
 	await capture("torque-restarted")
 	assert(game.hud.torque_lesson(trial,1))
+	await check_drum_hub(trial)
+	if "--hub" in OS.get_cmdline_user_args(): return
 	var finishes := Vector2(game.hud.lift_paths[0][0].finish,game.hud.lift_paths[1][0].finish)
 	var unshifted = trial.simulation_copy()
 	var drum: float = trial.drum_capacity(1,1)

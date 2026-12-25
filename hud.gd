@@ -2571,7 +2571,7 @@ func next_build(s, region: int) -> String:
 # Show one change at a time on a solo lift. Keep the full comparison
 # for shared loads, armed shifts, drag previews and the torque menu.
 func torque_lesson(s,site: int) -> bool:
-	if not site or game.connected_drag or game.turning_rim or game.winding or production.torque.opened: return false
+	if not site or (game.connected_drag and not game.holding_drum()) or game.turning_rim or game.winding or production.torque.opened: return false
 	if s.jobs.size()!=1 or not s.jobs.has(site+3) or s.cam_slot(site) or s.windmill_next or s.test_slot: return false
 	if production.rollers.sling_ready(game) or s.LIFTS[site-1][s.projects[site-1]].size()<=2: return false
 	if quote_key.is_empty() or quote_key[0]!=site or s.other_shaft_load(site)>1e-7: return false
@@ -2582,20 +2582,40 @@ func torque_lesson(s,site: int) -> bool:
 	return s.drive and s.couplings[site-1]==1 and is_finite(now) and production.torque.slow(s) \
 		and lift_paths[1][0].finish<now*.8 and now-lift_paths[1][0].finish>=3.
 
+# Only advertise the main clutch when the player can reach the
+# spindle inside the winding ring and the loaded drive gains time.
+func torque_hub(s,site: int) -> Vector2:
+	if not site or not s.drive or s.couplings[site-1]!=1 or not torque_lesson(s,site): return Vector2.INF
+	if game.inspecting or game.ledger or game.bridge_connecting() or game.panning: return Vector2.INF
+	var line = game.island.districts.lines[site]
+	var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	if not Rect2(24,128,1232,554).has_point(center) or torque_panel().grow(19).has_point(center): return Vector2.INF
+	if not is_same(target(center),"hub") or not production.torque.lift.press_target(game,center).is_empty(): return Vector2.INF
+	return center
+
+func drum_equation(s,site: int) -> String:
+	var slot: int = s.couplings[site-1]
+	var teeth: Vector2i = s.LOCAL[slot-1]
+	var output: float = s.drum_capacity(site,slot)
+	var input: float = output*s.gearing(slot)
+	var source := "Shaft" if is_equal_approx(input,s.shaft_capacity(s.drive)) else "Input"
+	return "%s %.1f × %d/%d ≈ %.1f N·m drum"%[source,input,teeth.y,teeth.x,output]
+
 func draw_torque_lesson(s,site: int,stage: String):
 	var restart: bool = s.couplings[site-1]==2
 	var required: float = s.lift_weight(site+3)
 	var now: float = s.drum_capacity(site,s.couplings[site-1])
 	var reduced: float = s.drum_capacity(site,1,s.drive if restart else false)
 	var fmt := torque_format(now,required)
-	panel(23,107,301,221,INK,EDGE,16)
+	panel(23,107,301,244,INK,EDGE,16)
 	label(41,136,stage,18,WHITE)
 	var tint := CORAL if restart else GOLD
 	label(174,136,"Drum stalled" if restart else "Slow lift",15,tint,false,141)
-	label(41,163,"Needs "+fmt%required+" N·m to turn",16,WHITE)
+	label(41,162,drum_equation(s,site),14,FAINT)
+	label(41,186,"Needs "+fmt%required+" N·m to turn",16,WHITE)
 	var scale := 258./reduced
 	for i in 2:
-		var y := 188+i*45
+		var y := 211+i*45
 		var color := MINT if i else tint
 		var value := reduced if i else now
 		var mode := "Reduction" if i else "Overdrive now"
@@ -2607,13 +2627,21 @@ func draw_torque_lesson(s,site: int,stage: String):
 		draw_rect(Rect2(41+required*scale,y+4,2,15),WHITE)
 	if restart:
 		var teeth: Vector2i = s.Train.LOCAL[0]
-		label(23,278,"%d teeth driving %d gives more torque"%[teeth.x,teeth.y],14,FAINT,false,301)
-		label(23,307,"Reduction [1]   •   Finish in "+duration_text(lift_paths[0][0].finish),16,MINT,false,301)
+		label(23,301,"%d teeth driving %d gives more torque"%[teeth.x,teeth.y],14,FAINT,false,301)
+		label(23,330,"Reduction [1]   •   Finish in "+duration_text(lift_paths[0][0].finish),16,MINT,false,301)
 	else:
 		var current := duration_text(lift_paths[0][0].finish)
 		var faster := duration_text(lift_paths[1][0].finish)
-		label(23,278,"Finish time   "+current+"   →   "+faster,15,WHITE,false,301)
-		label(23,307,"Press X to double drum torque",16,MINT,false,301)
+		label(23,301,"Finish time   "+current+"   →   "+faster,15,WHITE,false,301)
+		var hub := torque_hub(s,site)
+		var tip := "Press X to double drum torque"
+		if hub.is_finite():
+			var color := GOLD if game.holding_drum() or mouse.distance_to(hub)<=18 else MINT
+			draw_circle(hub,16,INK,true,-1,true)
+			draw_circle(hub,16,color,false,2,true)
+			label(hub.x-16,hub.y+5,"×2",16,color,true,32)
+			tip = "Release for Torque" if game.holding_drum() else "Tap hub once for Torque   [X]"
+		label(23,330,tip,16,MINT,false,301)
 
 # On a running roller lift, compare the two things the player can do
 # with the spare. The change fork means cancellation once the cam is set.
@@ -2628,7 +2656,7 @@ func draw_roller_lesson(s,site: int,spec: Array):
 	var path = lift_paths[0][0]
 	var armed: bool = s.cam_slot(site)==2
 	var split := roundi(100*spec[2])
-	panel(23,107,301,282,INK,EDGE,16)
+	panel(23,107,301,306,INK,EDGE,16)
 	label(41,136,spec[4]+"  →  "+spec[5],18,WHITE)
 	label(41,162,"At %d%% the load gets lighter"%split,15,FAINT)
 	draw_rect(Rect2(41,175,265,5),EDGE)
@@ -2655,6 +2683,7 @@ func draw_roller_lesson(s,site: int,spec: Array):
 	label(23,320,note,14,FAINT,false,301)
 	label(23,351,"Tap Overdrive to cancel   [C]" if armed else "Tap Overdrive to schedule   [C]",16,MINT,false,301)
 	label(23,373,"Shift in "+duration_text(path.seconds) if armed else "Roller starts with the sails",14,FAINT,false,301)
+	label(23,397,drum_equation(s,site),14,WHITE,false,301)
 
 func torque_panel() -> Rect2:
 	var s = game.state
@@ -2666,10 +2695,10 @@ func torque_panel() -> Rect2:
 	if rescue_shift(s,region):
 		var sling: int = production.rollers.SLING_HEIGHT if production.rollers.sling_ready(game) else 0
 		return Rect2(23,107,301,208+sling)
-	if torque_lesson(s,region): return Rect2(23,107,301,221)
+	if torque_lesson(s,region): return Rect2(23,107,301,244)
 	if production.torque.lift.press_offer(self): return Rect2(23,107,301,268)
 	if production.torque.lift.dome_offer(self): return Rect2(23,107,301,292)
-	if roller_lesson(s,region): return Rect2(23,107,301,282)
+	if roller_lesson(s,region): return Rect2(23,107,301,306)
 	var height := 290 if stages else 173
 	if next_build(s,region): height += 40
 	if stamp_target(s): height += 28
@@ -5807,6 +5836,10 @@ func world():
 				if lead: goal = lead+" in "+gear
 			help = "Cross the mint hub or press X to shift on fit" if reach>0 and not game.fit_passed else pick+"   •   Release away to cancel"
 			help_tint = MINT
+	if game.holding_drum() and torque_lesson(s,game.region):
+		goal = "Release to double drum torque"
+		help = "Drag to a gear pair to change the local ratio   •   Esc cancels"
+		help_tint = GOLD
 	var advice: Array = production.torque.lift.guide(self)
 	if advice:
 		goal = advice[0]
