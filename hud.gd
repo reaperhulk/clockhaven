@@ -744,6 +744,9 @@ func map_connection(id: int, slot: int):
 	var candidate: int = map_option(id,slot)
 	var tint := CORAL if candidate and not is_finite(map_finish(candidate-1)) else MINT
 	var active: int = game.queue_bridge()
+	if game.swap_at_selector(game.pointer):
+		end = selector_center()
+		tint = GOLD if is_finite(lift_paths[1][candidate-1].finish) else CORAL
 	if active and game.queue_drop(game.pointer):
 		var working = game.island.districts.lines[active]
 		end = game.screen_point(working.origin+Vector3.UP*working.GRIP_Y)
@@ -767,6 +770,11 @@ func map_connection(id: int, slot: int):
 		draw_line(game.start,end,INK,5,true)
 		draw_dashed_line(game.start,end,tint,2,6,true,true)
 		ring(end,7,tint)
+	if game.swap_step>=0 and mark_selector():
+		var selector := selector_center()
+		if absf(selector.x-hub.x)>172 or absf(selector.y-hub.y)>90:
+			route_label(hub,"Pair",lift_paths[0][candidate-1].finish,MINT)
+			route_label(selector,"Both",lift_paths[1][candidate-1].finish,GOLD)
 	if active:
 		var other = game.island.districts.lines[active]
 		var remote: Vector2 = game.screen_point(other.origin+Vector3.UP*other.GRIP_Y)
@@ -5633,6 +5641,19 @@ func world():
 			if s.district_run and s.district_run!=id and s.projects[s.district_run-1]+1<s.district_limit:
 				help = "Starting here stops future "+s.REGIONS[s.district_run]+" orders"
 				help_tint = GOLD
+		elif game.swap_step>=0:
+			goal = s.job_name(id+3)+"   •   "+PAIRS[option-1]+("   •   Release to shift" if drop else "   •   Drag to hub")
+			var here: float = lift_paths[0][option-1].finish
+			var shifted: float = lift_paths[1][option-1].finish
+			if game.swap_at_selector(game.pointer):
+				goal = "Release for "+("Torque" if s.drive else "Speed")+" + "+PAIRS[option-1]
+				help = "This lift   •   "+(duration_text(shifted) if is_finite(shifted) else "Would stall")+"   •   No brass cost"
+				help_tint = GOLD if is_finite(shifted) else CORAL
+			elif not drop and selector_visible():
+				help = "Bridge hub for the pair   •   Center gear to shift both"
+			elif shifted+1.<here:
+				help = "%s now   •   [X] for %s   •   %s"%[map_forecast(option-1),"Torque" if s.drive else "Speed",duration_text(shifted)]
+				help_tint = GOLD
 		elif option and option==s.couplings[id-1]: goal += "   •   Already fitted"
 		elif drop: goal += "   •   Release to fit"
 		elif option: goal += "   •   Drag to hub"
@@ -5739,6 +5760,8 @@ func world():
 				if s.cut_delay(7-next,1)>0: help = "Drag a spare pair to the Windmill for a precision gear"
 			elif s.clutch_available(0) and s.bridge_gears.size()<3:
 				help = "Open brass and drag the first gear to Auto for timed cuts"
+	if cut_cam.live(game) and not s.order and not s.district_run and not s.overloaded() and production.torque.slow(s):
+		help = "Drag the spare pair to its hub or tap a time to shift"
 	if not game.region and not game.dragging and not game.inspecting and not game.ledger:
 		if s.parked_bridge():
 			var held: int = s.parked_bridge()

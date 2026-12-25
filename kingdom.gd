@@ -1096,22 +1096,34 @@ func district_path(region: int, slot: int, limit := 4, supply := Supply.NONE) ->
 	if not trial.start_district(region,slot,limit,supply): return {}
 	return district_remaining(trial)
 
+# A single Bell branch can be shifted from Overview. A second
+# order or a paired route needs its own shared-load comparison.
+func live_district() -> int:
+	if pair_mode>=0 or workshop_order>=0: return 0
+	if order: return order if order in [3,4] and jobs.is_empty() else 0
+	if jobs.size()!=1: return 0
+	for site in [3,4]:
+		if jobs.has(site+3) and couplings[site-1]: return site
+	return 0
+
 # The first drum may already be paid and partway through a lift.
 # Keep its shaft, cam, flight and funding state on both branches.
 func district_alternative(slot: int, fast: bool = drive) -> Dictionary:
-	if not district_run or slot not in [1,2]: return {}
+	var site := live_district()
+	if not site or slot not in [1,2]: return {}
 	var trial = simulation_copy()
 	trial.shift(fast)
 	if order: trial.ordered_slot = slot
-	elif slot!=couplings[district_run-1] and not trial.fit(district_run,slot): return {}
+	elif slot!=couplings[site-1] and not trial.fit(site,slot): return {}
 	return district_remaining(trial)
 
 func district_remaining(trial) -> Dictionary:
-	var region: int = trial.district_run
+	var region: int = trial.live_district()
+	var limit: int = trial.district_limit if trial.district_run else projects[region-1]+1
 	var total := 0
 	var elapsed := 0.
 	var stops := []
-	for step in range(projects[region-1],trial.district_limit):
+	for step in range(projects[region-1],limit):
 		total += trial.order_price()
 		var path := lift_path(trial,region+3)
 		elapsed += path.finish

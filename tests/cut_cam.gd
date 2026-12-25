@@ -1044,7 +1044,100 @@ func torque_steps():
 	settle()
 	print("PASS: remote torque controls, wind, reduction, shaft and mill")
 
+# An individual project has no next order. Quotes must end at its
+# completion whether we start during saving or with the drum moving.
+func check_single_bridges():
+	var checked := 0
+	for site in [3,4]:
+		for step in 4:
+			for paid in [false,true]:
+				var s := State.new()
+				setup(s)
+				s.projects[site-1] = step
+				s.brass = 50000. if paid else 0.
+				assert(s.stage(site,2))
+				s.advance(.5)
+				assert(s.live_district()==site and not s.district_run)
+				for fast in [false,true]:
+					for pair in [1,2]:
+						var path := s.district_alternative(pair,fast)
+						var copy = restore(s)
+						copy.shift(fast)
+						if paid: assert(copy.fit(site,pair))
+						else: copy.ordered_slot = pair
+						assert(path.price==(0 if paid else s.order_price()) and path.stops.size()==1)
+						copy.advance_offline(path.finish+.000001)
+						assert(copy.projects[site-1]==step+1 and not copy.order and not copy.jobs)
+						assert(absf(path.brass-copy.brass)<.01 and s.output_slot(site)==2)
+						checked += 1
+				if paid:
+					assert(s.stage(7-site,1))
+					assert(not s.live_district() and not s.district_alternative(1))
+	print("PASS: ",checked," one-lift forecasts including funding and shifts")
+
+func swap_spare():
+	var original = game.state
+	var s := State.new()
+	setup(s)
+	s.projects[2] = 2
+	s.shift(true)
+	game.state = s
+	game.island.populate(s)
+	game.act("home")
+	settle()
+	var hub := pull(3,2,true)
+	button(hub,false)
+	game._process(4.)
+	await capture("single-heavy")
+	var line = game.island.districts.lines[3]
+	var spare: Vector2 = game.screen_point(line.wheels[0][0].global_position)
+	var loaded: Vector2 = game.screen_point(line.wheels[1][0].global_position)
+	var selector: Vector2 = game.hud.selector_center()
+	var at: float = s.progress(6)
+	var cash: float = s.brass
+	var pose: Transform3D = game.camera.transform
+	assert(not game.map_pickup("visit3",loaded) and not game.map_pickup("visit3",hub))
+	assert(s.speed>0 and not s.overloaded() and not s.district_run)
+	button(spare,true)
+	assert(game.swap_step==2 and game.spare_pair==1)
+	move(hub)
+	assert(game.map_drop(hub)==1)
+	await capture("single-pair",hub)
+	move(selector)
+	assert(game.swap_at_selector(selector))
+	await capture("single-both",selector)
+	var off := Vector2(77,270)
+	move(off)
+	button(off,false)
+	assert(s.drive and s.couplings[2]==2 and not game.region)
+	button(spare,true)
+	move(hub)
+	button(hub,false)
+	assert(s.drive and s.couplings[2]==1 and s.progress(6)==at)
+	game.fit_pair(3,2)
+	var eta := s.district_alternative(1,false)
+	button(spare,true)
+	move(selector)
+	button(selector,false)
+	assert(not s.drive and s.couplings[2]==1 and s.brass==cash and s.progress(6)==at)
+	assert(game.camera.transform==pose and not game.region)
+	await capture("single-recovered")
+	# A stale release must not change the main drive or start a new lift.
+	button(loaded,true)
+	assert(game.swap_step==2)
+	move(selector)
+	game._process(eta.finish+.01)
+	button(selector,false)
+	assert(not s.jobs and not s.order and not s.drive and s.projects[2]==3)
+	assert(game.swap_step<0 and not game.region)
+	game.state = original
+	game.island.populate(original)
+	game.act("home")
+	settle()
+	print("PASS: running bridge spare, local and combined drops, cancellation and late release")
+
 func check_suppliers():
+	check_single_bridges()
 	var checks := 0
 	for id in [3,4]:
 		for supply in [State.Supply.BEARINGS,State.Supply.AIRSHIP,State.Supply.BOTH]:
@@ -1107,6 +1200,7 @@ func check_suppliers():
 	print("PASS: ",checks," district supply forecasts, paid flights and cancellation")
 
 func supply_drag():
+	await swap_spare()
 	var original = game.state
 	var s := State.new()
 	setup(s)

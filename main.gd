@@ -347,6 +347,7 @@ var wheel_sample := Vector2.ZERO
 var connected_drag := 0
 var priority_drag := false
 var map_project := -1
+var swap_step := -1
 var releasing := false
 var spare_pair := 0
 var cam_project := -1
@@ -1972,8 +1973,8 @@ func haul(p: Vector2):
 		island.tower_progress(state)
 		if not state.raising_bell(): play_sound(LATCH)
 
-# Only pick up a loaded transmission once the shaft actually stops.
-# A moving bridge still leaves the drag gesture free for orbiting.
+# Only pick up the engaged pair or its hub once the shaft stops.
+# The spare pair can be moved while the other one works.
 func map_reduction(id: int) -> bool:
 	return state.jobs.has(id+3) and state.couplings[id-1]==2 and state.speed==0 \
 		and state.overloaded() and state.lift_weight(id+3)>0 \
@@ -1991,6 +1992,8 @@ func map_buildable(id: int) -> bool:
 		and state.couplings[other-1]!=0 and not (state.speed==0 and state.overloaded())
 
 func map_ready(id: int) -> bool:
+	if swap_step>=0:
+		return id==state.live_district() and state.projects[id-1]==swap_step and state.jobs.has(id+3) and spare_pair!=state.couplings[id-1]
 	if priority_drag: return state.shared_drive() and id==connected_drag
 	if map_project>=0: return map_buildable(id) and state.projects[id-1]==map_project
 	return id>0 and state.jobs.has(id+3) and (not state.couplings[id-1] or map_reduction(id))
@@ -2005,7 +2008,11 @@ func map_pickup(hit, p: Vector2) -> bool:
 	var part := hud.bridge_part(p,id)
 	if part<0: return false
 	var shared: bool = id in [3,4] and part==0 and state.shared_drive()
-	if not shared and not fresh and not map_ready(id): return false
+	# Only the spare is draggable under power. Leave the engaged gears
+	# and hub free for camera motion, and keep stalled recovery intact.
+	if not shared and not fresh and not map_ready(id):
+		if not part or id!=state.live_district() or not state.jobs.has(id+3) or part==state.couplings[id-1]: return false
+		swap_step = state.projects[id-1]
 	priority_drag = shared
 	# Pulling from the engaged pair is like pulling from its hub.
 	if fresh: map_project = state.projects[id-1]
@@ -2023,6 +2030,12 @@ func map_drop(p: Vector2) -> int:
 	var slot := maxi(0,part)
 	if spare_pair: slot = spare_pair if part==0 else 0
 	return 0 if map_project<0 and slot==state.couplings[connected_drag-1] else slot
+
+# The central selector changes the main drive as well as the pair.
+# A local hub wins when the two targets overlap in the camera.
+func swap_at_selector(p: Vector2) -> bool:
+	if swap_step<0 or not map_ready(connected_drag) or p.distance_to(start)<9: return false
+	return hud.on_selector(p) and hud.bridge_part(p,connected_drag)<0 and hud.selector_visible()
 
 func queue_bridge() -> int:
 	if region or map_project<0 or not spare_pair or connected_drag not in [3,4]: return 0
@@ -2054,6 +2067,11 @@ func release_map_pair(p: Vector2):
 	var tap := not moved and start.distance_to(p)<9
 	var slot := map_drop(p)
 	var project := map_project
+	if swap_step>=0 and (slot or swap_at_selector(p)):
+		var choice := spare_pair+2*int(state.drive if slot else not state.drive)
+		abort_drag()
+		change_district_pair(choice)
+		return
 	if priority_drag and not tap and not slot:
 		var send: bool = hud.production.torque.priority.aimed(self,p)
 		abort_drag()
@@ -2240,6 +2258,7 @@ func abort_drag():
 	connected_drag = 0
 	priority_drag = false
 	map_project = -1
+	swap_step = -1
 	if placing: island.preview_roof(0,0)
 	placing = false
 	roof_handoff = false
@@ -3263,7 +3282,7 @@ func preview_clutch(delta: float):
 	var origin := start+pair_shift
 	if spare_pair:
 		var hub := screen_point(line.origin if region else line.origin+Vector3.UP*line.GRIP_Y)
-		line.approach(spare_pair,1.0-pointer.distance_to(hub)/maxf(origin.distance_to(hub),1.0))
+		line.approach(spare_pair,1.0 if swap_at_selector(pointer) else 1.0-pointer.distance_to(hub)/maxf(origin.distance_to(hub),1.0))
 		return
 	# Either wheel is a valid destination. Prefer an actual drop target
 	# over a shorter projected stroke on the other fork.
@@ -3481,17 +3500,20 @@ func apply_stamp_setting(pick: String):
 
 func change_district_pair(choice: int):
 	if not hud.cut_cam.live(self): return
-	var site: int = state.district_run
+	var site: int = state.live_district()
 	var slot := (choice-1)%2+1
 	var fast := choice>2
+	var before: float = state.drum_capacity(site,state.output_slot(site))
 	if state.output_slot(site)==slot:
-		if fast!=state.drive: act("shift")
-		return
-	if fast!=state.drive:
-		shifts += 1
-		state.shift(fast,island.pending_input())
-	if state.order: fit_project(site,state.projects[site-1],slot)
-	else: fit_pair(site,slot)
+		if fast==state.drive: return
+		act("shift")
+	else:
+		if fast!=state.drive:
+			shifts += 1
+			state.shift(fast,island.pending_input())
+		if state.order: fit_project(site,state.projects[site-1],slot)
+		else: fit_pair(site,slot)
+	hud.notify("Drum max   •   %.1f → %.1f N·m"%[before,state.drum_capacity(site,slot)])
 
 func fit_pair(id: int, slot: int):
 	if state.couplings[id-1]==slot or not state.fit(id,slot): return
@@ -3512,7 +3534,7 @@ func lift_notice(id: int) -> String:
 	return state.job_name(id)+" engaged"
 
 func fit_project(district: int, step: int, slot: int, timed := false):
-	if state.district_run==district and state.order==district and step==state.projects[district-1] and slot in [1,2]:
+	if state.order==district and state.live_district()==district and step==state.projects[district-1] and slot in [1,2]:
 		state.ordered_slot = slot
 		hud.quote_age = INF
 		play_sound(SHIFT)
