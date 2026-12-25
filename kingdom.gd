@@ -1096,13 +1096,13 @@ func district_path(region: int, slot: int, limit := 4, supply := Supply.NONE) ->
 	if not trial.start_district(region,slot,limit,supply): return {}
 	return district_remaining(trial)
 
-# A single Bell branch can be shifted from Overview. A second
+# A single Bell branch or Meridian lift can be shifted from Overview. A second
 # order or a paired route needs its own shared-load comparison.
 func live_district() -> int:
 	if pair_mode>=0 or workshop_order>=0: return 0
-	if order: return order if order in [3,4] and jobs.is_empty() else 0
+	if order: return order if order in [3,4,5] and jobs.is_empty() else 0
 	if jobs.size()!=1: return 0
-	for site in [3,4]:
+	for site in [3,4,5]:
 		if jobs.has(site+3) and couplings[site-1]: return site
 	return 0
 
@@ -1127,7 +1127,7 @@ func district_remaining(trial) -> Dictionary:
 		total += trial.order_price()
 		var path := lift_path(trial,region+3)
 		elapsed += path.finish
-		if not is_finite(elapsed): return {"finish":INF,"stop":PROJECTS[region-1][step],"stops":stops}
+		if not is_finite(elapsed): return {"finish":INF,"stop":PROJECTS[region-1][step],"stops":stops,"price":total}
 		stops.append(elapsed)
 	return {"finish":elapsed,"stops":stops,"price":total,"brass":trial.brass,
 		"torque":trial.stall_torque(),"rate":trial.branch_rate()}
@@ -1686,6 +1686,15 @@ func peak_weight(id: int) -> float:
 	var job: Dictionary = jobs[id]
 	if job.get("handoff",0.)>0: return lift_weight(id,maxf(job.drag,job.next_drag))
 	return lift_weight(id)
+
+# Remaining static load at the drum, before and after payment.
+func drum_load(site: int) -> float:
+	if jobs.has(site+3): return peak_weight(site+3)
+	var spec: Array = LIFTS[site-1][projects[site-1]]
+	if spec.size()==2: return holding(spec[1])
+	var second: float = holding(spec[3])
+	if prepared[site-1]+1e-8>=spec[0]*work_factor()*spec[2]: return second
+	return maxf(holding(spec[1]),second)
 
 static func freight_price(price: int) -> int:
 	return ceili(price*.2)

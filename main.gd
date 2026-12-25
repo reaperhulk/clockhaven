@@ -3557,7 +3557,7 @@ func build_project(step: int, slot := 1):
 
 func lift_notice(id: int) -> String:
 	if state.airlift_cost(id-3):
-		return state.job_name(id)+"   •   Drag a counterweight from the map"
+		return state.job_name(id)+"   •   Drag a counterweight"
 	return state.job_name(id)+" engaged"
 
 func fit_project(district: int, step: int, slot: int, timed := false):

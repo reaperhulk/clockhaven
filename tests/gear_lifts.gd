@@ -47,6 +47,7 @@ func run():
 	game.set_process(false)
 	var gears = game.hud.production.gears
 	quotes(gears)
+	check_meridian(gears)
 	var s = earned()
 	game.state = s
 	game.island.populate(s)
@@ -120,5 +121,82 @@ func run():
 	move(tide)
 	button(tide,false)
 	assert(s.bridge_gears.slice(1)==[3,3] and s.order==4 and s.precision_gear(2))
+	await build_meridian(gears)
 	print("PASS: bridge gear transfers, cross-town lift, cancellation and unpaid order")
 	quit()
+
+func meridian(step: int):
+	var s = earned()
+	s.projects = [3,3,4,4,step]
+	s.couplings = [1,1,1,1,0]
+	return s
+
+func check_meridian(gears):
+	gears.slot = 1
+	var count := 0
+	for step in 4:
+		var s = meridian(step)
+		for fast in [false,true]:
+			s.shift(fast)
+			for bank in [0.,200000.]:
+				s.brass = bank
+				for site in [3,4]:
+					for pair in [1,2]:
+						var path: Dictionary = gears.next_path(s,5,pair,site)
+						var copy = s.simulation_copy()
+						assert(copy.fit_bridge_gear(1,site))
+						assert(is_equal_approx(path.capacity,copy.drum_capacity(5,pair)))
+						if bank: assert(copy.invest(5,step,pair))
+						else: assert(copy.stage(5,pair))
+						copy = priority_save(copy)
+						assert(copy.live_district()==5 and path.price==s.project_price(5))
+						assert(is_equal_approx(path.finish,copy.district_alternative(pair).finish))
+						if is_finite(path.finish):
+							copy.advance_offline(path.finish+.000001)
+							assert(copy.projects[4]==step+1 and absf(copy.brass-path.brass)<.01)
+						assert(s.bridge_gears[1]==0 and not s.jobs and not s.order and s.brass==bank)
+						count += 1
+	gears.slot = -1
+	print("PASS: ",count," Meridian forecasts through Eternal Sun")
+
+func build_meridian(gears):
+	var s = meridian(0)
+	game.state = s
+	game.island.populate(s)
+	await capture("handoff")
+	var wheel: Vector2 = game.screen_point(game.island.districts.lines[5].wheels[1][0].global_position)
+	button(TRAY_POINT,true)
+	move(gears.reward_hub(game,3))
+	move(wheel)
+	await capture("meridian",wheel)
+	assert(gears.next_pair(game,wheel)==Vector2i(5,2))
+	button(wheel,false)
+	assert(s.bridge_gears[1]==3 and s.jobs.has(8) and s.couplings[4]==2)
+	await capture("viaduct")
+	var cell: Vector2 = game.hud.cut_cam.live_cell(1).get_center()
+	var bank: float = s.brass
+	button(cell,true)
+	button(cell,false)
+	assert(s.couplings[4]==1 and not s.drive and bank==s.brass)
+	await capture("reduction")
+	s = meridian(3)
+	s.brass = 200000.
+	s.shift(true)
+	game.state = s
+	game.island.populate(s)
+	await capture("sun")
+	var cloud: Vector2 = gears.reward_hub(game,4)
+	button(TRAY_POINT,true)
+	move(cloud)
+	move(wheel)
+	await capture("heavy",wheel)
+	button(wheel,false)
+	assert(not s.jobs and not s.order and not s.bridge_gears[1] and s.brass==200000.)
+	button(TRAY_POINT,true)
+	move(cloud)
+	var low: Vector2 = game.screen_point(game.island.districts.lines[5].wheels[0][0].global_position)
+	move(low)
+	button(low,false)
+	assert(s.jobs.has(8) and s.couplings[4]==1 and s.bridge_gears[1]==4)
+	assert(is_equal_approx(s.drum_load(5),9.12))
+	await capture("core")

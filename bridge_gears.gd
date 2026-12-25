@@ -120,7 +120,7 @@ func begin(g,b: Rect2,p: Vector2,site := 0):
 	var index := floori((p.x-b.position.x-5)/47.)
 	source_site = site
 	via_site = 0
-	lift_steps = s.projects.slice(2,4) if b==FREE and idle_bridges(g) else []
+	lift_steps = s.projects.slice(2,5) if b==FREE and idle_bridges(g) else []
 	from_reward = b==FREE
 	if from_reward:
 		if not site: source_site = tray_site(g,p)
@@ -784,10 +784,10 @@ var lift_snapshot
 
 func idle_bridges(g) -> bool:
 	var s = g.state
-	return not g.region and not g.inspecting and not g.north.browsing and s.jobs.is_empty() and s.planned_job()<0 and (g.map_buildable(3) or g.map_buildable(4))
+	return not g.region and not g.inspecting and not g.north.browsing and s.jobs.is_empty() and s.planned_job()<0 and (g.map_buildable(3) or g.map_buildable(4) or g.map_buildable(5))
 
 func chain_ready(g) -> bool:
-	return from_reward and not lift_steps.is_empty() and idle_bridges(g) and g.state.projects.slice(2,4)==lift_steps
+	return from_reward and not lift_steps.is_empty() and idle_bridges(g) and g.state.projects.slice(2,5)==lift_steps
 
 func track_hub(g,p: Vector2):
 	if via_site or not chain_ready(g): return
@@ -803,12 +803,12 @@ func next_box(g,id: int) -> Rect2:
 func clear_pair(g,p: Vector2) -> bool:
 	if not Rect2(0,110,1280,590).has_point(p) or target(g,p): return false
 	for id in [3,4]:
-		if g.map_buildable(id) and next_box(g,id).has_point(p): return false
+		if (g.map_buildable(id) or g.map_buildable(5)) and next_box(g,id).has_point(p): return false
 	return true
 
 func next_pair(g,p: Vector2) -> Vector2i:
 	if not via_site or not chain_ready(g) or not clear_pair(g,p): return Vector2i.ZERO
-	for id in [3,4]:
+	for id in [3,4,5]:
 		if not g.map_buildable(id): continue
 		var pair: int = g.hud.bridge_part(p,id)
 		if pair>0:
@@ -821,7 +821,11 @@ func next_pair(g,p: Vector2) -> Vector2i:
 func next_path(s,id: int,pair: int,site: int) -> Dictionary:
 	var trial = s.simulation_copy()
 	if trial.bridge_gears[slot]!=site and not trial.fit_bridge_gear(slot,site): return {}
-	return trial.district_path(id,pair,trial.projects[id-1]+1)
+	if not trial.stage(id,pair): return {}
+	var capacity: float = trial.drum_capacity(id,pair)
+	var path: Dictionary = s.district_remaining(trial)
+	path.capacity = capacity
+	return path
 
 func order_next(g,pick: Vector2i):
 	var s = g.state
@@ -842,10 +846,11 @@ func quote_next(g,pick: Vector2i):
 		next_refresh = Time.get_ticks_msec()+250
 		lift_snapshot = s.simulation_copy()
 		lift_quotes.clear()
-		for id in [3,4]:
+		for id in [3,4,5]:
 			if not g.map_buildable(id): continue
 			for pair in [1,2]:
-				lift_quotes[Vector3i(id,pair,via_site)] = next_path(lift_snapshot,id,pair,via_site)
+				for site in ([3,4] if id==5 else [via_site]):
+					lift_quotes[Vector3i(id,pair,site)] = next_path(lift_snapshot,id,pair,site)
 	if pick.x:
 		var key := Vector3i(pick.x,pick.y,7-via_site)
 		if not lift_quotes.has(key): lift_quotes[key] = next_path(lift_snapshot,pick.x,pick.y,7-via_site)
@@ -855,24 +860,31 @@ func draw_next(h,pick: Vector2i):
 	var s = g.state
 	var anchor := drop_center(g,via_site)
 	h.cog(anchor,20,h.GOLD,0.,12)
-	for id in [3,4]:
+	for side in [3,4]:
+		var id: int = 5 if g.map_buildable(5) else side
 		if not g.map_buildable(id): continue
-		var b := next_box(g,id)
+		var site: int = side if id==5 else via_site
+		var b := next_box(g,side)
 		var x := b.position.x
 		var y := b.position.y
 		var cost: int = s.project_price(id)
-		h.panel(x,y,380,90,h.INK,h.GOLD if pick.x==id else h.EDGE,14)
-		h.label(x,y+25,"%s   •   %d brass"%[s.job_name(id+3),cost],17,h.WHITE,true,380)
+		h.panel(x,y,380,90,h.INK,h.GOLD if pick.x==id and site==via_site else h.EDGE,14)
+		var heading := "%s   •   %d brass"%[s.job_name(id+3),cost]
+		if id==5 and s.drum_load(id)>0: heading += "   •   Load %.1f N·m"%s.drum_load(id)
+		h.label(x,y+25,heading,16,h.WHITE,true,380)
 		for pair in [1,2]:
-			var key := Vector3i(id,pair,via_site)
+			var key := Vector3i(id,pair,site)
 			if not lift_quotes.has(key): continue
 			var path: Dictionary = lift_quotes[key]
-			var selected := pick==Vector2i(id,pair)
+			var selected := site==via_site and pick==Vector2i(id,pair)
 			var tint: Color = h.GOLD if selected else h.MINT
 			if not is_finite(path.finish): tint = h.CORAL
 			var left: float = x+190*(pair-1)
 			h.label(left,y+51,h.PAIRS[pair-1],16,tint,false,190)
-			h.label(left,y+76,span(h,path.finish),17,tint,true,190)
+			var caption := span(h,path.finish)
+			if id==5: caption += "  •  %.1f N·m max"%path.capacity
+			h.label(left,y+76,caption,16,tint,true,190)
+			if site!=via_site: continue
 			var line = g.island.districts.lines[id]
 			var outline: PackedVector2Array = h.pair_outline(line,pair-1)
 			var center: Vector2 = g.screen_point(line.wheels[pair-1][0].global_position)
@@ -1265,7 +1277,11 @@ func draw(h):
 	if pick.x:
 		var verb := "build" if s.brass>=s.project_price(pick.x) else "queue"
 		action = "Release to "+verb+" "+s.job_name(pick.x+3)
-		if not is_finite(lift_quotes[Vector3i(pick.x,pick.y,via_site)].finish): action = "Would stall   •   Release to cancel"
+		if not is_finite(lift_quotes[Vector3i(pick.x,pick.y,via_site)].finish):
+			action = "Would stall   •   Release to cancel"
+			if pick.y==2 and is_finite(lift_quotes[Vector3i(pick.x,1,via_site)].finish):
+				action = "Would stall   •   Try Reduction"
+			elif s.drive: action = "Would stall   •   Shift to Torque [X] after canceling"
 	if not queueing(g) and not routing() and not star_offer(g): h.panel(300,36,680,68,h.INK,h.GOLD,16)
 	var prefix := "Precision gear" if s.precision_gear(slot) else "Bridge gear"
 	if not queueing(g) and not routing() and not star_offer(g): h.label(300,65,"%s %d   •   "%[prefix,slot+1]+action,21,h.GOLD,true,680)
@@ -1284,6 +1300,8 @@ func draw(h):
 		if pick.x:
 			var cost: int = s.project_price(pick.x)
 			hint = "Fit at %s   •   %s   •   %d brass at start"%[s.REGIONS[via_site],h.PAIRS[pick.y-1],cost]
+			if not is_finite(lift_quotes[Vector3i(pick.x,pick.y,via_site)].finish):
+				hint = "Release here to cancel   •   Keep your gear and brass"
 		elif hover and chaining: hint = "Release for "+s.REGIONS[hover]+" only   •   Continue to gears to build with "+s.REGIONS[via_site]
 		elif hover: hint = "Release to fit at "+s.REGIONS[hover]+"   •   Pass through a hub to plan construction"
 		elif via_site: hint = s.REGIONS[via_site]+" gear   •   Drop on a gear pair to build   •   Times include saving"

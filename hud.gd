@@ -3364,6 +3364,7 @@ func notice_area() -> Rect2:
 	for pos in [Vector2(435,104),Vector2(435,660),Vector2(23,660),Vector2(847,660),Vector2(23,104),Vector2(847,104)]:
 		var area := Rect2(pos,Vector2(410,40))
 		var margin := area.grow(6)
+		if cut_cam.live(game) and cut_cam.LIVE_PANEL.intersects(margin): continue
 		if bench.any(func(box): return margin.intersects(box)): continue
 		if socket_area.has_area() and margin.intersects(socket_area): continue
 		if torque_panel().intersects(margin) or workshop_area.intersects(margin): continue

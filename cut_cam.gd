@@ -350,6 +350,8 @@ func draw_live(h):
 	var fastest: float = live_paths[best-1].finish
 	h.panel(LIVE_PANEL.position.x,LIVE_PANEL.position.y,LIVE_PANEL.size.x,LIVE_PANEL.size.y,h.INK,h.EDGE,16)
 	var title: String = "Through "+s.PROJECTS[site-1][s.district_limit-1] if s.district_run else s.job_name(site+3)
+	var load_nm: float = s.drum_load(site)
+	if load_nm>0 and not s.district_run: title += "   •   Load %.1f N·m"%load_nm
 	h.label(24,135,title,17,h.WHITE,true,320)
 	h.label(28,159,"Drum max",14,h.FAINT,false,120)
 	for i in 2:
