@@ -3055,6 +3055,9 @@ class DistrictQuote:
 	var balance := 0.0
 	var dawn_link := INF
 	var dawn_capacity := 0.0
+	var beacon_capacity := 0.0
+	var link_rate := 0.0
+	var beacon_rate := 0.0
 	var dawn_load := 0.0
 	var stalled_site := -1
 	var stalled_stage := -1
@@ -3093,7 +3096,7 @@ func northern_route(sites: Array, fast: bool = drive, slot: int = couplings[4]) 
 			if not North.start(trial,site): return quote
 			if site==sites[0] and site<=2 and stage==1:
 				quote.dawn_load = North.force(trial,site)
-				quote.dawn_capacity = North.forecast(trial,trial.couplings[4]).x
+				quote.dawn_capacity = North.lift_capacity(trial,trial.couplings[4])
 			var step := StageQuote.new()
 			trial._integrate(28800.0,WATCH_NORTH,step)
 			if not is_finite(step.seconds):
@@ -3109,8 +3112,14 @@ func northern_route(sites: Array, fast: bool = drive, slot: int = couplings[4]) 
 					quote.reduced_capacity = North.forecast(trial,1).x
 				return quote
 			duration += step.seconds
-			if site==sites[0] and site<=2 and stage==0: quote.dawn_link = duration
-		if is_inf(quote.first_light): quote.first_light = duration
+			if site==sites[0] and site<=2 and stage==0:
+				quote.dawn_link = duration
+				if site: quote.link_rate = trial.branch_rate()
+		if is_inf(quote.first_light):
+			quote.first_light = duration
+			if site in [1,2]:
+				quote.beacon_capacity = North.lift_capacity(trial,trial.couplings[4])
+				quote.beacon_rate = trial.branch_rate()
 	quote.finish = duration
 	quote.balance = trial.brass
 	quote.reward = North.reward(trial,sites[-1])

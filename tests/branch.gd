@@ -400,6 +400,66 @@ func check_workshop_links(s):
 	assert(total==6)
 	print("Workshop links | 6 bridges, two forks, cancellation and automatic funding")
 
+# Drag to the first idler of either physical pair. A dry treasury keeps
+# Auto on brass until payment, but its lift preview must include the clutch.
+func check_pinions(s):
+	var cam = game.dawn
+	var source: Vector2 = map.grip_point(game,0)
+	var checks := 0
+	for site in [1,2]:
+		var other: int = 3-site
+		var tag: Rect2 = map.site_tag(game,site)
+		assert(cam.socket_box(tag,2).end.y+135<698)
+		for pair in [1,2]:
+			var pin: Vector2 = cam.pinion(game,site,pair)
+			assert(pin.distance_to(cam.pinion(game,site,3-pair))>2*cam.PIN_RADIUS)
+			assert(not cam.socket(game,site,map.point(game,site)))
+			assert(not cam.socket(game,site,source))
+			for cash in [0.,41000.,200000.]:
+				var t = s.simulation_copy()
+				t.bridge_gears = [t.WINDMILL_CLUTCH,4,4]
+				t.precision_mask = 4
+				t.shift(true)
+				t.couplings[4] = 2
+				t.brass = cash
+				game.state = t
+				click(source,true,false)
+				drag_to(cam.pinion(game,other,3-pair))
+				drag_to(pin)
+				assert(map.held in [1,2] and map.link_target(game,map.held,pin)==site)
+				assert(cam.socket(game,site,pin)==pair)
+				cam.refresh_fork(t)
+				var q = cam.fork_quotes[Vector2i(site,pair)]
+				assert(q.dawn_capacity==39 and q.beacon_capacity==(45 if site==1 else 39))
+				assert(t.brass==cash and t.drive and not t.dawn_return)
+				if cash==41000. and pair==2: await capture("pinion-"+N.NAMES[site])
+				click(pin,false,false)
+				assert(t.north_site==site and not t.drive and t.couplings[4]==pair and t.dawn_return==(pair==2))
+				assert(t.brass==maxf(0.,cash-N.stage_price(site,0)))
+				for stage in 3:
+					if stage: assert(N.start(t,site))
+					var time := 0.
+					while t.north_site>=0 and time<200.:
+						if stage==1 and t.north_left>0:
+							assert(is_equal_approx(q.dawn_capacity,N.forecast(t,1).x))
+						t.advance(.1)
+						time += .1
+					assert(t.north[site]==stage+1)
+					if stage==0: assert(is_equal_approx(q.link_rate,t.branch_rate()))
+				assert(is_equal_approx(q.beacon_rate,t.branch_rate()))
+				t.brass = 100000.
+				assert(N.start(t,other))
+				assert(is_equal_approx(q.beacon_capacity,N.forecast(t,1).x))
+				game.state = s
+				map.before = -1
+				map.selected = 0
+				map.frame(game,false)
+				if game.flight: game.flight.custom_step(3)
+				game.update_camera()
+				game._process(0.)
+				checks += 1
+	print("PASS: ",checks," pinion drops, Auto at payment, beacon income and next loaded hub")
+
 func check_fork_gears(s):
 	var source: Vector2 = map.grip_point(game,0)
 	for site in [1,2]:
@@ -494,6 +554,7 @@ func run():
 	map.enter(game)
 	map.frame(game,false)
 	settle()
+	await check_pinions(s)
 	await check_fork_gears(s)
 	check_tags(s)
 	check_gate_offers(s)

@@ -300,6 +300,14 @@ static func forecast(s, slot: int, next_load := -1.0, torque_drive := false) -> 
 	var speed: float = drive*r*g/(motor/s.FREE_SPEED+drag*r*r)
 	return Vector2(capacity,speed*60/TAU)
 
+# At payment Windmill Auto moves its gear from brass to torque. A
+# waiting tower must show the same capacity as the funded first tooth.
+static func lift_capacity(s, slot: int) -> float:
+	if not slot: return 0.
+	var extra := 0.
+	if s.clutch_fitted() and s.clutch_output()==4: extra = s.GEAR_TORQUE
+	return forecast(s,slot).x+extra/(s.ratio(s.drive)*s.gearing(slot))
+
 # Northern lifts own the motor exclusively. The temporary spring can
 # keep a marginal gear moving, so recommend ratios that hold without it.
 enum Shift { NONE, REDUCTION, TORQUE, BOTH }

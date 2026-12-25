@@ -2048,7 +2048,7 @@ func draw_gate_offer(h, i: int, box: Rect2, color: Color, focus: bool):
 		if cam.socket(h.game,1,pointer) or cam.socket(h.game,2,pointer):
 			# Compare the two beacons with the same gearing.
 			gain = "Beacon  •  "+cam.fork_gain[i]
-		elif N.forecast(s,s.couplings[4]).x<=N.tower_load(i) and s.reserve<=0 and not s.queued_winds:
+		elif N.lift_capacity(s,s.couplings[4])<=N.tower_load(i) and s.reserve<=0 and not s.queued_winds:
 			gain = "Tower needs %.1f N·m"%N.tower_load(i)
 			unlock = "Drop on a gear below"
 	h.label(x,y+77,gain,15,color,false,w)
@@ -3299,7 +3299,7 @@ func draw_sockets(h, i: int):
 		h.panel(box.position.x,box.position.y,188,68,h.PANEL if pick==slot else h.INK,rim,16)
 		h.cog(end-Vector2(68,0),16 if slot==1 else 12,color)
 		var name := "Reduction" if slot==1 else "Overdrive"
-		var capacity := N.forecast(s,slot).x
+		var capacity := N.lift_capacity(s,slot)
 		var time: String = h.duration_text(eta) if is_finite(eta) else "Stall"
 		h.label(end.x-45,end.y-5,name,17,color,true,132)
 		h.label(end.x-45,end.y+18,"%.1f N·m · %s"%[capacity,time],14,h.WHITE,false,132)
@@ -3452,7 +3452,7 @@ func overlay(h):
 	if aiming and not detail: tracing = N.PARENT[held]
 	trace(tracing,s.north)
 	var fork: bool = open and not busy and gate_source(s)
-	if fork and aiming and not detail: game.dawn.refresh_fork(s)
+	if fork and aiming and not detail and held in [1,2]: game.dawn.refresh_fork(s)
 	if not busy:
 		for i in sites.size():
 			if detail and selected!=i and (offering or target!=i): continue
@@ -3511,7 +3511,7 @@ func overlay(h):
 			# A name is a larger drop target. Keep the actual connection
 			# between arbors and leave the lettering clear of the cog.
 			var origin := grip_point(game,N.PARENT[held]) if aiming else start
-			var snap: bool = target>=0 and (tag_at(game,pointer)==target or game.dawn.socket(game,target,pointer))
+			var snap: bool = target>=0 and (tag_at(game,pointer)==target or (fork and not detail and target in [1,2]))
 			var tip := point(game,target) if snap else pointer
 			var tint: Color = h.GOLD if (fork and target==1) or weighted else h.MINT
 			if aiming and held==0:
@@ -3519,9 +3519,17 @@ func overlay(h):
 			elif aiming:
 				h.draw_circle(origin,6,tint,true,-1,true)
 			if not socket:
-				if origin!=tip: h.draw_line(origin,tip,tint if valid else h.FAINT,3,true)
+				if fork and snap and target in [1,2] and not detail:
+					var path := PackedVector2Array([origin])
+					for idler in sites[target].chain: path.append(game.screen_point(idler.global_position))
+					path.append(tip)
+					h.draw_polyline(path,h.INK,7,true)
+					h.draw_polyline(path,tint,3,true)
+				elif origin!=tip: h.draw_line(origin,tip,tint if valid else h.FAINT,3,true)
 				h.draw_circle(tip,12,h.GOLD if valid else h.FAINT,false,3,true)
 				if valid: h.cog(tip,10,h.GOLD)
+	if fork and aiming and not detail and held in [1,2]:
+		game.dawn.draw_pinions(h)
 	h.panel(22,20,1236,68,h.INK,h.EDGE,19)
 	if game.playtest:
 		h.panel(34,30,211,48,h.PANEL,h.GOLD,12,"display")
@@ -4381,7 +4389,7 @@ var quote_key := []
 var fork_routes := []
 
 func update_fork(s):
-	var key := ["fork",s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.planned_job(),s.jobs.size()]
+	var key := ["fork",s.get_instance_id(),s.bridge_gears.duplicate(),s.precision_mask,s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.planned_job(),s.jobs.size()]
 	if quote_age>0 and quote_key==key: return
 	fork_routes = [s.northern_route([1,2]),s.northern_route([2,1])]
 	quote_key = key
@@ -4403,7 +4411,8 @@ func draw_fork(h):
 		return
 	# All times are cumulative from now. The optional weight goes on
 	# the Forge tower, so only its second leg changes.
-	h.label(339,718,"Drag from Dawn Gate",17,h.WHITE,true)
+	var title_line := "Drag from Dawn Gate" if held<0 else "Drop on a cog or district"
+	h.label(339,718,title_line,17,h.WHITE,true)
 	h.label(606,718,"First lit",14,h.FAINT,false,128)
 	h.label(737,718,"Both lit",14,h.FAINT,false,128)
 	h.label(870,718,"Brass left",14,h.FAINT,false,132)
@@ -4466,9 +4475,9 @@ func draw_link_choice(h, i: int, aiming: bool, handle := ""):
 	if handle: source_name = "the "+handle
 	var action := "Drag from "+source_name+" to link for"
 	if aiming: action = "Release to pay"
-	var headline := "%s   •   %s %s brass   •   %.0f → %.0f N·m"%[N.NAMES[i],action,h.amount(cost),N.PAIR_LOAD,N.HUB_LOAD]
+	var headline := "%s   •   %s %s brass   •   Load %.0f → %.0f N·m"%[N.NAMES[i],action,h.amount(cost),N.PAIR_LOAD,N.HUB_LOAD]
 	if aiming and not paid:
-		headline = "%s   •   Release to reserve   •   %s brass short   •   %.0f → %.0f N·m"%[N.NAMES[i],h.amount(ceili(cost-s.brass)),N.PAIR_LOAD,N.HUB_LOAD]
+		headline = "%s   •   Release to reserve   •   %s brass short   •   Load %.0f → %.0f N·m"%[N.NAMES[i],h.amount(ceili(cost-s.brass)),N.PAIR_LOAD,N.HUB_LOAD]
 	var summary := link_summary(h,q,i,s)
 	var reward: String = q.reward if q.reward else N.reward(s,i)
 	var caption := "After shifting" if q.slot and not is_finite(q.finish) else "Beacon reward"

@@ -282,16 +282,43 @@ var fork_until := 0
 func socket_box(box: Rect2, pair: int) -> Rect2:
 	return Rect2(box.position+Vector2(0,box.size.y+10+(pair-1)*76),Vector2(box.size.x,68))
 
+# Each chain has two pairs of idlers. Mark the input of each pair
+# in the same projection as the metal and the hit test.
+func pinion(g,site: int,pair: int) -> Vector2:
+	return g.screen_point(g.north.sites[site].chain[(pair-1)*2].global_position)
+
+const PIN_RADIUS := 18.
+
+func pair_mark(h,p: Vector2,pair: int,color: Color):
+	h.cog(p,16,color,0.,16)
+	h.draw_circle(p,11,h.INK,true,-1,true)
+	if pair==1:
+		h.cog(p,8,color,0.,8)
+	else:
+		h.draw_arc(p,8,0,TAU,24,color,1.5,true)
+		h.draw_polyline(PackedVector2Array([p+Vector2.UP*6,p,p+Vector2(4,2)]),color,2,true)
+
+func draw_pinions(h):
+	var g = h.game
+	for site in [1,2]:
+		var choice := socket(g,site,g.north.pointer)
+		for pair in [1,2]:
+			var p := pinion(g,site,pair)
+			var color: Color = h.GOLD if site==1 else h.MINT
+			h.draw_circle(p,PIN_RADIUS,h.PANEL if choice==pair else h.INK,true,-1,true)
+			pair_mark(h,p,pair,color)
+			if choice==pair: h.draw_circle(p,PIN_RADIUS,h.WHITE,false,2,true)
+
 func socket(g, site: int, p: Vector2) -> int:
 	if site not in [1,2] or g.north.detail or not g.north.gate_source(g.state): return 0
 	var box: Rect2 = g.north.site_tag(g,site)
 	for pair in [1,2]:
-		if socket_box(box,pair).has_point(p): return pair
+		if socket_box(box,pair).has_point(p) or p.distance_to(pinion(g,site,pair))<=PIN_RADIUS: return pair
 	return 0
 
 func refresh_fork(s):
 	var key := [s.get_instance_id(),s.drive,s.couplings[4],s.queued_winds,s.reserve>0,s.motor_torque(),
-		s.brass>=s.North.price(s,1),s.twin_press,s.bank_stop(),s.jobs.size(),s.planned_job()]
+		s.brass>=s.North.price(s,1),s.bridge_gears.duplicate(),s.precision_mask,s.twin_press,s.bank_stop(),s.jobs.size(),s.planned_job()]
 	if key==fork_stamp and Time.get_ticks_msec()<fork_until: return
 	fork_stamp = key
 	fork_until = Time.get_ticks_msec()+250
@@ -312,13 +339,30 @@ func draw_sockets(h,site: int,box: Rect2,color: Color):
 		var y := area.position.y
 		var active: bool = pair==choice
 		h.panel(x,y,area.size.x,area.size.y,h.PANEL if active else h.INK,color if active else h.EDGE,14)
-		h.cog(Vector2(x+28,y+34),17,color,0.,20 if pair==1 else 14)
+		pair_mark(h,Vector2(x+28,y+34),pair,color)
 		h.label(x+54,y+21,"Steady Reduction" if pair==1 else "Timed shift",16,color,true)
 		if is_finite(q.finish):
 			h.label(x+54,y+41,"Link "+h.duration_text(q.dawn_link)+"   •   Lit "+h.duration_text(q.finish),14,h.WHITE)
 			h.label(x+54,y+59,"≈ "+h.amount(q.balance)+" brass left",14,h.FAINT)
 		else:
 			h.label(x+54,y+46,"Finish current job",15,h.FAINT)
+
+	# Both fork settings arrive at the beacon in Torque + Reduction.
+	# Compare the unlocked plant under that same load-free gearing.
+	var result = fork_quotes[Vector2i(site,maxi(choice,1))]
+	if not is_finite(result.finish): return
+	var x := box.position.x
+	var y := socket_box(box,2).end.y+9
+	h.panel(x,y,254,126,h.INK,h.EDGE,14)
+	h.label(x,y+24,"After lighting "+g.state.North.NAMES[site],16,color,true,254)
+	var context := "Torque + Reduction"
+	if g.state.clutch_fitted():
+		var auto_gain: float = g.state.GEAR_TORQUE/(g.state.ratio(false)*g.state.gearing(1))
+		context += "   •   Auto +%.0f N·m"%auto_gain
+	h.label(x,y+44,context,13,h.FAINT,false,254)
+	h.label(x,y+67,"Lift   %.1f → %.1f N·m"%[result.dawn_capacity,result.beacon_capacity],15,h.WHITE,false,254)
+	h.label(x,y+89,"Idle   %s → %s brass/s"%[h.balance(result.link_rate),h.balance(result.beacon_rate)],15,h.WHITE,false,254)
+	h.label(x,y+113,"Next   •   Foundry shifts down" if site==1 else "Next   •   Exchange shifts up",14,color,false,254)
 
 func draw_choice(h,site: int,pair: int):
 	var s = h.game.state
