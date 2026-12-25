@@ -656,6 +656,33 @@ func torque_steps():
 	print("Windmill replay | Speed and Torque finish times ",finishes)
 	await capture("torque-shifted")
 	assert(not game.hud.torque_lesson(trial,1))
+	assert(game.hud.roller_lesson(trial,1))
+	var quote = game.hud.lift_paths[0][0]
+	var badge: Vector2 = game.hud.hits.cam2.get_center()
+	var held_balance := 0.
+	for armed in [false,true]:
+		if armed:
+			torque_click(badge)
+			await capture("roller-set")
+			assert(trial.cam_slot(1)==2 and game.hud.roller_lesson(trial,1))
+			var inverted = game.hud.lift_paths[0][0]
+			assert(is_equal_approx(inverted.finish_brass,quote.change_brass))
+			assert(is_equal_approx(inverted.change_brass,quote.finish_brass))
+			assert(is_equal_approx(inverted.shift_surplus,quote.shift_surplus))
+		var route = trial.simulation_copy()
+		var eta: float = quote.change_finish if armed else quote.finish
+		var wallet: float = quote.change_brass if armed else quote.finish_brass
+		route.advance_offline(eta+.00001)
+		print("Roller ",armed," | ",eta,"s | ",wallet," brass vs ",route.brass)
+		assert(not route.jobs.has(4) and absf(route.brass-wallet)<.01)
+		if not armed:
+			held_balance = route.brass
+		else:
+			route.advance(quote.finish-eta)
+			print("Shift surplus at equal time ",quote.shift_surplus," vs ",route.brass-held_balance)
+			assert(absf(route.brass-held_balance-quote.shift_surplus)<.01)
+	torque_click(badge)
+	assert(not trial.cam_slot(1))
 	game.state = s
 	await capture("torque-reset")
 	print("PASS: highlighted Reduction restarts the drum without changing the main ratio")

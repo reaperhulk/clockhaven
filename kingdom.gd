@@ -2634,6 +2634,10 @@ class StageQuote:
 	var start_torque := 0.0
 	var finish := INF
 	var change_finish := INF
+	# Sample both wallets before the next purchase simulation spends brass.
+	var finish_brass := NAN
+	var change_brass := NAN
+	var shift_surplus := NAN
 	var change_torque := 0.0
 	var followup := ""
 	var ready := INF
@@ -3410,6 +3414,17 @@ func lift_path(trial, id: int, compare_change := false, follow := false) -> Stag
 		var next := StageQuote.new()
 		trial._integrate(28800.0,id,next)
 		path.finish = path.seconds+next.seconds
+	if is_finite(path.finish): path.finish_brass = trial.brass
+	if is_finite(path.change_finish): path.change_brass = change.brass
+	# The earlier finisher can keep earning while the other lift runs.
+	# Keep both purchase forks intact and always report shift minus hold.
+	if follow and id==4 and is_finite(path.finish) and is_finite(path.change_finish) \
+			and roller_stage(id-3) and not drive and couplings[id-4]==1 and jobs.size()==1 and planned_job()<0:
+		var first = trial if path.finish<path.change_finish else change
+		var coast = first.simulation_copy()
+		coast.advance(absf(path.finish-path.change_finish))
+		var delta: float = coast.brass-path.change_brass if path.finish<path.change_finish else path.finish_brass-coast.brass
+		path.shift_surplus = delta if cam_slot(id-3) else -delta
 	if follow and is_finite(path.finish):
 		var job: int = trial.followup_job(id-3)
 		if job>=0:

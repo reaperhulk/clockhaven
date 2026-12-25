@@ -1885,8 +1885,7 @@ func tap_after_cam(s, region: int) -> int:
 	var other: float = lift_paths[0][2-active].finish
 	return 3-active if is_finite(finish) and finish-other>=2. else 0
 
-# The gear badges assume an immediate shift. Keep a timed shift
-# separate, including when a hand grip takes over the footer.
+# Compare the scheduled shift with keeping the current pair.
 func shift_cue(s, region: int) -> String:
 	var id := region+3
 	var active: int = s.couplings[region-1]
@@ -2075,10 +2074,11 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		if timed:
 			var path = lift_paths[0][selected-1]
 			risk = not is_finite(path.finish if armed else path.change_finish)
-		if armed: tint = CORAL if risk else MINT
+		if risk: tint = CORAL
+		elif armed: tint = MINT
 		var stuck := not is_finite(times[i])
 		var current: bool = s.jobs.has(region+3) and selected==i+1
-		if stuck and not armed: tint = CORAL
+		if stuck and not timed: tint = CORAL
 		var suggested := i+1==route.y and route.y!=selected
 		if restart or after==i+1 or (suggested and not stuck): tint = MINT
 		if game.cam_project>=0 and game.spare_pair==2-i:
@@ -2138,6 +2138,10 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			label(x,y+41,("With X · " if route.x else "Finish · ")+finish,14,WHITE,false,142)
 			label(x,y+60,"Shift X first" if stuck else "Drag to hub",14,tint,false,142)
 			continue
+		if current and i==0 and roller_lesson(s,region):
+			label(x,y+41,"Finish in "+duration_text(lift_paths[0][0].finish),14,WHITE,false,142)
+			label(x,y+60,"Until "+s.LIFTS[region-1][s.projects[region-1]][5] if s.cam_slot(region) else "Stay in gear",14,MINT,false,142)
+			continue
 		if current and i==1 and torque_lesson(s,region):
 			var need: float = s.lift_weight(region+3)
 			var capacity: float = s.drum_capacity(region,2)
@@ -2176,20 +2180,18 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		if timed:
 			var percent := roundi(100*spec[2])
 			var prompt := "Tap to shift at %d%%" % percent
-			if risk: prompt = "Timed shift stalls"
-			if armed: prompt = "Tap to cancel"
-			# This estimate covers the current phase. The panel also includes the next load.
-			var now := action+" · "+duration_text(times[i]) if not stuck else "Now · Stall"
-			if next_stall[i]: now = "Now · Stall %d%%" % lift_paths[0][i].stop_percent
+			var now := "Would stall"
+			if not armed and not risk:
+				now = "Finish in "+duration_text(lift_paths[0][selected-1].change_finish)
 			if armed:
+				prompt = "Tap to cancel"
 				var until: float = lift_paths[0][selected-1].seconds
 				now = "Timed shift stalls" if risk else "Shift in "+duration_text(maxf(.1,until))
 				if not risk:
 					var fraction: float = clampf(s.progress(region+3)/spec[2],0,1)
 					draw_rect(Rect2(x+12,y+65,118,3),EDGE)
 					draw_rect(Rect2(x+12,y+65,118*fraction,3),MINT)
-			var alert: bool = risk if armed else stuck or next_stall[i]
-			label(x,y+41,now,14,CORAL if alert else WHITE,false,142)
+			label(x,y+41,now,14,CORAL if risk else WHITE,false,142)
 			label(x,y+60,prompt,14,MINT if armed else (CORAL if risk else GOLD),false,142)
 			continue
 		if stuck:
@@ -2210,7 +2212,10 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		if s.overloaded() and engaged:
 			label(x,y+60,"%.1f N·m available" % s.drum_capacity(region,i+1),13,MINT,false,142)
 			continue
-		if i==1 and region==1 and production.rollers.can_cross(game) and not game.connected_drag:
+		if current and i==1 and s.roller_engaged(region) and s.roller_stage(region) and not game.connected_drag:
+			var stamped: float = s.jobs[region+3].get("stamped",0.)
+			label(x,y+60,"Stamped +%s"%amount(stamped),14,GOLD,false,142)
+		elif i==1 and region==1 and production.rollers.can_cross(game) and not game.connected_drag:
 			label(x,y+60,"Drag wheel to wheel",13,GOLD,false,142)
 		else:
 			label(x,y+60,pair_reward(i,minted[i],times[i]) if not engaged else lift_income(minted[i],times[i]),14,GOLD,false,142)
@@ -2481,6 +2486,47 @@ func draw_torque_lesson(s,site: int,stage: String):
 		label(23,278,"Finish time   "+current+"   →   "+faster,15,WHITE,false,301)
 		label(23,307,"Press X to double drum torque",16,MINT,false,301)
 
+# On a running roller lift, compare the two things the player can do
+# with the spare. The change fork means cancellation once the cam is set.
+func roller_lesson(s,site: int) -> bool:
+	if site!=1 or game.connected_drag or game.turning_rim or game.winding or production.torque.opened: return false
+	if s.drive or s.couplings[site-1]!=1 or s.jobs.size()!=1 or s.planned_job()>=0 or s.overloaded(): return false
+	if not s.roller_stage(site) or not s.can_set_cam(site) or quote_key.is_empty() or quote_key[0]!=site: return false
+	var path = lift_paths[0][0]
+	return is_finite(path.shift_surplus) and (s.cam_slot(site)==2 or path.change_finish+2.<=path.finish)
+
+func draw_roller_lesson(s,site: int,spec: Array):
+	var path = lift_paths[0][0]
+	var armed: bool = s.cam_slot(site)==2
+	var split := roundi(100*spec[2])
+	panel(23,107,301,282,INK,EDGE,16)
+	label(41,136,spec[4]+"  →  "+spec[5],18,WHITE)
+	label(41,162,"At %d%% the load gets lighter"%split,15,FAINT)
+	draw_rect(Rect2(41,175,265,5),EDGE)
+	draw_rect(Rect2(41,175,265*s.progress(site+3),5),MINT)
+	draw_rect(Rect2(40+265*spec[2],171,2,13),GOLD)
+	label(41,204,"At finish",14,FAINT)
+	label(145,204,"Time left",14,FAINT,false,75)
+	label(220,204,"Brass",14,GOLD,false,90)
+	for i in 2:
+		var y := 231+34*i
+		var active := armed==bool(i)
+		var eta: float = path.finish if active else path.change_finish
+		var wallet: float = path.finish_brass if active else path.change_brass
+		if active: panel(34,y-21,279,30,PANEL,MINT,7)
+		label(41,y,"Shift at %d%%"%split if i else "Stay in gear",14,MINT if active else WHITE)
+		label(145,y,duration_text(eta),14,WHITE,false,75)
+		label(220,y,balance(wallet),15,GOLD,false,90)
+	var gain := purchase_gain(s,site)
+	var horizon := duration_text(maxf(path.finish,path.change_finish))
+	var winner := "Shift" if path.shift_surplus>0 else "Stay"
+	var edge := winner+" +%d brass"%roundi(absf(path.shift_surplus)) if absf(path.shift_surplus)>=.5 else "Same brass"
+	label(23,299,"After "+horizon+"   •   "+edge,15,GOLD,false,301)
+	var note := purchase_cue(path.followup,gain) if is_finite(gain) else "Includes earnings after the lift"
+	label(23,320,note,14,FAINT,false,301)
+	label(23,351,"Tap Overdrive to cancel   [C]" if armed else "Tap Overdrive to schedule   [C]",16,MINT,false,301)
+	label(23,373,"Shift in "+duration_text(path.seconds) if armed else "Roller starts with the sails",14,FAINT,false,301)
+
 func torque_panel() -> Rect2:
 	var s = game.state
 	var region: int = game.region
@@ -2489,6 +2535,7 @@ func torque_panel() -> Rect2:
 	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
 	if region==1 and s.test_slot: return Rect2(23,107,301,324 if next_build(s,1) else 302)
 	if torque_lesson(s,region): return Rect2(23,107,301,221)
+	if roller_lesson(s,region): return Rect2(23,107,301,282)
 	var height := 290 if stages else 173
 	if next_build(s,region): height += 40
 	if payment_offer(s,region): height += 52
@@ -2684,6 +2731,9 @@ func stages(s, region: int):
 	var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
 	if torque_lesson(s,region):
 		draw_torque_lesson(s,region,spec[4+s.phase_index(id)])
+		return
+	if roller_lesson(s,region):
+		draw_roller_lesson(s,region,spec)
 		return
 	var area := torque_panel()
 	if production.rollers.sling_ready(game): area.size.y -= production.rollers.SLING_HEIGHT
