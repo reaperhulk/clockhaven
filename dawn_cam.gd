@@ -8,7 +8,69 @@ var until := 0
 var quotes := []
 const SIZE := Vector2(554,259)
 
+# Optional second stop after the main fork. Never dismantle Windmill
+# Auto or a Starwatch indexer to make a gear available.
+var wheel := -1
+var seat := -1
+var bonus := 0
+var rack := Rect2()
+var outcomes := {}
+
+func select_wheel(s) -> int:
+	var free: int = s.bridge_gears.find(0)
+	if free>=0: return free
+	for i in range(s.bridge_gears.size()-1,-1,-1):
+		if s.bridge_gears[i] in [3,4]: return i
+	return -1
+
+func valid_wheel(s) -> bool:
+	return wheel>=0 and wheel<s.bridge_gears.size() and s.bridge_gears[wheel]==seat and s.bridge_price(wheel)==0
+
+func socket_center(site: int,box := rack) -> Vector2:
+	return box.position+Vector2(47,111+(site-3)*106)
+
+func clearance(p: Vector2,a: Vector2,b: Vector2) -> float:
+	return p.distance_to(Geometry2D.get_closest_point_to_segment(p,a,b))
+
+func find_rack(g,grip: Vector2) -> Rect2:
+	var result := Rect2()
+	if not valid_wheel(g.state): return result
+	var gate: Vector2 = g.dawn_target()
+	var sun: Vector2 = g.sun_point()
+	var best := -INF
+	var radius: float = g.hud.sun_radius()
+	var gate_radius: float = g.dawn_radius()
+	# Neither detour should accidentally pick the other bonus or
+	# brush the Sun on the return leg. Keep the direct route clear.
+	for x in [28,152,276,400,524,648,772,896,980]:
+		for y in [111,190,266,348,428]:
+			var box := Rect2(x,y,272,265)
+			if box.intersects(Rect2(origin,SIZE).grow(10)): continue
+			if box.grow(gate_radius+10).has_point(gate) or box.grow(radius+10).has_point(sun): continue
+			var gap := INF
+			for site in [3,4]:
+				var p := socket_center(site,box)
+				var other := socket_center(7-site,box)
+				gap = minf(gap,clearance(p,grip,gate)-30)
+				gap = minf(gap,clearance(other,grip,p)-30)
+				gap = minf(gap,minf(clearance(sun,grip,p),clearance(sun,p,gate))-radius)
+			if gap<8: continue
+			var score := minf(60,gap)-.04*(grip.distance_to(box.get_center())+gate.distance_to(box.get_center()))
+			# Keep the central clock in view when an edge is clear.
+			score -= .1*minf(box.position.x,1280-box.end.x)
+			if score>best:
+				best = score
+				result = box
+	return result
+
+func place_rack(g):
+	rack = find_rack(g,center(slot))
+
 func pickup(g):
+	wheel = select_wheel(g.state)
+	seat = g.state.bridge_gears[wheel] if wheel>=0 else -1
+	bonus = 0
+	rack = Rect2()
 	slot = 0
 	stamp.clear()
 	# Place the forks off the straight Sun-to-gate stroke, even after
@@ -16,16 +78,33 @@ func pickup(g):
 	var sun: Vector2 = g.sun_point()
 	var gate: Vector2 = g.dawn_target()
 	var best := -INF
-	for left in [28,698]:
-		for top in [111,434]:
-			var pos := Vector2(left,top)
+	var chosen := Vector2.ZERO
+	var radius: float = g.hud.sun_radius()
+	var needs_rack := valid_wheel(g.state)
+	# Favor the corners. A fork must also have a clear return stroke
+	# to the gate, since touching the Sun deliberately clears a choice.
+	for left in [28,698,349]:
+		for top in [111,434,272]:
+			origin = Vector2(left,top)
 			var gap := INF
 			for i in 21:
 				var p := sun.lerp(gate,i/20.)
-				gap = minf(gap,p.distance_to(p.clamp(pos,pos+SIZE)))
-			if gap>best:
-				best = gap
-				origin = pos
+				gap = minf(gap,p.distance_to(p.clamp(origin,origin+SIZE)))
+			var score := gap
+			if Rect2(origin,SIZE).grow(radius+8).has_point(sun) or Rect2(origin,SIZE).grow(g.dawn_radius()+8).has_point(gate): score -= 1000
+			for pair in [1,2]:
+				var grip := center(pair)
+				if clearance(grip,sun,gate)<49: score -= 8000
+				if clearance(sun,grip,gate)<radius+10: score -= 3000
+				if clearance(center(3-pair),sun,grip)<46: score -= 3000
+			if score<=best: continue
+			if needs_rack:
+				for pair in [1,2]:
+					if not find_rack(g,center(pair)).has_area(): score -= 1300
+			if score>best:
+				best = score
+				chosen = origin
+	origin = chosen
 
 func center(pair: int) -> Vector2:
 	return origin+Vector2(48+(pair-1)*269,112)
@@ -34,12 +113,20 @@ func trace(g,p: Vector2):
 	if g.dawn_drop(p): return
 	if p.distance_to(g.sun_point())<g.hud.sun_radius():
 		slot = 0
+		bonus = 0
+		rack = Rect2()
 		return
 	# Keep a chosen gear engaged across the return stroke even if
 	# the other gear lies between it and the gate after orbiting.
-	if slot: return
+	if slot:
+		if not bonus and rack.has_area() and valid_wheel(g.state):
+			for site in [3,4]:
+				if p.distance_to(socket_center(site))<=30: bonus = site
+		return
 	for pair in [1,2]:
-		if p.distance_to(center(pair))<=36: slot = pair
+		if p.distance_to(center(pair))<=36:
+			slot = pair
+			place_rack(g)
 
 func configure(s,choice: int,pending := 0.):
 	if not choice: return
@@ -50,21 +137,65 @@ func configure(s,choice: int,pending := 0.):
 func connect_gate(g):
 	# Revalidate the original, unoccupied gate before changing the drive.
 	if not g.dawn_visible(): return
+	if bonus:
+		if not valid_wheel(g.state):
+			g.hud.notify("Gear moved   •   Drag from the Sun again")
+			return
+		if seat!=bonus:
+			if not g.state.fit_bridge_gear(wheel,bonus): return
+			g.hud.production.gears.fitted(g,bonus)
 	configure(g.state,slot,g.island.pending_input())
 	g.north.begin(g,0)
 
 func refresh(s):
 	var key := [s.get_instance_id(),s.drive,s.couplings[4],s.queued_winds,s.reserve>0,s.motor_torque(),
-		s.brass>=s.North.price(s,0),s.twin_press,s.bank_stop()]
+		s.brass>=s.North.price(s,0),s.twin_press,s.bank_stop(),slot,bonus,s.bridge_gears.duplicate(),s.precision_mask]
 	if key==stamp and Time.get_ticks_msec()<until: return
 	stamp = key
 	until = Time.get_ticks_msec()+250
 	quotes.clear()
 	for choice in 3:
 		var plan = s.simulation_copy()
+		if bonus and valid_wheel(s) and seat!=bonus: plan.fit_bridge_gear(wheel,bonus)
 		configure(plan,choice)
 		if not plan.couplings[4]: plan.couplings[4] = 1
 		quotes.append(plan.district_quote(0))
+	outcomes.clear()
+	if not slot or not rack.has_area() or not valid_wheel(s): return
+	for site in [3,4]:
+		if site==(bonus if bonus else seat):
+			outcomes[site] = quotes[slot]
+			continue
+		var plan = s.simulation_copy()
+		if site!=seat and not plan.fit_bridge_gear(wheel,site): continue
+		configure(plan,slot)
+		outcomes[site] = plan.district_quote(0)
+
+func draw_rack(h):
+	if outcomes.is_empty(): return
+	var s = h.game.state
+	var x := rack.position.x
+	var y := rack.position.y
+	h.panel(x,y,rack.size.x,rack.size.y,h.INK,h.EDGE,16)
+	var name := "Precision gear" if s.precision_gear(wheel) else "Bridge gear"
+	var source: String = "free" if not seat else "on "+s.REGIONS[seat]
+	h.label(x,y+25,"%s %d   •   %s"%[name,wheel+1,source],16,h.WHITE,true,272)
+	var prompt := "Pass through a cog to fit"
+	if bonus: prompt = ("Keep at " if seat==bonus else "Fit at ")+s.REGIONS[bonus]
+	h.label(x,y+47,prompt,15,h.GOLD if bonus else h.FAINT,false,272)
+	for site in [3,4]:
+		var q = outcomes[site]
+		var p := socket_center(site)
+		var color: Color = h.GOLD if bonus==site else h.MINT
+		h.panel(x+10,p.y-51,252,95,h.PANEL,color,12)
+		h.cog(p,21,color,0.,16)
+		var gain := "+3 N·m" if s.precision_gear(wheel) else "+2 N·m"
+		if site==4: gain = "+20% brass" if s.precision_gear(wheel) else "+15% brass"
+		h.label(p.x+30,p.y-24,s.REGIONS[site]+"   "+gain,15,color,true)
+		if is_finite(q.finish):
+			h.label(p.x+30,p.y+3,"Beacon   "+h.duration_text(q.finish),16,h.WHITE)
+			h.label(p.x+30,p.y+28,"≈ "+h.amount(q.balance)+" brass left",15,h.FAINT)
+		else: h.label(p.x+30,p.y+3,"Would stall",16,h.CORAL)
 
 func result(h,i: int) -> String:
 	var q = quotes[i]
@@ -87,6 +218,7 @@ func draw(h):
 		var dir := sun.direction_to(gate)
 		g.north.arrow(h,sun+dir*(h.sun_radius()+10),gate-dir*(g.dawn_radius()+6),h.MINT,false)
 	var stroke := PackedVector2Array([sun,grip,end] if slot else [sun,end])
+	if bonus: stroke.insert(2,socket_center(bonus))
 	h.draw_polyline(stroke,h.INK,7,true)
 	h.draw_polyline(stroke,tint,3,true)
 	var x := origin.x
@@ -94,7 +226,9 @@ func draw(h):
 	h.panel(x,y,SIZE.x,SIZE.y,h.INK,h.EDGE,18)
 	h.label(x+18,y+31,"Dawn Gate",22,h.GOLD,true)
 	h.label(x+174,y+30,"Beacon opens the Forge and Mint",17,h.WHITE)
-	h.label(x+18,y+56,"Drag via a gear for Torque or straight to the gate to keep your gears",15,h.FAINT)
+	var note := "Drag via a gear for Torque or straight to the gate to keep your gears"
+	if bonus: note = "With gear %d at %s   •   Return to the Sun to reset"%[wheel+1,s.REGIONS[bonus]]
+	h.label(x+18,y+56,note,15,h.FAINT)
 	for pair in [1,2]:
 		var p := center(pair)
 		var color: Color = h.GOLD if slot==pair else h.MINT
@@ -106,9 +240,11 @@ func draw(h):
 		var route = quotes[pair]
 		if is_finite(route.finish):
 			h.label(p.x+36,p.y+51,"≈ "+h.amount(route.balance)+" brass left",15,h.FAINT)
-	var q = quotes[slot]
+	draw_rack(h)
+	var q = outcomes.get(bonus,quotes[slot])
 	var caption := "Current gears" if not slot else "Torque + Reduction" if slot==1 else "Overdrive → Reduction"
 	var summary := caption+"   •   "+result(h,slot)
+	if bonus: caption = s.REGIONS[bonus]+" + "+("Reduction" if slot==1 else "Timed shift")
 	if slot and q.dawn_capacity>0:
 		summary = "%s   •   Tower   %.1f N·m available, %.1f needed"%[caption,q.dawn_capacity,q.dawn_load]
 	if q.stall_load>0:
@@ -124,10 +260,14 @@ func draw(h):
 	if ready:
 		goal = "Release to pay "+h.balance(price)+" brass for the link" if s.brass>=price else "Release to reserve   •   "+h.balance(ceili(price-s.brass))+" more brass needed"
 		if is_inf(q.finish): help = result(h,slot)+"   •   Pass through Reduction before dropping"
-		else: help = "Link in "+h.duration_text(q.dawn_link)+"   •   Tower and beacon ordered later"
+		else:
+			help = "Link in "+h.duration_text(q.dawn_link)+"   •   Tower and beacon ordered later"
+			if bonus:
+				help = "Gear %d → %s   •   Link %s   •   Beacon %s"%[wheel+1,s.REGIONS[bonus],h.duration_text(q.dawn_link),h.duration_text(q.finish)]
 	elif slot:
 		goal = "Continue to Dawn Gate   •   "+caption
 		help = "Return to the Sun to clear the gear   •   Esc cancels"
+		if outcomes and not bonus: help = "Optional   •   Pass through a bridge cog to move the gear for free"
 	h.label(227,742,goal,21,tint,true,826)
 	h.label(227,768,help,16,h.WHITE,false,826)
 

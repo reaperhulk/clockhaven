@@ -474,6 +474,7 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection/shafts" xvfb-run -a python3 tools/check_godot.py --expect "PASS: rendered shaft" godot --audio-driver Dummy --script tests/shaft_motion.gd
           BRANCH_SHOTS="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS: parallel" godot --audio-driver Dummy --script tests/parallel.gd
           BRANCH_SHOTS="$RUNNER_TEMP/inspection/gear-lifts" xvfb-run -a python3 tools/check_godot.py --expect "PASS: bridge gear transfers" godot --audio-driver Dummy --script tests/gear_lifts.gd
+          BRANCH_SHOTS="$RUNNER_TEMP/inspection/dawn-gears" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Dawn gear transfer" godot --audio-driver Dummy --script tests/dawn_gears.gd
           mkdir -p "$RUNNER_TEMP/inspection/overview"
           BRANCH_SHOTS="$RUNNER_TEMP/inspection/map-parallel" xvfb-run -a python3 tools/check_godot.py --expect "PASS: overview parallel" godot --audio-driver Dummy --script tests/map_parallel.gd
           BRANCH_SHOTS="$RUNNER_TEMP/inspection/cut-cam" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Windmill precision cam" godot --audio-driver Dummy --script tests/cut_cam.gd
