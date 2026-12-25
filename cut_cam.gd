@@ -295,3 +295,81 @@ func draw_district(h):
 		comparison = "%s [%d] saves %s   •   Drum capacity now   %.1f → %.1f N·m"%[
 			h.PAIRS[2-slot],3-slot,h.duration_text(faster),s.drum_capacity(id,slot),s.drum_capacity(id,3-slot)]
 	h.label(x,683,comparison,16,h.WHITE,false,872)
+
+
+var live_stamp := []
+var live_until := 0
+var live_paths := []
+var pending_paths := []
+var snapshot
+
+
+func live(g) -> bool:
+	var s = g.state
+	if not s.district_run or g.region or g.ledger or g.inspecting or g.dragging or g.connected_drag: return false
+	if not g.hud.production.available(g) or g.hud.production.opened or g.hud.production.torque.opened: return false
+	return s.order==s.district_run or (s.jobs.has(s.district_run+3) and s.couplings[s.district_run-1]!=0)
+
+func live_key(s,choice: int) -> String:
+	return "district_%d_%d_%d"%[s.district_run,s.projects[s.district_run-1],choice]
+
+func live_cell(choice: int) -> Rect2:
+	return Rect2(149+95*int(choice>2),168+54*((choice-1)%2),90,50)
+
+func draw_live(h):
+	var g = h.game
+	if not live(g): return
+	var s = g.state
+	var site: int = s.district_run
+	var current: int = s.output_slot(site)+2*int(s.drive)
+	var job: Dictionary = s.jobs.get(site+3,{})
+	var key := [s.get_instance_id(),site,s.projects[site-1],s.district_limit,current,s.order,
+		s.bearing_site,s.district_delivery,s.queued_winds,s.reserve>0,s.phase_index(site+3),s.overloaded(),
+		job.has("flight"),job.has("airlift"),s.cam_slot(site),s.press_cam,s.twin_press]
+	# Publish four estimates from the same instant. A mechanical change
+	# needs immediate feedback, routine refreshes can span four frames.
+	var changed := live_stamp!=key
+	if changed or (not snapshot and Time.get_ticks_msec()>=live_until):
+		live_stamp = key
+		live_until = Time.get_ticks_msec()+300
+		snapshot = s.simulation_copy()
+		pending_paths = []
+	while snapshot:
+		var i := pending_paths.size()
+		pending_paths.append(snapshot.district_alternative(1+i%2,i>=2))
+		if pending_paths.size()==4:
+			live_paths = pending_paths
+			snapshot = null
+		if not changed: break
+	var now: float = live_paths[current-1].finish
+	var best := current
+	for i in 4:
+		if live_paths[i].finish<live_paths[best-1].finish: best = i+1
+	var fastest: float = live_paths[best-1].finish
+	h.panel(24,110,320,202,h.INK,h.EDGE,16)
+	h.label(24,135,"Through "+s.PROJECTS[site-1][s.district_limit-1],17,h.WHITE,true,320)
+	h.label(28,159,"Drum max",14,h.FAINT,false,120)
+	for i in 2:
+		h.label(149+i*95,159,["Torque","Speed"][i],15,h.GOLD if i==int(s.drive) else h.WHITE,false,90)
+		h.label(28,198+i*54,"%s [%d]"%[h.PAIRS[i],i+1],15,h.GOLD if s.output_slot(site)==i+1 else h.WHITE,true,120)
+	for choice in range(1,5):
+		var b := live_cell(choice)
+		var slot := (choice-1)%2+1
+		var finish: float = live_paths[choice-1].finish
+		var color: Color = h.GOLD if choice==current else h.MINT
+		if not is_finite(finish): color = h.CORAL
+		var eta: String = h.duration_text(finish) if is_finite(finish) else "Stall"
+		var fill: Color = Color("43321b") if choice==current else Color("10574e") if choice==best and fastest+1.<now else h.PANEL
+		h.panel(b.position.x,b.position.y,90,50,fill,color,10,live_key(s,choice))
+		h.label(b.position.x,b.position.y+21,eta,16,color,true,90)
+		h.label(b.position.x,b.position.y+41,"%.1f N·m"%s.drum_capacity(site,slot,choice>2),14,h.WHITE,false,90)
+	var tip := "Tap a time to change gears"
+	if not is_finite(fastest): tip = "All stall   •   Check torque above"
+	elif fastest+1.<now:
+		var pick := "Speed" if best>2 else "Torque"
+		pick += " + "+h.PAIRS[(best-1)%2]
+		tip = "Tap "+pick+("   •   Save "+h.duration_text(now-fastest) if is_finite(now) else " to restart")
+	elif s.order and s.brass<s.order_price(): tip = "Saving %s / %d brass"%[h.balance(s.brass),s.order_price()]
+	h.label(24,296,tip,14,h.WHITE,false,320)
+	# Register after the cells so gaps never pick a building underneath.
+	h.hits["district_panel"] = Rect2(24,110,320,202)

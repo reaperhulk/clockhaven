@@ -1094,10 +1094,24 @@ func next_district(region: int):
 func district_path(region: int, slot: int, limit := 4, supply := Supply.NONE) -> Dictionary:
 	var trial = simulation_copy()
 	if not trial.start_district(region,slot,limit,supply): return {}
+	return district_remaining(trial)
+
+# The first drum may already be paid and partway through a lift.
+# Keep its shaft, cam, flight and funding state on both branches.
+func district_alternative(slot: int, fast: bool = drive) -> Dictionary:
+	if not district_run or slot not in [1,2]: return {}
+	var trial = simulation_copy()
+	trial.shift(fast)
+	if order: trial.ordered_slot = slot
+	elif slot!=couplings[district_run-1] and not trial.fit(district_run,slot): return {}
+	return district_remaining(trial)
+
+func district_remaining(trial) -> Dictionary:
+	var region: int = trial.district_run
 	var total := 0
 	var elapsed := 0.
 	var stops := []
-	for step in range(projects[region-1],limit):
+	for step in range(projects[region-1],trial.district_limit):
 		total += trial.order_price()
 		var path := lift_path(trial,region+3)
 		elapsed += path.finish

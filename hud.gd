@@ -5765,6 +5765,7 @@ func world():
 		elif s.jobs.is_empty() and ((game.map_buildable(3) and s.projects[2]<3) or (game.map_buildable(4) and s.projects[3]<3)):
 			help = "Drag a bridge pair to its tab to restore the district"
 	cut_cam.gauge(self)
+	cut_cam.draw_live(self)
 	if game.panning or game.orbiting() or aiming_pivot():
 		goal = "Shift + click to set the orbit pivot"
 		help = "Shift + drag or right-drag to pan   •   R to reset"

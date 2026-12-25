@@ -122,6 +122,8 @@ func header(h):
 			text = "Torque   •   Drum %.1f → %.1f N·m"%[shift_from,s.drum_capacity(site,1)]
 			low = false
 			color = h.MINT
+	if h.cut_cam.live(h.game):
+		text = "%s [X]   •   Shaft max %.1f N·m   •   %s"%["Speed" if s.drive else "Torque",s.shaft_capacity(s.drive),"Stalled" if s.overloaded() else "Heavy load" if low else "Get more torque"]
 	var fill: Color = Color("492333") if s.overloaded() else Color("45341c") if low else h.PANEL
 	h.panel(TAB.position.x,TAB.position.y,TAB.size.x,TAB.size.y,fill,color if low or hover or opened else h.EDGE,8)
 	var px := 15

@@ -359,6 +359,7 @@ var cam_pick := Vector2i.ZERO
 var payment_pick := Vector3i.ZERO
 var payment_label := false
 var punch_pick := ""
+var district_pick := ""
 var shared_pick := false
 var torque_pick := -1
 var mill_pick := -1
@@ -2228,6 +2229,7 @@ func abort_drag():
 	rescue_label = ""
 	cam_pick = Vector2i.ZERO
 	punch_pick = ""
+	district_pick = ""
 	payment_pick = Vector3i.ZERO
 	payment_label = false
 	shared_pick = false
@@ -3477,6 +3479,20 @@ func apply_stamp_setting(pick: String):
 			save()
 			return
 
+func change_district_pair(choice: int):
+	if not hud.cut_cam.live(self): return
+	var site: int = state.district_run
+	var slot := (choice-1)%2+1
+	var fast := choice>2
+	if state.output_slot(site)==slot:
+		if fast!=state.drive: act("shift")
+		return
+	if fast!=state.drive:
+		shifts += 1
+		state.shift(fast,island.pending_input())
+	if state.order: fit_project(site,state.projects[site-1],slot)
+	else: fit_pair(site,slot)
+
 func fit_pair(id: int, slot: int):
 	if state.couplings[id-1]==slot or not state.fit(id,slot): return
 	hud.notify("Reduction engaged" if slot==1 else "Overdrive engaged")
@@ -4452,9 +4468,13 @@ func _input(event):
 			KEY_1, KEY_2:
 				if hud.cut_cam.district_menu and hud.cut_cam.district_offer(self):
 					spare_pair = 1 if event.keycode==KEY_1 else 2
+				elif hud.cut_cam.live(self):
+					district_pick = ""
+					change_district_pair((1 if event.keycode==KEY_1 else 2)+2*int(state.drive))
 				elif region and not ledger and not bridge_connecting():
 					build_project(state.projects[region-1],1 if event.keycode==KEY_1 else 2)
 			KEY_X:
+				district_pick = ""
 				if placing and (state.starting() or first_roof_fit() or sunwheel_fit()): plan_fit_shift()
 				else: act("shift")
 			KEY_ESCAPE: act("home")
@@ -4510,7 +4530,7 @@ func _input(event):
 		pointer = event.position
 		if start.distance_to(pointer)>=8: moved = true
 		return
-	if event is InputEventMouseMotion and (payment_label or punch_pick!="" or rescue_label!=""):
+	if event is InputEventMouseMotion and (payment_label or district_pick!="" or punch_pick!="" or rescue_label!=""):
 		if start.distance_to(event.position)>=8: moved = true
 		return
 	if event is InputEventMouseMotion and (connected_drag or placing):
@@ -4579,6 +4599,11 @@ func _input(event):
 					dragging = false
 					rescue_label = hit
 					rescue_pick = hud.rescue_shift(state,region)
+					return
+				if hit is String and hit.begins_with("district_") and not blocked:
+					dragging = false
+					if hit=="district_panel": moved = true
+					else: district_pick = hit
 					return
 				if hit is String and hit.begins_with("punch_") and not blocked and not ledger and not inspecting:
 					dragging = false
@@ -4792,6 +4817,13 @@ func _input(event):
 					if not moved and start.distance_to(event.position)<8 and is_same(hud.target(event.position),label):
 						if label=="sail_shift": apply_sail_shift(sail_offer)
 						else: apply_rescue(offer)
+					return
+				if district_pick:
+					var pick := district_pick
+					district_pick = ""
+					if not moved and start.distance_to(event.position)<8 and is_same(hud.target(event.position),pick) and hud.cut_cam.live(self):
+						var choice := int(pick.right(1))
+						if pick==hud.cut_cam.live_key(state,choice): change_district_pair(choice)
 					return
 				if punch_pick:
 					var pick := punch_pick
