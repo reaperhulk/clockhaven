@@ -264,6 +264,14 @@ func check_bridge_grips():
 	hud.mouse = Vector2.ZERO
 
 func run():
+	if "--forks" in OS.get_cmdline_user_args():
+		game = preload("res://main.tscn").instantiate()
+		game.benchmarking = true
+		root.add_child(game)
+		game.set_process(false)
+		await shared_forks()
+		quit()
+		return
 	replay_priority()
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -862,6 +870,7 @@ func fitted_gears():
 	print("PASS: three keyed bridge gears and 90 spindle samples")
 
 func priority_controls():
+	await shared_forks()
 	var original = game.state
 	await earned_gear()
 	await fitted_gears()
@@ -942,3 +951,149 @@ func priority_controls():
 	game.act("home")
 	game._process(0.)
 	print("PASS: prioritize from hub and torque panel, cancel, return to parallel")
+
+func matching_lifts():
+	var s = preload("res://kingdom.gd").new()
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,2,0,0]
+	s.brass = 50000
+	s.bridge_gears = [s.WINDMILL_CLUTCH]
+	s.muted = true
+	assert(s.invest(3,2,2) and s.invest(4,0,2))
+	return s
+
+func check_spare_quotes():
+	var n := 0
+	for fast in [false,true]:
+		for tide in [1,2]:
+			for cloud in [1,2]:
+				for site in [3,4]:
+					var s = matching_lifts()
+					s.shift(fast)
+					s.fit(3,tide)
+					s.fit(4,cloud)
+					s.advance(2.)
+					var slot: int = 3-s.couplings[site-1]
+					for target in [0,3,4]:
+						var plan = s.shared_pair_path(site,slot,target)
+						assert(plan and s.couplings.slice(2,4)==[tide,cloud] and s.drive==fast)
+						var next = priority_save(s)
+						var previous: Array = next.shafts.duplicate()
+						var balance: float = next.brass
+						assert(next.fit_shared(site,slot,target))
+						assert(next.drive==(not fast if target==0 else fast))
+						assert(next.couplings[site-1]==slot)
+						assert(next.couplings[6-site]==(slot if target==7-site else s.couplings[6-site]))
+						assert(next.shafts==previous and next.brass==balance)
+						assert(is_equal_approx(next.drum_capacity(site,slot),plan.capacity))
+						assert(is_finite(plan.finish))
+						next.advance_offline(plan.finish+.000001)
+						assert(not next.jobs and absf(plan.balance-next.brass)<.01)
+						assert(next.bridge_gears.size()==1+plan.gears)
+						n += 1
+	print("PASS: ",n," shared spare gear forecasts")
+
+func shared_forks():
+	check_spare_quotes()
+	var original = game.state
+	var s = matching_lifts()
+	game.state = s
+	game.island.populate(s)
+	game.act("home")
+	settle()
+	game._process(2.)
+	var pr = game.hud.production.torque.priority
+	var spare: Vector2 = game.screen_point(game.island.districts.lines[3].wheels[0][0].global_position)
+	var local: Vector2 = pr.hub(game,3)
+	var far: Vector2 = pr.hub(game,4)
+	var selector: Vector2 = game.hud.selector_center()
+	var pose: Transform3D = game.camera.transform
+	var angles: Array = s.shafts.duplicate()
+	var cash: float = s.brass
+	await capture("shared-ready",spare)
+	button(spare,true)
+	assert(game.shared_spare and game.connected_drag==3)
+	move(local)
+	await capture("shared-local",local)
+	assert(pr.destination(game,local)==3)
+	move(selector)
+	await capture("shared-center",selector)
+	assert(pr.destination(game,selector)==0)
+	move(far)
+	await capture("shared-match",far)
+	assert(pr.destination(game,far)==4)
+	pr.quote_spare(game)
+	assert(pr.options[3].gears==0 and pr.options[4].gears==1)
+	assert(pr.options[3].balance>pr.options[4].balance and pr.options[4].finish<pr.baseline.finish)
+	var cancel := InputEventKey.new()
+	cancel.keycode = KEY_ESCAPE
+	cancel.pressed = true
+	game._input(cancel)
+	button(far,false)
+	assert(not game.shared_spare and s.couplings.slice(2,4)==[2,2])
+	for target in [local,selector,far]:
+		game.state = s.simulation_copy()
+		button(spare,true)
+		move(target)
+		button(target,false)
+		assert(game.state.shafts==angles and game.state.brass==cash and game.camera.transform==pose)
+		assert(game.state.drive==(target==selector))
+		assert(game.state.couplings.slice(2,4)==[1,1 if target==far else 2])
+	game._process(pr.options[4].finish+.001)
+	assert(not game.state.jobs and game.state.bridge_gears==[s.WINDMILL_CLUTCH,0])
+	await capture("shared-reward")
+	var earned = game.state
+	var source := Vector2(52,60)
+	for site in [3,4]:
+		game.state = priority_save(earned)
+		var gears = game.hud.production.gears
+		assert(gears.reward_ready(game))
+		var dest: Vector2 = gears.reward_hub(game,site)
+		var before: float = game.state.brass
+		button(source,true)
+		move(dest)
+		await capture("shared-fit"+str(site),dest)
+		button(dest,false)
+		assert(game.state.bridge_gears[1]==site and game.state.brass==before)
+		if site==3: assert(game.state.stall_torque()==earned.stall_torque()+2.)
+		else: assert(is_equal_approx(game.state.bridge_yield(),earned.bridge_yield()+.15))
+	# A completing drum must retire the held fork, even if the other
+	# bridge remains active when the pointer reaches the selector.
+	game.state = s
+	game.island.populate(s)
+	game.act("home")
+	settle()
+	await capture("shared-before-finish")
+	button(spare,true)
+	move(selector)
+	assert(game.shared_spare)
+	game._process(s.lift_path(s.simulation_copy(),7).finish+.01)
+	assert(not game.shared_spare and not s.shared_drive())
+	button(selector,false)
+	assert(not s.drive and s.couplings[2]==2)
+	var heavy = preload("res://kingdom.gd").new()
+	heavy.levels = [3,2,3,1]
+	heavy.projects = [3,3,2,3,0]
+	heavy.muted = true
+	heavy.brass = 50000
+	heavy.bridge_gears = [heavy.WINDMILL_CLUTCH]
+	assert(heavy.invest(3,2,1) and heavy.invest(4,3,1))
+	heavy.shift(true)
+	game.state = heavy
+	game.island.populate(heavy)
+	game.act("home")
+	settle()
+	game._process(2.)
+	await capture("shared-loaded")
+	var high: Vector2 = game.screen_point(game.island.districts.lines[3].wheels[1][0].global_position)
+	button(high,true)
+	move(local)
+	assert(game.shared_spare and is_inf(heavy.shared_pair_path(3,2,3).finish))
+	await capture("shared-stall",local)
+	button(local,false)
+	assert(heavy.drive and heavy.couplings.slice(2,4)==[1,1])
+	game.state = original
+	game.island.populate(original)
+	game.act("home")
+	settle()
+	print("PASS: both bridge hubs and selector keep shaft angles, payment and camera")

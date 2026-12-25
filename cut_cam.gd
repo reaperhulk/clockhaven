@@ -391,7 +391,7 @@ func guide_spare(h,site: int,slot: int) -> bool:
 	if not is_same(h.target(center),"visit"+str(site)) or h.bridge_part(center,site)!=slot: return false
 	var outline: PackedVector2Array = h.pair_outline(line,slot-1)
 	for p in outline:
-		if not Rect2(0,105,1280,598).has_point(p) or LIVE_PANEL.has_point(p): return false
+		if not Rect2(0,105,1280,598).has_point(p) or (not g.state.shared_drive() and LIVE_PANEL.has_point(p)): return false
 	h.draw_polyline(outline,h.INK,5,true)
 	h.draw_polyline(outline,h.MINT,2,true)
 	h.shared_hub(line,h.GOLD)

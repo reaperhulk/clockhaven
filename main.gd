@@ -346,6 +346,7 @@ var winding_hub := 0
 var wheel_sample := Vector2.ZERO
 var connected_drag := 0
 var priority_drag := false
+var shared_spare := false
 var map_project := -1
 var swap_step := -1
 var releasing := false
@@ -1992,6 +1993,7 @@ func map_buildable(id: int) -> bool:
 		and state.couplings[other-1]!=0 and not (state.speed==0 and state.overloaded())
 
 func map_ready(id: int) -> bool:
+	if shared_spare: return id==connected_drag and state.shared_drive() and spare_pair!=state.couplings[id-1]
 	if swap_step>=0:
 		return id==state.live_district() and state.projects[id-1]==swap_step and state.jobs.has(id+3) and spare_pair!=state.couplings[id-1]
 	if priority_drag: return state.shared_drive() and id==connected_drag
@@ -2010,7 +2012,9 @@ func map_pickup(hit, p: Vector2) -> bool:
 	var shared: bool = id in [3,4] and part==0 and state.shared_drive()
 	# Only the spare is draggable under power. Leave the engaged gears
 	# and hub free for camera motion, and keep stalled recovery intact.
-	if not shared and not fresh and not map_ready(id):
+	if part>0 and id in [3,4] and state.shared_drive() and part!=state.couplings[id-1]:
+		shared_spare = true
+	elif not shared and not fresh and not map_ready(id):
 		if not part or id!=state.live_district() or not state.jobs.has(id+3) or part==state.couplings[id-1]: return false
 		swap_step = state.projects[id-1]
 	priority_drag = shared
@@ -2067,6 +2071,22 @@ func release_map_pair(p: Vector2):
 	var tap := not moved and start.distance_to(p)<9
 	var slot := map_drop(p)
 	var project := map_project
+	if shared_spare and not tap:
+		var target: int = hud.production.torque.priority.destination(self,p)
+		var pair := spare_pair
+		abort_drag()
+		if target<0: return
+		var path := state.shared_pair_path(id,pair,target)
+		if not is_finite(path.get("finish",INF)):
+			hud.notify("Would stall   •   Gears unchanged")
+			return
+		if state.fit_shared(id,pair,target,island.pending_input()):
+			if not target: shifts += 1
+			hud.quote_age = INF
+			hud.notify("%s   •   Drum max %.1f N·m"%[state.REGIONS[id],path.capacity])
+			play_sound(SHIFT)
+			save()
+		return
 	if swap_step>=0 and (slot or swap_at_selector(p)):
 		var choice := spare_pair+2*int(state.drive if slot else not state.drive)
 		abort_drag()
@@ -2257,6 +2277,7 @@ func abort_drag():
 	hud.cut_cam.district_menu = false
 	connected_drag = 0
 	priority_drag = false
+	shared_spare = false
 	map_project = -1
 	swap_step = -1
 	if placing: island.preview_roof(0,0)
@@ -3275,6 +3296,12 @@ func pair_target(hub: Vector2) -> Vector2:
 	return hub.clamp(Vector2(inset,106+inset),Vector2(1280-inset,704-inset))
 
 func preview_clutch(delta: float):
+	if shared_spare:
+		var target: int = hud.production.torque.priority.destination(self,pointer)
+		if target>=0:
+			island.districts.lines[connected_drag].approach(spare_pair,1.)
+			if target==7-connected_drag: island.districts.lines[target].approach(spare_pair,1.)
+		return
 	if priority_drag and not map_drop(pointer): return
 	if region and (releasing or spare_pair): follow_pair(delta)
 	if releasing: return
@@ -4448,7 +4475,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and (rescue_label!="" or not drum_pick.is_empty() or not sail_pick.is_empty() or not rescue_pick.is_empty() or roof_handoff or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
+		if event.keycode==KEY_ESCAPE and (rescue_label!="" or not drum_pick.is_empty() or not sail_pick.is_empty() or not rescue_pick.is_empty() or roof_handoff or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or priority_drag or shared_spare or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
 			abort_drag()
 			moved = true
 			return

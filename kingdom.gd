@@ -1762,7 +1762,26 @@ func bridge_finish(first := 0, wind := false, main_torque := false) -> Dictionar
 	var split := elapsed
 	if is_finite(elapsed) and trial.jobs.has(10-lead):
 		elapsed += trial.lift_path(trial,10-lead).finish
-	return {"first":split,"finish":elapsed,"balance":trial.brass,"gears":trial.bridge_gears.size()-bridge_gears.size()}
+	var fine := 0
+	for i in range(bridge_gears.size(),trial.bridge_gears.size()):
+		if trial.precision_gear(i): fine += 1
+	return {"first":split,"finish":elapsed,"balance":trial.brass,"gears":trial.bridge_gears.size()-bridge_gears.size(),"fine":fine}
+
+# A spare belongs to one bridge. The opposite hub links the two
+# forks, while the center selector also shifts the main drive.
+func fit_shared(site: int,slot: int,target: int,pending := 0.) -> bool:
+	if not shared_drive() or site not in [3,4] or target not in [0,3,4]: return false
+	if slot!=3-couplings[site-1] or not fit(site,slot): return false
+	if target==0: shift(not drive,pending)
+	elif target!=site and couplings[target-1]!=slot: fit(target,slot)
+	return true
+
+func shared_pair_path(site: int,slot: int,target: int) -> Dictionary:
+	var trial = simulation_copy()
+	if not trial.fit_shared(site,slot,target): return {}
+	var plan: Dictionary = trial.bridge_finish()
+	plan.capacity = trial.drum_capacity(site,slot)
+	return plan
 
 func uncouple(region: int) -> bool:
 	if not jobs.has(region+3) or not couplings[region-1]: return false

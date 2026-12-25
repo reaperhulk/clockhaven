@@ -631,7 +631,11 @@ func bridge_guide(hover):
 				draw_line(center+Vector2(dx,-6),center+Vector2(dx,6),GOLD,3,true)
 	if s.shared_drive() and not game.connected_drag:
 		for branch in [3,4]:
-			if branch_grip(branch): shared_hub(game.island.districts.lines[branch],MINT)
+			if branch_grip(branch):
+				shared_hub(game.island.districts.lines[branch],MINT)
+				var spare: int = 3-s.couplings[branch-1]
+				if bridge_part(mouse,branch)==spare and is_same(hover,"visit"+str(branch)):
+					cut_cam.guide_spare(self,branch,spare)
 		if not s.overloaded(): return
 	if bell_choice(s) and not game.connected_drag:
 		var focus := branch_hover(hover)
@@ -5770,7 +5774,7 @@ func world():
 			help = "Reconnect the waiting pair to run both again"
 			if s.overloaded(): help = "Stalled   •   Open More torque below Wind"
 		elif s.shared_drive() and not s.overloaded():
-			help = "Drag one bridge hub to the other to give it priority"
+			help = "Drag a spare to compare gears   •   Hub to hub for priority"
 		elif s.district_run:
 			var id: int = s.district_run
 			goal = "Auto   •   %s   •   %d/%d"%[s.job_name(id+3),s.projects[id-1]+1,s.district_limit]
@@ -7918,6 +7922,9 @@ func _draw():
 	hits.clear()
 	if game.linking_dawn and game.moved and game.dawn_visible():
 		game.dawn.draw(self)
+		return
+	if game.shared_spare and game.moved and s.shared_drive():
+		production.torque.priority.draw_spare(self)
 		return
 	if game.priority_drag and game.moved and s.shared_drive() and not game.map_drop(game.pointer):
 		production.torque.priority.draw(self)
