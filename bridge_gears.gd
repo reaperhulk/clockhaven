@@ -308,7 +308,7 @@ func star_card(pair: int) -> Rect2:
 	return Rect2(334+310*(pair-1),13,302,88)
 
 func star_pair(s,p: Vector2) -> int:
-	if star_choice(s):
+	if star_choice(s) or s.can_queue_star():
 		for pair in [1,2]:
 			if star_card(pair).has_point(p): return pair
 	return 0
@@ -332,10 +332,42 @@ func draw_star_choices(h,hover: int):
 		if blocked: result = "Stalls at "+s.PROJECTS[1][star_step+times.size()-1]
 		h.label(x,88,result,17,tint,true,b.size.x)
 
+func refresh_star_queue(s):
+	star_preview = star_pair(s,pointer)
+	if not star_preview and not STAR_TRACK.has_point(pointer): star_preview = s.star_pair()
+	if Time.get_ticks_msec()>=star_refresh or not star_quotes.has(0):
+		star_quotes.clear()
+		for pair in 3:
+			var trial = s.simulation_copy()
+			trial.queue_star(pair)
+			star_quotes[pair] = trial.star_times()
+		windmill_paths = s.star_times(true)
+		star_refresh = Time.get_ticks_msec()+300
+	star_paths = star_quotes[star_preview]
+
+func draw_star_queue(h):
+	var s = h.game.state
+	var next: String = s.PROJECTS[1][star_step+1]
+	for pair in [1,2]:
+		var b := star_card(pair)
+		var x := b.position.x
+		var times: Array = star_quotes[pair]
+		var selected: bool = pair==star_preview
+		var edge: Color = h.GOLD if selected else h.MINT
+		var result: String = "Orrery in "+span(h,times.back())
+		if not is_finite(times.back()): result = "Stalls at "+s.PROJECTS[1][star_step+times.size()-1]
+		h.panel(x,b.position.y,b.size.x,b.size.y,Color("14433f") if selected else h.INK,edge,14)
+		h.label(x,39,next+"   •   "+h.PAIRS[pair-1],19,edge,true,b.size.x)
+		h.label(x,64,result,17,h.WHITE if is_finite(times.back()) else h.CORAL,false,b.size.x)
+		h.label(x,87,"Queued" if s.star_pair()==pair else "Drop to queue",16,edge,true,b.size.x)
+
 func refresh_star(s):
+	if s.can_queue_star():
+		refresh_star_queue(s)
+		return
 	var choice := star_choice(s)
 	star_preview = maxi(1,star_pair(s,pointer))
-	if Time.get_ticks_msec()>=star_refresh or choice!=star_quotes.has(2):
+	if Time.get_ticks_msec()>=star_refresh or star_quotes.has(0) or choice!=star_quotes.has(2):
 		star_quotes = {1:s.star_times()}
 		if choice:
 			star_quotes[2] = s.star_times(false,2)
@@ -352,7 +384,7 @@ func refresh_star(s):
 func draw_star(h,hover: int):
 	var g = h.game
 	var s = g.state
-	var choice := star_choice(s)
+	var choice: bool = star_choice(s) or s.can_queue_star()
 	refresh_star(s)
 	var active: bool = s.indexing_star()
 	var color: Color = h.GOLD if hover==s.STAR_INDEX or active else h.MINT
@@ -360,7 +392,9 @@ func draw_star(h,hover: int):
 	if drum.is_finite():
 		h.ring(drum,46,color)
 		h.ring(drum,43,color,.5)
-	if choice:
+	if s.can_queue_star():
+		draw_star_queue(h)
+	elif choice:
 		draw_star_choices(h,hover)
 	else:
 		var title := "Drop on the track to run Starwatch   •   Keep current order"
@@ -371,7 +405,10 @@ func draw_star(h,hover: int):
 	h.panel(226,109,828,118,h.INK,color,16)
 	if choice:
 		var hint := "Drop on a pair for automatic orders   •   Hub or track uses Reduction"
-		if hover==s.STAR_INDEX:
+		if s.can_queue_star():
+			hint = s.job_name(5)+" keeps turning   •   Drop on the track to carry the final ratio forward"
+			if not is_finite(star_paths.front()): hint = "Current lift stalls   •   Shift now before setting the next pair"
+		elif hover==s.STAR_INDEX:
 			hint = h.PAIRS[star_preview-1]+" carries forward   •   Pay at each start   •   Replaces roof bonus"
 			if star_paths and not is_finite(star_paths.back()):
 				var fix := "Switch to Reduction [1]" if star_preview==2 and is_finite(star_quotes[1].back()) else "Check torque before starting"
@@ -756,7 +793,17 @@ func input(g,event) -> bool:
 				return true
 			if site==g.state.STAR_INDEX:
 				slot = -1
-				if origin.distance_to(event.position)>24 and g.state.index_star(maxi(1,star_pair(g.state,event.position))):
+				if origin.distance_to(event.position)<=24: return true
+				var next := star_pair(g.state,event.position)
+				if g.state.can_queue_star():
+					if not next and not STAR_TRACK.has_point(event.position): return true
+					if g.state.queue_star(next):
+						fitted(g,site)
+						var name: String = g.state.PROJECTS[1][star_step+1]
+						g.hud.notify(name+"   •   "+(g.hud.PAIRS[next-1]+" queued" if next else "Keep last ratio"))
+						g.play_sound(g.SEAT)
+						g.save()
+				elif g.state.index_star(maxi(1,next)):
 					fitted(g,site)
 					g.island.sync_sections(g.state)
 					g.hud.notify("Auto to Orrery   •   R to supply Bell" if g.state.star_supplier(1) else "Starwatch   •   Automatic orders through Orrery")
@@ -811,6 +858,11 @@ func crest(h):
 	if queue_view(g): hint = "Drag to queue "+s.PROJECTS[0][s.projects[0]+1]
 	if s.sun_pair(): hint = h.PAIRS[s.sun_pair()-1]+"   •   Drag to change"
 	if s.indexing_star(): hint = "Drag to take gear back"
+	if g.region==2 and s.can_queue_star():
+		hint = "Drag for next ratio"
+		if s.star_pair(): hint = "Next   •   "+h.PAIRS[s.star_pair()-1]
+		if s.overloaded() and s.couplings[1]==2 and s.drum_capacity(2,1)>s.lift_weight(5):
+			hint = "Restart   •   Reduction [1]"
 	h.label(x,y+19,hint,16,color)
 
 func row(h,b: Rect2):
@@ -980,6 +1032,7 @@ func draw_clutch(h,hover: int):
 	h.draw_line(Vector2(x+338,y+18),Vector2(x+338,y+112),h.EDGE,2)
 	if star_offer(h.game) and windmill_paths and star_paths:
 		var title_pair: String = "Orrery in "+h.PAIRS[star_preview-1] if star_choice(s) else "Orrery with current gearing"
+		if s.can_queue_star(): title_pair = "Orrery from now"
 		h.label(x+340,y+38,title_pair,19,h.GOLD,true,360)
 		h.label(x+340,y+70,span(h,windmill_paths.back())+"   •   Order each lift immediately",16,h.WHITE,false,360)
 		h.label(x+340,y+102,span(h,star_paths.back())+"   •   Let Starwatch order",16,h.MINT,false,360)

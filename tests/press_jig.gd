@@ -164,6 +164,7 @@ func run():
 	check_cut_lifts(true)
 	check_supply_orders()
 	check_star_orders()
+	check_star_shifts()
 	check_pair_quotes()
 	check_prepaid()
 	check_routed_scrap()
@@ -176,6 +177,16 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	map = game.north
+	if "--star-only" in OS.get_cmdline_user_args():
+		game.state = star_start(10000)
+		game.state.muted = true
+		game.island.populate(game.state)
+		game.reset_view()
+		settle()
+		await run_star(game.state)
+		report_captures()
+		quit()
+		return
 	await auto_forge()
 	if "--auto-only" in OS.get_cmdline_user_args():
 		report_captures()
@@ -947,6 +958,48 @@ func run_star(s):
 			key(KEY_ESCAPE)
 			click(over,false)
 			assert(not trial.jobs and trial.clutch_fitted())
+			pull(src,over)
+			assert(trial.can_queue_star() and trial.couplings[1]==2)
+			var down: Vector2 = gear.star_card(1).get_center()
+			var brass: float = trial.brass
+			var angle: float = trial.shafts[1]
+			click(src,true,false)
+			drag_stock(down)
+			gear.refresh_star(trial)
+			assert(is_finite(gear.star_paths.back()) and not is_finite(gear.star_quotes[2].back()))
+			await capture("star-downshift")
+			click(down,false)
+			assert(trial.star_pair()==1 and trial.brass==brass and trial.shafts[1]==angle)
+			pull(src,gear.STAR_TRACK.get_center())
+			assert(not trial.star_pair() and trial.couplings[1]==2)
+			pull(src,down)
+			game._process(.1)
+			await capture("star-armed")
+			game._process(trial.star_times()[0]+.01)
+			assert(trial.projects[1]==1 and trial.couplings[1]==1 and trial.indexing_star())
+			assert(not trial.star_pair())
+			await capture("star-engaged")
+			# A late manual change can still stall the dome. Recover
+			# without cancelling the next order or buying it twice.
+			key(KEY_2)
+			assert(trial.couplings[1]==2)
+			trial.advance_offline(300.)
+			settle()
+			assert(trial.overloaded() and trial.projects[1]==1)
+			await capture("star-stopped")
+			brass = trial.brass
+			key(KEY_1)
+			assert(trial.indexing_star() and trial.couplings[1]==1 and not trial.overloaded())
+			assert(trial.brass==brass and is_finite(trial.star_times().back()))
+			pull(src,down)
+			assert(trial.star_pair()==1)
+			var saved = restore(trial)
+			saved.advance_offline(saved.star_times()[0]+.01)
+			assert(saved.projects[1]==2 and saved.couplings[1]==1 and not saved.star_pair())
+			game.state = s
+			game.island.populate(s)
+			assert(game.island.districts.lifts[2][0][1]!=null)
+			settle()
 		else:
 			click(over,false)
 			assert(trial.indexing_star() and trial.jobs.has(5) and trial.couplings[1]==2)
@@ -1002,6 +1055,38 @@ func star_start(amount: int):
 	s.bridge_gears = [s.WINDMILL_CLUTCH]
 	s.brass = amount
 	return s
+
+func check_star_shifts():
+	for speed in [true,false]:
+		for amount in [2000,10000]:
+			for supplier in [0,1,2]:
+				var s = star_start(amount)
+				s.shift(speed)
+				assert(not s.queue_star(1))
+				assert(s.index_star(2))
+				assert(not s.queue_star(3) and s.queue_star(1))
+				if supplier: assert(s.supply_star(supplier))
+				var times: Array = s.star_times()
+				assert(times.size()==3 and is_finite(times.back()))
+				s = restore(s)
+				assert(s.star_pair()==1 and s.couplings[1]==2)
+				var moved = s.simulation_copy()
+				assert(moved.fit_bridge_gear(0,4) and not moved.star_pair())
+				var offline = s.simulation_copy()
+				offline.advance_offline(times.back()+.01)
+				assert(offline.complete(2) and offline.clutch_fitted())
+				s.advance(times[0]-.01)
+				assert(s.couplings[1]==2 and s.star_pair()==1)
+				s.advance(.02)
+				assert(not s.star_pair() and s.projects[1]==1)
+				assert((s.star_resume if s.star_resume else (s.ordered_slot if s.order else s.couplings[1]))==1)
+				s = restore(s)
+				s.advance(times.back()-times[0]-.02)
+				assert(not s.complete(2))
+				s.advance(.02)
+				assert(s.complete(2) and s.clutch_fitted())
+				assert(absf(s.brass-offline.brass)<.01)
+	print("PASS: Starwatch queued shifts, supplier payments, reload and offline completion")
 
 func check_star_orders():
 	for cash in [0,2000,10000]:

@@ -691,9 +691,17 @@ func prepare():
 	lanes()
 	sky_lanes.hide()
 
+# A rewind can keep every district open while undoing an individual
+# lift. Its baked layer no longer has movable parts to assemble again.
+func rewound_lift(state) -> bool:
+	for region in lifts:
+		var count: int = state.projects[region-1]
+		if count<lifts[region].size() and not lifts[region][count][1]: return true
+	return false
+
 func refresh(state, animate: bool):
 	var next := unlocked(state)
-	if stage >= 0 and (stage & next) != stage:
+	if stage >= 0 and ((stage & next) != stage or rewound_lift(state)):
 		trace_bridge(0)
 		# Central joints survive a rewind. Restore their original draws
 		# before freeing the district renderer that owns the instances.

@@ -1453,14 +1453,29 @@ func supply_quote(id: int) -> Vector2:
 	if times.size()==PROJECTS[1].size()-projects[1]: finish = times.back()
 	return Vector2(trial.workshop_elapsed(id).y,finish)
 
-func next_star_lift():
+# The index gear holds one shift until this lift's final tooth. The
+# next order may have to wait for payment or a Bell supplier.
+func can_queue_star() -> bool:
+	return indexing_star() and jobs.has(5) and projects[1]<2 and (planned_job()<0 or star_resume!=0)
+
+func star_pair() -> int:
+	return jobs[5].get("next_pair",0) if jobs.has(5) else 0
+
+func queue_star(pair: int) -> bool:
+	if not can_queue_star() or pair not in [0,1,2]: return false
+	if pair: jobs[5].next_pair = pair
+	else: jobs[5].erase("next_pair")
+	return true
+
+func next_star_lift(pair: int):
 	if not indexing_star(): return
+	if not pair: pair = maxi(1,couplings[1])
 	if star_resume:
 		if not complete(2):
-			star_resume = maxi(1,couplings[1])
+			star_resume = pair
 			return
 		star_resume = 0
-	if complete(2) or planned_job()>=0 or not stage(2,maxi(1,couplings[1])):
+	if complete(2) or planned_job()>=0 or not stage(2,pair):
 		bridge_gears[0] = WINDMILL_CLUTCH
 
 # Reuse the live handoffs for a cumulative quote, including the dome
@@ -1537,7 +1552,9 @@ func fit_bridge_gear(index: int,site: int) -> bool:
 		jobs[4].erase("next_pair")
 		bridge_gears[0] = site
 	elif bridge_gears[index]!=site:
-		if index==0 and indexing_star(): star_resume = 0
+		if index==0 and indexing_star():
+			if jobs.has(5): jobs[5].erase("next_pair")
+			star_resume = 0
 		bridge_gears[index] = site
 		if index==0 and pair_mode==1: cancel_order()
 	else: return false
@@ -4071,11 +4088,11 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 						branch_pair[id-6] = couplings[id-4]
 					finished_stamps[id] = jobs[id].get("stamped",0.)
 				if id==twin_until: twin_press = false
-				var next_pair := sun_pair() if id==4 else 0
+				var next_pair: int = jobs[id].get("next_pair",0) if id in [4,5] else 0
 				jobs.erase(id)
 				# A later explicit purchase takes priority over the detent.
-				if next_pair and planned_job()<0: stage(1,next_pair)
-				if id==5: next_star_lift()
+				if id==4 and next_pair and planned_job()<0: stage(1,next_pair)
+				if id==5: next_star_lift(next_pair)
 				if district_run and id==district_run+3: next_district(district_run)
 				if id==0 and windmill_next:
 					windmill_next = false
@@ -4463,6 +4480,8 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		district_delivery = -1
 	if star_resume not in [1,2] or not indexing_star() or workshop_order not in [1,2]: star_resume = 0
 	if indexing_star() and not star_resume and not jobs.has(5) and order!=2: bridge_gears[0] = WINDMILL_CLUTCH
+	if jobs.has(5) and (not can_queue_star() or jobs[5].get("next_pair",0) not in [1,2]):
+		jobs[5].erase("next_pair")
 	if windmill_next and (levels[0]!=2 or projects[0]!=2 or jobs.has(4) or order or not (jobs.has(0) or workshop_order==0)):
 		windmill_next = false
 	if opening_next not in [0,1] or levels[0]!=1 or levels[1] or not available(opening_next) or not (workshop_order==1-opening_next or (workshop_order<0 and jobs.has(1-opening_next))):

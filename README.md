@@ -98,7 +98,9 @@ An imported jack uses an extra bearing. Build Brassworks 2 later to remove that 
 
 **Let Starwatch place its own orders.** After Skyport opens, bring the gear you forged at Brassworks 2 to Starwatch. Drag it from the top left to the bridge hub or the three-project track. Start before the Observatory finishes. For an idle district, drop on **Reduction** or **Overdrive** to choose the first pair. The hub and track default to Reduction. Compare the first lift with the full time to the Orrery. Overdrive can win the first race and stall at the Observatory. Press **1** during a lift to shift to Reduction. If you already have a lift planned or turning, it keeps that order.
 
-The gear gives up its workshop bonus and places each new order when the preceding lift finishes. It keeps the last ratio, charges brass at each start and runs through the Orrery, even while away. You can still shift the pair or wind the spring. The Windmill card compares the same route with you placing each order immediately.
+The gear gives up its workshop bonus and places each new order when the preceding lift finishes. It normally keeps the last ratio, charges brass at each start and runs through the Orrery, even while away. You can still shift the pair or wind the spring. The Windmill card compares the same route with you placing each order immediately.
+
+**Set the next ratio while a lift turns.** In Starwatch, drag the running gear from the upper left onto the next lift’s Reduction or Overdrive card. Try Overdrive on Lantern Row and queue Reduction for the heavier Observatory. The current lift keeps its gearing. The queued shift takes effect when the next lift starts, including after a wait for brass. Drop on the three-project track to clear the shift and carry the final ratio forward. If the current lift has already stalled, press **1** to shift it now.
 
 Move the gear back to a workshop or Windmill Auto to keep just the current order. Cancel an unpaid Starwatch order to stop the entire sequence. A different purchase still waiting when the lift ends takes priority. The gear returns to Windmill Auto when the sequence ends.
 
