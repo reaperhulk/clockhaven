@@ -264,7 +264,8 @@ func run():
 			var before: float = s.progress(id)
 			game.uncouple()
 			game._process(0)
-			check_bridge_plates(line,0,s.shafts[k])
+			# The open Orrery retains its hand fork with the motor isolated.
+			check_bridge_plates(line,1 if region==2 and step==2 else 0,s.shafts[k])
 			assert(s.progress(id)==before and not s.order)
 			game.build_project(step,2)
 			button(point(initial),true)
@@ -333,7 +334,12 @@ func run():
 			var cash: float = s.brass
 			button(target,false)
 			assert(not s.order and s.brass==cash,"A shift started the next project")
-			assert(not s.jobs.has(id) and not game.island.cranks.has(id))
+			assert(not s.jobs.has(id))
+			if region==2 and step==1:
+				assert(s.open_orrery(2) and not s.prepared[k] and game.rim_ready())
+				assert(game.island.cranks.has(id) and game.island.cranks[id].visible)
+			else:
+				assert(not game.island.cranks.has(id))
 			settle()
 		assert(s.complete(region))
 	print("PASS: manual assembly, ratchet, refitting and automatic takeover across 18 lifts")
