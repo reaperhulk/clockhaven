@@ -353,6 +353,7 @@ var cam_project := -1
 var restart_pick := 0
 var drum_pick := []
 var rescue_pick := []
+var sail_pick := []
 var rescue_label := ""
 var cam_pick := Vector2i.ZERO
 var payment_pick := Vector3i.ZERO
@@ -2221,6 +2222,7 @@ func abort_drag():
 	restart_pick = 0
 	drum_pick = []
 	rescue_pick = []
+	sail_pick = []
 	rescue_label = ""
 	cam_pick = Vector2i.ZERO
 	punch_pick = ""
@@ -3390,6 +3392,16 @@ func shift_at_hub(p: Vector2,offer: Array):
 	hud.production.torque.confirm_shift(self,before)
 	save()
 
+func apply_sail_shift(offer: Array):
+	if not offer or region!=1 or not state.jobs.has(4): return
+	hud.quote_age = INF
+	hud.lift_times(state,1)
+	if offer!=hud.sails.offer(hud): return
+	if not state.fit(1,2): return
+	act("hand")
+	hud.quote_age = INF
+	save()
+
 func apply_rescue(offer: Array):
 	if not offer or region!=offer[0] or not state.jobs.has(region+3): return
 	hud.quote_age = INF
@@ -4358,7 +4370,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and (rescue_label!="" or not drum_pick.is_empty() or not rescue_pick.is_empty() or roof_handoff or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
+		if event.keycode==KEY_ESCAPE and (rescue_label!="" or not drum_pick.is_empty() or not sail_pick.is_empty() or not rescue_pick.is_empty() or roof_handoff or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
 			abort_drag()
 			moved = true
 			return
@@ -4512,6 +4524,11 @@ func _input(event):
 				if not region and is_same(hit,"shift") and not blocked and not ledger and not inspecting and state.shared_restart():
 					shared_pick = true
 					return
+				if is_same(hit,"sail_shift") and not blocked and not ledger and not inspecting:
+					dragging = false
+					rescue_label = hit
+					sail_pick = hud.sails.offer(hud)
+					return
 				if hit is String and hit in ["gear_rescue","drum_rescue"] and not blocked and not ledger and not inspecting:
 					dragging = false
 					rescue_label = hit
@@ -4648,6 +4665,7 @@ func _input(event):
 						if releasing and state.order==region and is_same(hit,"pair"):
 							payment_pick = payment_target()
 						spare_pair = slot if not releasing else 0
+						if spare_pair==2: sail_pick = hud.sails.offer(hud)
 						if spare_pair==1: rescue_pick = hud.rescue_shift(state,region)
 						hud.production.torque.lift.pickup(self)
 						if spare_pair and state.can_pair_cam(region): cam_project = state.projects[4]
@@ -4720,11 +4738,14 @@ func _input(event):
 					return
 				if rescue_label:
 					var label := rescue_label
+					var sail_offer := sail_pick
+					sail_pick = []
 					var offer := rescue_pick
 					rescue_label = ""
 					rescue_pick = []
 					if not moved and start.distance_to(event.position)<8 and is_same(hud.target(event.position),label):
-						apply_rescue(offer)
+						if label=="sail_shift": apply_sail_shift(sail_offer)
+						else: apply_rescue(offer)
 					return
 				if punch_pick:
 					var pick := punch_pick
@@ -4785,6 +4806,7 @@ func _input(event):
 					var downshift := drum_pick
 					var restart := restart_pick
 					var rescue := rescue_pick
+					var sail_offer := sail_pick
 					var press_pick: Array = lift.press_pick
 					var tap: bool = not moved and event.position.distance_to(start) < 8
 					abort_drag()
@@ -4801,6 +4823,8 @@ func _input(event):
 						shift_at_hub(event.position,downshift)
 					elif tap and payment.x:
 						if port_at(event.position)==payment.y and payment==payment_target(): set_cam()
+					elif tap and sail_offer:
+						if port_at(event.position)==2: apply_sail_shift(sail_offer)
 					elif tap and rescue:
 						if port_at(event.position)==1: apply_rescue(rescue)
 					elif tap and restart:

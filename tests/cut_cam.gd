@@ -118,7 +118,7 @@ func run():
 		await return_signals()
 		quit()
 		return
-	if "--hub" in OS.get_cmdline_user_args():
+	if "--hub" in OS.get_cmdline_user_args() or "--sails" in OS.get_cmdline_user_args():
 		game = preload("res://main.tscn").instantiate()
 		game.benchmarking = true
 		root.add_child(game)
@@ -688,6 +688,136 @@ func check_drum_hub(s):
 	h.lift_times(s,1)
 	print("PASS: drum hub doubles torque, ",shown," of 36 views, winding and stale taps")
 
+func verify_sail_wallets(s):
+	var h = game.hud
+	var table = h.sails
+	assert(table.showing(h))
+	for i in 4:
+		var trial = s.simulation_copy()
+		if i>=2: trial.shift(not trial.drive)
+		assert(trial.fit(1,1+i%2))
+		var finish: float = h.lift_paths[int(i>=2)][i%2].finish
+		trial.advance_offline(finish-.005)
+		assert(trial.jobs.has(4))
+		trial.advance(.005001)
+		assert(trial.complete(1))
+		trial.advance(maxf(0,table.horizon-finish))
+		assert(absf(trial.brass-table.wallets[i])<.002)
+
+func sail_sweep(original):
+	var h = game.hud
+	var n := 0
+	for speed in [false,true]:
+		for winds in [0,2]:
+			for funds in [0.,250.]:
+				for slot in [1,2]:
+					var s = original.simulation_copy()
+					s.brass = funds
+					s.shift(speed)
+					assert(s.fit(1,slot))
+					for click in winds: assert(s.queue_wind())
+					game.state = s
+					h.quote_age = INF
+					h.lift_times(s,1)
+					verify_sail_wallets(s)
+					var with_order = s.compare_drop(1,true,true)
+					assert(with_order.wallets.size()==4)
+					for i in 4:
+						assert(absf(with_order.wallets[i]-h.sails.wallets[i])<.002)
+					n += 4
+	game.state = original
+	h.quote_age = INF
+	h.lift_times(original,1)
+	print("PASS: ",n," sail balances with winding and Skyport funding")
+
+func try_sail_shift(fast):
+	var h = game.hud
+	var table = h.sails
+	assert(table.offer(h) and h.hits.has("sail_shift"))
+	var line = game.island.districts.lines[1]
+	var gear: Vector2 = h.production.torque.lift.anchor(game,2,true)
+	var hub: Vector2 = game.screen_point(line.origin)
+	var badge: Vector2 = h.hits.sail_shift.get_center()
+	var eta: float = h.lift_paths[1][1].finish
+	var horizon: float = table.horizon
+	var balance: float = table.wallets[3]
+	var samples := PackedInt64Array()
+	var baseline := PackedInt64Array()
+	for i in 241:
+		var start := Time.get_ticks_usec()
+		fast.compare_drop(1,false)
+		baseline.append(Time.get_ticks_usec()-start)
+		start = Time.get_ticks_usec()
+		table.refresh(fast.compare_drop(1,false,true))
+		samples.append(Time.get_ticks_usec()-start)
+	samples.sort()
+	baseline.sort()
+	print("Sail quote (us) median ",baseline[120]," → ",samples[120]," p95 ",baseline[228]," → ",samples[228])
+	for p in [badge,gear]:
+		var trial = fast.simulation_copy()
+		game.state = trial
+		var old: int = game.shifts
+		button(p,true)
+		assert(game.sail_pick and (p==badge or game.spare_pair==2))
+		button(p,false)
+		assert(not trial.drive and trial.couplings[0]==2 and game.shifts==old+1)
+		assert(trial.brass==fast.brass and trial.shafts==fast.shafts)
+		trial.advance(eta-.005)
+		assert(trial.jobs.has(4))
+		trial.advance(horizon-eta+.005)
+		assert(trial.complete(1) and absf(trial.brass-balance)<.005)
+		var expired = fast.simulation_copy()
+		game.state = expired
+		button(p,true)
+		assert(game.sail_pick)
+		expired.shift(false)
+		button(p,false)
+		assert(not expired.drive and expired.couplings[0]==1 and game.shifts==old+1)
+		game.state = fast
+		h.lift_times(fast,1)
+	var dragged = fast.simulation_copy()
+	game.state = dragged
+	button(gear,true)
+	move(hub)
+	assert(game.hub_drop(hub))
+	button(hub,false)
+	assert(dragged.drive and dragged.couplings[0]==2)
+	game.state = fast
+	button(gear,true)
+	game._process(.12)
+	await capture("sails-held",gear)
+	button(gear,false)
+	assert(not fast.drive and fast.couplings[0]==2)
+	await capture("sails-chosen")
+
+func sail_choices(original,quote):
+	for armed in [false,true]:
+		var s = original.simulation_copy()
+		game.state = s
+		if armed: assert(s.toggle_cam(1))
+		game._process(quote.seconds+.1)
+		assert(s.phase_index(4)==1 and s.couplings[0]==1+int(armed))
+		await capture("sails-auto" if armed else "sails-slow")
+		var h = game.hud
+		verify_sail_wallets(s)
+		if not armed:
+			sail_sweep(s)
+			var fast = s.simulation_copy()
+			fast.shift(true)
+			game.state = fast
+			await capture("sails-fast")
+			print("Speed start | ",h.sails.horizon," | ",h.sails.wallets)
+			verify_sail_wallets(fast)
+			await try_sail_shift(fast)
+			game.state = s
+		game._process(3.)
+		await capture("sails-rolling" if armed else "sails-wait")
+	game.state = original
+	game.island.populate(original)
+	game.hud.quote_age = INF
+	await capture("return-tower")
+	print("PASS: sails comparison")
+
 func torque_steps():
 	var original = game.state
 	var s := State.new()
@@ -756,6 +886,8 @@ func torque_steps():
 	assert(not game.hud.torque_lesson(trial,1))
 	assert(game.hud.roller_lesson(trial,1))
 	var quote = game.hud.lift_paths[0][0]
+	await sail_choices(trial,quote)
+	if "--sails" in OS.get_cmdline_user_args(): return
 	var badge: Vector2 = game.hud.hits.cam2.get_center()
 	var held_balance := 0.
 	for armed in [false,true]:

@@ -3423,6 +3423,21 @@ class Comparison:
 	# Current and shifted main gear, then Reduction and Overdrive.
 	var paths := [[],[]]
 	var winds := [0,0]
+	var horizon := 0.
+	var wallets := PackedFloat64Array()
+
+	# All four forks start together. Coast early finishers after the
+	# lift without buying the next job or replaying the construction.
+	func compare_income(forks: Array):
+		if forks.size()!=4 or forks.has(null): return
+		for i in 4:
+			var finish: float = paths[int(i>=2)][i%2].finish
+			if not is_finite(finish): return
+			horizon = maxf(horizon,finish)
+		for i in 4:
+			var remaining: float = horizon-paths[int(i>=2)][i%2].finish
+			if remaining>0: forks[i].advance(remaining)
+			wallets.append(forks[i].brass)
 
 # After a solo two-stage lift, follow the district to its next
 # project or the next unlock. Never replace an existing player order.
@@ -3450,7 +3465,7 @@ func wait_for_purchase(id: int) -> float:
 
 # Carry the same trial through the handoff. A partially wound spring can
 # get a drum moving without storing enough work to finish the next cam.
-func lift_path(trial, id: int, compare_change := false, follow := false) -> StageQuote:
+func lift_path(trial, id: int, compare_change := false, follow := false, keep_finish := false) -> StageQuote:
 	var path := StageQuote.new()
 	var change
 	path.minted = trial._integrate(28800.0,id,path)
@@ -3484,6 +3499,10 @@ func lift_path(trial, id: int, compare_change := false, follow := false) -> Stag
 		var job: int = trial.followup_job(id-3)
 		if job>=0:
 			path.followup = trial.job_name(job)
+			# An unfunded order consumes its simulation. Keep the finish
+			# available for comparisons at equal elapsed time.
+			if keep_finish and (job>=4 or trial.brass<trial.cost(job)):
+				trial = trial.simulation_copy()
 			path.ready = path.finish+trial.wait_for_purchase(job)
 			if is_finite(path.change_finish):
 				path.change_ready = path.change_finish+change.wait_for_purchase(job)
@@ -3583,7 +3602,7 @@ func can_fund_in_parallel(region: int) -> bool:
 
 # A drop before payment replaces any other plan. Preview that exact
 # handoff, including the spring and live loads when the brass arrives.
-func compare_drop(region: int, show_next := false) -> Comparison:
+func compare_drop(region: int, show_next := false, income := false) -> Comparison:
 	# When comparing the pairs, carry both routes through the cam
 	# and the next purchase. A competing order can spend that brass.
 	var solo := jobs.is_empty() or (jobs.size()==1 and jobs.has(region+3))
@@ -3593,7 +3612,7 @@ func compare_drop(region: int, show_next := false) -> Comparison:
 	if waiting_for_brass(region):
 		var trial = simulation_copy()
 		if trial.stage(region,1): result = trial.compare_plan(true,follow)
-	if not result: result = compare_pairs(region,follow)
+	if not result: result = compare_pairs(region,follow,income)
 	if show_next and region in [3,4] and jobs.size()==1 and planned_job()<0:
 		compare_overlap(region,result)
 	return result
@@ -3635,8 +3654,9 @@ func compare_overlap(region: int, result: Comparison):
 		var first := lift_path(trial,id).finish
 		result.paths[0][i].overlap.torque_finish = maxf(first,result.paths[1][i].finish)
 
-func compare_pairs(region: int, follow := false) -> Comparison:
+func compare_pairs(region: int, follow := false, income := false) -> Comparison:
 	var result := Comparison.new()
+	var forks := []
 	var sequence := can_pair_cam(region)
 	var solo: bool = changing_load(region+3) and jobs.size()==1 and planned_job()<0 and couplings[region-1]!=0
 	for i in 2:
@@ -3645,8 +3665,12 @@ func compare_pairs(region: int, follow := false) -> Comparison:
 		var alternate = fork.simulation_copy()
 		alternate.shift(not drive)
 		var engaged: bool = jobs.has(region+3) and couplings[region-1]==i+1
-		var option := lift_path(fork,region+3,engaged or sequence,follow or (solo and (engaged or phase_index(region+3)==1)))
-		var shifted := lift_path(alternate,region+3,sequence,follow)
+		var option := lift_path(fork,region+3,engaged or sequence,follow or (solo and (engaged or phase_index(region+3)==1)),income)
+		var shifted := lift_path(alternate,region+3,sequence,follow,income)
+		if income:
+			if not forks: forks.resize(4)
+			forks[i] = fork
+			forks[i+2] = alternate
 		result.paths[0].append(option)
 		result.paths[1].append(shifted)
 		result.next_stall[i] = is_finite(option.seconds) and not is_finite(option.finish)
@@ -3655,6 +3679,7 @@ func compare_pairs(region: int, follow := false) -> Comparison:
 		if drive and not is_finite(option.seconds): result.torque_time[i] = shifted.seconds
 		result.times[i] = option.seconds
 		result.totals[i] = option.minted
+	if income: result.compare_income(forks)
 	result.common = result.totals
 	var first := minf(result.times.x,result.times.y)
 	if is_finite(first) and result.times.x!=result.times.y:

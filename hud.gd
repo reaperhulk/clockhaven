@@ -1972,6 +1972,8 @@ func tradeoff(slot: int) -> String:
 	var income := "same brass" if not extra else "%s %s brass" % [amount(absf(extra)),"more" if extra>0 else "less"]
 	return "%s   •   %s in %.1f s" % [speed,income,duration]
 
+var sails = preload("res://sail_finish.gd").new()
+
 # A tap can straddle the chime. Use the remaining lift at release,
 # with no retroactive travel on the spare pair.
 func tap_after_cam(s, region: int) -> int:
@@ -2205,6 +2207,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		if payment: hit = "payment_pair"
 		var recovery := suggested and i==0 and not rescue_shift(s,region).is_empty()
 		if recovery: hit = "gear_rescue"
+		elif i==1 and sails.offer(self): hit = "sail_shift"
 		elif after==i+1 or (timed and not suggested): hit = "cam"+str(i+1)
 		panel(x,y,142,72,Color("402433") if stuck and current and not trace else INK,tint,12,hit)
 		var title: String = ["1   Reduction","2   Overdrive"][i]
@@ -2238,6 +2241,10 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			var load: String = s.LIFTS[4][game.cam_project][5 if second else 4]
 			label(x,y+41,("Then  ·  " if second else "Start  ·  ")+load,14,WHITE,false,142)
 			label(x,y+60,duration_text(seconds) if is_finite(seconds) else "Stall",14,tint,false,142)
+			continue
+		if is_same(hit,"sail_shift"):
+			label(x,y+41,"Shift to Torque",14,WHITE,false,142)
+			label(x,y+60,("Release • " if sails.holding(game) else "Tap • ")+duration_text(lift_paths[1][1].finish),14,MINT,false,142)
 			continue
 		if after==i+1:
 			var gain: float = lift_paths[0][selected-1].finish-lift_paths[0][i].finish
@@ -2698,6 +2705,7 @@ func torque_panel() -> Rect2:
 	if torque_lesson(s,region): return Rect2(23,107,301,244)
 	if production.torque.lift.press_offer(self): return Rect2(23,107,301,268)
 	if production.torque.lift.dome_offer(self): return Rect2(23,107,301,292)
+	if sails.showing(self): return sails.AREA
 	if roller_lesson(s,region): return Rect2(23,107,301,306)
 	var height := 290 if stages else 173
 	if next_build(s,region): height += 40
@@ -2938,6 +2946,9 @@ func stages(s, region: int):
 	if production.torque.lift.dome_offer(self):
 		production.torque.lift.draw_dome(self)
 		return
+	if sails.showing(self):
+		sails.draw(self)
+		return
 	if roller_lesson(s,region):
 		draw_roller_lesson(s,region,spec)
 		return
@@ -3174,7 +3185,7 @@ func lift_times(s, region: int) -> Vector2:
 		s.order,s.workshop_order,s.ordered_slot,s.payment_shift,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
 		s.brass>=s.project_price(region),s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
-		var comparison = s.compare_drop(region,show_next)
+		var comparison = s.compare_drop(region,show_next,region==1 and sails.available(s))
 		mill_routes.clear()
 		if region==1 and s.windmill_next:
 			mill_finish = s.lift_path(s.simulation_copy(),4).finish
@@ -3191,6 +3202,7 @@ func lift_times(s, region: int) -> Vector2:
 		common = comparison.common
 		next_stall = comparison.next_stall
 		lift_paths = comparison.paths
+		sails.refresh(comparison)
 		winds = comparison.winds
 		funding = comparison.funding
 		tool_wait = s.funding_seconds(s.drive,float(target)) if target else INF
@@ -5836,6 +5848,14 @@ func world():
 				if lead: goal = lead+" in "+gear
 			help = "Cross the mint hub or press X to shift on fit" if reach>0 and not game.fit_passed else pick+"   •   Release away to cancel"
 			help_tint = MINT
+	if sails.offer(self):
+		if sails.holding(game):
+			goal = "Release for Torque + Overdrive"
+			help = "Drag the gear to the hub to keep Speed   •   Esc cancels"
+			help_tint = GOLD
+		else:
+			var axle: Vector2 = production.torque.lift.anchor(game,2,true)
+			if axle.is_finite(): ring(axle,16,MINT)
 	if game.holding_drum() and torque_lesson(s,game.region):
 		goal = "Release to double drum torque"
 		help = "Drag to a gear pair to change the local ratio   •   Esc cancels"
