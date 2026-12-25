@@ -3718,11 +3718,13 @@ func _process(delta):
 		var restored: String = state.PROJECTS[run-1][state.projects[run-1]-1]
 		hud.notify(restored+" complete   •   "+hud.branch_bonus(state,run))
 	if state.bridge_gears.size()>blanks and state.precision_gear(blanks):
-		hud.notify("Precision gear   •   Open brass to fit")
+		hud.notify("Precision gear   •   Drag the gold rim" if hud.production.gears.reward_ready(self) else "Precision gear   •   Open brass to fit")
 	elif state.bridge_gears.size()>blanks and not blanks and state.early_press() and state.bridge_gears[0] in [3,4]:
 		hud.production.gears.fitted(self,state.bridge_gears[0])
 		save()
-	elif state.bridge_gears.size()>blanks: hud.notify("Bridge gear ready   •   Drag the gold cog" if state.early_press() else "Bridge gear ready   •   Drag from the brass panel")
+	elif state.bridge_gears.size()>blanks:
+		var visible_gear: bool = state.early_press() or hud.production.gears.reward_ready(self)
+		hud.notify("Bridge gear ready   •   Drag the gold cog" if visible_gear else "Bridge gear ready   •   Open brass to fit")
 	if funded:
 		if planned<4: island.populate(state,planned)
 		elif state.jobs.has(planned): island.sync_sections(state)

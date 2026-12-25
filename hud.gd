@@ -4118,6 +4118,8 @@ func world():
 		label(94,79,"Drag to Overdrive",16,MINT)
 	elif production.rollers.jack_ready(game):
 		production.rollers.jack_tray(self)
+	elif production.gears.reward_ready(game):
+		production.gears.reward(self)
 	elif production.gears.blank(game):
 		production.gears.blank_crest(self)
 	elif production.gears.early(s) and not production.opened:
@@ -7080,6 +7082,8 @@ func controls_menu():
 		tip = "Turn the Windmill rim while the Gearmill builds. Press 0 to cancel unpaid orders and keep your hand work."
 	elif mill_option(game.state,game.region):
 		tip = "Drag Reduction to Gearmill 3 to upgrade before the Windmill, or to the hub to build directly."
+	elif production.gears.reward_ready(game):
+		tip = "Drag the gold gear to Tideforge for motor torque or Cloudspire for brass per turn. Open brass to move it again."
 	elif production.gears.blank(game):
 		tip = "Drag the gear to a roof to mill scrap and fit it. Drag brass left to stamp a piece for 30 brass."
 	elif not game.region and game.state.workshop_catch():

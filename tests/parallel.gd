@@ -702,8 +702,62 @@ func test_reduction_cards(tool):
 		s.advance(remaining+.000001)
 		assert(not s.jobs and absf(s.brass-quote.balance)<.01 and s.bridge_gears.size()==quote.gears)
 
+func earned_gear():
+	var s = bridge_load()
+	game.state = s
+	game.island.populate(s)
+	game.act("home")
+	game._process(.1)
+	var gears = game.hud.production.gears
+	assert(not gears.reward_ready(game))
+	s.matching_angle = TAU*s.GEAR_TURNS[0]-.001
+	game._process(.2)
+	assert(s.bridge_gears==[0] and gears.reward_ready(game))
+	var source := Vector2(52,60)
+	await capture("earned",source)
+	var cash: float = s.brass
+	button(source,true)
+	assert(gears.slot==0 and gears.ceiling==0)
+	var hub: Vector2 = gears.reward_hub(game,3)
+	move(hub)
+	await capture("earned-hub",hub)
+	assert(gears.target(game,hub)==3,str([hub,gears.socket(game,3),gears.roof_hits]))
+	move(Vector2(640,12))
+	button(Vector2(640,12),false)
+	assert(s.brass==cash and s.bridge_gears==[0] and gears.reward_ready(game))
+	var torque: float = s.stall_torque()
+	button(source,true)
+	move(hub)
+	button(hub,false)
+	assert(s.brass==cash and s.bridge_gears==[3] and s.stall_torque()==torque+2)
+	assert(not gears.reward_ready(game))
+	s.cut_gears(s.GEAR_TURNS[1]*TAU)
+	s.precision_mask = 2
+	game.fly_to(4)
+	settle()
+	await capture("precision",source)
+	button(source,true)
+	assert(gears.slot==1 and gears.ceiling==0)
+	var card: Vector2 = gears.card(game,4).get_center()
+	move(card)
+	await capture("precision-card",card)
+	cash = s.brass
+	button(card,false)
+	assert(s.brass==cash and s.bridge_gears==[3,4] and is_equal_approx(s.bridge_yield(),.2))
+	# If another mechanism seats the wheel while held, never pull it back.
+	s.cut_gears(s.GEAR_TURNS[2]*TAU)
+	button(source,true)
+	assert(gears.slot==2)
+	assert(s.fit_bridge_gear(2,3))
+	button(card,false)
+	assert(gears.slot<0 and s.bridge_gears==[3,4,3] and s.brass==cash)
+	game.act("home")
+	settle()
+	print("PASS: fit a free bridge gear at the hub and a precision gear from Cloudspire")
+
 func priority_controls():
 	var original = game.state
+	await earned_gear()
 	check_shared_offers(game.hud.production.torque)
 	test_reduction_cards(game.hud.production.torque)
 	var s = bridge_load()
