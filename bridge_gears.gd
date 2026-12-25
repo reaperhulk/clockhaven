@@ -38,11 +38,56 @@ func begin_blank(g,p: Vector2):
 func early(s) -> bool:
 	return s.early_press() and not s.bridge_gears.is_empty()
 
-func reward_ready(g) -> bool:
-	if not g.state.levels[3] or not g.state.bridge_gears.has(0): return false
+func tray_available(g) -> bool:
+	if not g.state.levels[3]: return false
 	if g.north.browsing or g.hud.production.opened or g.carillon.armed or g.carillon.last_strike>0: return false
 	var rollers = g.hud.production.rollers
 	return not rollers.jack_ready(g) and not (g.region==1 and g.state.can_start_feed() and rollers.can_cross(g))
+
+func reward_ready(g) -> bool:
+	return g.state.bridge_gears.has(0) and tray_available(g)
+
+# Keep the uppermost fitted gear on each bridge reachable at city
+# scale. A newly cut gear always gets the first turn in the tray.
+func fitted_sites(g) -> Array:
+	var s = g.state
+	if g.region or g.inspecting or s.bridge_gears.has(0) or not tray_available(g) or s.complete(5): return []
+	var sites := []
+	for site in [3,4]:
+		if s.bridge_gears.has(site): sites.append(site)
+	return sites
+
+func tray_site(g,p: Vector2) -> int:
+	var sites := fitted_sites(g)
+	if sites.is_empty() or not FREE.has_point(p): return 0
+	return sites[0] if sites.size()==1 or p.x<FREE.get_center().x else sites[1]
+
+func bells(h):
+	h.panel(251,24,73,73,h.INK,h.EDGE,15,"carillon")
+	h.label(251,54,"Bells",16,h.GOLD,true,73)
+	h.label(251,79,"[B]",15,h.MINT,false,73)
+
+func rack(h):
+	var g = h.game
+	var sites := fitted_sites(g)
+	var width := FREE.size.x/sites.size()
+	for i in sites.size():
+		var x := FREE.position.x+i*width
+		var site: int = sites[i]
+		var fine: bool = g.state.precision_gear(g.state.bridge_gears.rfind(site))
+		var tint: Color = h.GOLD if tray_site(g,h.mouse)==site else h.MINT
+		h.panel(x,24,width-2,73,h.INK,tint,14)
+		var point := Vector2(x+width*.5,43) if sites.size()==2 else Vector2(x+29,60)
+		h.cog(point,12 if sites.size()==2 else 17,h.GOLD,0.,12)
+		if fine: h.ring(point,15 if sites.size()==2 else 22,h.GOLD)
+		var bonus := ("+3" if fine else "+2")+" N·m" if site==3 else ("+20%" if fine else "+15%")+" brass"
+		if sites.size()==2:
+			h.label(x,73,"Drag "+g.state.REGIONS[site],13,h.WHITE,true,width-2)
+			h.label(x,90,bonus,13,tint,false,width-2)
+		else:
+			h.label(x+57,54,g.state.REGIONS[site]+" gear",17,h.WHITE,true)
+			h.label(x+57,79,"Drag   •   "+bonus,14,tint)
+	bells(h)
 
 func reward(h):
 	var s = h.game.state
@@ -54,12 +99,10 @@ func reward(h):
 	if fine: h.ring(Vector2(52,60),22,h.GOLD)
 	h.label(80,54,"Drag precision gear" if fine else "Drag bridge gear",15 if fine else 16,h.WHITE,true)
 	h.label(80,79,"+3 N·m or +20% brass" if fine else "+2 N·m or +15% brass",14,tint)
-	h.panel(251,24,73,73,h.INK,h.EDGE,15,"carillon")
-	h.label(251,54,"Bells",16,h.GOLD,true,73)
-	h.label(251,79,"[B]",15,h.MINT,false,73)
+	bells(h)
 
 func box(panel,g) -> Rect2:
-	if reward_ready(g): return FREE
+	if reward_ready(g) or fitted_sites(g): return FREE
 	if early(g.state):
 		if not panel.opened: return TRAY if g.north.browsing else CREST
 	elif not g.state.levels[3]: return Rect2()
@@ -76,9 +119,12 @@ func begin(g,b: Rect2,p: Vector2,site := 0):
 	sun_step = s.projects[0] if ready_for_pair(g) else -1
 	var index := floori((p.x-b.position.x-5)/47.)
 	source_site = site
+	via_site = 0
+	lift_steps = s.projects.slice(2,4) if b==FREE and idle_bridges(g) else []
 	from_reward = b==FREE
 	if from_reward:
-		index = s.bridge_gears.rfind(site) if site else s.bridge_gears.find(0)
+		if not site: source_site = tray_site(g,p)
+		index = s.bridge_gears.rfind(source_site) if source_site else s.bridge_gears.find(0)
 		if index<0: return
 	elif early(s): index = 0
 	elif index not in range(3):
@@ -728,6 +774,113 @@ func fitted(g,site: int):
 		var gain: float = g.state.GEAR_TORQUE/g.state.ratio(g.state.drive)
 		g.hud.notify("Gearmill   •   +%s N·m base shaft"%g.hud.amount(gain) if site==3 else "Brassworks   •   +15% brass per turn")
 
+# Passing through a real hub selects where the reward will work.
+# Only a second, separate contact on a bridge pair orders construction.
+var via_site := 0
+var lift_steps := []
+var lift_quotes := {}
+var next_refresh := 0
+var lift_snapshot
+
+func idle_bridges(g) -> bool:
+	var s = g.state
+	return not g.region and not g.inspecting and not g.north.browsing and s.jobs.is_empty() and s.planned_job()<0 and (g.map_buildable(3) or g.map_buildable(4))
+
+func chain_ready(g) -> bool:
+	return from_reward and not lift_steps.is_empty() and idle_bridges(g) and g.state.projects.slice(2,4)==lift_steps
+
+func track_hub(g,p: Vector2):
+	if via_site or not chain_ready(g): return
+	for site in [3,4]:
+		if p.distance_to(drop_center(g,site))>24: continue
+		if socket(g,site)!=drop_center(g,site) or target(g,p)!=site: continue
+		via_site = site
+		next_refresh = 0
+
+func next_box(g,id: int) -> Rect2:
+	return Rect2(card(g,id).position+Vector2(0,166),Vector2(380,90))
+
+func clear_pair(g,p: Vector2) -> bool:
+	if not Rect2(0,110,1280,590).has_point(p) or target(g,p): return false
+	for id in [3,4]:
+		if g.map_buildable(id) and next_box(g,id).has_point(p): return false
+	return true
+
+func next_pair(g,p: Vector2) -> Vector2i:
+	if not via_site or not chain_ready(g) or not clear_pair(g,p): return Vector2i.ZERO
+	for id in [3,4]:
+		if not g.map_buildable(id): continue
+		var pair: int = g.hud.bridge_part(p,id)
+		if pair>0:
+			# Never order from a sliver of a pair hidden by a card.
+			var wheel = g.island.districts.lines[id].wheels[pair-1][0]
+			var center: Vector2 = g.screen_point(wheel.global_position)
+			if clear_pair(g,center) and g.hud.bridge_part(center,id)==pair: return Vector2i(id,pair)
+	return Vector2i.ZERO
+
+func next_path(s,id: int,pair: int,site: int) -> Dictionary:
+	var trial = s.simulation_copy()
+	if trial.bridge_gears[slot]!=site and not trial.fit_bridge_gear(slot,site): return {}
+	return trial.district_path(id,pair,trial.projects[id-1]+1)
+
+func order_next(g,pick: Vector2i):
+	var s = g.state
+	var path := next_path(s,pick.x,pick.y,via_site)
+	var wheel := slot
+	slot = -1
+	if not is_finite(path.get("finish",INF)):
+		g.hud.notify("Lift would stall   •   Gear unchanged")
+		return
+	if s.bridge_gears[wheel]!=via_site:
+		if not s.fit_bridge_gear(wheel,via_site): return
+		fitted(g,via_site)
+	g.fit_project(pick.x,s.projects[pick.x-1],pick.y)
+
+func quote_next(g,pick: Vector2i):
+	var s = g.state
+	if Time.get_ticks_msec()>=next_refresh or (pick.x and not lift_quotes.has(Vector3i(pick.x,pick.y,via_site))):
+		next_refresh = Time.get_ticks_msec()+250
+		lift_snapshot = s.simulation_copy()
+		lift_quotes.clear()
+		for id in [3,4]:
+			if not g.map_buildable(id): continue
+			for pair in [1,2]:
+				lift_quotes[Vector3i(id,pair,via_site)] = next_path(lift_snapshot,id,pair,via_site)
+	if pick.x:
+		var key := Vector3i(pick.x,pick.y,7-via_site)
+		if not lift_quotes.has(key): lift_quotes[key] = next_path(lift_snapshot,pick.x,pick.y,7-via_site)
+
+func draw_next(h,pick: Vector2i):
+	var g = h.game
+	var s = g.state
+	var anchor := drop_center(g,via_site)
+	h.cog(anchor,20,h.GOLD,0.,12)
+	for id in [3,4]:
+		if not g.map_buildable(id): continue
+		var b := next_box(g,id)
+		var x := b.position.x
+		var y := b.position.y
+		var cost: int = s.project_price(id)
+		h.panel(x,y,380,90,h.INK,h.GOLD if pick.x==id else h.EDGE,14)
+		h.label(x,y+25,"%s   •   %d brass"%[s.job_name(id+3),cost],17,h.WHITE,true,380)
+		for pair in [1,2]:
+			var key := Vector3i(id,pair,via_site)
+			if not lift_quotes.has(key): continue
+			var path: Dictionary = lift_quotes[key]
+			var selected := pick==Vector2i(id,pair)
+			var tint: Color = h.GOLD if selected else h.MINT
+			if not is_finite(path.finish): tint = h.CORAL
+			var left: float = x+190*(pair-1)
+			h.label(left,y+51,h.PAIRS[pair-1],16,tint,false,190)
+			h.label(left,y+76,span(h,path.finish),17,tint,true,190)
+			var line = g.island.districts.lines[id]
+			var outline: PackedVector2Array = h.pair_outline(line,pair-1)
+			var center: Vector2 = g.screen_point(line.wheels[pair-1][0].global_position)
+			if next_pair(g,center)!=Vector2i(id,pair): continue
+			h.draw_polyline(outline,h.INK,5,true)
+			h.draw_polyline(outline,tint,2.5,true)
+			if selected: h.fit_arrow(PackedVector2Array([anchor,pointer]),true)
+
 func valid_drag(g) -> bool:
 	if from_reward:
 		if slot<0 or slot>=g.state.bridge_gears.size() or g.state.bridge_price(slot)!=0: return false
@@ -751,6 +904,7 @@ func input(g,event) -> bool:
 			stamp_cost = g.state.forge_price()
 	if event is InputEventMouseMotion:
 		pointer = event.position
+		track_hub(g,pointer)
 		if pairing(g):
 			for site in [3,4]:
 				if pointer.distance_to(socket(g,site))<=46: sun_site = site
@@ -761,6 +915,10 @@ func input(g,event) -> bool:
 			# A moving airship may have crossed the hub during the drag.
 			roof_hits.clear()
 			hub_point = Vector2.INF
+			var pick := next_pair(g,event.position)
+			if pick.x:
+				order_next(g,pick)
+				return true
 			var site := target(g,event.position)
 			var pair := pair_drop(g,event.position)
 			if routing():
@@ -1001,6 +1159,11 @@ func compare(h,price: int,enough: bool):
 		if from_reward and trial.shared_drive():
 			var result: Dictionary = trial.bridge_finish()
 			outcome = "Both lifts in "+h.duration_text(result.finish) if is_finite(result.finish) else "Both lifts cannot finish"
+		elif from_reward and trial.live_district():
+			var which: int = trial.live_district()
+			var path: Dictionary = trial.district_alternative(trial.output_slot(which))
+			var last: int = trial.district_limit-1 if trial.district_run else trial.projects[which-1]
+			outcome = "%s   •   %s"%[trial.PROJECTS[which-1][last],span(h,path.finish)]
 		elif current: outcome = s.job_name(id)+"   "+current+" → "+duration(h,trial,id)
 		var result := [changed,trial.stall_torque(),trial.yield_per_turn(),0. if early(s) else trial.forecast(trial.drive),outcome]
 		if early(s): result[4] = workshop_result(h,trial,id,pair)
@@ -1092,10 +1255,17 @@ func draw(h):
 	if pairing(g):
 		draw_pairs(h)
 		return
+	var pick := next_pair(g,pointer)
+	var chaining: bool = via_site!=0 and chain_ready(g)
+	if chaining: quote_next(g,pick)
 	var price: int = s.bridge_price(slot)
 	var enough: bool = s.brass>=price
 	var action := "Free transfer" if slot<s.bridge_gears.size() and s.bridge_gears[slot] else "Free to fit"
 	if price: action = "Release to spend %d brass"%price if enough else "Need %d more brass"%ceili(price-s.brass)
+	if pick.x:
+		var verb := "build" if s.brass>=s.project_price(pick.x) else "queue"
+		action = "Release to "+verb+" "+s.job_name(pick.x+3)
+		if not is_finite(lift_quotes[Vector3i(pick.x,pick.y,via_site)].finish): action = "Would stall   •   Release to cancel"
 	if not queueing(g) and not routing() and not star_offer(g): h.panel(300,36,680,68,h.INK,h.GOLD,16)
 	var prefix := "Precision gear" if s.precision_gear(slot) else "Bridge gear"
 	if not queueing(g) and not routing() and not star_offer(g): h.label(300,65,"%s %d   •   "%[prefix,slot+1]+action,21,h.GOLD,true,680)
@@ -1109,7 +1279,15 @@ func draw(h):
 		if hover and hover==source_site: hint = "Release to keep this gear here"
 		elif hover:
 			var name: String = "Windmill Auto" if hover==s.WINDMILL_CLUTCH else s.REGIONS[hover]
-			hint = "Release to fit at "+name+"   •   "+("Open brass to move it again" if hover==s.WINDMILL_CLUTCH else "Zoom in to drag it again")
+			hint = "Release to fit at "+name+"   •   "+("Open brass to move it again" if hover==s.WINDMILL_CLUTCH else "Move it again for free")
+	if chain_ready(g) and hover!=s.WINDMILL_CLUTCH:
+		if pick.x:
+			var cost: int = s.project_price(pick.x)
+			hint = "Fit at %s   •   %s   •   %d brass at start"%[s.REGIONS[via_site],h.PAIRS[pick.y-1],cost]
+		elif hover and chaining: hint = "Release for "+s.REGIONS[hover]+" only   •   Continue to gears to build with "+s.REGIONS[via_site]
+		elif hover: hint = "Release to fit at "+s.REGIONS[hover]+"   •   Pass through a hub to plan construction"
+		elif via_site: hint = s.REGIONS[via_site]+" gear   •   Drop on a gear pair to build   •   Times include saving"
+		else: hint = "Drop on a hub to fit   •   Pass through a hub to compare the next lifts"
 	if not queueing(g) and not routing() and not star_offer(g): h.label(300,90,hint,16,h.WHITE,false,680)
 	compare(h,price,enough)
 	if queueing(g): draw_queue(h)
@@ -1117,7 +1295,7 @@ func draw(h):
 	elif star_offer(g): draw_star(h,hover)
 	for site in [3,4]:
 		var p := socket(g,site)
-		var color: Color = h.GOLD if hover==site else h.MINT
+		var color: Color = h.GOLD if (hover==site or (not hover and chaining and via_site==site)) else h.MINT
 		var preview: Array = comparisons[site]
 		var box := card(g,site)
 		if city(g) or from_reward:
@@ -1130,7 +1308,7 @@ func draw(h):
 				h.draw_line(end,edge,h.INK,6,true)
 				h.draw_line(end,edge,color,2,true)
 				h.face_ring(p,radius,height,color)
-				if from_reward and hover==site: h.cog(p,21,h.GOLD,0.,12)
+				if from_reward and hover==site and (not chaining or via_site!=site): h.cog(p,21,h.GOLD,0.,12)
 		else:
 			h.ring(p,47,color)
 			h.cog(p,26,color,0.,12)
@@ -1163,10 +1341,16 @@ func draw(h):
 		h.label(x,y+56,"Motor torque   %.1f → %.1f N·m"%[s.stall_torque(),preview[1]],17,h.WHITE,false,380)
 		h.label(x,y+82,"Brass per turn   %.1f → %.1f"%[s.yield_per_turn(),preview[2]],17,h.WHITE,false,380)
 		h.label(x,y+109,"Steady output   %.1f → %.1f/s"%[s.forecast(s.drive),preview[3]],17,h.MINT,false,380)
-		h.label(x,y+136,preview[4],16,color,false,380)
+		var outcome: String = preview[4]
+		if pick.x:
+			var plan: Dictionary = lift_quotes[Vector3i(pick.x,pick.y,site)]
+			outcome = ("Selected   •   " if site==via_site else "Alternative   •   ")+span(h,plan.finish)
+			if is_finite(plan.finish): outcome += "   •   "+h.balance(plan.brass)+" brass left"
+		h.label(x,y+136,outcome,16,color,false,380)
 	if forging_auto(g): draw_auto_forge(h,hover)
 	elif s.clutch_available(slot): draw_clutch(h,hover)
-	if from_reward and hover: return
+	if chaining and hover!=s.WINDMILL_CLUTCH: draw_next(h,pick)
+	if from_reward and (hover or pick.x): return
 	if queueing(g) and (hover or pair_drop(g,pointer)): return
 	if star_offer(g) and hover: return
 	if routing() and (hover or (s.forge_site and STOP.has_point(pointer))): return

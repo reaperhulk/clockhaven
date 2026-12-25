@@ -4589,6 +4589,8 @@ func world():
 		production.rollers.jack_tray(self)
 	elif production.gears.reward_ready(game):
 		production.gears.reward(self)
+	elif production.gears.fitted_sites(game):
+		production.gears.rack(self)
 	elif production.gears.blank(game):
 		production.gears.blank_crest(self)
 	elif production.gears.early(s) and not production.opened:
@@ -7650,8 +7652,8 @@ func controls_menu():
 		tip = "The dots show torque at your current rpm. The white ring marks the speed where drive meets load."
 	elif mill_offer(game.state):
 		tip = "Drag the Gearmill 2 label to its roof to build alongside Brassworks, or to the press to build afterward."
-	elif production.gears.reward_ready(game):
-		tip = "Drag the gold gear to Tideforge for motor torque or Cloudspire for brass per turn. Zoom in to move it again."
+	elif production.gears.reward_ready(game) or production.gears.fitted_sites(game):
+		tip = "Drag a gear to Tideforge for motor torque or Cloudspire for brass per turn. Pass through a hub to a gear pair to order a lift."
 	elif game.state.levels[3] and game.zoom<=10 and (game.state.bridge_gears.has(3) or game.state.bridge_gears.has(4)):
 		tip = "Drag the top gear on a bridge hub to transfer it for free. The outer ring winds the spring in a district."
 	elif not game.region and game.state.levels[3] and not game.state.complete(3) and not game.state.complete(4):

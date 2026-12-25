@@ -327,7 +327,7 @@ func draw_live(h):
 	var job: Dictionary = s.jobs.get(site+3,{})
 	var key := [s.get_instance_id(),site,s.projects[site-1],s.district_run,s.district_limit,current,s.order,
 		s.bearing_site,s.district_delivery,s.queued_winds,s.reserve>0,s.phase_index(site+3),s.overloaded(),
-		job.has("flight"),job.has("airlift"),s.cam_slot(site),s.press_cam,s.twin_press]
+		job.has("flight"),job.has("airlift"),s.cam_slot(site),s.press_cam,s.twin_press,s.bridge_gears.duplicate(),s.precision_mask]
 	# Publish four estimates from the same instant. A mechanical change
 	# needs immediate feedback, routine refreshes can span four frames.
 	var changed := live_stamp!=key
