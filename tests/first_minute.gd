@@ -399,6 +399,63 @@ func slide_dies():
 	assert(not d.held and not s.twin_press)
 	print("PASS: slide between die collars")
 
+func route_die(original):
+	var panel = game.hud.production
+	var d = panel.dies
+	var a: Vector2 = d.hub(game,0)
+	var b: Vector2 = d.hub(game,1)
+	var mill: Vector2 = game.screen_point(game.mount_point(0))
+	for cancel in ["direct","miss","escape","back","stale"]:
+		var s = original.simulation_copy()
+		game.state = s
+		button(a,true)
+		assert(d.held and d.opening and not d.crossed)
+		if cancel!="direct": move(b)
+		if cancel=="back": move(a)
+		move(mill)
+		if cancel=="escape": lift_key(KEY_ESCAPE)
+		if cancel=="stale": assert(s.plan_workshop(1))
+		button(Vector2(18,350) if cancel=="miss" else mill,false)
+		assert(not d.held and not s.twin_press and s.jobs.is_empty())
+		assert(s.workshop_order==(1 if cancel=="stale" else -1))
+	for source in 2:
+		for site in 2:
+			for paid in [false,true]:
+				var s = original.simulation_copy()
+				game.state = s
+				s.twin_press = source==1
+				game.island.tick(.2,s)
+				var cost: float = s.cost(site)
+				s.brass = cost+5 if paid else 0.
+				var target: Vector2 = game.screen_point(game.mount_point(site))
+				button(d.hub(game,source),true)
+				move(d.hub(game,1-source))
+				move(target)
+				assert(d.held and d.destination(game)==site)
+				assert(int(s.twin_press)==source and s.bench_choice())
+				panel.compare_fork(s)
+				var eta: float = panel.fork_times[1-source][site]
+				if not source and not paid: await capture("04-route-%d"%site)
+				button(target,false)
+				assert(not d.held and int(s.twin_press)!=source)
+				assert(s.jobs.has(site)==paid and s.brass==(5. if paid else 0.))
+				if not paid: assert(s.workshop_order==site)
+				var trial = s.simulation_copy()
+				trial.advance(eta-.03)
+				assert(trial.jobs.has(site))
+				trial.advance(.06)
+				assert(trial.levels[site]==original.levels[site]+1)
+				var result: Vector2 = panel.fork_output[2*(1-source)+site]
+				assert(is_equal_approx(result.y,trial.base_shaft_capacity()))
+				trial.advance(20.)
+				assert(absf(result.x-trial.rate())<.001)
+				game.stop_flight()
+				game.state = original
+				game.island.populate(original)
+	game.island.tick(.2,original)
+	game.hud.timer = 0.
+	print("PASS: continuous die fitting and workshop placement")
+
 func check_output():
 	var h = game.hud
 	var s = game.state
@@ -520,6 +577,7 @@ func run():
 				assert(ThemeDB.fallback_font.get_string_size(cue.output,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x<cue.rect.size.x-12)
 			assert(not game.hud.pins[0].intersects(game.hud.pins[1]))
 		await slide_dies()
+		await route_die(s)
 		await check_output()
 		if "--spare" in OS.get_cmdline_user_args():
 			await replay_pair(s)

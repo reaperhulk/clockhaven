@@ -42,7 +42,7 @@ Compare the shaft maximum with the torque required to start. If the shaft is sho
 ## Explore the kingdom
 Read [Building a working city](CITY.md) for the layout rules, machine types and inspection checks. [Lighting and geometry](LIGHTING.md) describes the asset bake and comparison tools.
 
-**Shift the front gears.** After the first Gearmill starts, follow the arrow between the two small gears beside the winding handle. Drag from copper to gold to fit Twin for free. The second die stamps 75% more brass per turn and slows the shaft. Slide back for Single. Releasing outside the ring or pressing Esc cancels the change.
+**Shift the front gears.** After the first Gearmill starts, follow the arrow between the two small gears beside the winding handle. Drag from copper to gold to fit Twin for free. The second die stamps 75% more brass per turn and slows the shaft. Slide back for Single. Before your first workshop upgrade, keep holding after crossing the ring to compare both sites. Drop on the Gearmill roof for +2 N·m and Burst, or the Brassworks socket for more brass and automatic shifting. You pay when construction starts. Drop on the ring alone to change only the die. Miss both rings and sockets or press Esc to cancel.
 
 Try Twin while saving for a workshop. Once the lift starts, drag back toward copper and compare the finish time with the brass left for your next project. Both gears keep turning through the shift. You can also drag down from the brass balance from any district. Press **X** to trade torque for speed.
 

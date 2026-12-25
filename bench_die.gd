@@ -2,6 +2,8 @@ extends RefCounted
 ## Slide the drive between adjacent die collars or link them to the press.
 ## Both pinions keep meshing. Only the punch load changes.
 var held := false
+var opening := false
+var crossed := false
 var press_rank := 0
 var setting := -1
 var source := 0
@@ -50,6 +52,8 @@ func begin(g,p: Vector2) -> bool:
 	start = p
 	press_rank = g.state.levels[1]
 	setting = g.state.bank_stop()
+	opening = can_route(g)
+	crossed = false
 	held = true
 	g.hud.production.stamp.clear()
 	g.hud.production.savings_key.clear()
@@ -89,17 +93,55 @@ func linking(g) -> bool:
 	var closest := Geometry2D.get_closest_point_to_segment(pointer,spot,press_face(g))
 	return pointer.distance_to(closest)<=48 or press_tag(g,spot).has_point(pointer)
 
+# A continuous stroke can fit a die and send its output to a workshop.
+# Only offer this when both quotes and sockets fit clear of the grips.
+func route_box(g,i: int) -> Rect2:
+	var center: Vector2 = g.screen_point(g.mount_point(i))
+	return Rect2(center-Vector2(132,g.placement_axes(i).y+118),Vector2(264,107))
+
+func can_route(g) -> bool:
+	var s = g.state
+	if s.levels[1] or not s.bench_choice(): return false
+	var safe := Rect2(12,126,1256,560)
+	var previous := Rect2()
+	for i in 2:
+		if not s.available(i): return false
+		var center: Vector2 = g.screen_point(g.mount_point(i))
+		var axes: Vector2 = g.placement_axes(i)
+		var area := route_box(g,i).merge(Rect2(center-axes,axes*2))
+		if not safe.encloses(area) or previous.intersects(area): return false
+		for j in 2:
+			if area.grow(radius(g)).has_point(hub(g,j)): return false
+		previous = area
+	return true
+
+func destination(g) -> int:
+	if not opening or not crossed or aimed(g): return -1
+	for i in 2:
+		var offset: Vector2 = pointer-g.screen_point(g.mount_point(i))
+		if (offset/g.placement_axes(i)).length()<=1.: return i
+	return -1
+
 func input(g,event) -> bool:
 	if not ready(g):
 		held = false
 		return true
-	if event is InputEventMouseMotion: pointer = event.position
+	opening = opening and can_route(g)
+	if event is InputEventMouseMotion:
+		pointer = event.position
+		if opening and aimed(g): crossed = true
+		elif pointer.distance_to(hub(g,source))<=radius(g): crossed = false
 	if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE: held = false
 	if event is InputEventMouseButton:
 		held = false
 		pointer = event.position
 		if event.button_index!=MOUSE_BUTTON_LEFT or event.pressed: return true
-		if linking(g):
+		var site := destination(g)
+		if site>=0:
+			g.state.twin_press = source==0
+			g.act(site,true)
+			g.hud.notify(("Twin" if not source else "Single")+" fitted   •   "+g.state.NAMES[site]+(" building" if g.state.jobs.has(site) else " planned"))
+		elif linking(g):
 			if g.state.set_bank(0):
 				g.hud.notify("Auto   •   Twin to save, Single to lift")
 				g.play_sound(g.SEAT)
@@ -179,6 +221,38 @@ func tray(g,spot: Vector2) -> Rect2:
 	if high<=570: return Rect2(left,572,width,213)
 	return Rect2(left,8 if low>104 else 700,width,92)
 
+func draw_route(h):
+	var g = h.game
+	var s = g.state
+	var site := destination(g)
+	var die := "Twin" if not source else "Single"
+	var header := "Drop on a workshop   •   Esc cancels both"
+	if aimed(g): header = "Release for "+die+" free   •   Or continue to a workshop"
+	if site>=0:
+		var action := "build " if s.brass>=s.cost(site) else "plan "
+		header = "Release to fit "+die+" and "+action+s.NAMES[site]
+	h.panel(319,18,642,94,h.INK,h.GOLD,16)
+	h.label(319,52,header,20,h.WHITE,true,642)
+	var rates: Vector2 = s.press_forecast(source==0,s.drive)
+	h.label(319,87,"%s   •   %.2f brass/s   •   %.1f rpm   •   %s N·m max   •   %s brass"%[die,rates.x,rates.y,h.amount(s.base_shaft_capacity()),h.amount(s.brass)],17,h.MINT,false,642)
+	for i in 2:
+		var box := route_box(g,i)
+		var x := box.position.x
+		var y := box.position.y
+		var tint: Color = h.MINT if site==i else h.GOLD
+		h.socket_outline(h.placement_outline(i),site==i,true)
+		h.panel(x,y,264,107,h.INK,tint,12)
+		var title := "Gearmill 2" if not i else "Brassworks"
+		h.label(x,y+24,"%s   •   %s brass"%[title,h.amount(s.cost(i))],17,tint,true,264)
+		var reward := "+%d N·m motor   •   Burst"%s.MILL_TORQUE if not i else "More brass   •   Auto shift"
+		h.label(x,y+48,reward,16,h.WHITE,false,264)
+		var row: Vector2 = h.production.fork_times[1-source]
+		var output: Vector2 = h.production.fork_output[2*(1-source)+i]
+		h.label(x,y+71,"%.2f brass/s   •   %s N·m max"%[output.x,h.amount(output.y)],16,h.WHITE,false,264)
+		var eta := "Ready in "+str(h.duration_text(row[i])) if is_finite(row[i]) else "Check drive"
+		h.label(x,y+94,eta,16,tint,false,264)
+	guide(h)
+
 func draw(h):
 	var g = h.game
 	var s = g.state
@@ -187,6 +261,9 @@ func draw(h):
 	var choice: bool = id<0 and (s.bench_choice() or (s.levels[1]==1 and s.sunwheel_choice()))
 	if choice: panel.compare_fork(s)
 	elif id>=0: panel.forecasts(g,id)
+	if opening and crossed and choice and can_route(g):
+		draw_route(h)
+		return
 	var spot := press_point(g)
 	var offer := spot.is_finite()
 	var auto := offer and linking(g)
@@ -198,6 +275,7 @@ func draw(h):
 	h.panel(x0,y,width,box.size.y,h.INK,h.GOLD,16)
 	var header := "Slide onto the other gear   •   Esc cancels"
 	var note := "Twin earns more per turn   •   Single lets the shaft run faster"
+	if opening: header = "Slide across, then drag to a workshop   •   Esc cancels"
 	if choice: note = "Build times include saving and lifting without extra winding"
 	if id>=0:
 		var k := int(s.drive)
