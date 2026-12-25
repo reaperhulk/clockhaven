@@ -40,6 +40,8 @@ var preview_key := []
 var preview_rows: Array[Vector2] = []
 var bridge_times := {}
 var opening_pair := {}
+var swap_due := 0
+var swap_times := Vector2.ZERO
 var choice_cues := {}
 var bench_boxes: Array[Rect2] = []
 var choice_origin := Vector2.INF
@@ -1001,7 +1003,7 @@ func torque_cue(s) -> Array:
 	return []
 
 func draw_bench_cues(s):
-	if production.torque.opened: return
+	if production.torque.opened or game.opening_pick>=0: return
 	var cues := torque_cue(s) if s.jobs else bench_cues(s)
 	for cue in cues:
 		var rect: Rect2 = cue.rect
@@ -4037,7 +4039,8 @@ func world():
 						h = 0.6
 					if i==3: h = game.island.BELL_SEAT+0.6
 					if i==s.opening_next:
-						pin(pos+Vector3.UP*h,"%s next   ·   Cancel"%s.NAMES[i],"cancel_second",true,Vector2.ZERO,0,true)
+						var hint := "Drag to Planned to swap" if s.can_reorder_opening(i) else ""
+						pin(pos+Vector3.UP*h,"%s next   ·   Cancel"%s.NAMES[i],"cancel_second",true,Vector2.ZERO,0,true,0,hint)
 					elif i==s.workshop_order:
 						var title := "Bell  ·  Cancel" if i==3 else "Planned  ·  Cancel"
 						pin(pos+Vector3.UP*h,title,"cancel_plan",true,Vector2.ZERO,0,i==3 or (i==2 and s.levels[2]>0))
@@ -4108,7 +4111,7 @@ func world():
 	if game.region and not connecting and not s.complete(game.region) and not (game.flight and game.flight.is_running()):
 		stages(s,game.region)
 		if game.region in [1,2,3,5]: roof_button(stroke)
-	if timer > 0 and not game.connected_drag and not (game.region and s.changing_load(game.region+3)):
+	if timer > 0 and game.opening_pick<0 and not game.connected_drag and not (game.region and s.changing_load(game.region+3)):
 		var area := notice_area()
 		if area.has_area():
 			panel(area.position.x,area.position.y,area.size.x,area.size.y,INK,GOLD,17)
@@ -5204,6 +5207,36 @@ func world():
 				help_tint = GOLD
 			elif stroke.is_empty(): help = "Turn the rim clockwise to raise the first 25%"
 			else: help = "Drag teal clockwise to gold   •   Stop at 25%" if s.prepared[0] else "Drag the teal dot clockwise to the gold ring"
+	if game.opening_pick>=0:
+		var next: int = game.opening_pick
+		if not s.can_reorder_opening(next):
+			goal = "First lift paid"
+			help = "Build order locked   •   Release to continue"
+		else:
+			var now := Time.get_ticks_msec()
+			if now>=swap_due:
+				swap_times = Vector2(s.opening_duration(false),s.opening_duration(true))
+				swap_due = now+150
+			var onto: bool = pins.has("cancel_plan") and pins.cancel_plan.has_point(game.pointer)
+			if pins.has("cancel_plan") and pins.has("cancel_second"):
+				var source: Rect2 = pins.cancel_second
+				var dest: Rect2 = pins.cancel_plan
+				var tint := MINT if onto else GOLD
+				var a := dest.get_center().clamp(source.position,source.end)
+				var b := source.get_center().clamp(dest.position,dest.end)
+				if a.distance_to(b)>48:
+					game.north.arrow(self,a.move_toward(b,7),b.move_toward(a,10),tint,false)
+				panel(dest.position.x,dest.position.y,dest.size.x,dest.size.y,INK,tint,17)
+				label(dest.position.x,dest.position.y+24,"Release to swap" if onto else "Drop here",15,tint,false,dest.size.x)
+				panel(source.position.x,source.position.y,source.size.x,source.size.y,INK,tint,17)
+				label(source.position.x,source.position.y+21,s.NAMES[next]+" first",15,tint,true,source.size.x)
+				var reward := "Save %d brass"%s.SPARE_DISCOUNT if next else "Burst   +%d%% torque"%roundi(100*s.spring_assist(true))
+				label(source.position.x,source.position.y+41,reward,14,WHITE,false,source.size.x)
+			goal = "%s first   •   Both %d → %d brass"%[s.NAMES[next],s.opening_price(1-next),s.opening_price(next)]
+			var time := "Both   "+duration_text(swap_times.x)+" → "+duration_text(swap_times.y)
+			var action := "Release to swap" if onto else "Drag to Planned"
+			help = "%s   •   %s   •   Burst at Gearmill %d"%[action,time,4 if next else 2]
+			help_tint = MINT if onto else WHITE
 	label(393,740,goal,16 if planning else 17,GOLD,false,475)
 	label(391,762,help,14,help_tint,false,480)
 

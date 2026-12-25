@@ -38,6 +38,8 @@ Try Twin while saving for a workshop. Once the lift starts, drag back toward cop
 
 **Trace a two-site order.** Drag the center gear into the middle of one ring. Follow the dashed arrow and release in the other ring to queue both sites. The gold arrow points to the second site. Brassworks first costs 39 brass in total and gives you Burst at Gearmill 4. Gearmill first costs 51 and gives you Burst at Gearmill 2. The preview includes saving and construction without further winding. Press X during the drag to shift on release.
 
+**Change the order.** While both sites are unpaid, drag the **Next** label onto **Planned**. Compare the total cost, time to finish both sites and when Burst unlocks. Release over Planned to reverse the order. Work done by hand stays with its original wheel. If the first lift starts during the drag, its position is locked.
+
 Each site takes payment when it starts. Select **Cancel** beside the second site to keep only the first. Cancel the first while saving to remove both. For a single order, drop on the first site. Esc cancels the drag. If the rings overlap in your view, rotate until you can see both clearly.
 
 **Choose when to upgrade.** At the Windmill with Gearmill 2, compare the two finish times for the Windmill and Skyport. Drag the Reduction pair to the hub to build directly. Drag it to the Gearmill 3 card to upgrade the motor first, then build the Windmill in Reduction. The card shows drum torque without the spring. A level adds 2 N·m at the motor, which gives 3 N·m at this drum in Torque or 1.5 N·m in Speed. Each lift takes payment when it starts. Press 0 to cancel unpaid orders.

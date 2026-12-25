@@ -2,6 +2,10 @@
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
+## Decide where to use the spare gear
+
+Queue Gearmill and Brassworks with one drag. Turn the first wheel by hand. Before it takes payment, try putting the other site first. Which order finishes both sooner? What would you give up to save 12 brass? Check whether the wheel you turned keeps its head start.
+
 ## Shift under load
 
 Run the first Brassworks lift on Speed with one Gearmill. Before touching the crank, can you tell where to get more torque and whether winding would finish sooner? Try the highlighted copper gear. Which number doubled? Watch the shaft settle, then compare the new finish time with the prediction.

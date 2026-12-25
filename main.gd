@@ -356,6 +356,7 @@ var payment_pick := Vector3i.ZERO
 var payment_label := false
 var shared_pick := false
 var torque_pick := -1
+var opening_pick := -1
 var pair_pan := Vector2.ZERO
 var pair_progress := 0.0
 var pair_shift := Vector2.ZERO
@@ -2191,6 +2192,7 @@ func abort_drag():
 	payment_label = false
 	shared_pick = false
 	torque_pick = -1
+	opening_pick = -1
 	hud.cut_cam.district_menu = false
 	connected_drag = 0
 	priority_drag = false
@@ -4223,7 +4225,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and (hud.production.torque.lift.held or priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit()):
+		if event.keycode==KEY_ESCAPE and (opening_pick>=0 or hud.production.torque.lift.held or priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit()):
 			abort_drag()
 			moved = true
 			return
@@ -4304,6 +4306,10 @@ func _input(event):
 		# Keep a trackpad scroll from cancelling the held rim.
 		return
 	var blocked := display.opened
+	if event is InputEventMouseMotion and opening_pick>=0:
+		pointer = event.position
+		if start.distance_to(pointer)>=8: moved = true
+		return
 	if event is InputEventMouseMotion and payment_label:
 		if start.distance_to(event.position)>=8: moved = true
 		return
@@ -4339,6 +4345,11 @@ func _input(event):
 					return
 				dragging = not blocked and (not ledger or start.x < 850)
 				var hit = hud.target(start)
+				if is_same(hit,"cancel_second") and not blocked and state.can_reorder_opening(state.opening_next):
+					dragging = false
+					opening_pick = state.opening_next
+					hud.swap_due = 0
+					return
 				if is_same(hit,"lift_torque") and not blocked:
 					dragging = false
 					torque_pick = hud.torque_lift(state)
@@ -4499,6 +4510,20 @@ func _input(event):
 				wheel_sample = wheel_vector(start)
 				if winding: grab_crank()
 			else:
+				if opening_pick>=0:
+					var next := opening_pick
+					opening_pick = -1
+					if not state.can_reorder_opening(next): return
+					var hit = hud.target(event.position)
+					if is_same(hit,"cancel_plan") and state.reorder_opening(next):
+						hud.workshop_age = INF
+						island.sample_builds(state)
+						hud.notify("%s first   •   "%state.NAMES[next]+("Save 12 brass" if next else "Unlock Burst"))
+						play_sound(SHIFT)
+						save()
+					elif not moved and start.distance_to(event.position)<8 and is_same(hit,"cancel_second"):
+						act("cancel_second")
+					return
 				if torque_pick>=0:
 					var lift := torque_pick
 					torque_pick = -1

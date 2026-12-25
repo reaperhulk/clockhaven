@@ -3967,6 +3967,27 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 const FIRST_PRESS := 38
 const SPARE_DISCOUNT := 12
 
+func can_reorder_opening(next: int) -> bool:
+	return next in [0,1] and next==opening_next and workshop_order==1-next and jobs.is_empty() and levels[0]==1 and not levels[1]
+
+# The spare makes the first press cheaper or unlocks Burst on the mill.
+# Keep hand travel on its original wheel and the cam on the first payment.
+func reorder_opening(next: int) -> bool:
+	if not can_reorder_opening(next): return false
+	opening_next = workshop_order
+	workshop_order = next
+	spare_reserved = next==1
+	return true
+
+func opening_duration(reverse: bool) -> float:
+	if not can_reorder_opening(opening_next): return INF
+	var trial = simulation_copy()
+	if reverse: trial.reorder_opening(opening_next)
+	var first: int = trial.workshop_order
+	var elapsed: float = trial.workshop_elapsed(first).y
+	if not is_finite(elapsed): return INF
+	return elapsed+trial.workshop_elapsed(1-first).y
+
 func opening_price(first: int) -> int:
 	return cost(0)+(cost(1) if first==1 else FIRST_PRESS)
 

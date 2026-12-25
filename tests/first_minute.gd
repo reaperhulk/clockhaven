@@ -762,6 +762,48 @@ func fit_spare(s):
 	assert(s.region_open(1) and s.available(0))
 	print("PASS: spare gear opens Sunwheel with one mill and two presses")
 
+func reorder_pair(original,first: int):
+	var h = game.hud
+	var next := 1-first
+	var s = original.simulation_copy()
+	game.state = s
+	assert(s.seat(first,.2)>0.)
+	var before: Array = s.seated.duplicate()
+	var a: Vector2 = h.pins.cancel_second.get_center()
+	var b: Vector2 = h.pins.cancel_plan.get_center()
+	button(a,true)
+	move(b)
+	lift_key(KEY_ESCAPE)
+	button(b,false)
+	assert(game.opening_pick<0 and s.workshop_order==first and s.opening_next==next)
+	button(a,true)
+	move(b)
+	assert(game.opening_pick==next)
+	await capture("pair-swap-%d"%first)
+	assert(s.workshop_order==first and s.opening_next==next)
+	var times: Vector2 = h.swap_times
+	button(b,false)
+	assert(s.workshop_order==next and s.opening_next==first and s.spare_reserved==bool(next))
+	assert(s.brass==0 and s.seated==before)
+	for order in 2:
+		var trial = s.simulation_copy()
+		if not order: assert(trial.reorder_opening(first))
+		trial.advance_offline(times[order]-.03)
+		assert(trial.jobs.has(first if order else next))
+		trial.advance_offline(.06)
+		assert(trial.levels==[2,1,0,0] and trial.spring_unlocked()==(first==order))
+		assert(not trial.reorder_opening(first))
+	print("Opening exchange | ",first," first | ",times)
+	# A payment while dragging must lock the order without cancelling it.
+	game.state = original.simulation_copy()
+	button(a,true)
+	move(b)
+	game.state.advance_offline(original.simulation_copy().workshop_elapsed(first).x+.1)
+	button(b,false)
+	assert(game.state.jobs.has(first) and game.state.opening_next==next)
+	game.state = original
+	await capture("pair-restored-%d"%first)
+
 func replay_pair(original):
 	var start: Vector2 = game.screen_point(game.bench_source())
 	for first in 2:
@@ -813,6 +855,8 @@ func replay_pair(original):
 			await capture("pair-order-%d-%d"%[first,bank])
 			if OS.get_environment("CAPTURE_DIR"):
 				assert(game.hud.pins.has("cancel_second"))
+				if not bank: await reorder_pair(s,first)
+				else: assert(not s.reorder_opening(next))
 				var remove: Vector2 = game.hud.pins.cancel_second.get_center()
 				button(remove,true)
 				button(remove,false)
