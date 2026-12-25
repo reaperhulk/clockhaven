@@ -351,6 +351,8 @@ var releasing := false
 var spare_pair := 0
 var cam_project := -1
 var restart_pick := 0
+var rescue_pick := []
+var rescue_label := ""
 var cam_pick := Vector2i.ZERO
 var payment_pick := Vector3i.ZERO
 var payment_label := false
@@ -2216,6 +2218,8 @@ func abort_drag():
 	hud.production.torque.lift.via_hub = false
 	cam_project = -1
 	restart_pick = 0
+	rescue_pick = []
+	rescue_label = ""
 	cam_pick = Vector2i.ZERO
 	punch_pick = ""
 	payment_pick = Vector3i.ZERO
@@ -3359,6 +3363,21 @@ func set_cam():
 	play_sound(LATCH)
 	save()
 
+func apply_rescue(offer: Array):
+	if not offer or region!=offer[0] or not state.jobs.has(region+3): return
+	hud.quote_age = INF
+	hud.lift_times(state,region)
+	if offer!=hud.rescue_shift(state,region): return
+	var before: float = state.drum_capacity(region,2)
+	if not state.fit(region,1): return
+	if offer[3]:
+		state.shift(false,island.pending_input())
+		shifts += 1
+	var mode := "Torque + Reduction" if offer[3] else "Reduction"
+	hud.notify("%s   •   %.2f → %.2f N·m"%[mode,before,state.drum_capacity(region,1)])
+	play_sound(SHIFT)
+	save()
+
 func tap_spare(slot: int):
 	if not state.changing_load(region+3) or state.couplings[region-1]==slot: return
 	if state.can_set_cam(region):
@@ -4312,7 +4331,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and (roof_handoff or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
+		if event.keycode==KEY_ESCAPE and (rescue_label!="" or not rescue_pick.is_empty() or roof_handoff or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
 			abort_drag()
 			moved = true
 			return
@@ -4403,7 +4422,7 @@ func _input(event):
 		pointer = event.position
 		if start.distance_to(pointer)>=8: moved = true
 		return
-	if event is InputEventMouseMotion and (payment_label or punch_pick!=""):
+	if event is InputEventMouseMotion and (payment_label or punch_pick!="" or rescue_label!=""):
 		if start.distance_to(event.position)>=8: moved = true
 		return
 	if event is InputEventMouseMotion and (connected_drag or placing):
@@ -4462,6 +4481,11 @@ func _input(event):
 					return
 				if not region and is_same(hit,"shift") and not blocked and not ledger and not inspecting and state.shared_restart():
 					shared_pick = true
+					return
+				if hit is String and hit in ["gear_rescue","drum_rescue"] and not blocked and not ledger and not inspecting:
+					dragging = false
+					rescue_label = hit
+					rescue_pick = hud.rescue_shift(state,region)
 					return
 				if hit is String and hit.begins_with("punch_") and not blocked and not ledger and not inspecting:
 					dragging = false
@@ -4594,6 +4618,7 @@ func _input(event):
 						if releasing and state.order==region and is_same(hit,"pair"):
 							payment_pick = payment_target()
 						spare_pair = slot if not releasing else 0
+						if spare_pair==1: rescue_pick = hud.rescue_shift(state,region)
 						hud.production.torque.lift.pickup(self)
 						if spare_pair and state.can_pair_cam(region): cam_project = state.projects[4]
 						restart_pick = region if spare_pair==1 and state.can_tap_reduction(region) else 0
@@ -4661,6 +4686,14 @@ func _input(event):
 					if start.distance_to(event.position)<8 and is_same(hud.target(event.position),"lift_torque") and lift==hud.torque_lift(state):
 						act("shift")
 					return
+				if rescue_label:
+					var label := rescue_label
+					var offer := rescue_pick
+					rescue_label = ""
+					rescue_pick = []
+					if not moved and start.distance_to(event.position)<8 and is_same(hud.target(event.position),label):
+						apply_rescue(offer)
+					return
 				if punch_pick:
 					var pick := punch_pick
 					punch_pick = ""
@@ -4718,6 +4751,7 @@ func _input(event):
 					var payment := payment_pick
 					var spare := spare_pair
 					var restart := restart_pick
+					var rescue := rescue_pick
 					var press_pick: Array = lift.press_pick
 					var tap: bool = not moved and event.position.distance_to(start) < 8
 					abort_drag()
@@ -4732,6 +4766,8 @@ func _input(event):
 						lift.apply_press(self,press_pick,event.position)
 					elif tap and payment.x:
 						if port_at(event.position)==payment.y and payment==payment_target(): set_cam()
+					elif tap and rescue:
+						if port_at(event.position)==1: apply_rescue(rescue)
 					elif tap and restart:
 						# Do not arm a cam if the drive restarted during the gesture.
 						if restart==region and port_at(event.position)==1 and state.can_tap_reduction(region):

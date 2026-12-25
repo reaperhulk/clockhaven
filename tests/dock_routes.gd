@@ -65,6 +65,13 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	map = game.north
+	if "--heavy" in OS.get_cmdline_user_args():
+		await heavy_replay()
+		report_captures()
+		print("PASS: dock routes for heavy drum")
+		quit()
+		return
+	await heavy_replay()
 	await start_tools()
 	if "--feed" in OS.get_cmdline_user_args():
 		print("PASS: dock routes for Sunwheel tools")
@@ -860,3 +867,117 @@ func start_tools():
 		s.advance(.002)
 		assert(not s.jobs.has(4))
 		print("Tool catch ",i," payment/finish ",times," direct ",alt)
+
+
+func heavy_replay():
+	var s = game.state.get_script().new()
+	game.state = s
+	s.muted = true
+	s.levels = [4,1,1,0]
+	s.projects = [3,1,0,0,0]
+	s.brass = s.lift_price(5)
+	s.shift(true)
+	assert(s.invest(2,1,2))
+	assert(s.place_rollers(2,2))
+	game.island.populate(s)
+	game.fly_to(2)
+	settle()
+	game._process(.2)
+	settle()
+	var h = game.hud
+	h.lift_times(s,2)
+	var before = h.lift_paths[0][1]
+	print("Dome before ",before.seconds," remaining ",before.finish)
+	assert(before.finish>900. and h.rescue_shift(s,2).is_empty())
+	await capture("lanterns")
+	game._process(before.seconds+.3)
+	game._process(2.5)
+	h.lift_times(s,2)
+	print("Dome after ",s.phase_index(5)," speed ",s.speed," remaining ",h.lift_paths[0][1].finish," route ",h.faster_route(2))
+	await capture("dome-slow")
+
+	assert(h.rescue_shift(s,2)==[2,1,true,1])
+	var forecast: float = h.lift_paths[1][0].finish
+	assert(forecast<18.)
+	var spare: Vector2 = game.screen_point(game.island.districts.lines[2].ports[0])
+	var targets := [spare]
+	if output:
+		for tag in ["gear_rescue","drum_rescue"]:
+			var point: Vector2 = h.hits[tag].get_center()
+			assert(h.target(point)==tag)
+			targets.append(point)
+	var trial
+	for point in targets:
+		trial = s.simulation_copy()
+		game.state = trial
+		h.lift_times(trial,2)
+		var shaft: float = trial.shafts[1]
+		var left: float = trial.jobs[5].left
+		click(point,true,false)
+		assert(game.rescue_pick and trial.drive and trial.couplings[1]==2,str([point,h.target(point),game.connected_drag]))
+		key(KEY_X)
+		click(point,false)
+		assert(not trial.drive and trial.couplings[1]==2)
+		trial = s.simulation_copy()
+		game.state = trial
+		h.lift_times(trial,2)
+		click(point,true,false)
+		click(point,false)
+		assert(not trial.drive and trial.couplings[1]==1)
+		assert(trial.shafts[1]==shaft and trial.jobs[5].left==left and trial.brass==s.brass)
+		var finish = trial.simulation_copy()
+		finish.advance_offline(forecast-.002)
+		assert(finish.jobs.has(5))
+		finish.advance(.004)
+		assert(finish.projects[1]==2 and not finish.jobs.has(5))
+	game._process(.5)
+	h.lift_times(trial,2)
+	assert(h.rescue_shift(trial,2).is_empty())
+	await capture("dome-running")
+	print("PASS: ",targets.size()," dome recovery targets and keyboard overrides, finish ",forecast)
+	for site in [3,5]:
+		await late_recovery(site)
+
+func late_recovery(site: int):
+	var s = game.state.get_script().new()
+	game.state = s
+	s.muted = true
+	s.levels = [4,2,3,1] if site==3 else [5,2,3,1]
+	s.projects = [3,3,2,0,0] if site==3 else [3,3,4,4,3]
+	s.brass = s.project_price(site)
+	s.shift(true)
+	assert(s.invest(site,s.projects[site-1],2))
+	var id := site+3
+	var lead: float = s.lift_path(s.simulation_copy(),id).seconds
+	assert(is_finite(lead))
+	s.advance_offline(lead+2.)
+	game.island.populate(s)
+	game.fly_to(site)
+	settle()
+	game._process(1.)
+	var h = game.hud
+	h.lift_times(s,site)
+	print("Heavy ",site," ",s.phase_index(id)," ",s.drum_capacity(site,2)," vs ",s.lift_weight(id)," finish ",h.lift_paths[0][1].finish," route ",h.running_route(s))
+	await capture("heavy-"+str(site))
+	assert(h.rescue_shift(s,site)==[site,s.projects[site-1],true,1])
+	var eta: float = h.lift_paths[1][0].finish
+	assert(eta<40 and h.lift_paths[0][1].finish>1500)
+	if output:
+		assert(h.production.rollers.sling_ready(game))
+		var box: Rect2 = h.hits.drum_rescue
+		assert(not h.production.rollers.sling_box(game).intersects(box))
+		var pick := box.get_center()
+		assert(h.target(pick)=="drum_rescue")
+		click(pick,true,false)
+		key(KEY_ESCAPE)
+		click(pick,false)
+		assert(s.drive and s.couplings[site-1]==2 and game.region==site)
+		var cash: float = s.brass
+		click(pick,true,false)
+		click(pick,false)
+		assert(not s.drive and s.couplings[site-1]==1 and s.brass==cash)
+		s.advance_offline(eta-.002)
+		assert(s.jobs.has(id))
+		s.advance(.004)
+		assert(not s.jobs.has(id))
+		print("PASS: counterweight separate from free recovery ",site," in ",eta," s")

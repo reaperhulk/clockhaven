@@ -2202,7 +2202,9 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var punch := stamp_target(s)
 		if punch and not current: hit = punch
 		if payment: hit = "payment_pair"
-		if after==i+1 or (timed and not suggested): hit = "cam"+str(i+1)
+		var recovery := suggested and i==0 and not rescue_shift(s,region).is_empty()
+		if recovery: hit = "gear_rescue"
+		elif after==i+1 or (timed and not suggested): hit = "cam"+str(i+1)
 		panel(x,y,142,72,Color("402433") if stuck and current and not trace else INK,tint,12,hit)
 		var title: String = ["1   Reduction","2   Overdrive"][i]
 		if armed: title = PAIRS[i]+"   ✓"
@@ -2243,6 +2245,14 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			continue
 		if suggested:
 			var finish := duration_text(lift_paths[route.x][i].finish)
+			if recovery:
+				label(x,y+41,"Finish in "+finish,14,WHITE,false,142)
+				label(x,y+60,"Tap for Torque" if route.x else "Tap to shift",14,MINT,false,142)
+				continue
+			if production.torque.lift.dome_offer(self):
+				label(x,y+41,"Drag onto",14,WHITE,false,142)
+				label(x,y+60,PAIRS[selected-1],14,MINT,false,142)
+				continue
 			label(x,y+41,("With X · " if route.x else "Finish · ")+finish,14,WHITE,false,142)
 			label(x,y+60,"Shift X first" if stuck else "Drag to hub",14,tint,false,142)
 			continue
@@ -2332,7 +2342,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var plan = s.recovery(region)
 		if plan.region==region and not plan.main:
 			recovery_guide(line,selected if plan.release else 1)
-	elif route.y and route.y!=selected:
+	elif route.y and route.y!=selected and not rescue_shift(s,region) and not production.torque.lift.dome_offer(self):
 		recovery_guide(line,route.y)
 	if s.order==region and s.socket_drive(region) and not game.connected_drag: roof_stock(s,region)
 	if s.first_roof_remaining(region)>1e-7 and not game.connected_drag:
@@ -2652,6 +2662,9 @@ func torque_panel() -> Rect2:
 	if region==1 and s.windmill_next and not game.connected_drag: return Rect2(23,107,301,191)
 	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
 	if region==1 and s.test_slot: return Rect2(23,107,301,324 if next_build(s,1) else 302)
+	if rescue_shift(s,region):
+		var sling: int = production.rollers.SLING_HEIGHT if production.rollers.sling_ready(game) else 0
+		return Rect2(23,107,301,208+sling)
 	if torque_lesson(s,region): return Rect2(23,107,301,221)
 	if production.torque.lift.press_offer(self): return Rect2(23,107,301,268)
 	if production.torque.lift.dome_offer(self): return Rect2(23,107,301,292)
@@ -2705,6 +2718,38 @@ func running_route(s) -> Vector2i:
 	if not site or not s.jobs.has(site+3) or s.jobs.size()!=1 or s.planned_job()>=0: return Vector2i.ZERO
 	if game.turning_rim or game.winding or s.overloaded() or s.cam_slot(site): return Vector2i.ZERO
 	return faster_route(s.couplings[site-1])
+
+# The idle reduction gear can rescue a crawling second stage. Never
+# change an armed cam, a shared drive or an ongoing hand stroke.
+func rescue_shift(s,site: int) -> Array:
+	if not site or site!=game.region or game.connected_drag or game.inspecting or game.ledger or production.torque.opened: return []
+	if s.couplings[site-1]!=2 or s.phase_index(site+3)!=1 or not s.jobs.has(site+3) or s.lift_weight(site+3)<=0: return []
+	if quote_key.is_empty() or quote_key[0]!=site or lift_paths[0].size()!=2: return []
+	var route := running_route(s)
+	if route.y!=1 or (route.x and not s.drive): return []
+	return [site,s.projects[site-1],s.drive,route.x]
+
+func draw_rescue(s,site: int,stage: String,offer: Array):
+	var need: float = s.lift_weight(site+3)
+	var now: float = s.drum_capacity(site,2)
+	var after: float = s.drum_capacity(site,1,s.drive and not offer[3])
+	var mode := "Torque + Reduction" if offer[3] else "Reduction"
+	var eta := duration_text(lift_paths[offer[3]][0].finish)
+	panel(23,107,301,208,INK,GOLD,16)
+	label(41,136,stage,18,WHITE)
+	label(176,136,"Slow lift",15,GOLD,false,133)
+	label(41,163,"Drum needs %.2f N·m"%need,16,WHITE)
+	label(41,190,"Now",15,FAINT)
+	label(125,190,"%.2f N·m"%now,15,GOLD,false,95)
+	label(219,190,duration_text(lift_paths[0][1].finish),15,WHITE,false,91)
+	label(41,215,"After",15,MINT)
+	label(125,215,"%.2f N·m"%after,15,MINT,false,95)
+	label(219,215,eta,15,MINT,false,91)
+	draw_rect(Rect2(42,230,260,7),MINT)
+	draw_rect(Rect2(42,230,260*clampf(now/after,0.,1.),7),GOLD)
+	draw_rect(Rect2(41+260*clampf(need/after,0.,1.),226,2,15),WHITE)
+	panel(35,253,277,48,PANEL,MINT,10,"drum_rescue")
+	label(35,283,"Fit "+mode,17,MINT,true,277)
 
 # Highlight the edge of a stall even if a combination technically
 # finishes. The two digit margin can otherwise disappear in rounding.
@@ -2850,6 +2895,10 @@ func stages(s, region: int):
 		return
 	var id := region+3
 	var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
+	var recovery := rescue_shift(s,region)
+	if recovery:
+		draw_rescue(s,region,spec[5],recovery)
+		return
 	if torque_lesson(s,region):
 		draw_torque_lesson(s,region,spec[4+s.phase_index(id)])
 		return
@@ -5286,7 +5335,9 @@ func world():
 		help = warning[1]
 	elif not game.connected_drag and rescue.y:
 		var pair: int = s.couplings[game.region-1]
-		if rescue.y!=pair and is_finite(lift_paths[0][rescue.y-1].finish):
+		if rescue_shift(s,game.region):
+			help = "Tap Reduction to fit both gears   •   Or press X then 1" if rescue.x else "Tap Reduction to shift   •   1"
+		elif rescue.y!=pair and is_finite(lift_paths[0][rescue.y-1].finish):
 			help = "Drag %s to the hub" % PAIRS[rescue.y-1]
 			if rescue.x: help += "   •   Press X before release"
 		else:

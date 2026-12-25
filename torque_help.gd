@@ -89,7 +89,10 @@ func header(h):
 		text = reason+"   •   "+advice(h.game,fix)
 		if fix==1 and h.stamp_target(s) and not s.overloaded():
 			text = "Reduction [1]   •   More torque, stamp pauses"
-		if fix==8: text += "   "+h.duration_text(lift.paths[8].finish)
+		if fix==8:
+			text += "   "+h.duration_text(lift.paths[8].finish)
+			if lift.dome_offer(h) and lift.routes[0].finish<lift.paths[8].finish:
+				text = "Torque now   •   Reduction at 50%   •   "+h.duration_text(lift.routes[0].finish)
 		if fix<0 and not later and not s.overloaded() and mill_ready(s):
 			text = reason+"   •   Gearmill +%.1f N·m after build"%(s.MILL_TORQUE/s.ratio(s.drive))
 		var solo := single_workshop(s)
