@@ -4745,6 +4745,15 @@ func world():
 			help = "Zoom out or right-drag to bring the bridge hub into view"
 			if pair_in_view(): help = "Drag a gear pair toward the edge to reveal the hub"
 			if game.rim_ready(): help = "Turn the rim to %d%%   •   Zoom out to reach the hub" % stop
+		if s.open_orrery(game.region) and not game.connected_drag:
+			var price: int = s.project_price(2)
+			var percent := floori(25.*s.prepared[1]/s.hand_stop(2)+.000001)
+			goal = "Orrery   •   %d%% built   •   %s / %s brass"%[percent,balance(s.brass),balance(price)]
+			if game.rim_ready():
+				help = "Turn rim clockwise to 25% free   •   Or fit a pair"
+				if game.turning_rim: help = "Keep turning clockwise to the gold ring   •   No brass spent"
+			else:
+				help = "Drag a pair to the hub to "+("start" if s.brass>=price else "plan")+" the lift"
 		if s.can_take_over(game.region) and game.rim_ready() and not game.connected_drag:
 			if s.couplings[k]:
 				help = "Turn rim clockwise to %d%%   •   Release for power" % stop

@@ -70,6 +70,14 @@ func check_hooks(coil):
 	print("Spring | 721 positions, peak hook error ",worst)
 	coil.sample(game.state)
 
+func click(box: Rect2):
+	for down in [true,false]:
+		var event := InputEventMouseButton.new()
+		event.position = box.get_center()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		game._input(event)
+
 func run():
 	geometry()
 	game = preload("res://main.tscn").instantiate()
@@ -176,7 +184,33 @@ func run():
 	game._process(4)
 	assert(s.speed>0)
 	await capture("spring-creep")
-	s = s.simulation_copy()
+	var tool = game.hud.production.torque
+	assert(tool.slow(s) and tool.remedy(game)==8)
+	var original = s.simulation_copy()
+	var before: float = s.shaft_capacity(true)
+	var rpm: float = s.steady_speed(true)*s.ratio(true)
+	click(tool.TAB)
+	assert(tool.opened)
+	await capture("torque-options")
+	assert(tool.lift.paths[8].finish<tool.lift.paths[0].finish)
+	click(tool.lift.BOTH)
+	assert(not s.drive and s.couplings[2]==1 and game.region==3)
+	assert(not tool.opened and s.brass==original.brass)
+	var expected: float = tool.lift.paths[8].finish
+	var verify = s.simulation_copy()
+	verify.advance(expected-.05)
+	assert(verify.jobs.has(6))
+	verify.advance(.1)
+	assert(not verify.jobs.has(6))
+	print("Tidal wheel | unchanged ",tool.lift.current.finish," s | Torque + Reduction ",expected," s")
+	s = original.simulation_copy()
+	game.state = s
+	click(tool.TAB)
+	click(tool.row(0))
+	assert(not tool.opened and not s.drive and s.shaft_capacity(false)==2*before)
+	assert(s.steady_speed(false)>rpm and game.region==3)
+	await capture("torque-shift")
+	s = original
 	assert(s.invest(4,3,2))
 	assert(s.overloaded())
 	s.advance(10)

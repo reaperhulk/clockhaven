@@ -112,7 +112,7 @@ func detail(h,i: int,original: String) -> String:
 		4: return ("Give up +%d%% brass"%trade if trade else "Fit a spare for free")+"   •   "+result
 	return original
 
-func draw(h):
+func draw(h,recommended := -1):
 	var s = h.game.state
 	var slot: int = s.couplings[site-1]
 	var remaining: float = maxf(0.,s.shaft_capacity(s.drive)-s.other_shaft_load(site))
@@ -140,7 +140,8 @@ func draw(h):
 		elif s.cam_slot(site)==2: title = "Hold Reduction"
 		elif not s.drive: title = "Fit Reduction"
 		elif slot==1: title = "Shift to Torque"
-		h.panel(box.position.x,652,box.size.x,58,h.PANEL,ink,11)
+		h.panel(box.position.x,652,box.size.x,58,Color("14433f") if recommended==i else h.PANEL,ink,11)
+		if recommended==i: h.draw_rect(Rect2(box.position.x+4,661,4,40),h.MINT)
 		h.label(box.position.x,676,title,16,ink,true,box.size.x)
 		h.label(box.position.x,698,result,16,h.WHITE,false,box.size.x)
 	if paths.has(9) and not paths.has(8):

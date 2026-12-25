@@ -1,20 +1,55 @@
 extends RefCounted
 ## Compare at the same shaft. A drum's starting torque is a separate
 ## measurement, after the local reduction and the other running lifts.
-const TAB := Rect2(682,69,172,26)
+const TAB := Rect2(484,68,370,27)
 const PANEL := Rect2(382,104,516,527)
 var lift = preload("res://lift_advice.gd").new()
 var priority = preload("res://bridge_priority.gd").new()
 var opened := false
 var down := -1
 var offer := []
+var recommended := -1
 
 func row(i: int) -> Rect2:
 	return Rect2(399,219+68*i,482,62)
 
 func slow(s) -> bool:
 	if not s.jobs and not s.north_left: return false
-	return s.steady_speed(s.drive)<s.FREE_SPEED*.26
+	# A lift can be slow under drag even with plenty of starting torque.
+	return s.gravity()>=.65*s.shaft_capacity(s.drive) or s.steady_speed(s.drive)<s.FREE_SPEED*.35
+
+# Use loaded output speeds. A downshift that slows the drum or leaves
+# the shaft stalled is never offered as the immediate fix.
+func remedy(g) -> int:
+	var s = g.state
+	if lift.active(s):
+		lift.refresh(s,self)
+		var best: float = lift.current.finish
+		var pick := -1
+		# Only highlight free interventions that bring completion forward.
+		for i in [0,1,8,2]:
+			if not lift.paths.has(i): continue
+			if i==8 and (not s.drive or s.couplings[lift.site-1]!=2 or s.cam_slot(lift.site)): continue
+			var finish: float = lift.paths[i].finish
+			if finish+.25<best:
+				best = finish
+				pick = i
+		return pick
+	if s.drive and s.steady_speed(false)>s.steady_speed(true)*s.ratio(true): return 0
+	var site := drum(g)
+	if site and s.hoist_speed(site,1)>s.hoist_speed(site,2): return 1
+	if s.overloaded(): return -1
+	if s.wind_slots() and not s.reserve and not s.queued_winds: return 2
+	return -1
+
+func advice(g,i: int) -> String:
+	var s = g.state
+	match i:
+		0: return "X for Torque   %.1f → %.1f N·m"%[s.shaft_capacity(true),s.shaft_capacity(false)]
+		1: return "Fit Reduction at "+s.REGIONS[drum(g)]
+		2: return "Wind for Burst" if s.spring_unlocked() else "Wind the spring"
+		8: return "Torque + Reduction"
+	return "Check loads and upgrades"
 
 func header(h):
 	var s = h.game.state
@@ -22,12 +57,21 @@ func header(h):
 	var low := slow(s) or stop>=0
 	var color: Color = h.CORAL if s.overloaded() else h.GOLD if low else h.MINT
 	var hover := TAB.has_point(h.mouse)
-	var text := "Speed" if s.drive else "Torque"
-	if low or hover: text = "More torque"
-	if not low and not hover: text += " [X]"
-	if stop>=0 and not hover: text = "Stall at %d%%"%stop
-	h.panel(TAB.position.x,TAB.position.y,TAB.size.x,TAB.size.y,h.PANEL,color if low or hover or opened else h.EDGE,8)
-	h.label(682,87,"%s   %s N·m"%[text,("%.1f"%s.shaft_capacity(s.drive)).trim_suffix(".0")],14,color,false,157)
+	var text := "%s [X]   •   %.1f N·m max   •   Get more torque"%["Speed" if s.drive else "Torque",s.shaft_capacity(s.drive)]
+	if not low and mill_ready(s):
+		text = "%s [X]   •   %.1f N·m max   •   Gearmill +%.1f N·m"%["Speed" if s.drive else "Torque",s.shaft_capacity(s.drive),s.MILL_TORQUE/s.ratio(s.drive)]
+	if low:
+		var reason := "Stall at %d%%"%stop if stop>=0 else "Overload" if s.overloaded() else "Heavy load"
+		var fix := remedy(h.game)
+		text = reason+"   •   "+advice(h.game,fix)
+		if fix==8: text += "   "+h.duration_text(lift.paths[8].finish)
+		if fix<0 and not s.overloaded() and mill_ready(s):
+			text = reason+"   •   Gearmill +%.1f N·m after build"%(s.MILL_TORQUE/s.ratio(s.drive))
+	var fill: Color = Color("492333") if s.overloaded() else Color("45341c") if low else h.PANEL
+	h.panel(TAB.position.x,TAB.position.y,TAB.size.x,TAB.size.y,fill,color if low or hover or opened else h.EDGE,8)
+	var px := 15
+	while px>12 and ThemeDB.fallback_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>345: px -= 1
+	h.label(TAB.position.x,87,text,px,color,false,345)
 	h.draw_polyline(PackedVector2Array([Vector2(835,80),Vector2(840,85),Vector2(845,80)]),color,2,true)
 
 func drum(g) -> int:
@@ -257,7 +301,9 @@ func option(h,i: int,title: String,detail: String,tag: String):
 	var tint: Color = h.GOLD if active and box.has_point(h.mouse) else h.MINT if active else h.FAINT
 	var x := box.position.x
 	var y := box.position.y
-	h.panel(x,y,482,62,h.PANEL,tint if active else h.EDGE,11)
+	var highlight := active and i==recommended
+	h.panel(x,y,482,62,Color("14433f") if highlight else h.PANEL,tint if active else h.EDGE,11)
+	if highlight: h.draw_rect(Rect2(x+4,y+10,4,42),h.MINT)
 	h.label(x+14,y+25,title,18,h.WHITE,true)
 	h.label(x+304,y+25,tag,16,tint,false,170)
 	h.label(x+14,y+49,lift.detail(h,i,detail) if lift.site else detail,15,h.WHITE if active else h.FAINT)
@@ -297,6 +343,7 @@ func draw(h):
 	var cap: float = s.shaft_capacity(s.drive)
 	var load: float = s.gravity()
 	var color: Color = h.CORAL if s.overloaded() else h.GOLD if slow(s) else h.MINT
+	recommended = remedy(g) if slow(s) or lift.warning(s,self)>=0 else -1
 	var shared: bool = s.shared_drive()
 	if shared: priority.refresh(s)
 	lift.refresh(s,self)
@@ -433,7 +480,7 @@ func draw(h):
 			var ink: Color = h.CORAL if not is_finite(t) else h.GOLD if box.has_point(h.mouse) else h.MINT
 			h.panel(box.position.x,657,238,45,h.PANEL,ink,11)
 			h.label(box.position.x,686,s.REGIONS[id]+" first   •   "+priority.duration(h,t),16,ink,true,238)
-	elif lift.site: lift.draw(h)
+	elif lift.site: lift.draw(h,recommended)
 	elif workshop: workshop_readout(h)
 	var clickable: bool = not panel.has_point(h.mouse) or h.mouse.y<151 or not action(g,pick(g,h.mouse)).is_empty()
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if clickable else Input.CURSOR_ARROW)

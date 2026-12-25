@@ -109,6 +109,7 @@ var cranks := {}
 # rim without duplicating a mesh or changing other active carriages.
 var funding_finish := ShaderMaterial.new()
 var funded_stroke := 0.0
+var orrery_stroke := 0.0
 var funding_setting := Vector2(-1,-1)
 
 func update_funding(state):
@@ -2516,6 +2517,7 @@ func drive_carriage(state, id: int):
 	cranks[id].rotation.y = fmod(turn,TAU)
 
 func sample_builds(state, shafts = null):
+	orrery_stroke = state.prepared[1]
 	var sync: bool = shafts==null
 	if sync: shafts = state.shafts
 	for id in rising.keys():
@@ -2568,7 +2570,7 @@ func sample_builds(state, shafts = null):
 	if state.workshop_order in [1,2]: live.append(state.workshop_order)
 	update_funding(state)
 	for k in 5:
-		if state.prepared[k]>0 or state.parked_rim(k+1): live.append(k+4)
+		if state.prepared[k]>0 or state.parked_rim(k+1) or state.open_orrery(k+1): live.append(k+4)
 	for id in cranks.keys():
 		if id not in live:
 			cranks[id].free()
@@ -2843,6 +2845,11 @@ func tick(delta, state, rewind_travel := 0.0):
 	districts.deploy(motion)
 	var moved: bool = state.workshop_order in [1,2] and state.seated[state.workshop_order]!=funded_stroke
 	if deploying or moved or state.windmill_next or not state.jobs.is_empty() or state.order: sample_builds(state,shafts)
+	elif state.open_orrery(2):
+		if not cranks.has(5) or orrery_stroke!=state.prepared[1]: sample_builds(state,shafts)
+		else:
+			drive_roofs(state)
+			cranks[5].rotation.y = fmod(-shafts[1],TAU)
 	else:
 		drive_roofs(state)
 		if state.workshop_order>=0: update_funding(state)

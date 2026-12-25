@@ -367,10 +367,15 @@ func can_take_over(region: int) -> bool:
 func parked_rim(region: int) -> bool:
 	return region>0 and (order==region or (region==1 and windmill_next))
 
+# The Observatory leaves its handwheel accessible. Mechanical travel
+# can be saved before choosing a motor pair or committing any brass.
+func open_orrery(region: int) -> bool:
+	return region==2 and projects[1]==2 and jobs.is_empty() and planned_job()<0 and not indexing_star()
+
 # Count work already done under power against the current stroke.
 func hand_remaining(region: int, allow_takeover := false) -> float:
 	if region<1 or region>projects.size(): return 0
-	if parked_rim(region):
+	if parked_rim(region) or (allow_takeover and open_orrery(region)):
 		var stop := hand_stop(region)
 		if footing_stage(region) and brass>=FOOTING_PRICE:
 			stop *= LIFTS[1][1][2]/HAND_LIMIT
@@ -897,6 +902,7 @@ func output_slot(region: int) -> int:
 	if region==1 and windmill_next: return 1
 	if order==region: return ordered_slot
 	var slot: int = couplings[region-1]
+	if not slot and prepared[region-1]>0 and open_orrery(region): return 1
 	if slot or not jobs.has(region+3): return slot
 	return jobs[region+3].get("hand_slot",1)
 
@@ -905,7 +911,11 @@ func _hand_travel(region: int, radians: float, remaining: float) -> float:
 	if travel<=1e-7: return 0
 	var k := region-1
 	var slot := output_slot(region)
-	if parked_rim(region):
+	if open_orrery(region):
+		# Open the input clutch and back-drive only the reduction pair.
+		slot = 1
+		prepared[k] += travel
+	elif parked_rim(region):
 		prepared[k] += travel
 	else:
 		var job: Dictionary = jobs[region+3]

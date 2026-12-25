@@ -1214,7 +1214,7 @@ func advance_rim(p: Vector2, delta: float):
 			var left: float = state.hand_remaining(region,true)
 			# Two rounded endpoints can miss a marked stop by a pixel.
 			# Seating still spends the current frame's allowance.
-			if (region==1 or state.footing_stage(region)) and delta>0 and absf(left-delta)<minf(.02,tolerance):
+			if (region==1 or state.footing_stage(region) or state.open_orrery(region)) and delta>0 and absf(left-delta)<minf(.02,tolerance):
 				delta = left
 			var requested := minf(delta,left)
 			var excess := maxf(0,requested-rim_budget)
@@ -4525,7 +4525,7 @@ func _input(event):
 							socket_pin = fine
 							if region==3 and dial: crank_row = crank_at(start)
 							turning_rim = region
-							rim_takeover = state.can_take_over(region)
+							rim_takeover = state.can_take_over(region) or state.open_orrery(region)
 							rim_angle = paddle_angle(start) if paddle else (dial_vector(start).angle() if dial else rim_vector(start).angle())
 							if paddle: begin_paddle()
 							elif not dial:

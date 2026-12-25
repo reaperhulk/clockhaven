@@ -1,8 +1,8 @@
 extends RefCounted
 ## The same shaft controls stay within reach while watching a distant lift.
-const CITY := Rect2(481,30,191,61)
+const CITY := Rect2(484,27,190,40)
 const MAP := Rect2(446,28,134,51)
-const KEY_CITY := Rect2(682,30,172,39)
+const KEY_CITY := Rect2(682,27,172,40)
 const KEY_MAP := Rect2(384,28,58,51)
 const CARD := Rect2(32,105,510,318)
 const FILL := Rect2(367,359,154,46)
@@ -359,7 +359,7 @@ func balance_header(h,map: bool):
 	var edge: Color = h.GOLD if opened or box.has_point(h.mouse) else h.MINT if s.twin_press else h.EDGE
 	h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,edge,12)
 	var x := box.position.x
-	h.label(x,49 if map else 55,h.balance(s.brass)+" brass",16 if map else 20,h.GOLD,true,box.size.x)
+	h.label(x,49 if map else 44,h.balance(s.brass)+" brass",16 if map else 17,h.GOLD,true,box.size.x)
 	var rate: String = h.amount(s.rate())+"/s"
 	if not map:
 		var mode := "Twin" if s.twin_press else "Single"
@@ -367,8 +367,8 @@ func balance_header(h,map: bool):
 		if s.press_cam: mode = ("Auto " if s.bank_quarters==4 else "%d%% "%(s.bank_stop()*25))+mode
 		rate = mode+"   "+rate
 		if h.roof_timer>0: rate = "Copper  +%.1f brass"%h.roof_credit
-	h.label(x,70 if map else 80,rate,14 if map else 15,h.MINT,false,box.size.x-14)
-	var p := Vector2(box.end.x-14,65 if map else 75)
+	h.label(x,70 if map else 62,rate,14,h.MINT,false,box.size.x-14)
+	var p := Vector2(box.end.x-14,65 if map else 55)
 	h.draw_polyline(PackedVector2Array([p+Vector2(-4,-2),p+Vector2(0,2),p+Vector2(4,-2)]),h.GOLD,2,true)
 
 func header(h,map: bool):

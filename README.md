@@ -6,7 +6,11 @@ A miniature clockwork kingdom built with Godot 4.8. Turn a winding bench into an
 
 ## When everything slows down
 
-Open the **N·m control below Wind** while looking at the city or a district. It says **More torque** under heavy load. Compare the shaft maximum with the torque required to start. If the shaft is short, press **X** to shift from Speed to Torque. This doubles available starting torque and halves unloaded shaft speed. Once the lift gets lighter, compare the finish times again.
+Open the **bar under brass and Wind** in the city or any district. It turns gold under heavy load and red on overload. On a single lift, look for the mint stripe beside a free action that shortens the remaining time. **Torque + Reduction** changes both gears in place. A forecast includes the spring running out and the next change in load.
+
+For permanent power, raise the **Gearmill**. Each extra level adds 2 N·m at the motor, giving 2 N·m at the shaft in Torque or 1 N·m in Speed before spring assistance. Construction itself loads the shaft. Check the predicted time before starting it during another lift.
+
+Compare the shaft maximum with the torque required to start. If the shaft is short, press **X** to shift from Speed to Torque. This doubles available starting torque and halves unloaded shaft speed. Once the lift gets lighter, compare the finish times again.
 
 **Build torque while the press rises.** With one Gearmill and the first Brassworks lifting by itself, shift to Torque with X. The gold label beside the Gearmill offers a second level for 13 brass. Compare the two Brassworks times before tapping. The first is the press on its own, the second includes building the mill alongside it. **Plan** reserves the build until you can afford it. **Build** pays immediately. The motor gains 2 N·m when construction finishes. Leave the label alone to keep the brass and finish the press on its own.
 
@@ -16,7 +20,7 @@ Open the **N·m control below Wind** while looking at the city or a district. It
 
 **Build more torque.** Each extra Gearmill level adds 2 N·m at the motor. In Speed, half reaches the shaft. In Torque, all of it does. The panel shows what permanent upgrades add at your current ratio before any spring boost. Wind for a temporary push.
 
-**Get a stalled press moving.** After Brassworks 2, open **More torque** below Wind. The two Gearmill offers show the time to finish the gear and the time to finish the active lift. A gear that arrives later will help future lifts. If the shaft has stalled, the heading shows any shift to Torque or Reduction included in the order. In a forecast of 5 → 10 → 12 N·m, the shift doubles starting torque immediately and the last two N·m arrive with the twelfth tooth. These values exclude spring boosts.
+**Get a stalled press moving.** After Brassworks 2, open the **torque bar** below Wind. The two Gearmill offers show the time to finish the gear and the time to finish the active lift. A gear that arrives later will help future lifts. If the shaft has stalled, the heading shows any shift to Torque or Reduction included in the order. In a forecast of 5 → 10 → 12 N·m, the shift doubles starting torque immediately and the last two N·m arrive with the twelfth tooth. These values exclude spring boosts.
 
 **Follow the load.** With a workshop lifting, compare drive and load at the current shaft speed. After a shift, the flywheel can briefly carry more than the motor can supply. The shaft slows as the flywheel gives up energy. A positive steady rpm means the current load can keep moving at this spring charge. The drum has its own number because the local gears change the leverage. Overdrive divides available shaft torque by 1.5. Reduction multiplies it by 1.5.
 
@@ -790,7 +794,7 @@ On Terraces and Lantern Row, press **F** for a closer view of the gear and the f
 
 For the Observatory and Orrery, fit the rim to 25% and watch the mint notch on the brass bar. At 1,700 brass, turn the Observatory’s center key clockwise to raise the lantern tops to 36%. At 2,600 brass, follow the outer rim clockwise to the gold ring. The key retracts before the footing opens to 50%. If you zoom in too far to see the full arc, follow the short arrow. At 3,290 brass, the motor takes over. Grab the rim again to help lift the dome.
 
-On the Orrery, turn the outer rim to 25%. Press **F** for a close view of the next grip. Turn the copper gear counterclockwise at 1,650 brass to reach 36%. At 2,300 brass, turn the teal roof clockwise to raise the rings to 43%. At 2,900 brass, turn it again to 50%. If you skipped copper, you can still turn the roof from 25% to 50% at 2,900 brass.
+After the Observatory, turn the Orrery rim clockwise to 25% before ordering. This saves work without spending brass. Drag either gear pair to the hub to plan or start the lift. You can also fit the pair first. Press **F** for a close view of the next grip. Turn the copper gear counterclockwise at 1,650 brass to reach 36%. At 2,300 brass, turn the teal roof clockwise to raise the rings to 43%. At 2,900 brass, turn it again to 50%. If you skipped copper, you can still turn the roof from 25% to 50% at 2,900 brass.
 
 At 50% the focused camera pulls back to show the globe. At 3,500 brass, lift the globe to 60%. When the motor engages at 4,040 brass, lift again to 75%. If payment arrives during the first pull, keep dragging toward the new gold circle. Release to let the motor take over. All these grips are optional and cost no extra brass. Press **F** again to restore the previous view.
 

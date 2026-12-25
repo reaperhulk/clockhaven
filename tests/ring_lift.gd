@@ -149,6 +149,51 @@ func replay(hz: int, unlock: bool):
 		settle()
 		assert(not game.roof_focused)
 
+func prefit(hz: int):
+	var s = game.state
+	var dt := 1./hz
+	game._process(dt)
+	var p := point(0)
+	assert(game.on_rim(p) and game.hud.target(p)=="rim")
+	button(p,true)
+	move(point(-.04))
+	button(point(-.04),false)
+	assert(not s.prepared[1] and s.couplings[1]==1)
+	for pass_id in 2:
+		p = point(0)
+		button(p,true)
+		game._process(dt)
+		for i in (hz if not pass_id else 3*hz):
+			var shaft: float = s.shafts[1]
+			var turns: float = s.turns[1][0]
+			var cash: float = s.brass
+			p = point(3.*(i+1)*dt)
+			move(p)
+			assert(s.brass==cash and s.planned_job()<0 and not s.jobs and not s.couplings[1])
+			assert(absf((s.turns[1][0]-turns)*s.gearing(1)-(s.shafts[1]-shaft))<1e-6)
+			game._process(dt)
+			check_motion()
+			if not game.turning_rim: break
+		button(p,false)
+		var held: float = s.shafts[1]
+		game._process(.1)
+		assert(s.shafts[1]==held)
+		if hz==60: await capture("hand-seated" if pass_id else "hand-partial")
+		if not pass_id:
+			assert(s.prepared[1]>0 and game.rim_ready())
+			var cfg := ConfigFile.new()
+			for key in s.SAVE_KEYS: cfg.set_value("town",key,s.get(key))
+			var disk := ConfigFile.new()
+			assert(disk.parse(cfg.encode_to_text())==OK)
+			var resumed = s.get_script().new()
+			resumed.restore_config(disk,0.)
+			assert(is_equal_approx(resumed.prepared[1],s.prepared[1]) and resumed.open_orrery(2))
+	assert(is_equal_approx(s.progress(5),.25) and not game.rim_ready())
+	assert(s.stage(2,2) and game.early_pinion())
+	s.cancel_order()
+	s.brass = 4040
+	assert(s.invest(2,2,1) and s.brass==0 and is_equal_approx(s.progress(5),.25))
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -164,9 +209,14 @@ func run():
 	game._process(3)
 	game.fly_to(2)
 	settle()
+	s.brass = 2472.
+	game._process(0.)
+	await capture("unplanned")
 	roof = game.island.districts.docks[2].find_child("Dome",true,false)
 	handle = game.Districts.DOME_GRIP
 	for hz in [30,60,120]:
+		game.state = s.simulation_copy()
+		await prefit(hz)
 		for unlock in [false,true]:
 			game.state = s.simulation_copy()
 			game.state.muted = true
