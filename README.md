@@ -6,7 +6,11 @@ A miniature clockwork kingdom built with Godot 4.8. Turn a winding bench into an
 
 ## When everything slows down
 
-Open the **N·m control below Wind** while looking at the city or a district. It says **More torque** under heavy load. Compare starting torque with the load on the same shaft. The drum has its own number because the local gears change the leverage. Overdrive divides available shaft torque by 1.5. Reduction multiplies it by 1.5.
+Open the **N·m control below Wind** while looking at the city or a district. It says **More torque** under heavy load. Compare the shaft maximum with the torque required to start. If the shaft is short, press **X** to shift from Speed to Torque. This doubles available starting torque and halves unloaded shaft speed. Once the lift gets lighter, compare the finish times again.
+
+**Build more torque.** Each extra Gearmill level adds 2 N·m at the motor. In Speed, half reaches the shaft. In Torque, all of it does. The panel shows what permanent upgrades add at your current ratio before any spring boost. Wind for a temporary push.
+
+**Follow the load.** With a workshop lifting, compare drive and load at the current shaft speed. After a shift, the flywheel can briefly carry more than the motor can supply. The shaft slows as the flywheel gives up energy. A positive steady rpm means the current load can keep moving at this spring charge. The drum has its own number because the local gears change the leverage. Overdrive divides available shaft torque by 1.5. Reduction multiplies it by 1.5.
 
 **Set a cam on the gears.** During the first stage of the Windmill, Observatory, Tidal wheel, Trade fleet, Zodiac dial or Eternal Sun, drag the spare pair onto the working pair. Follow the teal arrow if the shaft is struggling. Hold over the other gear to compare the two stages, then release to engage Torque and arm the shift. Esc cancels a drag. Dropping on the central hub still fits a single pair immediately.
 

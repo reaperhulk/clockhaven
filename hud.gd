@@ -1001,6 +1001,7 @@ func torque_cue(s) -> Array:
 	return []
 
 func draw_bench_cues(s):
+	if production.torque.opened: return
 	var cues := torque_cue(s) if s.jobs else bench_cues(s)
 	for cue in cues:
 		var rect: Rect2 = cue.rect
@@ -4186,7 +4187,7 @@ func world():
 			var job: Dictionary = s.jobs[0]
 			goal = "%s   •   %.2f / %.2f lift turns"%[job_status(id),(job.angle-job.left)/TAU,job.angle/TAU]
 		else:
-			goal = "%s   •   %s   •   Load %.1f N·m" % [job_status(id),rpm_text(rpm),s.lift_torque(id)]
+			goal = "%s   •   %s   •   Wheel %.1f N·m" % [job_status(id),rpm_text(rpm),s.lift_torque(id)]
 		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Space winds the spring"
 		help = assist+"   •   "+tip
 		var hand: float = s.workshop_hand(id)/s.jobs[id].angle if id<4 else 0.

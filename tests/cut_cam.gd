@@ -558,6 +558,18 @@ func torque_steps():
 	var tool = game.hud.production.torque
 	var tab: Vector2 = tool.TAB.get_center()
 	assert(s.overloaded() and tool.slow(s))
+	assert(tool.margin(s.shaft_capacity(true),s.gravity())=="1.27 N·m short")
+	assert(tool.margin(5.,5.)=="At stall limit")
+	assert(tool.margin(5.,5.002)=="<0.01 N·m short")
+	assert(tool.margin(5.,4.)=="1.00 N·m spare")
+	for fast in [true,false]:
+		var test = s.simulation_copy()
+		test.shift(fast)
+		var before: float = test.base_shaft_capacity()
+		test.levels[0] += 1
+		var gain: float = test.base_shaft_capacity()-before
+		assert(tool.shaft_gain(test,test.MILL_TORQUE)=="+%.1f N·m base shaft"%gain)
+		assert(tool.shaft_gain(test,test.TIDE_TORQUE)=="+%.1f N·m base shaft"%(test.base_shaft_capacity(3)-test.base_shaft_capacity()))
 	torque_click(tab)
 	button(tool.row(1).get_center(),true)
 	button(tool.row(0).get_center(),false)

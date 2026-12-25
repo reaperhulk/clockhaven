@@ -37,7 +37,7 @@ Start the Foundry beacon without a weight on Speed and Overdrive with the govern
 ## Get the city moving again
 
 - Try the Windmill on Speed and Overdrive. When it slows or stops, where do you look first? Can you restart from this view and tell which gear changed?
-- Open **More torque** below Wind. Can you explain why the shaft and the drum have different N·m readings? Which option would you use for a short push, and which would you invest in for the rest of the game?
+- Open **More torque** below Wind. Can you explain why the shaft and the drum have different N·m readings? How much torque are you short? Predict what Gearmill 3 will add at the shaft, then change the main gear and compare. Which option would you use for a short push, and which would you invest in for the rest of the game?
 - With the Windmill stalled on Speed and Overdrive, leave the torque panel closed. Can you see what to drag? Hold Reduction over Overdrive, check which gear will power the sails, and release. Does the shift happen where you expect?
 - Open the Windmill torque panel and compare holding Reduction with switching for the sails. How much brass do you expect to stamp? Watch the clutch at 40%.
 - Try the Observatory on Speed and Overdrive. Before the dome rises, can you predict where it will stall? Set a timed shift from the torque panel and watch the dome start.

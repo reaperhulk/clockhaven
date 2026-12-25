@@ -165,6 +165,35 @@ func option(h,i: int,title: String,detail: String,tag: String):
 	h.label(x+304,y+25,tag,16,tint,false,170)
 	h.label(x+14,y+49,lift.detail(h,i,detail) if lift.site else detail,15,h.WHITE if active else h.FAINT)
 
+# Permanent rewards exclude spring charge, which can expire during a lift.
+func shaft_gain(s,motor: float) -> String:
+	return "+%.1f N·m base shaft"%(motor/s.ratio(s.drive))
+
+func margin(cap: float,load: float) -> String:
+	if load<=0.: return ""
+	var gap := absf(cap-load)
+	if gap<.000001: return "At stall limit"
+	var value := "%.2f"%gap if gap>=.01 else "<0.01"
+	return value+(" N·m short" if cap<load else " N·m spare")
+
+# The flywheel can carry a load above motor capacity while slowing.
+# Compare both torques at the current rpm, then show the equilibrium.
+func shaft_motion(s) -> Vector4:
+	var lines: Vector4 = s.shaft_lines()
+	var speed: float = s.speed*s.ratio(s.drive)
+	var steady: float = s.steady_speed(s.drive)*s.ratio(s.drive)
+	return Vector4(lines.x+speed*lines.z,lines.y+speed*lines.w,speed,steady)
+
+func workshop_readout(h):
+	var s = h.game.state
+	var motion := shaft_motion(s)
+	var live := "Shaft now   •   Drive %.2f N·m   /   Load %.2f N·m"%[motion.x,motion.y]
+	h.label(395,652,live,17,h.WHITE,false,490)
+	var status: String = h.shaft_status(s.shaft_lines(),motion.z)
+	if motion.y>s.shaft_capacity(s.drive) and motion.w>0.: status = "Flywheel coasting"
+	var change := "%s   •   %s → %s steady"%[status,h.rpm_text(motion.z*60/TAU),h.rpm_text(motion.w*60/TAU)]
+	h.label(395,686,change,16,h.MINT if motion.x>=motion.y-.005 else h.GOLD,false,490)
+
 func draw(h):
 	var g = h.game
 	var s = g.state
@@ -175,13 +204,18 @@ func draw(h):
 	if shared: priority.refresh(s)
 	lift.refresh(s,self)
 	var panel := PANEL
-	if shared or lift.site: panel.size.y = 611 if shared else 616
+	var workshop: bool = not lift.site and not shared and not s.jobs.is_empty()
+	if shared or lift.site or workshop: panel.size.y = 611 if shared else 616
 	h.panel(panel.position.x,panel.position.y,panel.size.x,panel.size.y,h.INK,color,18)
 	h.label(403,138,"More torque",25,h.GOLD,true)
 	h.label(773,137,"Close  [Esc]",16,h.WHITE,false,110)
-	var demand := "%.2f N·m to start"%load if load>0 else "Friction only"
-	h.label(403,169,"Main shaft   •   %.2f N·m max   •   %s"%[cap,demand],18,color)
-	var diagnosis := "The local gears change how much reaches each drum."
+	h.label(567,137,margin(cap,load),17,color,true,200)
+	var ratio := "÷ 2" if s.drive else "× 1"
+	var line := "Motor %.2f %s = %.2f N·m shaft max"%[s.motor_torque(),ratio,cap]
+	line += "   •   %.2f N·m to start"%load if load>0. else "   •   Friction only"
+	var px := 16 if ThemeDB.fallback_font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x>490 else 17
+	h.label(395,169,line,px,color,false,490)
+	var diagnosis := "Upgrade gains show shaft torque before spring boosts."
 	var site := drum(g)
 	if slow(s):
 		diagnosis = "Wind for a short boost or upgrade the motor below."
@@ -231,13 +265,17 @@ func draw(h):
 		elif peak>load: detail = "Both will stall before finishing, even with this boost."
 	option(h,2,"Wind for Burst" if burst else "Wind the spring",detail,"Up to %.1f N·m"%peak)
 	var mill: int = s.levels[0]
-	var title := "Gearmill %d   •   +2 N·m motor"%(mill+1)
+	var title := "Gearmill %d   •   "%(mill+1)+shaft_gain(s,s.MILL_TORQUE)
 	var status := "%d brass"%s.cost(0)
-	var tip := "Permanent upgrade   •   Adds load during construction"
+	var tip := "Permanent gain before boosts   •   Adds load while building"
 	if mill>=5:
 		title = "Gearmill 5"
 		status = "Maximum"
 		tip = "Each mill level adds 2 N·m to the motor."
+	elif not mill:
+		title = "Gearmill 1   •   Start motor"
+		if s.jobs.has(0): status = "Building"
+		tip = "Replaces the starter spring with a permanent motor."
 	elif s.jobs.has(0): status = "Building"
 	elif s.workshop_order==0: status = "Planned"
 	elif s.overloaded(): tip = "Restart the shaft to build this upgrade."
@@ -245,23 +283,23 @@ func draw(h):
 	else: status = ("Build   " if s.brass>=s.cost(0) else "Plan   ")+status
 	option(h,3,title,tip,status)
 	var gear := action(g,4)
-	var bonus := "+2 N·m motor"
+	var bonus := shaft_gain(s,s.GEAR_TORQUE)
 	var info := "Brassworks 2 unlocks bridge gear forging."
 	if gear:
-		bonus = "+3 N·m motor" if s.precision_gear(gear[1]) else "+2 N·m motor"
+		bonus = shaft_gain(s,s.GEAR_TORQUE+int(s.precision_gear(gear[1])))
 		info = "Fit a spare bridge gear to the Gearmill for free."
 		if gear[2]: info = "Trade the +%d%% base brass bonus for torque."%(20 if s.precision_gear(gear[1]) else 15)
 	elif s.sun_pair() or s.indexing_star() or s.pair_mode==1:
 		info = "The bridge gear is committed to an automatic order."
 	elif s.bridge_gears:
-		info = "Already contributing %.0f N·m to the motor."%s.bridge_torque()
+		info = "Already adding %.1f N·m at the shaft before boosts."%(s.bridge_torque()/s.ratio(s.drive))
 		bonus = "Fitted" if s.bridge_torque() else "Automatic"
 	elif s.early_press(): info = "Drag the blank at the top left to Gearmill to forge it."
 	elif s.levels[3]: info = "Run both bridges together to cut a gear."
 	option(h,4,"Bridge gear to Gearmill",info,bonus)
 	var hint := "Raise the Great Bell to open Tideforge."
 	if s.complete(3): hint = "All four Tideforge lifts are powering the motor."
-	elif s.region_open(3): hint = "Next   •   "+s.job_name(6)+" adds permanent motor torque"
+	elif s.region_open(3): hint = "Next   •   "+s.job_name(6)+" adds permanent shaft torque"
 	var tag := "Visit" if action(g,5) else "Complete" if s.complete(3) else "Here" if s.region_open(3) else "Locked"
 	if lift.site and not s.region_open(3) and s.can_set_cam(lift.site):
 		h.panel(399,559,482,62,h.PANEL,h.EDGE,11)
@@ -272,7 +310,7 @@ func draw(h):
 		elif not roller and s.couplings[lift.site-1]==1: hint_cam = "Keep Reduction engaged for the heavier stage."
 		h.label(413,584,title_cam,18,h.GOLD,true)
 		h.label(413,608,hint_cam,15,h.WHITE)
-	else: option(h,5,"Tideforge   •   +3 N·m per lift",hint,tag)
+	else: option(h,5,"Tideforge   •   "+shaft_gain(s,s.TIDE_TORQUE),hint,tag)
 	if shared:
 		var together: float = priority.routes[0].finish
 		var note := "Time for both   •   Together "+priority.duration(h,together)+"   •   Or take turns"
@@ -284,5 +322,6 @@ func draw(h):
 			h.panel(box.position.x,657,238,45,h.PANEL,ink,11)
 			h.label(box.position.x,686,s.REGIONS[id]+" first   •   "+priority.duration(h,t),16,ink,true,238)
 	elif lift.site: lift.draw(h)
+	elif workshop: workshop_readout(h)
 	var clickable: bool = not panel.has_point(h.mouse) or h.mouse.y<151 or not action(g,pick(g,h.mouse)).is_empty()
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if clickable else Input.CURSOR_ARROW)
