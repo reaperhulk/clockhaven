@@ -2239,7 +2239,7 @@ var bank_quarters := 4
 var twin_until := -1
 
 func can_borrow_die(site: int) -> bool:
-	return site>=3 and levels[1]>0 and not press_cam and not twin_press and jobs.size()==1 and can_set_cam(site) and not cam_slot(site)
+	return site>=2 and levels[1]>0 and not press_cam and not twin_press and jobs.size()==1 and can_set_cam(site) and not cam_slot(site)
 
 func borrow_die(site: int) -> bool:
 	if not can_borrow_die(site): return false
@@ -4288,7 +4288,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	forge_stock = clampi(forge_stock,0,2-sectors()) if forge_site and not milling_scrap else 0
 	if not is_finite(last_strike) or last_strike>output_angle: last_strike = 0.
 	if early_press(): matching_angle = 0. if bridge_gears else sectors()*SECTOR_ANGLE
-	if twin_until not in [6,7,8] or not jobs.has(twin_until) or press_cam or not twin_press: twin_until = -1
+	if twin_until not in [5,6,7,8] or not jobs.has(twin_until) or press_cam or not twin_press: twin_until = -1
 	if not levels[1] or press_cam not in range(4): press_cam = PressCam.MANUAL
 	if press_cam!=PressCam.MATCH or bank_quarters not in range(1,6): bank_quarters = 4
 	if guide not in range(4) or (learned_charts & (1<<guide))==0: guide = -1

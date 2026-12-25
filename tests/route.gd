@@ -157,7 +157,7 @@ func program_lift(site: int) -> float:
 	game._input(click)
 	var motion := InputEventMouseMotion.new()
 	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
-	var twin := site>=3 and "--twin" in OS.get_cmdline_user_args()
+	var twin := site>=2 and "--twin" in OS.get_cmdline_user_args()
 	if twin:
 		motion.position = game.screen_point(game.island.districts.lines[site].origin)
 		game._input(motion)
@@ -180,7 +180,7 @@ func program_lift(site: int) -> float:
 	game._input(motion)
 	assert(lift.preview(game),str([label,from,to,game.hud.target(from),lift.held]))
 	await inspect_shift(label+"-preview")
-	if site>=3:
+	if site>=2:
 		assert(lift.routes.size()==2)
 		for i in 2:
 			var plan = lift.routes[i]
@@ -193,7 +193,7 @@ func program_lift(site: int) -> float:
 	game._input(click)
 	assert(s.shafts[site-1]==angle and s.brass==cash)
 	assert(s.twin_press==twin and s.twin_until==(site+3 if twin else -1))
-	if site>=3:
+	if site>=2:
 		var trial = s.simulation_copy()
 		trial.advance_offline(quote+.0001)
 		assert(not trial.twin_press and absf(trial.brass-lift.routes[int(twin)].balance)<.5)

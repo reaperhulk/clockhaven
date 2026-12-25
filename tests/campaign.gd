@@ -1072,11 +1072,11 @@ func check_windmill_clutch():
 	print("PASS: windmill clutch matches manual shifts at payment, last lift and offline")
 
 func check_borrowed_die():
-	for site in [3,4,5]:
+	for site in [2,3,4,5]:
 		var s := State.new()
 		s.levels = [3,2,3,1]
 		s.projects = [3,3,4,4,3]
-		s.projects[site-1] = 2 if site==3 else 3
+		s.projects[site-1] = mini(site-1,3)
 		s.brass = 95000
 		assert(s.invest(site,s.projects[site-1],1 if site==4 else 2))
 		assert(s.borrow_die(site) and not s.borrow_die(site))

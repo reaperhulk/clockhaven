@@ -771,6 +771,7 @@ func torque_steps():
 	game._process(1.)
 	assert(star.speed>0 and not star.overloaded() and tool.lift.warning(star,tool)==50)
 	await capture("torque-ahead")
+	await dome_routes(star)
 	await trace_cam(2)
 	torque_click(tab)
 	await capture("torque-cam",target)
@@ -890,6 +891,46 @@ func supply_drag():
 	settle()
 	print("PASS: district supplier drops and Tideforge torque shortcut")
 
+func dome_routes(star):
+	var lift = game.hud.production.torque.lift
+	assert(lift.dome_offer(game.hud))
+	var plan = game.hud.lift_paths[0][1]
+	var routes: Array = lift.routes.duplicate()
+	var hub: Vector2 = game.screen_point(game.island.districts.lines[2].origin)
+	var pick: Vector2 = lift.anchor(game,1,true)
+	var drop: Vector2 = lift.anchor(game,2,false)
+	for i in 3:
+		var trial = star.simulation_copy()
+		game.state = trial
+		await capture("dome-start"+str(i))
+		button(pick,true)
+		if i==2:
+			move(hub)
+			assert(lift.via_hub and not trial.twin_press)
+			move(drop)
+			await capture("dome-twin")
+			game.abort_drag()
+			button(drop,false)
+			assert(not trial.twin_press and trial.drive and not trial.cam_slot(2))
+			button(pick,true)
+			move(hub)
+		if i: move(drop)
+		button(drop if i else pick,false)
+		assert(trial.cam_slot(2)==1 and trial.drive==(i==0) and trial.twin_press==(i==2))
+		assert(trial.brass==star.brass and trial.shafts==star.shafts)
+		var eta: float = routes[i-1].finish if i else plan.change_finish
+		var cash: float = routes[i-1].balance if i else plan.change_brass
+		var replay = restore(trial)
+		replay.advance_offline(eta-.001)
+		assert(replay.jobs.has(5) and replay.twin_press==(i==2) and replay.couplings[1]==1)
+		replay.advance(.00101)
+		assert(not replay.jobs.has(5) and not replay.twin_press and replay.twin_until==-1)
+		assert(absf(replay.brass-cash)<.01,str([cash,replay.brass]))
+		print("Dome ",i," | ",eta," s | ",cash," brass")
+	assert(routes[1].balance>routes[0].balance and routes[1].finish>routes[0].finish and routes[1].ready<routes[0].ready)
+	game.state = star
+	await capture("dome-reset")
+
 func trace_cam(site: int):
 	var s = game.state
 	var lift = game.hud.production.torque.lift
@@ -907,6 +948,12 @@ func trace_cam(site: int):
 			if not pick.is_finite() or not drop.is_finite() or pick.distance_to(drop)<44: continue
 			button(pick,true)
 			assert(lift.aimed(game,drop),str([tilt,i,pick,drop,game.hud.target(pick)]))
+			if site==2:
+				for segment in 8: move(pick.lerp(drop,(segment+1)/8.))
+				assert(not lift.via_hub,str(["Accidental hub",tilt,i]))
+				move(game.screen_point(line.origin))
+				move(drop)
+				assert(lift.via_hub and lift.aimed(game,drop),str(["Missed hub",tilt,i]))
 			game.abort_drag()
 			button(pick,false)
 			clear += 1

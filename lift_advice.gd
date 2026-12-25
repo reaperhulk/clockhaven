@@ -49,7 +49,7 @@ func refresh(s,tool,preview := false):
 		if not a: continue
 		var trial = s.simulation_copy()
 		var twin
-		if i==9 and held and s.can_borrow_die(site):
+		if i==9 and (held or site==2) and s.can_borrow_die(site):
 			twin = s.simulation_copy()
 			twin.borrow_die(site)
 		match a[0]:
@@ -225,7 +225,7 @@ func guide(h) -> Array:
 	var target: int = s.couplings[g.region-1]
 	var spare := 3-target
 	var hover: bool = g.port_at(h.mouse)==spare and not g.hub_hit(h.mouse,spare)
-	var intro: bool = not pulling and not hover and not s.overloaded() and warning(s,h.production.torque)<0
+	var intro: bool = not pulling and not hover and not dome_offer(h) and not s.overloaded() and warning(s,h.production.torque)<0
 	if intro and (g.region<3 or s.progress(g.region+3)>.13 or g.dragging): return []
 	var a := anchor(g,spare,true)
 	var b := anchor(g,target,false)
@@ -244,8 +244,12 @@ func guide(h) -> Array:
 		var dir := a.direction_to(b)
 		var start := a+dir*16
 		var end := b-dir*18
-		if pulling and routes and via_hub:
+		var show_hub: bool = routes and g.region==2 and (pulling or dome_offer(h))
+		if (pulling and routes and via_hub) or show_hub:
 			var hub: Vector2 = g.screen_point(g.island.districts.lines[g.region].origin)
+			if show_hub and Rect2(32,136,1216,515).has_point(hub) and not h.torque_panel().grow(28).has_point(hub):
+				h.draw_circle(hub,26,h.INK,true,-1,true)
+				h.label(hub.x-26,hub.y+5,"Twin",15,h.GOLD,false,52)
 			h.draw_circle(hub,27,h.INK,false,6,true)
 			h.draw_circle(hub,27,h.GOLD,false,3,true)
 			for point in [a,b]:
@@ -255,7 +259,7 @@ func guide(h) -> Array:
 				var right: Vector2 = point-toward*16
 				h.draw_line(left,right,h.INK,6,true)
 				h.draw_dashed_line(left,right,h.GOLD,2,5,true,true)
-		elif not pulling or not ready:
+		if not via_hub and (not pulling or not ready):
 			h.draw_line(start,end,h.INK,6,true)
 			h.draw_dashed_line(start,end,tint,2,5,true,true)
 			var head := PackedVector2Array([end-dir*9+dir.orthogonal()*5,end,end-dir*9-dir.orthogonal()*5])
@@ -297,6 +301,55 @@ func first_pair(s,region: int) -> int:
 
 func stage_seconds(stage: int) -> float:
 	return paths[9].seconds if stage==0 else paths[9].finish-paths[9].seconds
+
+# The lanterns can turn even when the heavier dome will stall.
+# A tap only programs the local pair. A drag also changes the main drive.
+func dome_offer(h) -> bool:
+	var g = h.game
+	var s = g.state
+	if g.region!=2 or g.connected_drag or g.winding or g.turning_rim or h.production.torque.opened: return false
+	if s.jobs.size()!=1 or not s.can_borrow_die(2) or s.overloaded(): return false
+	if h.quote_key.is_empty() or h.quote_key[0]!=2: return false
+	refresh(s,h.production.torque)
+	return routes.size()==2 and is_finite(routes[0].finish) and is_finite(routes[1].finish)
+
+func draw_dome(h):
+	var slot: int = h.game.state.couplings[1]
+	var path = h.lift_paths[0][slot-1]
+	var risk: bool = path.stop_percent==50
+	var baseline: float = path.change_finish if risk else path.finish
+	var wallet: float = path.change_brass if risk else path.finish_brass
+	h.panel(23,107,301,292,h.INK,h.EDGE,16)
+	if risk:
+		var fmt: String = h.torque_format(path.stop_capacity,path.stop_need)
+		h.label(41,137,"Dome stalls at 50%",19,h.GOLD,true)
+		h.label(41,165,"At the dome   "+fmt%path.stop_capacity+" of "+fmt%path.stop_need+" N·m",16,h.WHITE)
+	else:
+		h.label(41,137,"Lanterns  →  Dome",19,h.WHITE,true)
+		h.label(41,165,"Twin stamps more but adds drag",15,h.GOLD)
+	h.draw_rect(Rect2(41,178,265,5),h.EDGE)
+	h.draw_rect(Rect2(41,178,265*h.game.state.progress(5),5),h.MINT)
+	h.draw_rect(Rect2(172,174,2,13),h.GOLD)
+	h.label(41,209,h.PAIRS[2-slot] if risk else "Route",14,h.FAINT)
+	h.label(139,209,"Finish",14,h.FAINT,false,76)
+	h.label(218,209,"Brass left",14,h.FAINT,false,90)
+	h.label(41,235,"Tap only" if risk else "Stay in gear",15,h.WHITE)
+	h.label(139,235,h.duration_text(baseline) if is_finite(baseline) else "Stall",14,h.WHITE,false,76)
+	h.label(218,235,h.balance(wallet) if is_finite(wallet) else "—",14,h.WHITE,false,90)
+	for i in 2:
+		var y := 262+i*27
+		h.label(41,y,"Via Twin" if i else "Drag direct",15,h.GOLD if i else h.MINT)
+		h.label(139,y,outcome(h,routes[i]),14,h.WHITE,false,76)
+		h.label(218,y,h.balance(routes[i].balance),14,h.WHITE,false,90)
+	h.draw_line(Vector2(41,304),Vector2(305,304),h.EDGE,2)
+	h.label(23,328,"Drag "+h.PAIRS[2-slot]+" onto "+h.PAIRS[slot-1],16,h.MINT,false,301)
+	h.label(23,351,"Torque now   •   Reduction at 50%" if slot==2 else "Overdrive now   •   Reduction at 50%",14,h.WHITE,false,301)
+	var note := "Via hub adds Twin for this lift"
+	if is_finite(routes[0].ready) and is_finite(routes[1].ready):
+		var delta: float = routes[0].ready-routes[1].ready
+		if absf(delta)>=.1:
+			note = "Twin   •   "+h.purchase_cue(routes[0].followup,delta)
+	h.label(23,379,note,14,h.GOLD,false,301)
 
 func draw_sequence(h,s,spec: Array):
 	var path = paths[9]

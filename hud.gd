@@ -2535,6 +2535,7 @@ func torque_panel() -> Rect2:
 	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
 	if region==1 and s.test_slot: return Rect2(23,107,301,324 if next_build(s,1) else 302)
 	if torque_lesson(s,region): return Rect2(23,107,301,221)
+	if production.torque.lift.dome_offer(self): return Rect2(23,107,301,292)
 	if roller_lesson(s,region): return Rect2(23,107,301,282)
 	var height := 290 if stages else 173
 	if next_build(s,region): height += 40
@@ -2731,6 +2732,9 @@ func stages(s, region: int):
 	var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
 	if torque_lesson(s,region):
 		draw_torque_lesson(s,region,spec[4+s.phase_index(id)])
+		return
+	if production.torque.lift.dome_offer(self):
+		production.torque.lift.draw_dome(self)
 		return
 	if roller_lesson(s,region):
 		draw_roller_lesson(s,region,spec)
