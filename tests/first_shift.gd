@@ -255,6 +255,7 @@ func check_brassworks():
 	assert(not s.drive and game.shifts==shifts+3 and s.shaft_capacity(false)==2*before)
 	game._process(.8)
 	await shot("brassworks-engaged",center)
+	if folder: await parallel_upgrade(s)
 	assert(not h.hits.has("lift_torque"))
 	shift_key()
 	game._process(.1)
@@ -293,6 +294,51 @@ func check_brassworks():
 	s.advance(.004)
 	assert(s.levels[1]==1 and h.torque_lift(s)<0)
 	print("Brassworks shaft | ",before," → ",2*before," N·m | keep / wind / torque ",rows)
+
+func parallel_upgrade(original):
+	var h = game.hud
+	for funded in [false,true]:
+		var s = original.simulation_copy()
+		game.state = s
+		game.island.populate(s)
+		h.timer = 0.
+		s.brass = s.cost(0) if funded else 0.
+		h.workshop_age = INF
+		await shot("mill-build" if funded else "mill-plan",h.selector_center())
+		assert(h.hits.has("mill_torque"))
+		var rect: Rect2 = h.hits.mill_torque
+		var p := rect.get_center()
+		assert(h.target(p)=="mill_torque" and not rect.intersects(h.workshop_area))
+		var mill: float = h.parallel_mill
+		var press: float = h.parallel_press
+		var price: int = s.cost(0)
+		var cap: float = s.shaft_capacity(false)
+		button(p,true)
+		button(p+Vector2(20,0),false)
+		assert(not s.jobs.has(0) and s.planned_job()<0)
+		button(p,true)
+		s.brass = 0. if funded else price
+		button(p,false)
+		assert(not s.jobs.has(0) and s.planned_job()<0)
+		s.brass = price if funded else 0.
+		button(p,true)
+		button(p,false)
+		assert(s.brass==0 and s.jobs.has(1) and s.jobs.has(0)==funded)
+		assert(funded or s.workshop_order==0)
+		assert(not h.mill_offer(s))
+		var copy = s.simulation_copy()
+		copy.advance_offline(press-.01)
+		assert(copy.jobs.has(1))
+		copy.advance(.02)
+		assert(copy.levels[1]==1)
+		s.advance(mill-.01)
+		assert(s.levels[0]==1)
+		s.advance(.02)
+		assert(s.levels[0]==2 and is_equal_approx(s.shaft_capacity(false),cap+s.MILL_TORQUE))
+		print("Parallel Gearmill | funded ",funded," | mill ",mill," | press ",press)
+	game.state = original
+	game.island.populate(original)
+	h.workshop_age = INF
 
 func run():
 	game = preload("res://main.tscn").instantiate()

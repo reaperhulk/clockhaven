@@ -8,6 +8,8 @@ A miniature clockwork kingdom built with Godot 4.8. Turn a winding bench into an
 
 Open the **N·m control below Wind** while looking at the city or a district. It says **More torque** under heavy load. Compare the shaft maximum with the torque required to start. If the shaft is short, press **X** to shift from Speed to Torque. This doubles available starting torque and halves unloaded shaft speed. Once the lift gets lighter, compare the finish times again.
 
+**Build torque while the press rises.** With one Gearmill and the first Brassworks lifting by itself, shift to Torque with X. The gold label beside the Gearmill offers a second level for 13 brass. Compare the two Brassworks times before tapping. The first is the press on its own, the second includes building the mill alongside it. **Plan** reserves the build until you can afford it. **Build** pays immediately. The motor gains 2 N·m when construction finishes. Leave the label alone to keep the brass and finish the press on its own.
+
 **Build more torque.** Each extra Gearmill level adds 2 N·m at the motor. In Speed, half reaches the shaft. In Torque, all of it does. The panel shows what permanent upgrades add at your current ratio before any spring boost. Wind for a temporary push.
 
 **Follow the load.** With a workshop lifting, compare drive and load at the current shaft speed. After a shift, the flywheel can briefly carry more than the motor can supply. The shaft slows as the flywheel gives up energy. A positive steady rpm means the current load can keep moving at this spring charge. The drum has its own number because the local gears change the leverage. Overdrive divides available shaft torque by 1.5. Reduction multiplies it by 1.5.

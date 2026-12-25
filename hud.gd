@@ -60,6 +60,8 @@ var workshop_clicks := 0
 var grip_wait := INF
 var tool_wait := INF
 var best_workshop_action := 0
+var parallel_press := INF
+var parallel_mill := INF
 var quote_age := INF
 var quote_key := []
 var quote := Vector2.ZERO
@@ -1002,9 +1004,43 @@ func torque_cue(s) -> Array:
 			"tint":MINT,"lift":id}]
 	return []
 
+# Once the low gear is engaged, the mill can add lasting torque.
+# Quote the running press with and without the second construction load.
+func mill_offer(s) -> bool:
+	if s.drive or s.levels[0]!=1 or s.levels[1] or s.jobs.size()!=1 or not s.jobs.has(1): return false
+	if game.region or game.inspecting or game.ledger or game.placing or game.winding or game.panning or game.seating>=0: return false
+	return production.torque.mill_ready(s)
+
+func mill_cue(s) -> Array:
+	if not mill_offer(s) or not selector_visible(): return []
+	var roof: Vector2 = game.screen_point(game.mount_point(0))
+	if not Rect2(60,152,1160,492).has_point(roof): return []
+	update_workshop_times(s,1)
+	if not is_finite(parallel_mill) or not is_finite(parallel_press) or workshop_rows[0].y<1.: return []
+	var alone := duration_text(workshop_rows[0].y)
+	var together := duration_text(parallel_press)
+	var detail := "Brassworks   "+alone+" → "+together
+	if alone==together: detail = "Brassworks still finishes in "+alone
+	var text := ("Build" if s.brass>=s.cost(0) else "Plan")+" Gearmill 2   •   %d brass"%s.cost(0)
+	var reward := "Permanent +%d N·m in %s"%[s.MILL_TORQUE,duration_text(parallel_mill)]
+	var radius: float = clampf(800/game.zoom,24,80)
+	for d in [Vector2(-1,1),Vector2(-1,-1),Vector2(1,-1),Vector2(1,1)]:
+		var start: Vector2 = roof+d.normalized()*radius
+		var end: Vector2 = start+d*46
+		var rect := Rect2(end-Vector2(300 if d.x<0 else 0,46),Vector2(300,92))
+		var span := rect.expand(start).grow(5)
+		if not Rect2(12,108,1256,588).encloses(span) or not forecast_clear(rect): continue
+		if workshop_area.intersects(span) or span.grow(selector_radius()).has_point(selector_center()): continue
+		if span.grow(60).has_point(game.screen_point(game.mount_point(1))): continue
+		if span.grow(game.pickup_radius()).has_point(game.screen_point(game.bench_source())): continue
+		if hits.values().any(func(box): return span.intersects(box)): continue
+		return [{"rect":rect,"start":start,"end":end,"text":text,"detail":detail,"tint":GOLD,"mill":reward}]
+	return []
+
 func draw_bench_cues(s):
 	if production.torque.opened or game.opening_pick>=0: return
 	var cues := torque_cue(s) if s.jobs else bench_cues(s)
+	if s.jobs and not cues: cues = mill_cue(s)
 	for cue in cues:
 		var rect: Rect2 = cue.rect
 		bench_boxes.append(rect)
@@ -1013,9 +1049,13 @@ func draw_bench_cues(s):
 		draw_line(cue.start,cue.end,color,2.,true)
 		draw_circle(cue.start,3.5,color,true,-1.,true)
 		if cue.has("lift"): mark_selector()
-		panel(rect.position.x,rect.position.y,rect.size.x,rect.size.y,INK,color,14,"lift_torque" if cue.has("lift") else null)
+		var hit = null
+		if cue.has("lift"): hit = "lift_torque"
+		if cue.has("mill"): hit = "mill_torque"
+		panel(rect.position.x,rect.position.y,rect.size.x,rect.size.y,INK,color,14,hit)
 		label(rect.position.x,rect.position.y+29,cue.text,19,color,true,rect.size.x)
-		if cue.detail: label(rect.position.x,rect.position.y+54,cue.detail,15,WHITE,false,rect.size.x)
+		if cue.has("mill"): label(rect.position.x,rect.position.y+54,cue.mill,16,MINT,false,rect.size.x)
+		if cue.detail: label(rect.position.x,rect.end.y-14,cue.detail,15,WHITE,false,rect.size.x)
 
 func crank_guide(s):
 	var handle = game.island.handle
@@ -3060,10 +3100,17 @@ func update_workshop_times(s, id: int, single_wind := false):
 	var slots: int = mini(1,s.wind_slots()) if single_wind else s.wind_slots()
 	var hand: float = s.workshop_hand(id)
 	var key := [id,planned,s.payment_shift,s.payment_from_speed,hand>0,slots,s.queued_winds,s.levels[id],s.drive,s.seated[id],s.accepts_wind(),s.planned_job(),
-		s.brass<target,s.jobs.size(),s.motor_torque(),s.gravity(),s.drag()]
+		s.brass<target,id==1 and mill_offer(s),id==1 and s.brass>=s.cost(0),s.jobs.size(),s.motor_torque(),s.gravity(),s.drag()]
 	if workshop_age>=0.1 or workshop_key!=key or s.reserve>workshop_charge:
 		workshop_clicks = slots
 		workshop_rows = s.workshop_times(id,slots)
+		parallel_press = INF
+		parallel_mill = INF
+		if id==1 and mill_offer(s):
+			var parallel = s.simulation_copy()
+			if parallel.buy(0) or parallel.plan_workshop(0):
+				parallel_mill = parallel.simulation_copy().workshop_elapsed(0).y
+				parallel_press = parallel.workshop_elapsed(1).y
 		catch_times = Vector2.INF
 		if planned and s.workshop_catch():
 			var alternative = s.simulation_copy()

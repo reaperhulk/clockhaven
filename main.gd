@@ -356,6 +356,7 @@ var payment_pick := Vector3i.ZERO
 var payment_label := false
 var shared_pick := false
 var torque_pick := -1
+var mill_pick := -1
 var opening_pick := -1
 var pair_pan := Vector2.ZERO
 var pair_progress := 0.0
@@ -2192,6 +2193,7 @@ func abort_drag():
 	payment_label = false
 	shared_pick = false
 	torque_pick = -1
+	mill_pick = -1
 	opening_pick = -1
 	hud.cut_cam.district_menu = false
 	connected_drag = 0
@@ -4350,6 +4352,10 @@ func _input(event):
 					opening_pick = state.opening_next
 					hud.swap_due = 0
 					return
+				if is_same(hit,"mill_torque") and not blocked:
+					dragging = false
+					if hud.mill_offer(state): mill_pick = int(state.brass>=state.cost(0))
+					return
 				if is_same(hit,"lift_torque") and not blocked:
 					dragging = false
 					torque_pick = hud.torque_lift(state)
@@ -4523,6 +4529,12 @@ func _input(event):
 						save()
 					elif not moved and start.distance_to(event.position)<8 and is_same(hit,"cancel_second"):
 						act("cancel_second")
+					return
+				if mill_pick>=0:
+					var funded := mill_pick
+					mill_pick = -1
+					if start.distance_to(event.position)<8 and is_same(hud.target(event.position),"mill_torque") and hud.mill_offer(state) and funded==int(state.brass>=state.cost(0)):
+						act(0)
 					return
 				if torque_pick>=0:
 					var lift := torque_pick
