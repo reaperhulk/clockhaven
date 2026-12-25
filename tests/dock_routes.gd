@@ -119,6 +119,98 @@ func roll_to(p: Vector2):
 	move.position = p
 	game._input(move)
 
+func loaded_drive(original,r,region: int,wheel: Vector2):
+	var id := region+3
+	var start: Vector2 = r.JACK_TRAY.get_center()
+	var hub: Vector2 = r.jack_hub(game)
+	var fast: bool = original.drive
+	var prefix := "wind" if region==1 else "dome"
+	click(start,true,false)
+	roll_to(wheel)
+	assert(r.drive_preview(game) and r.jack_target(game,wheel)==2 and not r.plan_shift(game,wheel))
+	r.compare_jack(original)
+	if region==1:
+		var stall: Dictionary = r.drive_quotes[2][0]
+		assert(is_inf(stall.times.y) and stall.need>stall.cap)
+		await capture("wind-stall")
+	key(KEY_X)
+	assert(r.plan_shift(game,wheel) and original.drive==fast)
+	key(KEY_X)
+	assert(not r.plan_shift(game,wheel))
+	key(KEY_ESCAPE)
+	click(wheel,false)
+	assert(original.drive==fast and not original.borrowed(region))
+	for slot in [1,2]:
+		var s = original.simulation_copy()
+		game.state = s
+		var target: Vector2 = wheel if slot==2 else r.jack_card(1).get_center()
+		click(start,true,false)
+		if slot==2:
+			roll_to(hub)
+			await capture(prefix+"-via")
+		else: key(KEY_X)
+		roll_to(target)
+		assert(r.plan_shift(game,target) and r.jack_target(game,target)==slot,str([region,hub,target,slot]))
+		r.compare_jack(s)
+		var q: Dictionary = r.drive_quotes[slot][1]
+		assert(is_finite(q.times.y),str(q))
+		if slot==2:
+			if region==2:
+				assert(q.times.y>900 and r.faster_drive(2,true)==Vector2i(1,0))
+			await capture(prefix+"-shift")
+		var before := [s.brass,s.shafts[region-1],s.jobs[id].left]
+		assert(s.drive==fast and not s.borrowed(region))
+		click(target,false)
+		assert(s.drive!=fast and s.borrowed(region) and s.couplings[region-1]==slot)
+		assert(before==[s.brass,s.shafts[region-1],s.jobs[id].left])
+		assert(is_equal_approx(s.drum_capacity(region,slot),q.drum))
+		s.advance_offline(q.times.y-.002)
+		assert(s.jobs.has(id))
+		s.advance(.004)
+		assert(not s.jobs.has(id))
+		print(prefix," shifted pair ",slot," drum ",q.drum," finish ",q.times.y)
+	if region==2:
+		var recovered = original.simulation_copy()
+		game.state = recovered
+		click(start,true,false)
+		roll_to(hub)
+		roll_to(wheel)
+		r.compare_jack(recovered)
+		var best: Vector2i = r.faster_drive(2,true)
+		assert(best==Vector2i(1,0))
+		var eta: float = r.drive_quotes[1][0].times.y
+		var gold: Vector2 = r.jack_card(1).get_center()+Vector2(0,30)
+		roll_to(gold)
+		assert(not r.plan_shift(game,gold))
+		await capture("dome-recovery")
+		click(gold,false)
+		assert(not recovered.drive and recovered.couplings[1]==1 and recovered.star_rollers)
+		recovered.advance_offline(eta-.002)
+		assert(recovered.jobs.has(5))
+		recovered.advance(.004)
+		assert(not recovered.jobs.has(5))
+		print("PASS: Observatory recovery in ",eta," s")
+	# Lower row selects the other drive directly. Keep the game running
+	# during the gesture, and reject a lift that has finished meanwhile.
+	var row: Vector2 = r.jack_card(1).get_center()+Vector2(0,30)
+	var via = original.simulation_copy()
+	game.state = via
+	click(start,true,false)
+	roll_to(row)
+	assert(r.plan_shift(game,row))
+	click(row,false)
+	assert(via.drive!=fast and via.borrowed(region) and via.couplings[region-1]==1)
+	click(start,true,false)
+	roll_to(hub)
+	click(hub,false)
+	assert(via.drive!=fast and not via.borrowed(region))
+	click(start,true,false)
+	roll_to(row)
+	via.advance_offline(4000.)
+	click(row,false)
+	assert(via.drive!=fast and not via.borrowed(region) and not via.jobs.has(id))
+	game.state = original
+
 func roller_replay():
 	var s = game.state.get_script().new()
 	game.state = s
@@ -187,6 +279,7 @@ func roller_replay():
 	assert(not s.star_rollers and s.ordered_slot==1 and s.brass==cash)
 	game._process(s.funding_seconds(false)+.1)
 	assert(s.jobs.has(5))
+	await loaded_drive(s,r,2,b)
 	var before := [s.speed,s.brass,s.shafts[1],s.output_angle]
 	click(start,true,false)
 	roll_to(b)
@@ -438,6 +531,7 @@ func sun_replay():
 	s.brass = s.lift_price(4)+s.cost(1)
 	assert(s.invest(1,2,1))
 	game._process(.2)
+	await loaded_drive(s,r,1,die)
 	click(start,true,false)
 	roll_to(r.jack_card(1).get_center())
 	await capture("sun-windmill")

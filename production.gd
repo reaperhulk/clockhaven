@@ -304,6 +304,7 @@ func input(g,event) -> bool:
 		if id==22:
 			pressed = JACK
 			rollers.jack_region = g.region
+			rollers.begin_drive_preview(g,event.position)
 			rollers.feed_catch = false
 			rollers.cross_new = g.region==1 and g.state.can_start_feed()
 			rollers.jack_step = g.state.projects[g.region-1]

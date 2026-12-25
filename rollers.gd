@@ -807,8 +807,52 @@ func jack_target(g,p: Vector2) -> int:
 		if p.distance_squared_to(die)<p.distance_squared_to(feed): return 3
 	return slot if slot else -1
 
+# Carry the rollers around the winding hub to change the main drive
+# and the local pair together. The hub itself still returns the rollers.
+var drive_source := Vector2.ZERO
+var drive_via := false
+var drive_key := false
+var drive_enabled := false
+var drive_quotes := {}
+
+func loaded_pair(s,region: int) -> bool:
+	return s.jobs.has(region+3) and s.LIFTS[region-1][s.projects[region-1]].size()>2
+
+func begin_drive_preview(g,p: Vector2):
+	drive_source = p
+	drive_key = false
+	drive_via = false
+	drive_enabled = loaded_pair(g.state,g.region)
+
+func drive_preview(g) -> bool:
+	return drive_enabled and g.region==jack_region and jack_ready(g) and jack_step==g.state.projects[jack_region-1] and loaded_pair(g.state,jack_region)
+
+func drive_radius(g) -> float:
+	return clampf(320./g.zoom,16.,31.)
+
+func other_row(p: Vector2) -> bool:
+	for slot in [1,2]:
+		var box := jack_card(slot)
+		if box.has_point(p) and p.y>=box.position.y+69: return true
+	return false
+
+func plan_shift(g,p: Vector2) -> bool:
+	return lead_shift(g,p)!=other_row(p)
+
+func lead_shift(g,p: Vector2) -> bool:
+	if drive_key: return true
+	if not drive_via: return false
+	# Do not treat a straight pull across the hub as a detour.
+	var hub := jack_hub(g)
+	var closest := Geometry2D.get_closest_point_to_segment(hub,drive_source,p)
+	return closest.distance_to(hub)>drive_radius(g)+5.
+
 func jack_input(panel,g,event):
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_X,KEY_C]:
+		if event.keycode==KEY_X and drive_preview(g):
+			drive_key = not lead_shift(g,pointer)
+			drive_via = false
+			return
 		if not die_offer() or not jack_ready(g) or g.region!=1 or jack_step!=g.state.projects[0]: return
 		if event.keycode==KEY_X: g.act("shift")
 		elif cross_new: toggle_feed(g,true)
@@ -818,7 +862,17 @@ func jack_input(panel,g,event):
 			g.save()
 		jack_until = 0
 		return
-	if event is InputEventMouseMotion: pointer = event.position
+	if event is InputEventMouseMotion:
+		if drive_preview(g) and not drive_key and not drive_via and pointer!=event.position:
+			var hub := jack_hub(g)
+			var near := Geometry2D.get_closest_point_to_segment(hub,pointer,event.position)
+			drive_via = near.distance_to(hub)<drive_radius(g)
+		# Once the detour is clear, keep the rows still as the player
+		# moves from a wheel to a particular time on the comparison.
+		if drive_via and lead_shift(g,event.position):
+			drive_key = true
+			drive_via = false
+		pointer = event.position
 	if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE: panel.pressed = panel.CANCELLED
 	if event is InputEventMouseButton:
 		if event.button_index!=MOUSE_BUTTON_LEFT: panel.pressed = panel.CANCELLED
@@ -832,7 +886,7 @@ func jack_input(panel,g,event):
 					g.act(1)
 					g.hud.notify("Brassworks 2   •   Keep rollers on Starwatch")
 				else: g.hud.notify("Recut unavailable   •   No brass spent")
-			elif slot>=0: transfer(g,slot)
+			elif slot>=0: transfer(g,slot,slot in [1,2] and drive_preview(g) and plan_shift(g,event.position))
 
 func cross_release(g,drop: int):
 	if not cross_new:
@@ -851,13 +905,19 @@ func cross_release(g,drop: int):
 	else: g.hud.notify(tool+(" engaged" if s.jobs.has(4) else " at payment   •   Full batches now"))
 	g.save()
 
-func transfer(g,slot: int):
+func transfer(g,slot: int,shift := false):
 	if not g.state.place_rollers(slot,jack_region): return
+	if shift:
+		g.state.shift(not g.state.drive,g.island.pending_input())
+		g.shifts += 1
 	g.hud.quote_age = INF
 	g.hud.production.stamp.clear()
 	g.island.sample_builds(g.state)
 	var source := "Brassworks" if jack_region==1 else "Skyport"
-	if slot==3: g.hud.notify("Overdrive punch   •   Four extra batches per shaft turn")
+	if shift:
+		var mode := "Speed" if g.state.drive else "Torque"
+		g.hud.notify("%s + %s   •   Drum %.1f N·m"%[mode,g.hud.PAIRS[slot-1],g.state.drum_capacity(jack_region,slot)])
+	elif slot==3: g.hud.notify("Overdrive punch   •   Four extra batches per shaft turn")
 	else: g.hud.notify(g.state.REGIONS[jack_region]+" rollers   •   "+g.hud.PAIRS[slot-1] if slot else source+" rollers   •   Faster saving")
 	g.play_sound(g.SEAT)
 	g.save()
@@ -938,23 +998,26 @@ func trace_feed(g,p: Vector2):
 func tool_forecast(trial,region: int) -> Dictionary:
 	var wait: float = trial.funding_seconds(trial.drive) if trial.order==region else 0.
 	var next: bool = region==1 and trial.projects[0]<2
-	var finish: float = trial.lift_path(trial,region+3).finish
+	var drum: float = trial.drum_capacity(region,trial.couplings[region-1])
+	var path = trial.lift_path(trial,region+3)
+	var finish: float = path.finish
 	var stock: float = trial.brass
 	var ready := INF
 	if next and is_finite(finish) and not trial.jobs and trial.planned_job()<0:
 		ready = finish+trial._wait_for_price(trial.lift_price(4))
-	return {"times":Vector2(wait,finish),"stock":stock,"ready":ready}
+	return {"times":Vector2(wait,finish),"stock":stock,"ready":ready,"drum":drum,"stop":path.stop_percent,"need":path.stop_need,"cap":path.stop_capacity}
 
 func compare_jack(s):
 	var region := jack_region
 	var fresh: bool = region==1 and s.can_start_feed()
-	var key := [region,fresh,feed_catch,fresh and s.brass>=s.lift_price(4),s.rollers_at_payment,s.brass>=s.cost(1),s.drive,s.order,s.payment_shift,s.spring_burst,s.queued_winds,s.projects[region-1],s.output_slot(region),s.cam_slot(region),s.bank_stop(),s.twin_press,s.sun_die,s.borrowed(region),s.phase_index(region+3),s.jobs.keys()]
+	var key := [s.get_instance_id(),region,s.motor_torque(),s.gravity(),fresh,feed_catch,fresh and s.brass>=s.lift_price(4),s.rollers_at_payment,s.brass>=s.cost(1),s.drive,s.order,s.payment_shift,s.spring_burst,s.queued_winds,s.projects[region-1],s.output_slot(region),s.cam_slot(region),s.bank_stop(),s.twin_press,s.sun_die,s.borrowed(region),s.phase_index(region+3),s.jobs.keys()]
 	if key==jack_key and Time.get_ticks_msec()<jack_until: return
 	jack_until = Time.get_ticks_msec()+180
 	jack_key = key
 	jack_quotes.clear()
 	jack_stock.clear()
 	next_funds.clear()
+	drive_quotes.clear()
 	recut_span = recut_times(s)
 	for slot in (4 if fresh or (region==1 and s.can_stamp()) else 3):
 		var trial = s.simulation_copy()
@@ -970,10 +1033,65 @@ func compare_jack(s):
 			other.start_feed(slot==3,not feed_catch)
 			alternate_feed[slot] = tool_forecast(other,region)
 		else: trial.place_rollers(slot,region)
+		if slot in [1,2] and loaded_pair(s,region):
+			var shifted = trial.simulation_copy()
+			shifted.shift(not s.drive)
+			drive_quotes[slot] = [null,tool_forecast(shifted,region)]
 		var quote := tool_forecast(trial,region)
+		if drive_quotes.has(slot): drive_quotes[slot][0] = quote
 		jack_stock.append(quote.stock)
 		jack_quotes.append(quote.times)
 		next_funds.append(quote.ready)
+
+func drive_title(h,slot: int,change: bool) -> String:
+	var s = h.game.state
+	var id := jack_region+3
+	var spec: Array = s.LIFTS[jack_region-1][jack_step]
+	var heavy := 1 if spec[3]>spec[1] else 0
+	var need: float = s.peak_weight(id)
+	var phase: String = spec[4+heavy]
+	if not need: return "Sails   •   Heavy lift complete   •   Compare finish times"
+	var text := phase+" needs %.2f N·m"%need
+	if s.phase_index(id)<heavy: text += " at %d%%"%roundi(spec[2]*100)
+	if slot in [1,2]:
+		var q: Dictionary = drive_quotes[slot][int(change)]
+		if not is_finite(q.times.y):
+			return "Stall at %d%%   •   %.2f of %.2f N·m at the drum"%[q.stop,q.cap,q.need]
+		text += "   •   On drop %.2f N·m"%q.drum
+	return text
+
+# A nearly balanced load can turn and still take many minutes.
+# Compare actual completion, including the handoff and spring runout.
+func faster_drive(slot: int,change: bool) -> Vector2i:
+	if slot not in [1,2]: return Vector2i.ZERO
+	var selected: float = drive_quotes[slot][int(change)].times.y
+	var best := INF
+	var route := Vector2i.ZERO
+	for pair in [1,2]:
+		for j in 2:
+			var finish: float = drive_quotes[pair][j].times.y
+			if finish<best:
+				best = finish
+				route = Vector2i(pair,j)
+	if not is_finite(best) or selected<maxf(best*2.,best+5.): return Vector2i.ZERO
+	return route
+
+func draw_drives(h,box: Rect2,slot: int,change: bool,lead: bool,faster: Vector2i):
+	var s = h.game.state
+	for j in 2:
+		var q: Dictionary = drive_quotes[slot][j]
+		var chosen := int(change)==j
+		var mode := "Speed" if s.drive!=bool(j) else "Torque"
+		var y := box.position.y+38+(1-j if lead else j)*31
+		if chosen: h.panel(box.position.x+9,y,box.size.x-18,29,Color("173d45"),h.MINT,7)
+		if faster==Vector2i(slot,j): h.panel(box.position.x+9,y,box.size.x-18,29,Color("45341c"),h.GOLD,7)
+		var eta: String = h.duration_text(q.times.y) if is_finite(q.times.y) else "Stall %d%%"%q.stop
+		var color: Color = h.CORAL if not is_finite(q.times.y) else h.WHITE if chosen else h.FAINT
+		if faster==Vector2i(slot,j): color = h.GOLD
+		elif faster.x and chosen and jack_target(h.game,pointer)==slot: color = h.CORAL
+		h.label(box.position.x+23,y+20,mode,15,color)
+		h.label(box.position.x+94,y+20,"%.2f N·m"%q.drum,15,color,false,108)
+		h.label(box.position.x+205,y+20,eta,15,color,false,111)
 
 func draw_jack(h):
 	var region := jack_region
@@ -1028,6 +1146,12 @@ func draw_jack(h):
 		h.label(885,166,status,16,h.WHITE,false,363)
 		h.label(885,193,"Recut to keep rollers on Starwatch",16,h.FAINT,false,363)
 		if hover==3: title = "Release to buy Brassworks 2" if valid else "Recut unavailable   •   No brass spent"
+	var drives := drive_preview(g)
+	var lead_drive := drives and lead_shift(g,pointer)
+	var change := drives and plan_shift(g,pointer)
+	if drives:
+		h.ring(jack_hub(g),drive_radius(g),h.GOLD if change or drive_via else h.MINT)
+		if hover not in [0,3]: title = drive_title(h,hover,change)
 	h.panel(231,22,818,75,h.INK,h.GOLD,14)
 	h.label(231,53,title,21,h.WHITE,true,818)
 	var tip := "Skyport earns brass faster   •   Starwatch halves drum friction"
@@ -1039,7 +1163,24 @@ func draw_jack(h):
 		if s.order==1 and s.payment_shift: tip = "Speed now   →   Torque at payment   •   C to cancel the shift"
 		elif s.order==1 and not s.drive and not s.jobs and hover==3:
 			tip = "Torque   •   X to shift now   •   C for Speed until payment, then Torque"
-	h.label(231,81,tip,17,h.MINT,false,818)
+	var faster := Vector2i.ZERO
+	if drives and hover!=3:
+		var mode := "Torque" if s.drive else "Speed"
+		tip = "Drop on a pair to halve friction   •   Via hub or X to add "+mode
+		if change: tip = mode+" on drop   •   X cancels shift   •   Esc cancels move"
+		if hover==0: tip = "Drop here to return rollers   •   Continue to a pair for "+mode
+		elif hover in [1,2]:
+			var q: Dictionary = drive_quotes[hover][int(change)]
+			if is_finite(q.times.y):
+				var selected := "Speed" if s.drive!=change else "Torque"
+				tip = "%s + %s   •   %s brass at finish   •   X to swap drives"%[selected,h.PAIRS[hover-1],h.balance(q.stock)]
+			faster = faster_drive(hover,change)
+			if faster.x:
+				var best_mode := "Speed" if s.drive!=bool(faster.y) else "Torque"
+				var best: float = drive_quotes[faster.x][faster.y].times.y
+				var warning: String = "Slow lift "+h.duration_text(q.times.y) if is_finite(q.times.y) else "Stalled"
+				tip = warning+"   •   Drop on "+best_mode+" + "+h.PAIRS[faster.x-1]+" for "+h.duration_text(best)
+	h.label(231,81,tip,17,h.GOLD if faster.x else h.MINT,false,818)
 	for i in jack_quotes.size():
 		var b := jack_card(i)
 		var name: String = "Brassworks" if region==1 else "Skyport"
@@ -1052,6 +1193,9 @@ func draw_jack(h):
 		var color: Color = h.GOLD if hover==i else h.MINT
 		h.panel(b.position.x,b.position.y,b.size.x,108,h.PANEL if hover==i else h.INK,color,14)
 		h.label(b.position.x,b.position.y+30,name,18,color,true,b.size.x)
+		if drives and i in [1,2]:
+			draw_drives(h,b,i,change if hover==i else lead_drive,lead_drive,faster)
+			continue
 		var q: Vector2 = jack_quotes[i]
 		var note := "Paid"
 		if s.order==region: note = "Funded in "+str(h.duration_text(q.x)) if is_finite(q.x) else "Payment stalled"
