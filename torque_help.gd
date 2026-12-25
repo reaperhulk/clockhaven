@@ -87,6 +87,8 @@ func header(h):
 		var reason := "Stall at %d%%"%stop if stop>=0 else "Stall ahead" if later else "Overload" if s.overloaded() else "Heavy load"
 		var fix := remedy(h.game)
 		text = reason+"   •   "+advice(h.game,fix)
+		if fix==1 and h.stamp_target(s) and not s.overloaded():
+			text = "Reduction [1]   •   More torque, stamp pauses"
 		if fix==8: text += "   "+h.duration_text(lift.paths[8].finish)
 		if fix<0 and not later and not s.overloaded() and mill_ready(s):
 			text = reason+"   •   Gearmill +%.1f N·m after build"%(s.MILL_TORQUE/s.ratio(s.drive))

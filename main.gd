@@ -354,6 +354,7 @@ var restart_pick := 0
 var cam_pick := Vector2i.ZERO
 var payment_pick := Vector3i.ZERO
 var payment_label := false
+var punch_pick := ""
 var shared_pick := false
 var torque_pick := -1
 var mill_pick := -1
@@ -2216,6 +2217,7 @@ func abort_drag():
 	cam_project = -1
 	restart_pick = 0
 	cam_pick = Vector2i.ZERO
+	punch_pick = ""
 	payment_pick = Vector3i.ZERO
 	payment_label = false
 	shared_pick = false
@@ -3367,6 +3369,27 @@ func tap_spare(slot: int):
 		if hud.tap_after_cam(state,region)==slot: fit_pair(region,slot)
 		else: hud.notify("Drag the pair to the hub to shift")
 
+# Both gear choices are tied to the displayed project and original
+# drive. Reject an old tap if the lift ended or X swapped the columns.
+func apply_stamp_setting(pick: String):
+	var tag: String = hud.stamp_target(state)
+	if not tag: return
+	if tag==pick:
+		fit_pair(1,3-state.couplings[0])
+		return
+	for slot in [1,2]:
+		for shift in [false,true]:
+			if pick!=hud.stamp_setting(state,slot,shift): continue
+			if shift:
+				state.shift(not state.drive,island.pending_input())
+				shifts += 1
+			if slot!=state.couplings[0]: state.fit(1,slot)
+			play_sound(SHIFT)
+			var mode := "Speed" if state.drive else "Torque"
+			hud.notify("%s + %s   •   Drum %.1f N·m"%[mode,hud.PAIRS[slot-1],state.drum_capacity(1,slot)])
+			save()
+			return
+
 func fit_pair(id: int, slot: int):
 	if state.couplings[id-1]==slot or not state.fit(id,slot): return
 	hud.notify("Reduction engaged" if slot==1 else "Overdrive engaged")
@@ -4380,7 +4403,7 @@ func _input(event):
 		pointer = event.position
 		if start.distance_to(pointer)>=8: moved = true
 		return
-	if event is InputEventMouseMotion and payment_label:
+	if event is InputEventMouseMotion and (payment_label or punch_pick!=""):
 		if start.distance_to(event.position)>=8: moved = true
 		return
 	if event is InputEventMouseMotion and (connected_drag or placing):
@@ -4439,6 +4462,10 @@ func _input(event):
 					return
 				if not region and is_same(hit,"shift") and not blocked and not ledger and not inspecting and state.shared_restart():
 					shared_pick = true
+					return
+				if hit is String and hit.begins_with("punch_") and not blocked and not ledger and not inspecting:
+					dragging = false
+					punch_pick = hit
 					return
 				if is_same(hit,"payment_pair") and not blocked and not ledger and not inspecting:
 					dragging = false
@@ -4633,6 +4660,12 @@ func _input(event):
 					torque_pick = -1
 					if start.distance_to(event.position)<8 and is_same(hud.target(event.position),"lift_torque") and lift==hud.torque_lift(state):
 						act("shift")
+					return
+				if punch_pick:
+					var pick := punch_pick
+					punch_pick = ""
+					if not moved and start.distance_to(event.position)<8 and is_same(hud.target(event.position),pick):
+						apply_stamp_setting(pick)
 					return
 				if payment_label:
 					payment_label = false

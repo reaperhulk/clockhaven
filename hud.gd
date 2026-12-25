@@ -2199,12 +2199,24 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		if not edge.is_empty(): draw_line(edge[0][-1],endpoint,tint,1.5,true)
 		var hit = "restart" if restart else null
 		var payment: bool = selected==i+1 and not game.connected_drag and payment_offer(s,region)
+		var punch := stamp_target(s)
+		if punch and not current: hit = punch
 		if payment: hit = "payment_pair"
 		if after==i+1 or (timed and not suggested): hit = "cam"+str(i+1)
 		panel(x,y,142,72,Color("402433") if stuck and current and not trace else INK,tint,12,hit)
 		var title: String = ["1   Reduction","2   Overdrive"][i]
 		if armed: title = PAIRS[i]+"   ✓"
 		label(x,y+21,title,14,tint,false,142)
+		if punch:
+			var capacity: float = s.drum_capacity(1,i+1)
+			var effect := "Pause stamp" if i==0 else "Resume stamp"
+			if current: effect = "Stamp paused" if i==0 else "Stamp running"
+			else: effect = "Tap • "+effect
+			var path = lift_paths[0][i]
+			var time := duration_text(path.finish) if is_finite(path.finish) else "Stall"
+			label(x,y+41,"%.1f N·m  ·  "%capacity+time,13,WHITE if is_finite(path.finish) else CORAL,false,142)
+			label(x,y+60,effect,13,GOLD if not current else MINT,false,142)
+			continue
 		if linked:
 			var result := "Finish "+duration_text(mill_finish) if is_finite(mill_finish) else "Stall"
 			label(x,y+41,"Queued" if i==0 else "Skip queue",14,tint,false,142)
@@ -2522,6 +2534,16 @@ func mill_drum_tip(s) -> String:
 func payment_offer(s, region: int) -> bool:
 	return region>0 and s.order==region and (s.payment_shift or (not s.drive and s.jobs.is_empty() and payment_gain>=1.0))
 
+func stamp_running(s,region: int) -> bool:
+	return region==1 and s.sun_die and s.jobs.size()==1 and s.jobs.has(4) and s.can_stamp() and s.couplings[0]!=0 and s.planned_job()<0
+
+func stamp_target(s) -> String:
+	if not stamp_running(s,game.region) or game.connected_drag or game.turning_rim or game.winding: return ""
+	return stamp_setting(s,3-s.couplings[0],false)+"_tag"
+
+func stamp_setting(s,pair: int,shift: bool) -> String:
+	return "punch_%d_%d_%d_%d_%d"%[s.projects[0],s.couplings[0],int(s.drive),pair,int(shift)]
+
 # A simple drum leaves room to compare when the next project can
 # start. Keep the table compact when both pairs already cover its price.
 func next_build(s, region: int) -> String:
@@ -2636,6 +2658,7 @@ func torque_panel() -> Rect2:
 	if roller_lesson(s,region): return Rect2(23,107,301,282)
 	var height := 290 if stages else 173
 	if next_build(s,region): height += 40
+	if stamp_target(s): height += 28
 	if payment_offer(s,region): height += 52
 	if mill_option(s,region): height += 136
 	if stages and shift_cue(s,region): height += 50 if is_finite(purchase_gain(s,region)) else 30
@@ -2987,15 +3010,29 @@ func stages(s, region: int):
 		if is_finite(gain):
 			var purchase := purchase_cue(lift_paths[0][slot-1].followup,gain)
 			label(34,top+181,purchase,14,GOLD if gain<=-0.05 else FAINT,false,279)
+	var controls := stamp_target(s)!=""
+	if controls:
+		top -= 28
+		label(23,area.end.y-10,"Tap a time to set both gears",14,MINT,false,301)
 	var bottom := top+134
 	if next: top -= 40
 	label(41,top,"Drum",14,FAINT)
-	label(135,top,"At start" if s.payment_shift and s.order==region else "Now",14,WHITE,false,84)
+	var stamping := stamp_running(s,region)
+	var best_lift := INF
+	var best_purchase := INF
+	if stamping:
+		for row in lift_paths:
+			for route in row:
+				best_lift = minf(best_lift,route.finish)
+				best_purchase = minf(best_purchase,route.ready)
+	var setting := "At start" if s.payment_shift and s.order==region else "Now"
+	if stamping: setting = "Speed" if s.drive else "Torque"
+	label(135,top,setting,14,WHITE,false,84)
 	label(215,top,"X → "+("Torque" if s.drive else "Speed"),14,GOLD,false,99)
 	for i in 2:
 		var y := top+25+i*(69 if next else 49)
 		var active := slot==i+1
-		if active: panel(34,y-18,279,65 if next else 45,PANEL,EDGE,6)
+		if active and not controls: panel(34,y-18,279,65 if next else 45,PANEL,EDGE,6)
 		if next: label(41,y+38,"Next ready",13,GOLD)
 		label(41,y,PAIRS[i],15,WHITE if active else FAINT)
 		var timing := "Incl. wait" if waiting else "To finish"
@@ -3006,6 +3043,10 @@ func stages(s, region: int):
 			var forecast = lift_paths[shift][i]
 			var shortfall := not is_finite(forecast.finish)
 			var x := 218 if shift else 131
+			if controls:
+				var chosen := active and not shift
+				var target = null if chosen else stamp_setting(s,i+1,shift!=0)
+				panel(x+4,y-18,84,65 if next else 45,PANEL,MINT if chosen else EDGE,7,target)
 			if waiting and not is_finite(funding[shift]):
 				label(x,y,"—",14,FAINT,false,92)
 				label(x,y+19,"No power",13,CORAL,false,92)
@@ -3015,10 +3056,11 @@ func stages(s, region: int):
 			var color := CORAL if capacity<=required else (GOLD if shortfall or marginal else MINT)
 			label(x,y,torque_format(capacity,required)%capacity+" N·m",14,color,false,92)
 			var eta := "Stall %d%%" % forecast.stop_percent if shortfall else duration_text(forecast.finish)
-			label(x,y+19,eta,13,color if shortfall or marginal else WHITE,false,92)
+			var ahead: bool = stamping and forecast.finish<=best_lift+.05
+			label(x,y+19,eta,13,color if shortfall or marginal else MINT if ahead else WHITE,false,92)
 			if next:
 				var ready: float = forecast.ready
-				var earlier: bool = ready+.05<lift_paths[shift][1-i].ready
+				var earlier: bool = ready<=best_purchase+.05 if stamping else ready+.05<lift_paths[shift][1-i].ready
 				label(x,y+38,duration_text(ready) if is_finite(ready) else "—",14,GOLD if earlier else FAINT,false,92)
 	if s.roller_stage(region):
 		label(23,bottom,roller_reward(s,region,spec[5]),14,GOLD,false,301)
@@ -3044,7 +3086,7 @@ func stages(s, region: int):
 func lift_times(s, region: int) -> Vector2:
 	var step: int = s.projects[region-1]
 	var simple: bool = step+1<s.PROJECTS[region-1].size() and s.LIFTS[region-1][step].size()==2
-	var show_next: bool = game.connected_drag==region or (simple and s.jobs.is_empty())
+	var show_next: bool = game.connected_drag==region or (simple and s.jobs.is_empty()) or stamp_running(s,region)
 	# A second grip may unlock while the price and selected gear
 	# stay the same. Invalidate as soon as the next target changes.
 	var target: int = s.next_tool_price(region) if s.order==region else 0

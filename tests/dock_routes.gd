@@ -333,6 +333,7 @@ func sun_replay():
 	assert(s.roller_engaged(1) and line.punch.is_visible_in_tree())
 	assert(is_equal_approx(s.yield_per_turn(),5.*s.main_batch()))
 	await capture("die-run")
+	await stamp_choice(s)
 	assert(line.punch.mesh==line.feed_castings[1])
 	var camera: Dictionary = game.current_view()
 	game.focus = line.punch.global_position
@@ -489,6 +490,72 @@ func stamp_routes(start):
 				# Twin already fills most of the next order during each lift.
 				assert(paths[2][5]-paths[3][5]>(4. if twin else 25.))
 			else: assert(paths[2][5]>paths[0][5]+3.)
+
+func stamp_choice(s):
+	var h = game.hud
+	h.lift_times(s,1)
+	assert(h.next_build(s,1)==s.PROJECTS[0][1])
+	for shift in 2:
+		for i in 2:
+			var path = h.lift_paths[shift][i]
+			assert(is_finite(path.ready) and path.ready>path.finish)
+			var trial = s.simulation_copy()
+			if shift: trial.shift(not trial.drive)
+			assert(trial.fit(1,i+1))
+			trial.advance_offline(path.finish-.002)
+			assert(trial.jobs.has(4))
+			trial.advance(.004)
+			assert(not trial.jobs.has(4))
+			trial.advance_offline(path.ready-path.finish-.004)
+			assert(trial.brass<trial.lift_price(4))
+			trial.advance(.004)
+			assert(trial.brass>=trial.lift_price(4))
+			print("Stamp shift ",shift," pair ",i+1," finish ",path.finish," next ",path.ready)
+	assert(h.lift_paths[0][0].finish<h.lift_paths[0][1].finish)
+	assert(h.lift_paths[0][0].ready>h.lift_paths[0][1].ready)
+	if not output: return
+	var before := [s.speed,s.output_angle,s.brass,s.jobs[4].left,s.jobs[4].stamped]
+	var first: Vector2 = h.hits[h.stamp_target(s)].get_center()
+	click(first,true,false)
+	roll_to(first+Vector2(25,0))
+	click(first,false)
+	assert(s.couplings[0]==2)
+	click(first,true,false)
+	click(first,false)
+	assert(s.couplings[0]==1 and s.sun_die and not s.roller_engaged(1))
+	assert(is_equal_approx(s.yield_per_turn(),s.main_batch()))
+	await capture("stamp-paused")
+	var second: Vector2 = h.hits[h.stamp_target(s)].get_center()
+	click(second,true,false)
+	click(second,false)
+	assert(s.couplings[0]==2 and s.roller_engaged(1))
+	assert(before==[s.speed,s.output_angle,s.brass,s.jobs[4].left,s.jobs[4].stamped])
+	await capture("stamp-return")
+	# A stale caption must never refit the next project.
+	click(first,true,false)
+	var other = s.simulation_copy()
+	other.advance_offline(h.lift_paths[0][1].finish+.1)
+	game.state = other
+	click(first,false)
+	assert(other.can_start_feed() and other.projects[0]==1)
+	game.state = s
+	var trial = s.simulation_copy()
+	game.state = trial
+	var cell: Vector2 = h.hits[h.stamp_setting(trial,1,true)].get_center()
+	click(cell,true,false)
+	click(cell,false)
+	assert(trial.drive and trial.couplings[0]==1 and not trial.roller_engaged(1))
+	assert(trial.jobs[4].left==s.jobs[4].left and trial.brass==s.brass)
+	await capture("stamp-speed")
+	cell = h.hits[h.stamp_setting(trial,2,true)].get_center()
+	click(cell,true,false)
+	key(KEY_X)
+	click(cell,false)
+	assert(not trial.drive and trial.couplings[0]==1)
+	game.state = s
+	game.hud.quote_age = INF
+	await capture("stamp-restore")
+	print("PASS: stamp gear captions, release guards and four live forecasts")
 
 func cross_wheels(s,r):
 	var focus: Vector3 = game.focus
