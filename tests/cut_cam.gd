@@ -541,6 +541,58 @@ func torque_click(p: Vector2):
 	button(p,true)
 	button(p,false)
 
+func torque_forge(original):
+	var tool = game.hud.production.torque
+	var tab: Vector2 = tool.TAB.get_center()
+	var view: Vector3 = game.focus
+	var row: Vector2 = tool.forge_card(4).get_center()
+	var paid: Vector2 = tool.forge_card(tool.STOCK).get_center()
+	var balance: float = original.brass
+	assert(tool.opened and original.overloaded() and original.drive)
+	button(row,true)
+	button(paid,false)
+	assert(not original.forge_site and original.drive and original.brass==balance)
+	for i in [4,tool.STOCK]:
+		var s = original.simulation_copy()
+		game.state = s
+		torque_click(tab)
+		var offer: Array = tool.action(game,i)
+		assert(offer and offer[0]=="forge" and offer[1],str(offer))
+		var eta: float = tool.forecasts[i].x
+		var finish: float = tool.forecasts[i].y
+		torque_click(tool.forge_card(i).get_center())
+		assert(not tool.opened and not s.drive and not s.overloaded())
+		assert(s.brass==balance-(90 if i==tool.STOCK else 0) and s.milling_scrap==(i==4) and s.forge_site==3)
+		assert(s.base_shaft_capacity()==10. and s.output_angle==original.output_angle)
+		assert(game.focus==view and s.couplings[0]==1)
+		assert((eta<finish)==(i==tool.STOCK))
+		var copy = restore(s)
+		assert(copy.forge_stock==(2 if i==tool.STOCK else 0))
+		copy.advance_offline(eta-.01)
+		assert(not copy.bridge_gears and copy.sectors()==2 and copy.base_shaft_capacity()==10.)
+		copy.advance(.02)
+		assert(copy.bridge_gears==[3] and copy.base_shaft_capacity()==12.)
+		if i==tool.STOCK:
+			torque_click(tab)
+			await capture("torque-stock",row)
+			torque_click(tab)
+			var stopped = restore(s)
+			assert(stopped.route_scrap(4) and stopped.forge_stock==2)
+			assert(stopped.route_scrap(0) and stopped.brass==balance-30 and not stopped.forge_stock)
+			var t: float = stopped.strike_seconds()
+			stopped.advance(t+.01)
+			assert(stopped.sectors()==1 and not stopped.strike_at)
+			assert(stopped.forge_price()==60 and stopped.order_brass_gear())
+			assert(stopped.forge_stock==1)
+		s.advance_offline(finish-.01)
+		assert(s.jobs.has(4))
+		s.advance(.02)
+		assert(not s.jobs.has(4))
+		print("Forge rescue | ",i," gear ",eta," | Windmill ",finish)
+	game.state = original
+	torque_click(tab)
+	await capture("torque-forge",paid)
+
 func torque_steps():
 	var original = game.state
 	var s := State.new()
@@ -579,6 +631,7 @@ func torque_steps():
 	torque_click(tab)
 	assert(tool.opened)
 	await capture("torque-stalled",tool.row(0).get_center())
+	await torque_forge(s)
 	# Try both complete rigs from the stalled tower, without visiting the
 	# clutch. Playing the forecast out must preserve its chime and brass.
 	var base_state = s

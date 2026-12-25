@@ -115,14 +115,17 @@ func card(g,site: int) -> Rect2:
 		return Rect2(25 if left==(site==3) else 875,416 if g.state.clutch_available(0) else 555,380,190)
 	return Rect2(socket(g,site)+Vector2(-190,54),Vector2(380,190 if early(g.state) or routing() else 158))
 
-func roof(g,site: int) -> Vector2:
-	if not city(g): return Vector2.INF
+func roof(g,site: int,feed := false) -> Vector2:
+	if feed:
+		if g.region or g.inspecting or g.north.browsing or not blank(g): return Vector2.INF
+	elif not city(g): return Vector2.INF
 	var p := projected(g,site)
 	if not Rect2(49,151,1182,589).has_point(p): return Vector2.INF
 	if g.state.clutch_available(0) and AUTO.grow(46).has_point(p): return Vector2.INF
 	if routing() and g.state.forge_site and STOP.grow(46).has_point(p): return Vector2.INF
+	if feed and not Rect2(60,250,1160,398).has_point(p): return Vector2.INF
 	for i in [3,4]:
-		if card(g,i).grow(46).has_point(p): return Vector2.INF
+		if not feed and card(g,i).grow(46).has_point(p): return Vector2.INF
 	if p.distance_to(projected(g,7-site))<94: return Vector2.INF
 	var center: Vector3 = g.island.coupling_point(g.state,site-3)
 	if not roof_hits.has(site) or not roof_hits[site][0].is_equal_approx(p):
@@ -494,7 +497,9 @@ func fitted(g,site: int):
 	g.hud.production.stamp.clear()
 	g.hud.production.investment_key.clear()
 	if site==g.state.WINDMILL_CLUTCH: g.hud.notify("Auto   •   Torque on lifts, brass between")
-	elif site in [3,4] and early(g.state): g.hud.notify("Gearmill   •   +2 N·m" if site==3 else "Brassworks   •   +15% brass per turn")
+	elif site in [3,4] and early(g.state):
+		var gain: float = g.state.GEAR_TORQUE/g.state.ratio(g.state.drive)
+		g.hud.notify("Gearmill   •   +%s N·m base shaft"%g.hud.amount(gain) if site==3 else "Brassworks   •   +15% brass per turn")
 
 func valid_drag(g) -> bool:
 	if routing() and not blank(g): return false
@@ -777,18 +782,20 @@ func forge_header(h,hover: int):
 	var stop: bool = s.forge_site and STOP.has_point(pointer)
 	var title := "Mill scrap   •   %d / 12 teeth   •   No brass spent"%(4*s.sectors())
 	if hover in [3,4]: title = "Forge for "+s.NAMES[hover-3]+"   •   No brass spent"
+	if s.forge_stock: title = "Prepaid gear   •   %d / 12 teeth   •   Drag to reroute"%(4*s.sectors())
 	if stop: title = "Finish this piece and stop the feed"
 	h.panel(226,26,828,86,h.INK,h.GOLD,16)
 	h.label(226,61,title,22,h.GOLD,true,828)
 	var hint := "Extra shaft load until fitted   •   Drop on a roof or card   •   Esc cancels"
 	if h.game.region: hint = "Extra shaft load until fitted   •   Drop on either card   •   Esc cancels"
 	if not is_finite(forge_eta): hint = "Press cannot finish   •   Check the drive or the Bell order"
+	if s.forge_stock: hint = "Keep the current stroke   •   Stop for a refund of %d brass"%(s.forge_stock*s.SECTOR_PRICE)
 	h.label(226,92,hint,16,h.WHITE,false,828)
 	if s.forge_site:
 		var color: Color = h.GOLD if stop else h.MINT
 		h.panel(469,650,342,66,h.INK,color,15)
 		h.label(469,678,"Stop after this piece",19,color,true,342)
-		h.label(469,702,"Keep the teeth already cut",16,h.WHITE,false,342)
+		h.label(469,702,"Return %d brass"%(s.forge_stock*s.SECTOR_PRICE) if s.forge_stock else "Keep the teeth already cut",16,h.WHITE,false,342)
 
 func draw(h):
 	var g = h.game
@@ -889,6 +896,7 @@ func blank_crest(h):
 	if s.forge_site: title = "%s   •   %d/12 teeth"%[s.NAMES[s.forge_site-3],4*n]
 	h.label(100,54,title,18,color,true)
 	var hint := "Drag gear to a workshop" if ready_for_pair(h.game) else "Drag gear to mill scrap"
+	if not h.game.region and not waiting: hint = "Drag brass here to stamp"
 	if waiting:
 		var turns: float = (s.strike_at-s.output_angle)/TAU
 		var tool := "Milling" if s.milling_scrap else "Strike in"
@@ -929,6 +937,44 @@ func compare_stock(h,id: int):
 			finish = trial.workshop_elapsed(id).y if id<4 else trial.lift_path(trial,id).finish
 		feed_quotes.append(Vector2(punch,finish))
 
+# Arm a full order only after the brass actually touches the blank.
+# A direct release on either feed still buys just the next sector.
+var stock_offer := []
+
+func trace_stock(g,p: Vector2):
+	if not CREST.has_point(p) or not roof(g,3,true).is_finite(): return
+	var tool = g.hud.production.torque
+	stock_offer = tool.action(g,tool.STOCK)
+
+func drop_stock(g,p: Vector2):
+	if not stock_offer or p.distance_to(roof(g,3,true))>46: return
+	var tool = g.hud.production.torque
+	tool.forge_until = 0
+	if stock_offer==tool.action(g,tool.STOCK): tool.apply(g,stock_offer)
+
+func stock_guide(h,p: Vector2):
+	var g = h.game
+	var pos := roof(g,3,true)
+	if not pos.is_finite(): return
+	var tool = h.production.torque
+	var valid: bool = stock_offer and stock_offer==tool.action(g,tool.STOCK)
+	var aim := p.distance_to(pos)<=46
+	var tint: Color = h.GOLD if valid and aim else h.MINT if valid else h.FAINT
+	h.ring(pos,46,tint)
+	var x := clampf(pos.x-187,23,883)
+	var y := pos.y+58 if pos.y<550 else pos.y-130
+	h.panel(x,y,374,70,h.INK,tint,14)
+	var price: int = g.state.forge_price()
+	var title := "Gearmill   •   %d brass for the gear"%price
+	var hint := "Drag through Stamp to this roof"
+	if valid:
+		title = ("Release" if aim else "Drop here")+"   •   %d brass   •   "%price+h.duration_text(tool.forecasts[tool.STOCK].x)
+		hint = tool.forge_title(h)
+	elif g.state.brass<price: hint = "Need %d more brass"%ceili(price-g.state.brass)
+	elif aim: hint = "Release to cancel"
+	h.label(x,y+28,title,18,tint,true,374)
+	h.label(x,y+54,hint,15,h.WHITE,false,374)
+
 func feed_preview(h,p: Vector2):
 	var g = h.game
 	var s = g.state
@@ -940,11 +986,19 @@ func feed_preview(h,p: Vector2):
 	compare_stock(h,id)
 	var aimed := 0 if CREST.has_point(p) else 1 if SCRAP.has_point(p) else -1
 	var ready: bool = s.brass>=s.SECTOR_PRICE
+	var full := p.distance_to(roof(g,3,true))<=46
 	var hint := "Drop on a feed at left"
 	if aimed==0: hint = "Release to spend %d brass"%s.SECTOR_PRICE if ready else "Need %d more brass"%ceili(s.SECTOR_PRICE-s.brass)
 	if aimed==1: hint = "Release to mill scrap"
+	var heading := "Gear piece %d of 3"%(s.sectors()+1)
+	if full:
+		heading = "Full gear   •   Gearmill"
+		var tool = h.production.torque
+		hint = "Release to cancel"
+		if stock_offer and stock_offer==tool.action(g,tool.STOCK):
+			hint = "%s brass left"%h.balance(s.brass-s.forge_price())
 	h.panel(949,24,308,168,h.INK,h.GOLD,16)
-	h.label(949,57,"Gear piece %d of 3"%(s.sectors()+1),21,h.WHITE,true,308)
+	h.label(949,57,heading,21,h.WHITE,true,308)
 	h.label(949,89,"%s brass on hand"%h.balance(s.brass),17,h.MINT,false,308)
 	h.draw_line(Vector2(972,106),Vector2(1234,106),h.EDGE,1.5)
 	h.label(949,137,hint,17,h.GOLD,true,308)
@@ -956,17 +1010,18 @@ func feed_preview(h,p: Vector2):
 		h.panel(23,y,301,73,h.PANEL,tint,16)
 		h.cog(Vector2(61,y+36),23,tint,h.brass_phase())
 		h.label(98,y+30,"Mill scrap   •   0 brass" if i else "Stamp   •   %d brass"%s.SECTOR_PRICE,18,tint,true)
-		h.label(98,y+56,"3 extra turns under load" if i else "Next available stroke",16,h.WHITE)
+		h.label(98,y+56,"3 extra turns under load" if i else "One piece per stroke",16,h.WHITE)
 		var q := feed_quotes[i]
 		h.draw_line(Vector2(324,y+36),Vector2(346,y+36),tint,2,true)
 		h.panel(346,y,581,73,h.INK,tint,14)
 		var line := ("Scrap" if i else "Brass")+("   •   Strike in "+span(h,q.x) if is_finite(q.x) else "   •   No strike")
 		if id>=0: line += "   •   "+s.job_name(id)+(" in "+span(h,q.y) if is_finite(q.y) else " stopped")
 		var detail := "Keeps your brass   •   Slows the shaft" if i else feed_note
-		if not detail: detail = "%s brass left"%h.balance(maxf(0,s.brass-s.SECTOR_PRICE))
+		if not detail: detail = "One piece   •   %s brass left"%h.balance(maxf(0,s.brass-s.SECTOR_PRICE))
 		if not i and not ready:
 			line = "Brass   •   Need %d more"%ceili(s.SECTOR_PRICE-s.brass)
 			detail = "Scrap is available now"
 		h.label(346,y+30,line,17,tint,true,581)
 		h.label(346,y+56,detail,16,h.WHITE,false,581)
+	stock_guide(h,p)
 	if aimed<0: h.cog(p,18,h.GOLD,h.brass_phase())

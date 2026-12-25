@@ -74,8 +74,89 @@ func action_for_lift(s,site: int,i: int) -> Array:
 			return ["rig",site,i==9,s.projects[site-1],s.phase_index(site+3),s.drive,s.couplings[site-1],s.cam_slot(site)]
 	return []
 
+# A blank needs three impacts. Restart a stalled shaft before milling.
+const STOCK := 10
+var forge_key := []
+var forge_until := 0
+var forecasts := {}
+
+var forge_shift := false
+var forge_reduce := 0
+
+func forecast_gear(s,site: int,paid: bool,reduce: bool) -> Vector2:
+	var trial = s.simulation_copy()
+	if forge_shift: trial.shift(false)
+	if reduce and not trial.fit(site,1): return Vector2.INF
+	if paid:
+		if not trial.order_brass_gear(): return Vector2.INF
+	elif trial.forge_site!=3 and not trial.route_scrap(3): return Vector2.INF
+	var eta: float = trial.forge_seconds()
+	if not is_finite(eta): return Vector2.INF
+	var finish: float = trial.lift_path(trial,site+3).finish if site else 0.
+	return Vector2(eta,finish) if is_finite(finish) else Vector2.INF
+
+func forge_action(s,i: int) -> Array:
+	var site: int = lift.active(s)
+	var key := [s.get_instance_id(),s.forge_site,s.sectors(),s.strike_at,s.drive,s.forge_stock,
+		s.jobs.keys(),s.projects.duplicate(),s.couplings.duplicate(),s.overloaded(),s.brass>=s.forge_price(),
+		s.planned_job(),s.cam_slot(site) if site else 0,s.phase_index(site+3) if site else 0]
+	if forge_key!=key or Time.get_ticks_msec()>=forge_until:
+		forge_key = key
+		forge_until = Time.get_ticks_msec()+200
+		forge_shift = s.drive and s.overloaded()
+		forge_reduce = 0
+		for k in [4,STOCK]: forecasts[k] = forecast_gear(s,site,k==STOCK,false)
+		# For a stopped lift, prefer Reduction only when it brings both
+		# the gear and lift forward. Keep any cam the player has armed.
+		if site and s.overloaded() and s.couplings[site-1]==2 and not s.cam_slot(site):
+			var faster := {}
+			for k in [4,STOCK]:
+				var t := forecast_gear(s,site,k==STOCK,true)
+				if not t.is_finite() and not forecasts[k].is_finite(): continue
+				if t.x>=forecasts[k].x or t.y>=forecasts[k].y:
+					faster.clear()
+					break
+				faster[k] = t
+			if faster:
+				forge_reduce = site
+				forecasts.merge(faster,true)
+	if not forecasts[i].is_finite() or (s.forge_site==3 and not forge_shift and not forge_reduce): return []
+	return ["forge",forge_shift,key,i==STOCK,forge_reduce]
+
+func forge_card(i: int) -> Rect2:
+	return Rect2(399 if i==4 else 643,510,238,43)
+
+func forge_title(h) -> String:
+	var s = h.game.state
+	var prefix := "Torque + Reduction" if forge_shift and forge_reduce else "Torque" if forge_shift else "Reduction" if forge_reduce else "Forge"
+	var ratio: float = s.ratio(s.drive and not forge_shift)
+	var steps: String = h.amount(s.base_shaft_capacity())
+	if forge_shift: steps += " → "+h.amount(s.stall_torque())
+	return prefix+"   •   Gearmill   "+steps+" → "+h.amount((s.stall_torque()+s.GEAR_TORQUE)/ratio)+" N·m"
+
+func draw_forge(h):
+	var s = h.game.state
+	h.label(399,505,forge_title(h),16,h.WHITE,true,482)
+	for i in [4,STOCK]:
+		var rect := forge_card(i)
+		var x := rect.position.x
+		var active := not action(h.game,i).is_empty()
+		var bid: Vector2 = forecasts[i]
+		var color: Color = h.GOLD if active and rect.has_point(h.mouse) else h.MINT if active else h.FAINT
+		h.panel(x,510,238,43,h.PANEL,color if active else h.EDGE,10)
+		var title := "Mill scrap   •   Free" if i==4 else "Stamp   •   %d brass"%s.forge_price()
+		h.label(x,527,title,16,color,true,238)
+		var result := "Reduce the load first"
+		if bid.is_finite():
+			result = "Gear in "+h.duration_text(bid.x)
+			if bid.y: result += "   •   Lift "+h.duration_text(bid.y)
+		elif i==STOCK and s.brass<s.forge_price():
+			result = "Need %d more brass"%ceili(s.forge_price()-s.brass)
+		h.label(x,546,result,14,h.WHITE,false,238)
+
 func action(g,i: int) -> Array:
 	var s = g.state
+	if i in [4,STOCK] and s.early_press() and not s.bridge_gears: return forge_action(s,i)
 	if i in [0,1,2,3,4]: return action_for_lift(s,drum(g) if i==1 else 0,i)
 	if i in [8,9]: return action_for_lift(s,lift.active(s),i)
 	match i:
@@ -111,6 +192,16 @@ func apply(g,a: Array):
 			else:
 				for click in s.wind_slots(): g.act("wind")
 		"mill": g.act(0)
+		"forge":
+			if a[1]:
+				s.shift(false,g.island.pending_input())
+				g.shifts += 1
+			if a[4]: s.fit(a[4],1)
+			if a[1] or a[4]: g.play_sound(g.SHIFT)
+			if a[3]: s.order_brass_gear()
+			elif s.forge_site!=3: s.route_scrap(3)
+			g.play_sound(g.SEAT)
+			g.hud.notify("Gearmill   •   Torque after 12 teeth")
 		"gear":
 			if s.fit_bridge_gear(a[1],3):
 				g.hud.production.gears.fitted(g,3)
@@ -130,6 +221,11 @@ func choice(site: int) -> Rect2:
 	return Rect2(399+244*(site-3),657,238,45)
 
 func pick(g,p: Vector2) -> int:
+	var s = g.state
+	if s.early_press() and not s.bridge_gears and not s.strike_at and row(4).has_point(p):
+		for i in [4,STOCK]:
+			if forge_card(i).has_point(p): return i
+		return -1
 	for i in 6:
 		if row(i).has_point(p): return i
 	if lift.CAM.has_point(p) and action(g,9): return 9
@@ -148,6 +244,7 @@ func input(g,event) -> bool:
 			down = pick(g,event.position)
 			offer = action(g,down)
 		else:
+			if down in [4,STOCK]: forge_until = 0
 			var chosen := offer
 			var valid := down>=0 and not chosen.is_empty() and pick(g,event.position)==down and chosen==action(g,down)
 			close()
@@ -283,9 +380,24 @@ func draw(h):
 	else: status = ("Build   " if s.brass>=s.cost(0) else "Plan   ")+status
 	option(h,3,title,tip,status)
 	var gear := action(g,4)
+	var gear_title := "Bridge gear to Gearmill"
 	var bonus := shaft_gain(s,s.GEAR_TORQUE)
 	var info := "Brassworks 2 unlocks bridge gear forging."
-	if gear:
+	if s.early_press() and not s.bridge_gears:
+		var bid: Vector2 = forecasts[4]
+		gear_title = "Reroute to Gearmill" if s.forge_site==4 else "Forge for Gearmill"
+		if s.forge_site==3: gear_title = "Forging for Gearmill"
+		if bid.is_finite():
+			if forge_shift: gear_title = "Shift to Torque + forge"
+			if forge_reduce: gear_title = "Torque + Reduction + forge" if forge_shift else "Reduction + forge"
+			bonus = "+%.1f N·m base shaft"%(s.GEAR_TORQUE/s.ratio(s.drive and not forge_shift))
+			info = "Gear in "+h.duration_text(bid.x)
+			if bid.y: info += "   •   Lift in "+h.duration_text(bid.y)
+			if s.forge_stock: info += "   •   %d prepaid"%s.forge_stock
+		else:
+			bonus = "Blocked"
+			info = "Press cannot finish   •   Reduce the load first."
+	elif gear:
 		bonus = shaft_gain(s,s.GEAR_TORQUE+int(s.precision_gear(gear[1])))
 		info = "Fit a spare bridge gear to the Gearmill for free."
 		if gear[2]: info = "Trade the +%d%% base brass bonus for torque."%(20 if s.precision_gear(gear[1]) else 15)
@@ -294,9 +406,9 @@ func draw(h):
 	elif s.bridge_gears:
 		info = "Already adding %.1f N·m at the shaft before boosts."%(s.bridge_torque()/s.ratio(s.drive))
 		bonus = "Fitted" if s.bridge_torque() else "Automatic"
-	elif s.early_press(): info = "Drag the blank at the top left to Gearmill to forge it."
 	elif s.levels[3]: info = "Run both bridges together to cut a gear."
-	option(h,4,"Bridge gear to Gearmill",info,bonus)
+	if s.early_press() and not s.bridge_gears and not s.strike_at: draw_forge(h)
+	else: option(h,4,gear_title,info,bonus)
 	var hint := "Raise the Great Bell to open Tideforge."
 	if s.complete(3): hint = "All four Tideforge lifts are powering the motor."
 	elif s.region_open(3): hint = "Next   •   "+s.job_name(6)+" adds permanent shaft torque"

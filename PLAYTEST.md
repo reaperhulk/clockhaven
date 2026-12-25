@@ -1000,6 +1000,8 @@ Reach Sunwheel with Gearmill 3 and one Brassworks. Before spending anything, fin
 
 ### Which roof gets the first gear?
 
+With Brassworks 2, try the Windmill in Speed and Overdrive. When the tower stalls, open More torque. Which change gets the shaft moving immediately? Which gear would arrive before the lift finishes? Compare a free scrap order with stamping the remaining teeth. In the city, try dragging the brass balance through Stamp to the Gearmill roof. Stop the order before the first strike. How much brass did you expect back?
+
 Take Brassworks 2 into Sunwheel. Order Terraces and drag the unfinished gear. Which roof will give you more brass per second? Will the gear arrive in time to help Terraces? Drop it on your choice. Without leaving Sunwheel, change roofs mid-cut and check whether the press loses any work. Stop after one piece, stamp the next with brass and let the press mill the last from scrap. Did you see where the finished gear went? What would make you move it again?
 
 ### One roof, two pairs

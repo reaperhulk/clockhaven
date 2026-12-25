@@ -34,7 +34,7 @@ func refresh(s,tool,preview := false):
 	var key := [s.get_instance_id(),site,s.projects[site-1],s.couplings[site-1],s.drive,
 		s.phase_index(id),s.cam_slot(site),s.spring_burst,s.queued_winds,s.wind_slots(),
 		s.motor_torque(),s.gravity(),s.jobs.keys(),s.bridge_gears.duplicate(),s.brass>=s.cost(0),
-		s.overloaded(),s.order,s.twin_press,s.bearing_site,s.press_cam,s.bank_stop(),via_hub,not held.is_empty()]
+		s.overloaded(),s.order,s.forge_site,s.forge_stock,s.strike_at,s.twin_press,s.bearing_site,s.press_cam,s.bank_stop(),via_hub,not held.is_empty()]
 	var fresh := key==stamp and Time.get_ticks_msec()<until
 	if fresh and (preview or paths): return
 	until = Time.get_ticks_msec()+250

@@ -164,6 +164,7 @@ func run():
 	check_supply_orders()
 	check_star_orders()
 	check_pair_quotes()
+	check_prepaid()
 	check_routed_scrap()
 	check_feeds()
 	check_scrap()
@@ -594,6 +595,53 @@ func feed_from_sunwheel():
 	settle()
 	print("PASS: remote feed, die selector, cancellation and three shaft strikes")
 
+func check_prepaid():
+	var runs := 0
+	for first in 3:
+		for fast in [false,true]:
+			for turn in [.0,.74,.76]:
+				for site in [3,4]:
+					var s := State.new()
+					s.levels = [2,2,0,0]
+					s.shift(fast)
+					s.output_angle = turn*TAU
+					s.matching_angle = first*s.SECTOR_ANGLE
+					s.brass = (3-first)*30-1
+					assert(not s.order_brass_gear() and not s.strike_at)
+					s.brass += 1
+					var manual = s.simulation_copy()
+					assert(s.order_brass_gear() and not s.brass)
+					if site==4: assert(s.route_scrap(4))
+					var eta := s.forge_seconds()
+					var idle = restore(s)
+					idle.advance_offline(eta+.001)
+					assert(idle.bridge_gears==[site] and idle.forge_stock==0)
+					for n in range(first,3):
+						s = restore(s)
+						assert(s.forge_stock==2-n and manual.load_sector())
+						assert(is_equal_approx(s.strike_at,manual.strike_at))
+						var dt: float = manual.strike_seconds()+.000001
+						s.advance(dt)
+						manual.advance(dt)
+						assert(s.sectors()==n+1)
+					assert(manual.fit_bridge_gear(0,site))
+					assert(s.bridge_gears==manual.bridge_gears and not s.forge_stock)
+					assert(absf(s.brass-manual.brass)<.001 and absf(s.speed-manual.speed)<.0001)
+					runs += 1
+	var bell := State.new()
+	bell.levels = [3,2,3,0]
+	bell.projects = [3,3,0,0,0]
+	bell.brass = 20000
+	assert(bell.buy(3))
+	bell.jobs[3].left = .01
+	var plain = bell.simulation_copy()
+	assert(bell.order_brass_gear())
+	bell.advance_offline(.5)
+	plain.advance_offline(.5)
+	assert(bell.levels[3] and not bell.forge_stock and not bell.strike_at)
+	assert(is_equal_approx(plain.brass,bell.brass))
+	print("PASS: ",runs," prepaid gears, partial blanks, reloads and Bell refund")
+
 func check_routed_scrap():
 	var paths := 0
 	for first in 3:
@@ -652,6 +700,42 @@ func check_routed_scrap():
 	assert(not bell.forge_site and not bell.milling_scrap and not bell.strike_at)
 	print("PASS: ",paths," routed gears match manual cuts, plus stall and Bell")
 
+func stamp_to_roof(base):
+	var panel = game.hud.production
+	var gear = panel.gears
+	var src: Vector2 = panel.CITY.get_center()
+	var via: Vector2 = gear.CREST.get_center()
+	var dest: Vector2 = gear.roof(game,3,true)
+	assert(dest.is_finite())
+	for mode in ["short","escape","stop","finish"]:
+		var s = base.simulation_copy()
+		game.state = s
+		s.brass = 89. if mode=="short" else 90.
+		click(src,true,false)
+		drag_stock(via)
+		drag_stock(dest)
+		assert(panel.pressed==panel.FEED)
+		if mode=="escape": key(KEY_ESCAPE)
+		if mode=="finish": await capture("stamp-roof")
+		click(dest,false)
+		if mode in ["short","escape"]:
+			assert(not s.forge_site and not s.strike_at and s.brass>=89.)
+			continue
+		assert(s.forge_stock==2 and not s.brass and not s.milling_scrap and s.forge_site==3)
+		if mode=="stop":
+			click(via,true,false)
+			drag_stock(gear.STOP.get_center())
+			await capture("stamp-stop")
+			click(gear.STOP.get_center(),false)
+			assert(not s.forge_site and not s.forge_stock and s.brass==60.)
+		else:
+			var eta: float = s.forge_seconds()
+			var loaded = restore(s)
+			loaded.advance_offline(eta+.01)
+			assert(loaded.bridge_gears==[3] and not loaded.forge_stock)
+	game.state = base
+	print("PASS: drag brass through Stamp to Gearmill, save, refund and cancel")
+
 func route_blank():
 	var original = game.state
 	var s := State.new()
@@ -662,6 +746,7 @@ func route_blank():
 	game.island.populate(s)
 	game.reset_view()
 	settle()
+	await stamp_to_roof(s)
 	var gear = game.hud.production.gears
 	var src: Vector2 = gear.CREST.get_center()
 	click(src,true,false)

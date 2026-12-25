@@ -204,14 +204,18 @@ func input(g,event) -> bool:
 		rollers.jack_input(self,g,event)
 		return true
 	if pressed==FEED:
-		if event is InputEventMouseMotion: pick = event.position
+		if event is InputEventMouseMotion:
+			pick = event.position
+			gears.trace_stock(g,pick)
 		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE: pressed = CANCELLED
 		if event is InputEventMouseButton:
 			if event.button_index!=MOUSE_BUTTON_LEFT: pressed = CANCELLED
 			elif not event.pressed:
 				pressed = -1
 				var scrap: bool = gears.SCRAP.has_point(event.position)
-				if gears.blank(g) and (scrap or gears.CREST.has_point(event.position)) and g.state.load_sector(scrap):
+				if not scrap and not gears.CREST.has_point(event.position):
+					gears.drop_stock(g,event.position)
+				elif gears.blank(g) and g.state.load_sector(scrap):
 					g.play_sound(g.SEAT)
 					g.save()
 		return true
@@ -239,6 +243,8 @@ func input(g,event) -> bool:
 				if delta.x < -16 and -delta.x>absf(delta.y) and gears.blank(g):
 					pressed = CANCELLED if g.state.strike_at else FEED
 					gears.feed_until = 0
+					gears.stock_offer = []
+					if pressed==FEED: gears.trace_stock(g,event.position)
 				elif delta.y>12: begin_selector(event.position,false,g.state.levels[1]>0 and active_id(g)>=0)
 			pick = event.position
 			return true
