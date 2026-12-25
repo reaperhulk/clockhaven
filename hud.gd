@@ -6059,7 +6059,7 @@ func controls_menu():
 				["Tow 3 / Linked","Drag to launch with ships"],
 				["Output → pier","Ease next lift or earn brass"],
 				["Bearing → Tow","Recall a linked fleet"],
-				["After 3 spans","Hold a ship to refit it"],
+				["After 3 spans","Ship → tow grip to refit + lift"],
 				["V","See the whole bridge"]])
 		elif fleet:
 			control_section(670,175,"Silk fleet",[

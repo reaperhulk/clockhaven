@@ -79,8 +79,9 @@ static func hoist_rpm(s) -> float:
 	if not working(s): return 0.
 	return s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*ratio(spans(s).back().gear)*60./TAU
 
-static func price(s,k: int) -> int:
-	return (3+k*2)*(4+count(s))*50000*(10-s.fleet.get("roles",[]).count(1)*2)/10
+static func price(s,k: int,traders := -1) -> int:
+	if traders<0: traders = s.fleet.get("roles",[]).count(1)
+	return (3+k*2)*(4+count(s))*50000*(10-traders*2)/10
 
 static func ratio(k: int) -> float:
 	return 32./TEETH[k]
@@ -167,6 +168,14 @@ static func handover(s) -> bool:
 
 static func refit(s,i: int,n: int) -> bool:
 	return i in range(3) and n==count(s) and (docked(s) or handover(s)) and s.Air.fit(s,i,1-s.fleet.roles[i])
+
+# Recheck the new price and load against the live fleet before changing
+# any silk. A rejected drop leaves the old ship and its governor intact.
+static func refit_launch(s,i: int,n: int,k: int) -> bool:
+	if not docked(s) or k not in range(3): return false
+	var trial = s.simulation_copy()
+	if not refit(trial,i,n) or trial.brass<price(trial,k) or fleet_forecast(trial,k).z<=0: return false
+	return refit(s,i,n) and place(s,k,Launch.FLEET)
 
 static func tow(s,i: int) -> bool:
 	return i in range(3) and attach(s,1<<i,false)

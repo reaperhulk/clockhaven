@@ -313,6 +313,65 @@ func inspect_pulley(t,percent: int):
 
 var funded := 0
 
+# Compare a combined refit and launch against two separate actions
+# without spending the control run's brass or advancing its clock.
+func refit_launch(t,ship: int):
+	var g = t.game
+	var b = t.map.bridge
+	var original = g.state
+	var n := S.count(original)
+	var k := 2
+	var s = original.simulation_copy()
+	g.state = s
+	var trial = s.simulation_copy()
+	assert(S.refit(trial,ship,n))
+	var price := S.price(trial,k)
+	assert(price<S.price(s,k))
+	s.brass = price-1.
+	t.click(b.card(0).get_center(),true,false)
+	b.sync(t.map,s)
+	assert(b.held==0 and not S.forecast(s,0,0).z and S.fleet_forecast(s,0).z>0.)
+	await t.capture("tow-load")
+	t.click(Vector2(40,135),false,false)
+	var start: Vector2 = b.balloon(g,ship)
+	var end: Vector2 = b.fleet_grip(k).get_center()
+	var roles: Array = s.fleet.roles.duplicate()
+	t.pull(start,end)
+	assert(s.brass==price-1. and s.fleet.roles==roles and not S.working(s))
+	assert(not S.refit_launch(s,ship,n-1,k))
+	s.brass = price
+	b.finish_request()
+	b.compare(s,1.)
+	b.finish_request()
+	var before: Vector2 = s.skyway_timing(k)
+	var hint: int = b.trade_hint(s)
+	if hint>=0:
+		assert(b.alternate[hint].y+4.<b.quotes[hint].y)
+		await t.capture("refit-tip")
+	t.click(start,true,false)
+	t.move_to(end)
+	b.finish_request()
+	b.compare(s,1.)
+	b.finish_request()
+	assert(b.alternate.size()==3 and b.alternate[k].is_equal_approx(before))
+	var bid: Vector2 = b.quotes[k]
+	assert(bid.x==0. and is_finite(bid.y) and b.preview.fleet.roles==trial.fleet.roles)
+	b.sync(t.map,s)
+	assert(b.samples[k].visible)
+	await t.capture("refit-tow")
+	assert(s.brass==price and s.fleet.roles==roles)
+	var phase: float = s.shafts[4]
+	t.click(end,false,false)
+	assert(s.brass==0. and s.shafts[4]==phase and s.fleet.roles==trial.fleet.roles)
+	assert(S.working(s) and S.spans(s).back().mask==7 and S.spans(s).back().harness)
+	s.advance_offline(bid.y-.04)
+	assert(S.working(s))
+	s.advance(.08)
+	assert(not S.working(s))
+	print("Refit and launch | ",before," → ",bid," | ",price," brass")
+	g.state = original
+	b.sync(t.map,original)
+
 func inspect_berth(t,n: int):
 	var g = t.game
 	var b = t.map.bridge
@@ -372,7 +431,9 @@ func inspect_berth(t,n: int):
 	assert(s.fleet.roles[ship]==1 and S.price(s,2)<price and s.brass==800146.)
 	t.pull(point,point)
 	assert(s.fleet.roles==original and S.price(s,2)==price)
-	if n==11: try_trade(t)
+	if n==11:
+		await refit_launch(t,ship)
+		try_trade(t)
 	g.state = base
 	b.sync(t.map,base)
 	b.finish_request()

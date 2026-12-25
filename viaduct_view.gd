@@ -43,6 +43,9 @@ var drift := 0.
 var preview = null
 var quoted_cash := -1.
 var quotes := []
+var alternate := []
+var refit_span := -1
+var refit_roles := []
 var key := []
 var task := -1
 var refresh := 0.
@@ -51,45 +54,66 @@ var pending: Crossings
 class Crossings:
 	var key: Array
 	var times := []
-	func run(trial):
+	var comparison := []
+	func run(trial,other):
 		for k in 3: times.append(trial.skyway_timing(k))
+		if other:
+			for k in 3: comparison.append(other.skyway_timing(k))
 
 func finish_request():
 	if task<0: return
 	WorkerThreadPool.wait_for_task_completion(task)
 	task = -1
-	if pending.key==key and refresh>0.: quotes = pending.times
+	if pending.key==key and refresh>0.:
+		quotes = pending.times
+		alternate = pending.comparison
 	pending = null
 
 func compare(s,dt: float):
 	if task>=0 and WorkerThreadPool.is_task_completed(task): finish_request()
 	if not inside or wide or not (S.docked(s) or S.handover(s)):
 		quotes = []
+		alternate = []
 		key = []
 		preview = null
 		return
 	var ship := held-REFIT
 	var current := [S.count(s),s.fleet.roles.duplicate(),ship if ship in range(3) else -1,s.drive,s.governor,s.couplings[4],s.reserve>0.,s.queued_winds,S.ballast(s),S.shops(s),S.handover(s)]
+	# Crossing a price threshold can turn a refused drop into a launch.
+	var traders: int = s.fleet.roles.count(1)
+	var change := -1 if ship in range(3) and s.fleet.roles[ship]==1 else 1
+	for k in 3:
+		current.append(s.brass>=S.price(s,k))
+		current.append(s.brass>=S.price(s,k,traders+change))
 	# A chapter load can restore the same gears with a different purse.
 	if key!=current or absf(quoted_cash-s.brass)>150000.:
 		quoted_cash = s.brass
 		key = current
 		quotes = []
+		alternate = []
 		refresh = 0.
 		preview = null
 		if ship in range(3):
 			var candidate = s.simulation_copy()
-			if S.refit(candidate,ship,berth): preview = candidate
+			if S.refit(candidate,ship,refit_span): preview = candidate
 	if S.handover(s): return
 	refresh -= dt
 	if refresh>0. or task>=0: return
 	quoted_cash = s.brass
 	var trial = s.simulation_copy()
-	if ship in range(3) and not S.refit(trial,ship,berth): return
+	# Compare from the same instant. At rest, only investigate a Trade
+	# refit when the player still needs brass. On hold, keep the old bid.
+	var other = null
+	if ship in range(3):
+		if not S.refit(trial,ship,refit_span): return
+		other = s.simulation_copy()
+	elif s.brass<S.price(s,2) and 0 in s.fleet.roles:
+		other = s.simulation_copy()
+		if not S.refit(other,s.fleet.roles.find(0),S.count(s)): other = null
 	refresh = .35
 	pending = Crossings.new()
 	pending.key = key
-	task = WorkerThreadPool.add_task(pending.run.bind(trial),false,"Skyway funding and lift")
+	task = WorkerThreadPool.add_task(pending.run.bind(trial,other),false,"Skyway funding and lift")
 
 func balloon(game,i: int) -> Vector2:
 	return game.screen_point(ships[i].global_position+UP*2.65)
@@ -511,6 +535,7 @@ func sync(map,s):
 		d.screw.rotation.y = fmod(-TAU*S.TURNS[n]*lift,TAU)
 	drive_phase = last
 	var choice := held if inside and held in range(3) else S.trial(s)
+	if inside and held>=REFIT and preview and S.docked(s): choice = grip_at(map.pointer)
 	if choice>=0 and line.size()==S.count(s) and line.size()<S.LOAD.size():
 		if not samples:
 			for teeth in S.TEETH: samples.append(map.wheel(root,Vector3.ZERO,teeth,map.city.COPPER))
@@ -540,6 +565,25 @@ func tow_ring(i: int) -> Vector2:
 
 func fleet_grip(k: int) -> Rect2:
 	return Rect2(card(k).position+Vector2(308,6),Vector2(91,62))
+
+func grip_at(p: Vector2) -> int:
+	for k in 3:
+		if fleet_grip(k).has_point(p): return k
+	return -1
+
+# Include both the wait for brass and the slower tow. Never recommend
+# a cheaper wheel based on its purchase price alone.
+func trade_hint(s) -> int:
+	if quotes.size()!=3 or alternate.size()!=3: return -1
+	var best := -1
+	var gain := 4.
+	for k in 3:
+		if s.brass>=S.price(s,k) or not is_finite(alternate[k].y): continue
+		var saved: float = quotes[k].y-alternate[k].y
+		if saved>gain and is_finite(saved):
+			gain = saved
+			best = k
+	return best
 
 func point(game,k: int,tip := false) -> Vector2:
 	var s = game.state
@@ -574,7 +618,8 @@ func press(game,p: Vector2) -> bool:
 	elif S.count(s)<S.LOAD.size():
 		if (S.docked(s) or S.handover(s)) and at_ship(game,p)>=0:
 			held = REFIT+at_ship(game,p)
-			berth = S.count(s)
+			refit_span = S.count(s)
+			refit_roles = s.fleet.roles.duplicate()
 			compare(s,0.)
 			return true
 		if S.spans(s).size()==S.count(s):
@@ -626,7 +671,14 @@ func release(game,p: Vector2):
 	if from<0 or S.count(s)>=S.LOAD.size(): return
 	if from>=REFIT:
 		preview = null
-		if at_ship(game,p)==from-REFIT: ok = S.refit(s,from-REFIT,berth)
+		var ship := from-REFIT
+		if refit_span==S.count(s) and refit_roles==s.fleet.roles:
+			if at_ship(game,p)==ship: ok = S.refit(s,ship,refit_span)
+			elif S.docked(s):
+				var k := grip_at(p)
+				if k>=0:
+					ok = S.refit_launch(s,ship,refit_span,k)
+					if not ok: toast = "No refit   •   Check the gear price and tow load"
 		compare(s,0.)
 	elif from==11:
 		var k := S.trial(s)
@@ -749,6 +801,8 @@ func overlay(h) -> Array:
 	var live = s
 	if choosing and preview: s = preview
 	var timed: bool = dock and quotes.size()==3 and not key.is_empty() and key[2]==(held-REFIT if choosing else -1)
+	var offer := grip_at(game.north.pointer) if choosing and S.docked(live) and preview else -1
+	var hint := trade_hint(live) if timed and held<0 and S.docked(live) else -1
 	var lift: int = s.fleet.roles.count(0)
 	var trade: int = s.fleet.roles.count(1)
 	h.label(798,546,"%d Lift   •   %d Trade   •   %d%% off gears"%[lift,trade,trade*20],17,h.GOLD,false,424)
@@ -768,7 +822,7 @@ func overlay(h) -> Array:
 			var pos := balloon(game,i)
 			var tint: Color = h.MINT if s.fleet.roles[i] else h.GOLD
 			var active := held==REFIT+i
-			if active or pos.distance_to(game.north.pointer)<44: h.ring(pos,43,tint)
+			if active or (hint>=0 and i==live.fleet.roles.find(0)) or pos.distance_to(game.north.pointer)<44: h.ring(pos,43,tint)
 			h.panel(pos.x-40,pos.y-75,80,27,h.INK,tint,11)
 			h.label(pos.x-40,pos.y-55,"Trade" if s.fleet.roles[i] else "Lift",16,tint,true,80)
 	if waiting:
@@ -802,27 +856,27 @@ func overlay(h) -> Array:
 			var price := S.price(s,k)
 			h.panel(808,y,406,74,h.INK,h.GOLD if held==k or test==k else h.EDGE,12)
 			h.cog(Vector2(844,y+37),13+k*4,h.GOLD)
-			h.label(874,y+18,"%d teeth   •   %s brass"%[S.TEETH[k],h.amount(price)],17,h.WHITE if s.brass>=price else h.CORAL,true)
+			h.label(874,y+18,"%d teeth   •   %s brass"%[S.TEETH[k],h.amount(price)],17,h.WHITE if live.brass>=price else h.CORAL,true)
 			var reward := income(h,S.frontage(k),unit)
 			if n+1<S.LOAD.size():
 				reward = "Next −%d%% or +%s brass/turn"%[roundi(S.frontage(k)*S.SUPPORT*100),h.amount(roundf(S.frontage(k)*unit))]
 			h.label(874,y+35,reward,14,h.MINT)
 			h.label(874,y+52,"Solo   •   %.1f / %.1f N·m   •   %s"%[f.x,f.y,estimate(n,f.z)],15,h.WHITE if f.z else h.CORAL)
 			var demand := "Fleet   •   %.1f / %.1f N·m"%[fleet.x,fleet.y]
-			if timed and quotes[k].x>0. and s.brass<price:
+			if timed and quotes[k].x>0. and live.brass<price:
 				demand = ("Wait ~%ds"%ceili(quotes[k].x) if is_finite(quotes[k].x) else "No income")+"   •   %.1f N·m"%fleet.x
 			h.label(874,y+68,demand,15,h.MINT if fleet.z else h.CORAL)
 			var grip := fleet_grip(k)
 			var enabled := waiting or test in [-1,k]
 			var selected := test==k and S.trial_tow(s)
-			var focus := enabled and ((held==k and (dispatch or trial_pull)) or (held<0 and (grip.has_point(game.north.pointer) or selected)))
-			var tint: Color = h.MINT if fleet.z else h.CORAL
+			var focus := enabled and (offer==k or (held==k and (dispatch or trial_pull)) or (held<0 and (grip.has_point(game.north.pointer) or selected)))
+			var tint: Color = h.MINT if fleet.z and (offer!=k or live.brass>=price) else h.CORAL
 			if enabled: h.panel(grip.position.x,grip.position.y,grip.size.x,grip.size.y,tint if focus else h.PANEL,tint,10)
 			h.label(grip.position.x,y+31,mode,16,h.INK if focus else tint,true,grip.size.x)
 			var total := estimate(n,fleet.z)
 			if dock: total = ("~%ds"%ceili(quotes[k].y) if is_finite(quotes[k].y) else "stall") if timed else "…"
 			h.label(grip.position.x,y+53,total,16,h.INK if focus else tint,false,grip.size.x)
-		var choice := held if held in range(3) else (test if test>=0 else 1)
+		var choice := held if held in range(3) else (offer if offer>=0 else (test if test>=0 else 1))
 		var hub := point(game,choice)
 		var tip := point(game,choice,true)
 		var guided := trained and held in range(3) and seated and not dispatch
@@ -840,6 +894,13 @@ func overlay(h) -> Array:
 				h.draw_circle(tip,26,h.INK)
 				h.ring(tip,28,h.GOLD if pulling else h.MINT)
 				h.label(tip.x-27,tip.y+6,"Tow",16,h.MINT,true,54)
+			if not (pulling or dispatch or trial_pull or testing or waiting) and test<0:
+				var assisted := S.fleet_forecast(s,choice)
+				if assisted.z>0 and (not v.z or assisted.z>v.z*2):
+					var grip := fleet_grip(choice)
+					h.draw_rect(grip.grow(2),h.GOLD,false,2,true)
+					help = "Start from %s   •   Load %.1f → %.1f N·m"%[mode,v.x,assisted.x]
+					if trained: help = "Drag through the hub to Tow   •   Load %.1f → %.1f N·m"%[v.x,assisted.x]
 		if testing and held in range(3):
 			help = "Drop on the hub   •   Free solo trial"
 			if trial_pull: help = "Drop on the hub   •   Free fleet trial   •   Hoist idle"
@@ -861,12 +922,17 @@ func overlay(h) -> Array:
 		elif testing and held in range(3):
 			h.ring(hub,16,h.MINT)
 		else:
-			target(h,hub,str(S.TEETH[choice]) if held in range(3) else "+")
+			target(h,hub,str(S.TEETH[choice]) if held in range(3) or offer>=0 else "+")
 		var load_text := "%d turns   •   %.0f N·m at drum   •   Estimated time"%[S.TURNS[n],S.LOAD[n]]
 		if S.ballast(s):
 			load_text = "%d turns   •   Counterweight   %.1f → %.1f N·m"%[S.TURNS[n],S.LOAD[n],S.effort(s,1,0)]
 		h.label(798,473,load_text,16,h.WHITE,false,424)
-		if waiting:
+		if offer>=0 and timed and alternate.size()==3:
+			var before: String = h.duration_text(alternate[offer].y) if is_finite(alternate[offer].y) else "stall"
+			var after: String = h.duration_text(quotes[offer].y) if is_finite(quotes[offer].y) else "stall"
+			var faster: bool = quotes[offer].y<alternate[offer].y
+			h.label(798,501,"Wait + tow   •   "+before+" → "+after,16,h.MINT if faster else h.GOLD,false,424)
+		elif waiting:
 			var lesson := "Drag a wheel for solo or its %s grip for fleet"%mode
 			if test>=0:
 				lesson = "Solo planned   •   Drag %s to plan a tow"%mode
@@ -885,7 +951,22 @@ func overlay(h) -> Array:
 		if choosing:
 			var ship := held-REFIT
 			title = "Ship %d   •   "%(ship+1)+("Trade → Lift   •   Stronger tow" if live.fleet.roles[ship] else "Lift → Trade   •   Lower prices")
-			help = "Release on the ship to refit for free   •   Slide away to cancel"
+			help = "Release on ship for free or drag to "+mode+" to refit and launch"
+			if not S.docked(live): help = "Release on ship to refit for free   •   Slide away to cancel"
+			if offer>=0:
+				var fee := S.price(s,offer)
+				var pull := S.fleet_forecast(s,offer)
+				title = "%d teeth   •   %s brass   •   %.1f needed   •   %.1f N·m max"%[S.TEETH[offer],h.amount(fee),pull.x,pull.y]
+				help = "Release to refit and tow   •   Pull away to cancel"
+				if pull.z<=0: help = "Stall   •   Try Torque [X] or a larger wheel"
+				elif live.brass<fee: help = "Need %s more brass   •   Release on ship to refit only"%h.amount(fee-live.brass)
+			elif game.north.pointer.x<740 and at_ship(game,game.north.pointer)!=ship:
+				var pos := balloon(game,ship)
+				var cursor: Vector2 = game.north.pointer
+				if pos.distance_to(cursor)>60: game.north.arrow(h,pos.move_toward(cursor,44),cursor,h.MINT,false)
+		elif hint>=0:
+			var gain: float = quotes[hint].y-alternate[hint].y
+			help = "Hold the ringed ship   •   Trade saves ~%ds on %d teeth"%[roundi(gain),S.TEETH[hint]]
 		elif dock and held<0 and s.brass<S.price(s,2) and lift:
 			help = "Hold a Lift ship to preview cheaper gears"
 	elif S.working(s):
