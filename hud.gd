@@ -6232,7 +6232,7 @@ func controls_menu():
 			control_section(670,175,"Windglass Hall",[
 				["Drag a stop","Feed a wheel or queue Next"],
 				["Hold over wheel","Hear note • preview time"],
-				["Gold wheel","Tap at half air to tune"],
+				["Gold wheel","Tap to tune • drag to crank"],
 				["Sweep gold pipes","Seat valves at half air"],
 				["Rest","Top pumps cool one chord"],
 				["Auto returns","Reroute freed stops"],

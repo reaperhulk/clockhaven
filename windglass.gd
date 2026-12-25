@@ -464,6 +464,8 @@ func draw_rack(h,s) -> String:
 			if n==2: next = "Finish for a third stop and your first pin."
 			elif B.upcoming(s,n+1): next = "Prepare "+B.RANK[n+1]+" while "+B.RANK[rank]+" plays."
 			elif n+1 in o.next: next = B.RANK[n+1]+" starts when "+B.RANK[n]+" fills."
+			if spare_pump(s,0,rank) or spare_pump(s,1,rank):
+				next = "Or drag gold to a teal crank for more air."
 			lesson = [supply,action,next]
 		elif preparing==n:
 			lesson = ["Queue chord %d"%(n+2),"Drag a free stop to a lit wheel.","Tap a queued stop to release it."]
@@ -553,6 +555,66 @@ func destination(game,i: int,p: Vector2) -> int:
 	for j in [i,i+1]:
 		if target(game,j).distance_to(p)<58: return j
 	return -1 if valve(game,i).distance_to(p)<36 else -2
+
+# Reverse the usual crank gesture to tune and connect in one stroke.
+# Never borrow an occupied crank from another rank.
+func spare_pump(s,i: int,j: int) -> bool:
+	return B.audible(s,j) and B.outlet(s.fleet.organ,i)<0 and B.accepts(s,i,j)
+
+func pump_at(game,j: int,p: Vector2) -> int:
+	for i in 2:
+		if spare_pump(game.state,i,j) and p.distance_to(valve(game,i))<36: return i
+	return -1
+
+var pump_key := []
+var pump_until := 0
+var pump_before
+var pump_after
+
+# Compare the same starting phase through valve closures and automatic
+# returns. For a wheel drag the alternative is releasing on the wheel.
+func pump_times(s,i: int,j: int,tune: bool):
+	var o: Dictionary = s.fleet.organ
+	var key := [i,j,tune,o.stage,o.load,o.to.duplicate(),o.get("boost",[]).duplicate(),s.Honey.gear(s),s.drive]
+	if key==pump_key and Time.get_ticks_msec()<pump_until: return
+	pump_key = key
+	pump_until = Time.get_ticks_msec()+200
+	var trial = s.simulation_copy()
+	if tune: B.voice(trial,j)
+	pump_before = trial.chord_forecast()
+	if i>=0: B.divert(trial,i,j)
+	pump_after = trial.advance_chord()
+
+func pump_line(h,tune: bool,disconnect := false) -> String:
+	if not is_finite(pump_after.seconds): return "Would stall   •   Pull away to cancel"
+	var before: String = h.duration_text(pump_before.seconds) if is_finite(pump_before.seconds) else "stalled"
+	var after: String = h.duration_text(pump_after.seconds)
+	var job := "Chord" if is_finite(pump_after.finish) else "Pumping"
+	var times := job+"   "+before+" → "+after
+	if tune: return job+"   •   Tune alone   "+before+"   •   With crank   "+after+("   •   Slower" if pump_after.seconds>pump_before.seconds+.05 else "")
+	if pump_after.seconds>pump_before.seconds+.05: return times+"   •   Slower"
+	return times+("   •   Release to disconnect" if disconnect else "   •   Release to fit")
+
+func tune_preview(h,j: int) -> Array:
+	var game = h.game
+	var s = game.state
+	var p: Vector2 = game.north.pointer
+	var wheel := target(game,j)
+	var pump := pump_at(game,j,p)
+	var nearby := false
+	for i in 2:
+		if not spare_pump(s,i,j): continue
+		nearby = true
+		var crank := valve(game,i)
+		var tint: Color = h.GOLD if pump==i else h.MINT
+		h.ring(crank,32,tint)
+		game.north.arrow(h,wheel.move_toward(crank,50),crank.move_toward(wheel,34),tint,false)
+	pump_times(s,pump,j,true)
+	var base: float = pump_before.start_torque if pump>=0 else s.fleet.organ.load
+	var title := "Tune %s   •   Pumps %.2f → %.2f N·m"%[B.RANK[j],base,pump_after.start_torque]
+	if pump>=0: return [title,pump_line(h,true)]
+	if p.distance_to(wheel)>47: return [title,"Release here to cancel"]
+	return [title,"Release to tune   •   Drag to a teal crank for more air" if nearby else "Release to tune   •   Slide away to cancel"]
 
 func mouth(game,id: int) -> Vector2:
 	return game.screen_point(pipes[id].to_global(UP*lengths[id]))
@@ -687,6 +749,7 @@ func press(game,p: Vector2) -> bool:
 	aim = -1
 	heard = false
 	after_drop = null
+	pump_key.clear()
 	source_rank = -1
 	spare = -1
 	phrase.clear()
@@ -792,7 +855,13 @@ func release(game,p: Vector2):
 		return
 	if k in range(32,35):
 		var rank := k-32
-		if p.distance_to(target(game,rank))<=47 and B.voice(s,rank):
+		var pump := pump_at(game,rank,p)
+		if pump>=0:
+			pump_key.clear()
+			pump_times(s,pump,rank,true)
+			if not is_finite(pump_after.seconds): return
+		if (pump>=0 or p.distance_to(target(game,rank))<=47) and B.voice(s,rank):
+			if pump>=0: B.divert(s,pump,rank)
 			sound(game,stage,rank)
 			game.save()
 		return
@@ -1032,11 +1101,8 @@ func overlay(h) -> Array:
 				if B.accepts(s,i,dest):
 					var f := B.preview(s,i,dest)
 					title = "%s   •   %.1f / %.1f N·m   •   %.1f rpm"%[B.RANK[dest] if dest>=0 else "Disconnect",f.x,f.y,f.z]
-					var before := B.estimate(s,s.Honey.forecast(s,s.Honey.gear(s)).z)
-					var after := B.estimate(s,f.z,i,dest)
-					help = "Working wheels   •   "+B.comparison(before,after)
-					if after>before+1.: help = "Slower   •   "+B.comparison(before,after)
-					if not f.z: help = "This route would stall   •   Pull away to cancel"
+					pump_times(s,i,dest,false)
+					help = pump_line(h,false,dest<0)
 				if game.north.pointer.distance_to(v)>22:
 					var tip: Vector2 = target(game,dest).move_toward(v,52) if dest>=0 else game.north.pointer
 					game.north.arrow(h,v,tip,tint)
@@ -1242,6 +1308,7 @@ func overlay(h) -> Array:
 		else: help = "End on gold to tune   •   Release here to cancel"
 	if busy and not preview and held<0 and v.z>0 and v.x>.8*v.y and not can_tune and not hint and not suggestion:
 		help = "High load   •   Drag a working stop onto a smaller spare to free torque"
+	if held in range(32,35) and stage==n and B.audible(s,held-32): return tune_preview(h,held-32)
 	if held in range(PIN,PIN+3): return pin_advice(s,game.north.pointer)
 	if busy and v.z<=0 and held not in [35,36,MOUTHS] and held not in range(18): help = "Stalled   •   Release a stop or select 24 → 40 and press 1"
 	return [title,help]

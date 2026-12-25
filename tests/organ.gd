@@ -290,6 +290,50 @@ func check_exchange(t):
 	t.click(start,false,false)
 	assert(o.to[old]==0 and o.to[spare]==-1 and B.extra(o,0)==1)
 
+func check_tune_pump(t):
+	var g = t.game
+	var b = t.map.organ
+	var original = g.state
+	var s = original.simulation_copy()
+	g.state = s
+	var wheel: Vector2 = b.target(g,0)
+	var eye: Vector2 = b.valve(g,0)
+	var start := B.count(s)
+	for i in 500:
+		if B.audible(s,0): break
+		s.advance(.2)
+	assert(B.count(s)==start and B.audible(s,0))
+	g._process(0.)
+	var air := B.remaining(s,0)
+	var load: float = s.fleet.organ.load
+	t.pull(wheel,b.valve(g,1))
+	assert(not B.tuned(s,0) and not B.extra(s.fleet.organ,0))
+	t.click(wheel,true,false)
+	assert(b.held==32)
+	await t.capture("tune-wheel")
+	t.move_to(eye)
+	assert(b.pump_at(g,0,eye)==0)
+	b.pump_times(s,0,0,true)
+	await t.capture("tune-pump")
+	assert(load==s.fleet.organ.load and not B.tuned(s,0))
+	var solo = s.simulation_copy()
+	assert(B.voice(solo,0))
+	var alone: float = b.pump_before.seconds
+	var together: float = b.pump_after.seconds
+	assert(is_finite(together) and is_finite(alone))
+	t.click(eye,false,false)
+	assert(B.tuned(s,0) and B.extra(s.fleet.organ,0)==1)
+	assert(is_equal_approx(s.fleet.organ.load,b.pump_after.start_torque))
+	assert(is_equal_approx(air,B.remaining(s,0)))
+	for trial in [solo,s]:
+		trial.advance_offline((alone if trial==solo else together)-.002)
+		assert(B.count(trial)==start)
+		trial.advance_offline(.004)
+		assert(B.count(trial)==start+1)
+	print("Wheel tune | %.2fs alone | %.2fs with crank"%[alone,together])
+	g.state = original
+	g._process(0.)
+
 func inspect(t):
 	var g = t.game
 	var original = g.state
@@ -300,6 +344,7 @@ func inspect(t):
 	var b = t.map.organ
 	var eye: Vector2 = b.valve(g,0)
 	var wheel: Vector2 = b.target(g,0)
+	await check_tune_pump(t)
 	assert(not B.divert(s,1,0) and not B.divert(s,0,2))
 	t.pull(eye,b.target(g,2))
 	assert(B.extra(s.fleet.organ,0)==0)
@@ -918,7 +963,11 @@ func play(t):
 	var guided := not fast and ("--organ-guide" in OS.get_cmdline_user_args() or suggested)
 	var assists := 0
 	var boost := not fast and "--bellows" in OS.get_cmdline_user_args()
-	var voice := guided or boost and "--voice-bellows" in OS.get_cmdline_user_args()
+	var solo := "--tune-only" in OS.get_cmdline_user_args()
+	var combined := "--tune-cranks" in OS.get_cmdline_user_args()
+	var paired := 0
+	var skipped := 0
+	var voice := solo or combined or guided or boost and "--voice-bellows" in OS.get_cmdline_user_args()
 	var moves := 0
 	var tuned := 0
 	var early := 0
@@ -1091,10 +1140,24 @@ func play(t):
 					var stop: float = s.fleet.hive.stop
 					var key: Vector2 = b.target(game,rank)
 					if fast and n==17 and tuned==39: await t.capture("tune")
-					t.pull(key,key)
+					var dest := key
+					if combined:
+						var best := INF
+						for i in 2:
+							if not b.spare_pump(s,i,rank): continue
+							b.pump_times(s,i,rank,true)
+							if b.pump_after.seconds+.1<minf(best,b.pump_before.seconds):
+								dest = b.valve(game,i)
+								best = b.pump_after.seconds
+						if dest!=key: paired += 1
+						else: skipped += 1
+					t.pull(key,dest)
+					if dest!=key:
+						assert(B.extra(o,rank)>0)
 					assert(B.tuned(s,rank) and not B.voice(s,rank))
-					assert(o.load<old and is_equal_approx(left,B.remaining(s,rank)))
-					assert(s.fleet.hive.stop==stop and b.played[rank]==n)
+					assert(is_equal_approx(left,B.remaining(s,rank)))
+					if dest==key: assert(o.load<old and s.fleet.hive.stop==stop)
+					assert(b.played[rank]==n)
 					tuned += 1
 					if fast and n==17 and tuned==40:
 						continuity(s)
@@ -1190,6 +1253,12 @@ func play(t):
 	elif guided:
 		print("Crank hints followed ",assists)
 		assert(assists>=18 and t.elapsed-start<950. and t.gaps.all(func(gap):return gap[0]<60.))
+	elif solo:
+		assert(tuned>0 and not paired)
+	elif combined:
+		assert(t.gaps.all(func(gap):return gap[0]<60.))
+		print("Windglass wheel gestures | ",paired," cranks | ",skipped," tune only")
+		assert(paired>0 and skipped>0 and t.elapsed-start<1100.)
 	elif boost: assert(t.elapsed-start<1310.)
 	elif harmony:
 		print("Harmonies ",phrases," | trios ",trios," | crank hints ",assists," | valves ",seats)

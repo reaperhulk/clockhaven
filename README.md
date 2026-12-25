@@ -343,9 +343,9 @@ Once a trimmed tower reaches 45%, pull its gold hub up to **2×** to wind twice 
 
 **Trade flow for torque.** Drag a working stop onto a spare. Compare pump load in N·m and the predicted time before releasing. A smaller number frees torque for the shared shaft. A larger one can finish a slow pipe sooner if the drive can carry the load. Release on the spare to swap, even with all slots filled. The crank stays connected and the old tower keeps credit for its work when the next rest is decided. Move away from the stops and wheels to cancel.
 
-For more air, drag a teal crank to a neighboring rank that is already pumping. A teal arrow suggests a connection that could save over three seconds. Compare the estimated time for the last working wheel to finish before releasing. The extra torque can slow the other ranks. Tap the crank to disconnect.
+For more air, drag a teal crank to a neighboring rank that is already pumping. A teal arrow suggests a connection that could save over three seconds. Compare the simulated finish times before releasing. A partial arrangement shows how long the connected pumps can run. The extra torque can slow the other ranks. Tap the crank to disconnect.
 
-At half air, tap a gold wheel to hear the note and reduce that rank’s pumping load by 18% for the rest of the chord. If a finished pipe in that rank has the same pitch, its rim lights up gold. Tap it to tune early. Slide across completed pipe mouths to play individual notes.
+At half air, tap a gold wheel to hear the note and reduce that rank’s pumping load by 18% for the rest of the chord. For more air, drag that gold wheel to an idle neighboring crank. The preview compares tuning alone with tuning and connecting the crank. Release on the wheel for tuning alone or in empty space to cancel. If a finished pipe in that rank has the same pitch, its rim lights up gold. Tap it to tune early. Slide across completed pipe mouths to play individual notes.
 
 When two or more ranks show gold pipes, sweep from one gold pipe to another. Listen for the notes and check the pump torque you’ll save. Release on gold to tune them together or away from the pipes to cancel. At half air, drag each teal wheel to a matching teal pipe to seat its valve. This increases that rank’s load reduction from 18% to 30% for the rest of the chord.
 
