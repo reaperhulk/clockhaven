@@ -1102,7 +1102,8 @@ func live_district() -> int:
 	if pair_mode>=0 or workshop_order>=0: return 0
 	if order: return order if order in [3,4,5] and jobs.is_empty() else 0
 	if jobs.size()!=1: return 0
-	for site in [3,4,5]:
+	for site in [1,2,3,4,5]:
+		if site<=2 and not changing_load(site+3): continue
 		if jobs.has(site+3) and couplings[site-1]: return site
 	return 0
 
@@ -1115,6 +1116,11 @@ func district_alternative(slot: int, fast: bool = drive) -> Dictionary:
 	trial.shift(fast)
 	if order: trial.ordered_slot = slot
 	elif slot!=couplings[site-1] and not trial.fit(site,slot): return {}
+	if site<=2:
+		# Keep the same spring and inertia to the chime, then compare the
+		# second fork against staying on this pair.
+		var path := lift_path(trial,site+3,trial.can_set_cam(site) and not trial.cam_slot(site))
+		return {"finish":path.finish,"timed":path.change_finish,"stop_percent":path.stop_percent}
 	return district_remaining(trial)
 
 func district_remaining(trial) -> Dictionary:

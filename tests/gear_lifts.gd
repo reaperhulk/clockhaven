@@ -48,6 +48,7 @@ func run():
 	var gears = game.hud.production.gears
 	quotes(gears)
 	check_meridian(gears)
+	opening_paths()
 	var s = earned()
 	game.state = s
 	game.island.populate(s)
@@ -122,6 +123,7 @@ func run():
 	button(tide,false)
 	assert(s.bridge_gears.slice(1)==[3,3] and s.order==4 and s.precision_gear(2))
 	await build_meridian(gears)
+	await opening_controls()
 	print("PASS: bridge gear transfers, cross-town lift, cancellation and unpaid order")
 	quit()
 
@@ -200,3 +202,78 @@ func build_meridian(gears):
 	assert(s.jobs.has(8) and s.couplings[4]==1 and s.bridge_gears[1]==4)
 	assert(is_equal_approx(s.drum_load(5),9.12))
 	await capture("core")
+
+func opening_lift(site: int):
+	var s = preload("res://kingdom.gd").new()
+	s.levels = [3,1,0,0] if site==1 else [3,2,1,0]
+	s.projects = [2,0,0,0,0] if site==1 else [3,1,0,0,0]
+	s.brass = 12000.
+	s.muted = true
+	s.shift(true)
+	assert(s.invest(site,s.projects[site-1],2))
+	s.advance(2.)
+	return s
+
+func opening_paths():
+	var count := 0
+	for site in [1,2]:
+		for wind in [false,true]:
+			var s = opening_lift(site)
+			if wind: assert(s.queue_wind())
+			for fast in [false,true]:
+				for slot in [1,2]:
+					var offer: Dictionary = s.district_alternative(slot,fast)
+					for timed in [false,true]:
+						var trial = s.simulation_copy()
+						trial.shift(fast)
+						assert(trial.fit(site,slot))
+						if timed: assert(trial.toggle_cam(site))
+						trial = priority_save(trial)
+						var eta: float = offer.timed if timed else offer.finish
+						if is_finite(eta):
+							trial.advance_offline(eta-.01)
+							assert(trial.jobs.has(site+3) and not trial.cam_slot(site))
+							assert(trial.output_slot(site)==(3-slot if timed else slot))
+							trial.advance_offline(.02)
+							assert(trial.projects[site-1]==s.projects[site-1]+1)
+						else:
+							trial.advance_offline(300.)
+							assert(trial.overloaded() and trial.jobs.has(site+3))
+						count += 1
+	print("PASS: ",count," opening ratios and timed shifts through reload")
+
+func opening_controls():
+	var menu = game.hud.cut_cam
+	for site in [1,2]:
+		var s = opening_lift(site)
+		game.state = s
+		game.island.populate(s)
+		game.act("home")
+		settle()
+		game.hud.timer = 0
+		var p: Vector2 = menu.live_panel(s).position+Vector2(160,225)
+		var before: float = s.progress(site+3)
+		var bank: float = s.brass
+		await capture("opening"+str(site),p)
+		assert(menu.live(game))
+		for i in 3:
+			if DisplayServer.get_name()=="headless":
+				game.change_district_pair(9 if i==1 else 4+site)
+			else:
+				assert(is_same(game.hud.target(p),menu.live_key(s,9 if i==1 else 4+site)))
+				button(p,true)
+				button(p,false)
+			assert(not s.drive and s.output_slot(site)==site)
+			assert(s.cam_slot(site)==(0 if i==1 else 3-site))
+			assert(s.brass==bank and before==s.progress(site+3))
+			await capture("timed%d-%d"%[site,i],p)
+		var quote = s.lift_path(s.simulation_copy(),site+3)
+		game._process(quote.seconds-.001)
+		assert(s.cam_slot(site) and s.output_slot(site)==site)
+		if DisplayServer.get_name()!="headless": button(p,true)
+		game._process(.002)
+		if DisplayServer.get_name()!="headless": button(p,false)
+		assert(not s.cam_slot(site) and s.output_slot(site)==3-site)
+		assert(absf(s.progress(site+3)-s.LIFTS[site-1][s.projects[site-1]][2])<.001)
+		await capture("chime"+str(site))
+	print("PASS: opening chimes switch at 40% and 50% without replacing work")

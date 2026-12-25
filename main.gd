@@ -3528,6 +3528,23 @@ func apply_stamp_setting(pick: String):
 func change_district_pair(choice: int):
 	if not hud.cut_cam.live(self): return
 	var site: int = state.live_district()
+	if choice>4:
+		if site>2 or not state.can_set_cam(site): return
+		var cancel := choice==9
+		if cancel!=(state.cam_slot(site)!=0): return
+		if not cancel:
+			var pair := (choice-5)%2+1
+			var speed_mode := choice>6
+			if not is_finite(state.district_alternative(pair,speed_mode).timed): return
+			if speed_mode!=state.drive:
+				shifts += 1
+				state.shift(speed_mode,island.pending_input())
+			if pair!=state.output_slot(site): state.fit(site,pair)
+		if state.toggle_cam(site):
+			hud.notify(["Timed shift cancelled","Reduction at the chime","Overdrive at the chime"][state.cam_slot(site)])
+			play_sound(LATCH)
+			save()
+		return
 	var slot := (choice-1)%2+1
 	var fast := choice>2
 	var before: float = state.drum_capacity(site,state.output_slot(site))

@@ -313,10 +313,18 @@ func live(g) -> bool:
 
 func live_key(s,choice: int) -> String:
 	var site: int = s.live_district()
-	return "district_%d_%d_%d"%[site,s.projects[site-1],choice]
+	return "district_%d_%d_%d_%d"%[site,s.projects[site-1],s.phase_index(site+3),choice]
 
-func live_cell(choice: int) -> Rect2:
-	return Rect2(149+95*int(choice>2),168+54*((choice-1)%2),90,50)
+# Leave the active bridge clear in the opening camera pose.
+func live_panel(s) -> Rect2:
+	var site: int = s.live_district()
+	var box := LIVE_PANEL
+	if site==1: box.position.x = 936
+	if site in [1,2] and s.can_set_cam(site): box.size.y += 59
+	return box
+
+func live_cell(choice: int, x := 24.) -> Rect2:
+	return Rect2(x+125+95*int(choice>2),168+54*((choice-1)%2),90,50)
 
 func draw_live(h):
 	var g = h.game
@@ -327,7 +335,7 @@ func draw_live(h):
 	var job: Dictionary = s.jobs.get(site+3,{})
 	var key := [s.get_instance_id(),site,s.projects[site-1],s.district_run,s.district_limit,current,s.order,
 		s.bearing_site,s.district_delivery,s.queued_winds,s.reserve>0,s.phase_index(site+3),s.overloaded(),
-		job.has("flight"),job.has("airlift"),s.cam_slot(site),s.press_cam,s.twin_press,s.bridge_gears.duplicate(),s.precision_mask]
+		job.has("flight"),job.has("airlift"),s.cam_slot(site),s.press_cam,s.twin_press,s.bridge_gears.duplicate(),s.precision_mask,s.sun_die,s.sun_rollers,s.star_rollers]
 	# Publish four estimates from the same instant. A mechanical change
 	# needs immediate feedback, routine refreshes can span four frames.
 	var changed := live_stamp!=key
@@ -348,22 +356,26 @@ func draw_live(h):
 	for i in 4:
 		if live_paths[i].finish<live_paths[best-1].finish: best = i+1
 	var fastest: float = live_paths[best-1].finish
-	h.panel(LIVE_PANEL.position.x,LIVE_PANEL.position.y,LIVE_PANEL.size.x,LIVE_PANEL.size.y,h.INK,h.EDGE,16)
+	var box := live_panel(s)
+	var x := box.position.x
+	h.panel(x,box.position.y,box.size.x,box.size.y,h.INK,h.EDGE,16)
 	var title: String = "Through "+s.PROJECTS[site-1][s.district_limit-1] if s.district_run else s.job_name(site+3)
 	var load_nm: float = s.drum_load(site)
 	if load_nm>0 and not s.district_run: title += "   •   Load %.1f N·m"%load_nm
-	h.label(24,135,title,17,h.WHITE,true,320)
-	h.label(28,159,"Drum max",14,h.FAINT,false,120)
+	h.label(x,135,title,17,h.WHITE,true,320)
+	h.label(x+4,159,"Drum max",14,h.FAINT,false,120)
 	for i in 2:
-		h.label(149+i*95,159,["Torque","Speed"][i],15,h.GOLD if i==int(s.drive) else h.WHITE,false,90)
-		h.label(28,198+i*54,"%s [%d]"%[h.PAIRS[i],i+1],15,h.GOLD if s.output_slot(site)==i+1 else h.WHITE,true,120)
+		h.label(x+125+i*95,159,["Torque","Speed"][i],15,h.GOLD if i==int(s.drive) else h.WHITE,false,90)
+		h.label(x+4,198+i*54,"%s [%d]"%[h.PAIRS[i],i+1],15,h.GOLD if s.output_slot(site)==i+1 else h.WHITE,true,120)
 	for choice in range(1,5):
-		var b := live_cell(choice)
+		var b := live_cell(choice,x)
 		var slot := (choice-1)%2+1
 		var finish: float = live_paths[choice-1].finish
 		var color: Color = h.GOLD if choice==current else h.MINT
 		if not is_finite(finish): color = h.CORAL
 		var eta: String = h.duration_text(finish) if is_finite(finish) else "Stall"
+		if site<=2 and not is_finite(finish) and live_paths[choice-1].stop_percent>0 and s.can_set_cam(site):
+			eta = "Stall %d%%"%live_paths[choice-1].stop_percent
 		var fill: Color = Color("43321b") if choice==current else Color("10574e") if choice==best and fastest+1.<now else h.PANEL
 		h.panel(b.position.x,b.position.y,90,50,fill,color,10,live_key(s,choice))
 		h.label(b.position.x,b.position.y+21,eta,16,color,true,90)
@@ -381,9 +393,31 @@ func draw_live(h):
 		var better: bool = (best-1)%2+1==spare and fastest+1.<now
 		if (hovered or better) and guide_spare(h,site,spare) and hovered:
 			tip = "Drag "+h.PAIRS[spare-1]+" to the hub"
-	h.label(24,296,tip,14,h.WHITE,false,320)
+	if site<=2 and s.can_set_cam(site):
+		var armed: bool = s.cam_slot(site)!=0
+		var choice := current
+		if not armed:
+			for i in 4:
+				if live_paths[i].timed<live_paths[choice-1].timed: choice = i+1
+		var eta: float = now if armed else live_paths[choice-1].timed
+		var pct := roundi(100*s.LIFTS[site-1][s.projects[site-1]][2])
+		if armed or is_finite(eta):
+			var code := 9 if armed else choice+4
+			var tint: Color = h.GOLD if armed else h.MINT
+			var line := "Torque" if choice<=2 else "Speed"
+			line += " + %s → %s at %d%%"%[h.PAIRS[(choice-1)%2],h.PAIRS[choice%2],pct]
+			var action := "Tap to cancel" if armed else "Set timed shift"
+			action += "   •   "+(h.duration_text(eta) if is_finite(eta) else "Stall")
+			h.panel(x+10,307,300,54,h.PANEL,tint,10,live_key(s,code))
+			h.label(x+10,328,action,16,tint,true,300)
+			h.label(x+10,349,line,14,h.WHITE,false,300)
+			if not armed and eta+.5<fastest:
+				tip = "Tower needs torque   •   Sails favor speed" if site==1 else "Light lanterns first   •   Heavy dome at 50%"
+		else:
+			h.label(x,340,"Timed shift would stall",15,h.CORAL,false,320)
+	h.label(x,296,tip,14,h.WHITE,false,320)
 	# Register after the cells so gaps never pick a building underneath.
-	h.hits["district_panel"] = LIVE_PANEL
+	h.hits["district_panel"] = box
 
 func guide_spare(h,site: int,slot: int) -> bool:
 	var g = h.game
@@ -393,7 +427,7 @@ func guide_spare(h,site: int,slot: int) -> bool:
 	if not is_same(h.target(center),"visit"+str(site)) or h.bridge_part(center,site)!=slot: return false
 	var outline: PackedVector2Array = h.pair_outline(line,slot-1)
 	for p in outline:
-		if not Rect2(0,105,1280,598).has_point(p) or (not g.state.shared_drive() and LIVE_PANEL.has_point(p)): return false
+		if not Rect2(0,105,1280,598).has_point(p) or (not g.state.shared_drive() and live_panel(g.state).has_point(p)): return false
 	h.draw_polyline(outline,h.INK,5,true)
 	h.draw_polyline(outline,h.MINT,2,true)
 	h.shared_hub(line,h.GOLD)

@@ -122,7 +122,13 @@ func header(h):
 			text = "Torque   •   Drum %.1f → %.1f N·m"%[shift_from,s.drum_capacity(site,1)]
 			low = false
 			color = h.MINT
-	if h.cut_cam.live(h.game):
+	if h.cut_cam.live(h.game) and s.live_district()<=2 and (stop>=0 or s.overloaded()):
+		var site: int = s.live_district()
+		var need: float = lift.current.stop_need if stop>=0 else s.lift_weight(site+3)
+		var capacity: float = lift.current.stop_capacity if stop>=0 else s.drum_capacity(site,s.output_slot(site))
+		var reason := "Stall at %d%%"%stop if stop>=0 else "Stalled"
+		text = reason+"   •   Drum %.1f of %.1f N·m"%[capacity,need]
+	elif h.cut_cam.live(h.game):
 		text = "%s [X]   •   Shaft max %.1f N·m   •   %s"%["Speed" if s.drive else "Torque",s.shaft_capacity(s.drive),"Stalled" if s.overloaded() else "Heavy load" if low else "Get more torque"]
 	var fill: Color = Color("492333") if s.overloaded() else Color("45341c") if low else h.PANEL
 	h.panel(TAB.position.x,TAB.position.y,TAB.size.x,TAB.size.y,fill,color if low or hover or opened else h.EDGE,8)
