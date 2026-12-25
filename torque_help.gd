@@ -191,7 +191,7 @@ func forecast_gear(s,site: int,paid: bool,reduce: bool) -> Vector2:
 	if reduce and not trial.fit(site,1): return Vector2.INF
 	if paid:
 		if not trial.order_brass_gear(): return Vector2.INF
-	elif trial.forge_site!=3 and not trial.route_scrap(3): return Vector2.INF
+	elif trial.forge_site not in [3,trial.WINDMILL_CLUTCH] and not trial.route_scrap(3): return Vector2.INF
 	var eta: float = trial.forge_seconds()
 	if not is_finite(eta): return Vector2.INF
 	var finish: float = trial.lift_path(trial,site+3).finish if site else 0.
@@ -222,7 +222,7 @@ func forge_action(s,i: int) -> Array:
 			if faster:
 				forge_reduce = site
 				forecasts.merge(faster,true)
-	if not forecasts[i].is_finite() or (s.forge_site==3 and not forge_shift and not forge_reduce): return []
+	if not forecasts[i].is_finite() or (s.forge_site in [3,s.WINDMILL_CLUTCH] and not forge_shift and not forge_reduce): return []
 	return ["forge",forge_shift,key,i==STOCK,forge_reduce]
 
 func forge_card(i: int) -> Rect2:
@@ -404,9 +404,9 @@ func apply(g,a: Array):
 			if a[4]: s.fit(a[4],1)
 			if a[1] or a[4]: g.play_sound(g.SHIFT)
 			if a[3]: s.order_brass_gear()
-			elif s.forge_site!=3: s.route_scrap(3)
+			elif s.forge_site not in [3,s.WINDMILL_CLUTCH]: s.route_scrap(3)
 			g.play_sound(g.SEAT)
-			g.hud.notify("Gearmill   •   Torque after 12 teeth")
+			g.hud.notify(s.forge_name(s.forge_site)+"   •   Torque on lifts after 12 teeth")
 		"gear":
 			if s.fit_bridge_gear(a[1],3):
 				g.hud.production.gears.fitted(g,3)
@@ -638,11 +638,13 @@ func draw(h):
 		var bid: Vector2 = forecasts[4]
 		gear_title = "Reroute to Gearmill" if s.forge_site==4 else "Forge for Gearmill"
 		if s.forge_site==3: gear_title = "Forging for Gearmill"
+		if s.forge_site==s.WINDMILL_CLUTCH: gear_title = "Forging Windmill Auto"
 		if bid.is_finite():
 			if forge_shift: gear_title = "Shift to Torque + forge"
 			if forge_reduce: gear_title = "Torque + Reduction + forge" if forge_shift else "Reduction + forge"
 			bonus = "+%.1f N·m base shaft"%(s.GEAR_TORQUE/s.ratio(s.drive and not forge_shift))
 			info = "Gear in "+h.duration_text(bid.x)
+			if s.forge_site==s.WINDMILL_CLUTCH: bonus = "+%.1f N·m on lifts"%(s.GEAR_TORQUE/s.ratio(s.drive and not forge_shift))
 			if bid.y: info += "   •   Lift in "+h.duration_text(bid.y)
 			if s.forge_stock: info += "   •   %d prepaid"%s.forge_stock
 		else:

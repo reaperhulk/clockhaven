@@ -176,6 +176,11 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	map = game.north
+	await auto_forge()
+	if "--auto-only" in OS.get_cmdline_user_args():
+		report_captures()
+		quit()
+		return
 	await queue_lift()
 	if "--queue-only" in OS.get_cmdline_user_args():
 		report_captures()
@@ -1426,3 +1431,75 @@ func queue_lift():
 	game.reset_view()
 	settle()
 	print("PASS: Sunwheel queue pickup, cancellation and release")
+
+func auto_forge():
+	var original = game.state
+	var s := State.new()
+	game.state = s
+	s.muted = true
+	s.levels = [2,2,0,0]
+	s.projects[0] = 2
+	s.brass = 800
+	assert(not s.route_scrap(s.WINDMILL_CLUTCH))
+	assert(s.invest(1,2,1))
+	s.advance_offline(120)
+	assert(s.can_forge_auto())
+	var paid = s.simulation_copy()
+	assert(paid.order_brass_gear())
+	var stroke: float = paid.strike_at
+	var cash: float = paid.brass
+	assert(paid.route_scrap(s.WINDMILL_CLUTCH))
+	assert(paid.strike_at==stroke and paid.brass==cash and paid.forge_stock==2)
+	assert(paid.route_scrap(0) and paid.brass==cash+2*s.SECTOR_PRICE)
+	game.island.populate(s)
+	game.reset_view()
+	settle()
+	var gear = game.hud.production.gears
+	var src: Vector2 = gear.CREST.get_center()
+	var dst: Vector2 = gear.FORGE_AUTO.get_center()
+	await capture("auto-ready")
+	click(src,true,false)
+	drag_stock(dst)
+	assert(gear.target(game,dst)==s.WINDMILL_CLUTCH)
+	await capture("auto-offer")
+	key(KEY_ESCAPE)
+	click(dst,false)
+	assert(not s.strike_at)
+	pull(src,dst)
+	assert(s.forge_site==s.WINDMILL_CLUTCH and s.milling_scrap)
+	assert(s.route_scrap(3))
+	game.fly_to(1)
+	settle()
+	key(KEY_F)
+	settle()
+	assert(game.roof_focused)
+	click(src,true,false)
+	var hub: Vector2 = gear.windmill(game)
+	assert(hub.is_finite())
+	drag_stock(hub)
+	await capture("auto-hub")
+	stroke = s.strike_at
+	click(hub,false)
+	assert(s.forge_site==s.WINDMILL_CLUTCH and s.strike_at==stroke)
+	assert(game.hud.production.torque.action(game,4).is_empty())
+	var loaded = restore(s)
+	assert(loaded.forge_site==s.WINDMILL_CLUTCH and loaded.strike_at==stroke)
+	var eta := s.forge_seconds()
+	assert(is_finite(eta))
+	loaded.advance_offline(eta-.01)
+	assert(loaded.sectors()==2 and not loaded.clutch_fitted())
+	loaded.advance_offline(.02)
+	assert(loaded.clutch_fitted())
+	s.advance_offline(eta-.01)
+	game._process(.02)
+	assert(s.clutch_fitted() and s.clutch_output()==4 and "Auto" in game.hud.message)
+	assert(s.buy(2))
+	game.island.populate(s,2)
+	settle()
+	assert(s.clutch_output()==3 and game.island.districts.clutch_seat==3)
+	assert(game.island.windmill_coupling.visible)
+	game.state = original
+	game.island.populate(original)
+	game.reset_view()
+	settle()
+	print("PASS: Windmill Auto forge")

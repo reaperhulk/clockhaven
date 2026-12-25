@@ -1317,8 +1317,17 @@ func return_stock():
 	brass += forge_stock*SECTOR_PRICE
 	forge_stock = 0
 
+func can_forge_auto() -> bool:
+	return early_press() and bridge_gears.is_empty() and complete(1)
+
+func forge_name(site: int) -> String:
+	return "Windmill Auto" if site==WINDMILL_CLUTCH else NAMES[site-3]
+
+func forge_destination(site: int) -> bool:
+	return site in [3,4] or (site==WINDMILL_CLUTCH and can_forge_auto())
+
 func route_scrap(site: int) -> bool:
-	if not early_press() or bridge_gears or site not in [0,3,4] or site==forge_site: return false
+	if not early_press() or bridge_gears or (site and not forge_destination(site)) or site==forge_site: return false
 	if site and not strike_at and not load_sector(true): return false
 	if not site: return_stock()
 	forge_site = site
@@ -4394,7 +4403,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	if not early_press() or bridge_gears or not is_finite(strike_at) or strike_at<=output_angle or strike_at>output_angle+TAU*(1.25+(SCRAP_TURNS if milling_scrap else 0))+.00001:
 		strike_at = 0.
 	if not strike_at: milling_scrap = false
-	if not strike_at or forge_site not in [3,4]: forge_site = 0
+	if not strike_at or not forge_destination(forge_site): forge_site = 0
 	forge_stock = clampi(forge_stock,0,2-sectors()) if forge_site and not milling_scrap else 0
 	if not is_finite(last_strike) or last_strike>output_angle: last_strike = 0.
 	if early_press(): matching_angle = 0. if bridge_gears else sectors()*SECTOR_ANGLE

@@ -5793,7 +5793,8 @@ func world():
 			help = "Turn copper clockwise   •   Starwatch keeps its gear"
 	if production.gears.blank(game) and production.gears.CREST.has_point(mouse) and not game.dragging:
 		goal = "Drag the gear to forge and fit it from scrap"
-		if s.forge_site: goal = "Drag the gear to change roofs or stop after this piece"
+		if s.can_forge_auto(): goal = "Drag to Windmill Auto for torque on lifts and brass between"
+		if s.forge_site: goal = "Drag to reroute or stop after this piece"
 		help = "For a faster cut, drag brass left   •   30 brass per piece"
 		help_tint = MINT
 	# Trace the loose wheel over the rotating train until a socket

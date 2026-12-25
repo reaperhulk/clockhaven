@@ -2704,7 +2704,7 @@ func roof_subject() -> int:
 const SAIL_VIEW := 6.35
 
 func sail_view() -> bool:
-	if region==1 and state.clutch_available(0): return true
+	if region==1 and (state.clutch_available(0) or state.can_forge_auto()): return true
 	return region==1 and state.projects[0]==2 and state.jobs.has(4) and state.progress(4)>=state.SAIL_SEAT-1e-8
 
 func frame_sails():
@@ -3823,7 +3823,7 @@ func _process(delta):
 		hud.notify(restored+" complete   •   "+hud.branch_bonus(state,run))
 	if state.bridge_gears.size()>blanks and state.precision_gear(blanks):
 		hud.notify("Precision gear   •   Drag the gold rim" if hud.production.gears.reward_ready(self) else "Precision gear   •   Open brass to fit")
-	elif state.bridge_gears.size()>blanks and not blanks and state.early_press() and state.bridge_gears[0] in [3,4]:
+	elif state.bridge_gears.size()>blanks and not blanks and state.early_press() and state.bridge_gears[0] in [3,4,state.WINDMILL_CLUTCH]:
 		hud.production.gears.fitted(self,state.bridge_gears[0])
 		save()
 	elif state.bridge_gears.size()>blanks:

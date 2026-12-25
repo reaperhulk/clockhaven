@@ -188,7 +188,7 @@ func card(g,site: int) -> Rect2:
 		return Rect2(26 if left==(site==3) else 874,121,380,158)
 	if city(g):
 		var left := projected(g,3).x<=projected(g,4).x
-		return Rect2(25 if left==(site==3) else 875,416 if g.state.clutch_available(0) else 555,380,190)
+		return Rect2(25 if left==(site==3) else 875,416 if g.state.clutch_available(0) or forging_auto(g) else 555,380,190)
 	return Rect2(socket(g,site)+Vector2(-190,54),Vector2(380,190 if early(g.state) or routing() else 158))
 
 func roof(g,site: int,feed := false) -> Vector2:
@@ -198,6 +198,7 @@ func roof(g,site: int,feed := false) -> Vector2:
 	var p := projected(g,site)
 	if not Rect2(49,151,1182,589).has_point(p): return Vector2.INF
 	if g.state.clutch_available(0) and AUTO.grow(46).has_point(p): return Vector2.INF
+	if forging_auto(g) and FORGE_AUTO.grow(46).has_point(p): return Vector2.INF
 	if routing() and g.state.forge_site and STOP.grow(46).has_point(p): return Vector2.INF
 	if feed and not Rect2(60,250,1160,398).has_point(p): return Vector2.INF
 	for i in [3,4]:
@@ -234,7 +235,7 @@ func socket(g,site: int) -> Vector2:
 		var spot := roof(g,site)
 		return spot if spot.is_finite() else card(g,site).get_center()
 	if early(g.state) or not g.north.browsing or g.north.detail or g.state.complete(5):
-		if g.state.clutch_available(0): return Vector2(225 if site==3 else 1055,310)
+		if g.state.clutch_available(0) or forging_auto(g): return Vector2(225 if site==3 else 1055,310)
 		return Vector2(335 if site==3 else 945,340)
 	var p: Vector2 = g.screen_point(g.region_point(site))
 	var other: Vector2 = g.screen_point(g.region_point(7-site))
@@ -249,18 +250,24 @@ var hub_point := Vector2.INF
 var hub_visible := false
 const CAP := Vector3(0,.216,0)
 
+const FORGE_AUTO := Rect2(421,486,438,144)
+
+func forging_auto(g) -> bool:
+	return routing() and g.state.can_forge_auto()
+
 func windmill(g,route := false) -> Vector2:
-	if g.north.browsing or (not route and not g.state.clutch_available(slot)): return Vector2.INF
-	var hub: Node3D = g.island.districts.sail_hub
+	if g.north.browsing or (not route and not g.state.clutch_available(slot) and not forging_auto(g)): return Vector2.INF
+	var hub = g.island.districts.sail_hub
 	if not is_instance_valid(hub) or not hub.is_visible_in_tree(): return Vector2.INF
 	if hub.global_basis.y.normalized().dot(g.camera.basis.z)<.25: return Vector2.INF
-	var center := hub.to_global(CAP)
-	var part: MeshInstance3D = g.island.windmill_coupling
+	var center: Vector3 = hub.to_global(CAP)
+	var part = g.island.windmill_coupling
 	if is_instance_valid(part) and part.is_visible_in_tree():
 		center = part.to_global(Vector3.UP*.086)
 	var p: Vector2 = g.screen_point(center)
 	if not Rect2(55,155,1170,420).has_point(p): return Vector2.INF
 	if not route:
+		if forging_auto(g) and FORGE_AUTO.grow(48).has_point(p): return Vector2.INF
 		for site in [3,4]:
 			var q := socket(g,site)
 			if q.distance_to(p)<100 or card(g,site).grow(48).has_point(p): return Vector2.INF
@@ -327,6 +334,7 @@ func draw_star(h,hover: int):
 
 func target(g,p: Vector2) -> int:
 	if star_offer(g) and (STAR_TRACK.has_point(p) or p.distance_to(star_drum(g))<=46): return g.state.STAR_INDEX
+	if forging_auto(g) and (FORGE_AUTO.has_point(p) or p.distance_to(windmill(g))<46): return g.state.WINDMILL_CLUTCH
 	if g.state.clutch_available(slot) and (AUTO.has_point(p) or p.distance_to(windmill(g))<46): return g.state.WINDMILL_CLUTCH
 	for site in [3,4]:
 		var center := socket(g,site)
@@ -673,7 +681,7 @@ func input(g,event) -> bool:
 					g.hud.quote_age = INF
 					g.hud.workshop_age = INF
 					g.play_sound(g.SEAT)
-					g.hud.notify("Stop after this piece" if not site else ("Stamp → " if stamp_cost else "Scrap → ")+g.state.NAMES[site-3]+"   •   Drag to reroute")
+					g.hud.notify("Stop after this piece" if not site else ("Stamp → " if stamp_cost else "Scrap → ")+g.state.forge_name(site)+"   •   Drag to reroute")
 					g.save()
 				slot = -1
 				return true
@@ -918,17 +926,38 @@ func draw_clutch(h,hover: int):
 		h.label(x+340,y+53,preview[4],17,h.WHITE,true,360)
 		h.label(x+340,y+85,"%.1f N·m   •   %.1f brass / turn"%[preview[1],preview[2]],17,h.MINT,false,360)
 
+func draw_auto_forge(h,hover: int):
+	var s = h.game.state
+	var color: Color = h.GOLD if hover==s.WINDMILL_CLUTCH else h.MINT
+	var hub := windmill(h.game)
+	if hub.is_finite():
+		h.ring(hub,46,color)
+		h.panel(hub.x-32,hub.y-42,64,26,h.INK,color,12)
+		h.label(hub.x-32,hub.y-23,"Auto",16,color,true,64)
+	var b := FORGE_AUTO
+	var x := b.position.x
+	var y := b.position.y
+	var w := b.size.x
+	h.panel(x,y,w,b.size.y,h.INK,color,16)
+	h.label(x,y+32,"Windmill Auto",23,color,true,w)
+	h.label(x,y+63,"+2 N·m motor torque during lifts",18,h.WHITE,false,w)
+	h.label(x,y+89,"+15% base brass between lifts",18,h.WHITE,false,w)
+	var action := "Queued" if s.forge_site==s.WINDMILL_CLUTCH else "Drop here"
+	var eta: String = "Fits in "+h.duration_text(forge_eta) if is_finite(forge_eta) else "Cannot finish"
+	h.label(x,y+124,action+"   •   "+eta,18,h.GOLD,true,w)
+
 func forge_header(h,hover: int):
 	var s = h.game.state
 	var stop: bool = s.forge_site and STOP.has_point(pointer)
 	var title := "Mill scrap   •   %d / 12 teeth   •   No brass spent"%(4*s.sectors())
-	if hover in [3,4]: title = "Forge for "+s.NAMES[hover-3]+"   •   No brass spent"
+	if hover: title = "Forge for "+s.forge_name(hover)+"   •   No brass spent"
 	if s.forge_stock: title = "Prepaid gear   •   %d / 12 teeth   •   Drag to reroute"%(4*s.sectors())
 	if stop: title = "Finish this piece and stop the feed"
 	h.panel(226,26,828,86,h.INK,h.GOLD,16)
 	h.label(226,61,title,22,h.GOLD,true,828)
 	var hint := "Extra shaft load until fitted   •   Drop on a roof or card   •   Esc cancels"
 	if h.game.region: hint = "Extra shaft load until fitted   •   Drop on either card   •   Esc cancels"
+	if s.can_forge_auto(): hint = "Extra shaft load until fitted   •   Drop on the sail hub or a card   •   Esc cancels"
 	if not is_finite(forge_eta): hint = "Press cannot finish   •   Check the drive or the Bell order"
 	if s.forge_stock: hint = "Keep the current stroke   •   Stop for a refund of %d brass"%(s.forge_stock*s.SECTOR_PRICE)
 	h.label(226,92,hint,16,h.WHITE,false,828)
@@ -1017,11 +1046,12 @@ func draw(h):
 		h.label(x,y+82,"Brass per turn   %.1f → %.1f"%[s.yield_per_turn(),preview[2]],17,h.WHITE,false,380)
 		h.label(x,y+109,"Steady output   %.1f → %.1f/s"%[s.forecast(s.drive),preview[3]],17,h.MINT,false,380)
 		h.label(x,y+136,preview[4],16,color,false,380)
-	if s.clutch_available(slot): draw_clutch(h,hover)
+	if forging_auto(g): draw_auto_forge(h,hover)
+	elif s.clutch_available(slot): draw_clutch(h,hover)
 	if from_reward and hover: return
 	if queueing(g) and (hover or pair_drop(g,pointer)): return
 	if star_offer(g) and hover: return
-	if routing() and (hover in [3,4] or (s.forge_site and STOP.has_point(pointer))): return
+	if routing() and (hover or (s.forge_site and STOP.has_point(pointer))): return
 	h.cog(pointer,18,h.GOLD,0.,12)
 
 # The top-left blank mirrors the same three strikes as the physical jig.
@@ -1045,10 +1075,12 @@ func blank_crest(h):
 			var v := Vector2.RIGHT.rotated(a+(tooth+.5)*TAU/12.)
 			h.draw_line(p+v*19,p+v*25,tint,6,true)
 	var title := "Bridge gear   %d / 3"%n if n or waiting else "+2 N·m or +15% brass"
-	if s.forge_site: title = "%s   •   %d/12 teeth"%[s.NAMES[s.forge_site-3],4*n]
+	if s.can_forge_auto(): title = "Forge Windmill Auto"
+	if s.forge_site: title = "%s   •   %d/12 teeth"%[s.forge_name(s.forge_site),4*n]
 	h.label(100,54,title,18,color,true)
 	var hint := "Drag gear to a workshop" if ready_for_pair(h.game) else "Drag gear to mill scrap"
 	if not h.game.region and not waiting: hint = "Drag brass here to stamp"
+	if s.can_forge_auto(): hint = "Drag gear   •   Free scrap"
 	if waiting:
 		var turns: float = (s.strike_at-s.output_angle)/TAU
 		var tool := "Milling" if s.milling_scrap else "Strike in"
