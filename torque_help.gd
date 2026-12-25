@@ -83,6 +83,8 @@ func header(h):
 	var text := "%s [X]   •   %.1f N·m max   •   Get more torque"%["Speed" if s.drive else "Torque",s.shaft_capacity(s.drive)]
 	if not low and mill_ready(s):
 		text = "%s [X]   •   %.1f N·m max   •   Gearmill +%.1f N·m"%["Speed" if s.drive else "Torque",s.shaft_capacity(s.drive),s.MILL_TORQUE/s.ratio(s.drive)]
+	if not low and s.jobs.has(0) and s.levels[0]:
+		text = "%s [X]   •   %.1f N·m max   •   Mill +%.1f N·m base"%["Speed" if s.drive else "Torque",s.shaft_capacity(s.drive),s.MILL_TORQUE/s.ratio(s.drive)]
 	if low:
 		var reason := "Stall at %d%%"%stop if stop>=0 else "Stall ahead" if later else "Overload" if s.overloaded() else "Heavy load"
 		var fix := remedy(h.game)

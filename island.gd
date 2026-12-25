@@ -2366,7 +2366,11 @@ func cast_hoop(id: int) -> Mesh:
 	var hoop := Metalwork.new(true)
 	hoop.ring(0.975,1.0,0.0,2*HOOP_HALF,BRASS,72)
 	for i in HOOP_MARKS:
-		hoop.bar(i*TAU/HOOP_MARKS,0.964,1.031,0.028,0.021,0.032,EDGE)
+		# Distinguish the moving race from the stationary shoe. Keep
+		# all 48 physical graduations available to the hand guide.
+		if id<4 and i%4==0:
+			hoop.bar(i*TAU/HOOP_MARKS,0.964,1.031,0.062,0.021,0.032,Color("54ebed") if i%12==0 else GOLD)
+		else: hoop.bar(i*TAU/HOOP_MARKS,0.964,1.031,0.028,0.021,0.032,EDGE)
 	if id>=4:
 		var depth := rim_depth(id)
 		hoop.ring(0.975,1,0.021-depth,0.042,BRASS,72)

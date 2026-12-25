@@ -362,6 +362,66 @@ func compare_workshop(original):
 func mill_grip(angle: float) -> Vector2:
 	return game.screen_point(game.socket_face(0)+Vector3.BACK.rotated(Vector3.UP,-angle)*.44)
 
+func press_grip(angle: float) -> Vector2:
+	return game.carriage_center(1)+Vector2.from_angle(angle)*Vector2(1,game.view_sine)*game.carriage_radius(1)
+
+func assist_press(s):
+	game.state = s
+	game._process(2.)
+	var h = game.hud
+	assert(h.paired_view(s) and h.offer_roof(s,0) and h.offer_roof(s,1))
+	var arc: Vector2 = game.carriage_arc(1)
+	var mark := press_grip(arc.x)
+	await shot("shared-press",mark)
+	assert(h.target(mark)=="roof" and game.roof_at(mark)==1)
+	assert(h.target(mill_grip(0))=="roof" and game.roof_at(mill_grip(0))==0)
+	var passive = s.simulation_copy()
+	var ring: Node3D = game.island.cranks[1]
+	var angle: float = ring.rotation.y
+	var shaft: float = s.output_angle
+	button(mark,true)
+	assert(game.pushing_roof and game.seating==1)
+	for i in range(1,25):
+		game._process(1./60.)
+		mark = press_grip(arc.x-i*.075)
+		move(mark)
+		assert(absf(angle_difference(ring.rotation.y,angle+s.output_angle-shaft+s.workshop_hand(1)))<.00002)
+		if i==14: await shot("press-turn",mark)
+	button(mark,false)
+	passive.advance(.4)
+	assert(s.workshop_hand(0)==0 and s.workshop_hand(1)>.1)
+	assert(is_equal_approx(s.output_angle,passive.output_angle) and is_equal_approx(s.brass,passive.brass))
+	h.workshop_age = INF
+	await shot("press-helped",mark)
+	assert(h.pair_saved.y>.1)
+	print("Press stroke | saves ",h.pair_saved," seconds")
+	button(mill_grip(0),true)
+	assert(game.pushing_roof and game.seating==0)
+	for i in range(1,20):
+		game._process(1./60.)
+		move(mill_grip(i*.075))
+	button(mill_grip(19*.075),false)
+	assert(s.workshop_hand(0)>.1 and s.workshop_hand(1)>.1)
+	h.workshop_age = INF
+	await shot("motor-handoff",mill_grip(1.425))
+	assert(h.pair_saved.x>.1 and h.pair_saved.y>.1)
+	passive.advance(19./60.)
+	var assisted = s.simulation_copy()
+	var before: float = s.stall_torque()
+	var unit: float = s.main_batch()/s.YIELDS[0]
+	for i in 2:
+		var baseline: float = passive.simulation_copy().workshop_elapsed(i).y
+		var actual: float = s.simulation_copy().workshop_elapsed(i).y
+		assert(absf(baseline-actual-h.pair_saved[i])<.005)
+	var elapsed: float = passive.simulation_copy().workshop_elapsed(1).y+1.
+	assisted.advance(elapsed)
+	passive.advance(elapsed)
+	assert(assisted.jobs.is_empty() and passive.jobs.is_empty())
+	assert(is_equal_approx(assisted.stall_torque()-before,s.MILL_TORQUE))
+	assert(is_equal_approx(assisted.main_batch()-2.*s.main_batch(),unit*s.YIELDS[1]))
+	assert(assisted.brass>passive.brass)
+	print("Both strokes | saves ",h.pair_saved," seconds | extra brass ",assisted.brass-passive.brass)
+
 func assist_pair(original,mill: float,press: float):
 	var s = original.simulation_copy()
 	game.state = s
@@ -376,6 +436,11 @@ func assist_pair(original,mill: float,press: float):
 	settle()
 	assert(game.roof_focused and game.focused_workshop==0)
 	await shot("mill-focus",mill_grip(0))
+	await assist_press(s.simulation_copy())
+	game.state = s
+	game.island.populate(s)
+	h.workshop_age = INF
+	game._process(0.)
 	var untouched = s.simulation_copy()
 	button(mill_grip(0),true)
 	assert(game.pushing_roof and game.seating==0)

@@ -3191,6 +3191,40 @@ func offer_roof(s, id: int) -> bool:
 	var remaining: float = s.jobs[id].angle*(stop-s.progress(id))
 	return rate<game.ROOF_HAND_SPEED and remaining>rate*0.75
 
+func carriage_guide(id: int) -> bool:
+	var center: Vector2 = game.carriage_center(id)
+	var radius: float = game.carriage_radius(id)
+	var arc := PackedVector2Array()
+	var angles: Vector2 = game.carriage_arc(id)
+	for i in 33:
+		var a := lerpf(angles.x,angles.y,i/32.0)
+		arc.append(center+Vector2(cos(a),sin(a)*game.view_sine)*radius)
+	var helping: bool = game.pushing_roof and game.seating==id and game.roof_help_time>0
+	if radius>=32: draw_turn(arc,GOLD if helping else MINT)
+	return helping
+
+func paired_view(s) -> bool:
+	return game.roof_focused and game.focused_workshop==0 and s.building_pair() and not game.region and not game.inspecting and not game.ledger and not (game.flight and game.flight.is_running())
+
+func workshop_grips(s):
+	for i in 2:
+		var center: Vector2 = game.screen_point(s.PLOTS[i])
+		var box := Rect2(center.x-126,center.y+178,252,66)
+		if not Rect2(12,107,1256,590).encloses(box) or not forecast_clear(box) or workshop_area.intersects(box): continue
+		var active: bool = game.pushing_roof and game.seating==i
+		var ready := offer_roof(s,i)
+		var tint := GOLD if active else MINT if ready else FAINT
+		var hint := "Shaft finishing"
+		if ready: hint = "Roof clockwise" if i==0 else "Rim counterclockwise"
+		elif i==1 and s.progress(i)<s.CARRIAGE_START: hint = "Rim unlocks at 25%"
+		var reward := "+%s N·m motor"%amount(s.MILL_TORQUE) if not i else "+%s brass/turn"%amount(s.main_batch()*s.YIELDS[1]/s.YIELDS[0])
+		panel(box.position.x,box.position.y,252,66,INK,tint,12)
+		label(box.position.x,box.position.y+23,s.NAMES[i]+"   •   "+reward,15,WHITE,true,252)
+		label(box.position.x,box.position.y+45,"%d%%   •   "%floori(s.progress(i)*100)+hint,15,tint,false,252)
+		draw_rect(Rect2(box.position+Vector2(14,53),Vector2(224,4)),EDGE)
+		draw_rect(Rect2(box.position+Vector2(14,53),Vector2(224*s.progress(i),4)),tint)
+		draw_rect(Rect2(box.position+Vector2(125,51),Vector2(2,8)),WHITE)
+
 func socket_guide(s, id: int):
 	var c: Vector2 = game.screen_point(game.socket_face(id))
 	var r: float = game.guide_radius()
@@ -3352,6 +3386,7 @@ func roof_button(stroke := PackedVector2Array()):
 	if workshop_area.has_area(): blockers.append(workshop_area)
 	var slots := [248,107,300,310,362,414]
 	var title := "Focus airship  [F]" if game.roof_subject()==2 else "Focus roof  [F]"
+	if game.state.building_pair(): title = "Both lifts  [F]"
 	if game.region:
 		title = "Focus copper  [F]" if game.region==5 or game.early_pinion() else "Focus rings  [F]"
 		if game.globe_view(): title = "Focus globe  [F]"
@@ -4367,7 +4402,7 @@ func world():
 	if not s.jobs.is_empty():
 		live = game.region+3 if game.region and s.jobs.has(game.region+3) else s.jobs.keys()[0]
 	if not game.region and s.building_pair():
-		live = 0 if game.roof_focused or offer_roof(s,0) or not offer_roof(s,1) else 1
+		live = 0 if offer_roof(s,0) or not offer_roof(s,1) else 1
 	if game.pushing_roof: live = game.seating
 	var connecting: bool = game.bridge_connecting()
 	if game.region and not s.complete(game.region):
@@ -4491,12 +4526,15 @@ func world():
 				var path := Rect2(game.yoke_point(0),Vector2.ZERO).expand(game.haul_point(1)).grow(24)
 				socket_area = socket_area.merge(path) if socket_area.has_area() else path
 			reserve_controls()
+			if s.building_pair() and live==0 and offer_roof(s,1):
+				var rim: Vector2 = Vector2(1,game.view_sine)*game.carriage_radius(1)+Vector2.ONE*18
+				controls.append(Rect2(game.carriage_center(1)-rim,rim*2))
 			for i in 4:
 				if s.starting() or game.linking_dawn: continue
 				if s.jobs.has(i):
 					# The footer already names the active job. Keep the
 					# moving assembly clear while its progress is there.
-					if i==live and s.workshop_order<0: continue
+					if paired_view(s) or (i==live and s.workshop_order<0): continue
 					pin(s.PLOTS[i]+Vector3.UP*[2.7,3.6,4.6,6.0][i],job_status(i),i,true)
 				elif i==3 and s.levels[3]:
 					# The same tower is a working landmark throughout the
@@ -4696,15 +4734,8 @@ func world():
 				goal = "%s   •   %s %.1f rpm   •   Copper %.1f rpm" % [job_status(id),"Gold" if id==1 else "Nut",wheel*s.follower_ratio(id),wheel]
 				help = pair_hint(s,rpm)
 		elif guide and s.can_push_carriage(id):
-			var center: Vector2 = game.carriage_center(id)
 			var radius: float = game.carriage_radius(id)
-			var arc := PackedVector2Array()
-			var angles: Vector2 = game.carriage_arc(id)
-			for i in 33:
-				var a := lerpf(angles.x,angles.y,i/32.0)
-				arc.append(center+Vector2(cos(a),sin(a)*game.view_sine)*radius)
-			var helping: bool = game.pushing_roof and game.roof_help_time>0
-			if radius>=32: draw_turn(arc,GOLD if helping else MINT)
+			var helping := carriage_guide(id)
 			help = "Push the rim along the arrow faster than the shaft"
 			if radius<32: help = "Zoom in to push the lifting ring"
 			elif game.pushing_roof:
@@ -4725,8 +4756,13 @@ func world():
 					help = "Helping   •   %.1f%% by hand   •   Motor takes over at 50%%" % (100*hand)
 				else:
 					help = "Turn clockwise faster than the shaft to help"
-		if s.building_pair() and id==0 and guide and not game.pushing_roof:
-			help = "Turn the roof clockwise for torque sooner"
+		if s.building_pair() and not game.region and not game.inspecting and not game.placing:
+			if paired_view(s): workshop_grips(s)
+			if id==0 and guide and not game.pushing_roof:
+				help = "Turn the roof clockwise for torque sooner"
+				if offer_roof(s,1):
+					carriage_guide(1)
+					help = "Mill for more torque   •   Press for more brass"
 		if game.pushing_roof and guide and rpm>=game.ROOF_HAND_SPEED*60/TAU:
 			help = "Motor ahead   •   Release to let the shaft finish"
 		elif not guide and hand>0 and not game.region and not game.inspecting:
@@ -5694,7 +5730,7 @@ func world():
 		if is_same(target(hub),"roof_choice"):
 			ring(hub,46,GOLD if hub.distance_to(mouse)<=46 else MINT)
 			goal = "Sunwheel   •   Gearmill 3 or Brassworks 2"
-			help = "Hold the ringed hub to see both roofs and fit a gear"
+			help = "Hold the ringed hub, then drag to either roof"
 			help_tint = MINT
 	elif game.roof_handoff and not game.placing:
 		goal = "Hold to pick up the next gear"

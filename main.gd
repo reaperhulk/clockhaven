@@ -2785,7 +2785,12 @@ func focus_roof():
 		target += (pair[1].global_position-pair[0].global_position)*0.5
 	flight = create_tween()
 	flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	if id==2:
+	if state.building_pair():
+		# Keep the two handwheels on either side of the same drive.
+		# Offset the framing to clear the forecast at the upper left.
+		var center: Vector3 = state.PLOTS[0].lerp(state.PLOTS[1],.5)
+		visit_district(center+Vector3(-1.30,.24,0),9.6,.92,0.)
+	elif id==2:
 		# Look across the pair so the mast stays clear of the driver.
 		target += (island.jack_nut.global_position-island.jack_driver.global_position)*0.5
 		visit_district(target+Vector3.UP*1.86,7.95,.65,island.sites[id].rotation.y+island.JACK_AXIS-0.93)
