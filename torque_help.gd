@@ -91,9 +91,9 @@ func header(h):
 	var hover := TAB.has_point(h.mouse)
 	var text := "%s [X]   •   %.1f N·m max   •   Get more torque"%["Speed" if s.drive else "Torque",s.shaft_capacity(s.drive)]
 	if not low and mill_ready(s):
-		text = "%s [X]   •   %.1f N·m max   •   Gearmill +%.1f N·m"%["Speed" if s.drive else "Torque",s.shaft_capacity(s.drive),s.MILL_TORQUE/s.ratio(s.drive)]
+		text = "%s [X]   •   %.1f N·m max   •   Build mill +%.1f N·m"%["Speed" if s.drive else "Torque",s.shaft_capacity(s.drive),s.MILL_TORQUE/s.ratio(s.drive)]
 	if not low and (s.jobs.has(0) or s.workshop_order==0) and s.levels[0]:
-		text = "%s [X]   •   %.1f N·m max   •   Mill +%.1f N·m base"%["Speed" if s.drive else "Torque",s.shaft_capacity(s.drive),s.MILL_TORQUE/s.ratio(s.drive)]
+		text = "%s [X]   •   %.1f N·m max   •   Mill pending +%.1f N·m"%["Speed" if s.drive else "Torque",s.shaft_capacity(s.drive),s.MILL_TORQUE/s.ratio(s.drive)]
 	if low:
 		var reason := "Stall at %d%%"%stop if stop>=0 else "Stall ahead" if later else "Overload" if s.overloaded() else "Heavy load"
 		var fix := remedy(h.game)
@@ -185,16 +185,29 @@ var forecasts := {}
 var forge_shift := false
 var forge_reduce := 0
 
+# Offer the clutch when starting a new order. Keep a fixed Gearmill
+# order fixed when the Windmill finishes partway through a stroke.
+func forge_target(s) -> int:
+	return s.WINDMILL_CLUTCH if s.can_forge_auto() and s.forge_site in [0,s.WINDMILL_CLUTCH] else 3
+
+func start_gear(s,paid: bool) -> bool:
+	var target := forge_target(s)
+	if paid and not s.order_brass_gear(): return false
+	return s.forge_site==target or s.route_scrap(target)
+
 func forecast_gear(s,site: int,paid: bool,reduce: bool) -> Vector2:
 	var trial = s.simulation_copy()
 	if forge_shift: trial.shift(false)
 	if reduce and not trial.fit(site,1): return Vector2.INF
-	if paid:
-		if not trial.order_brass_gear(): return Vector2.INF
-	elif trial.forge_site not in [3,trial.WINDMILL_CLUTCH] and not trial.route_scrap(3): return Vector2.INF
+	if not start_gear(trial,paid): return Vector2.INF
 	var eta: float = trial.forge_seconds()
 	if not is_finite(eta): return Vector2.INF
-	var finish: float = trial.lift_path(trial,site+3).finish if site else 0.
+	var finish := 0.
+	var workshop := single_workshop(s)
+	if site:
+		finish = trial.lift_path(trial,site+3).finish
+	elif workshop>=0:
+		finish = trial.workshop_elapsed(workshop).y
 	return Vector2(eta,finish) if is_finite(finish) else Vector2.INF
 
 func forge_action(s,i: int) -> Array:
@@ -234,11 +247,16 @@ func forge_title(h) -> String:
 	var ratio: float = s.ratio(s.drive and not forge_shift)
 	var steps: String = h.amount(s.base_shaft_capacity())
 	if forge_shift: steps += " → "+h.amount(s.stall_torque())
-	return prefix+"   •   Gearmill   "+steps+" → "+h.amount((s.stall_torque()+s.GEAR_TORQUE)/ratio)+" N·m"
+	var name: String = s.forge_name(forge_target(s))
+	if forge_target(s)==s.WINDMILL_CLUTCH: name += " on lifts"
+	return prefix+"   •   "+name+"   "+steps+" → "+h.amount((s.stall_torque()+s.GEAR_TORQUE)/ratio)+" N·m"
 
 func draw_forge(h):
 	var s = h.game.state
-	h.label(399,505,forge_title(h),16,h.WHITE,true,482)
+	var heading := forge_title(h)
+	var px := 16
+	while px>12 and ThemeDB.fallback_font.get_string_size(heading,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>474: px -= 1
+	h.label(399,505,heading,px,h.WHITE,true,482)
 	for i in [4,STOCK]:
 		var rect := forge_card(i)
 		var x := rect.position.x
@@ -251,10 +269,17 @@ func draw_forge(h):
 		var result := "Reduce the load first"
 		if bid.is_finite():
 			result = "Gear in "+h.duration_text(bid.x)
-			if bid.y: result += "   •   Lift "+h.duration_text(bid.y)
+			if bid.y:
+				var id := single_workshop(s)
+				var name: String = s.NAMES[id] if id>=0 else "Lift"
+				var gear: String = "Gear "+h.duration_text(bid.x)
+				var job: String = name+" "+h.duration_text(bid.y)
+				result = gear+" → "+job if bid.x<bid.y else job+" → "+gear
 		elif i==STOCK and s.brass<s.forge_price():
 			result = "Need %d more brass"%ceili(s.forge_price()-s.brass)
-		h.label(x,546,result,14,h.WHITE,false,238)
+		var size := 14
+		while size>12 and ThemeDB.fallback_font.get_string_size(result,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>226: size -= 1
+		h.label(x,546,result,size,h.WHITE,false,238)
 
 const REDUCE_TIDE := 11
 const REDUCE_CLOUD := 12
@@ -403,10 +428,9 @@ func apply(g,a: Array):
 				g.shifts += 1
 			if a[4]: s.fit(a[4],1)
 			if a[1] or a[4]: g.play_sound(g.SHIFT)
-			if a[3]: s.order_brass_gear()
-			elif s.forge_site not in [3,s.WINDMILL_CLUTCH]: s.route_scrap(3)
-			g.play_sound(g.SEAT)
-			g.hud.notify(s.forge_name(s.forge_site)+"   •   Torque on lifts after 12 teeth")
+			if start_gear(s,a[3]):
+				g.play_sound(g.SEAT)
+				g.hud.notify(s.forge_name(s.forge_site)+"   •   Torque on lifts after 12 teeth")
 		"gear":
 			if s.fit_bridge_gear(a[1],3):
 				g.hud.production.gears.fitted(g,3)
@@ -553,7 +577,7 @@ func draw(h):
 	if quoted>=0:
 		diagnosis = s.job_name(quoted)+"   •   Keep gear   "+left_text(h,finishes[-1])
 		if recommended>=0:
-			diagnosis += "   •   Fastest   "+left_text(h,finishes[recommended])
+			diagnosis += "   •   "+["Torque","Torque + spring","Spring"][recommended]+"   "+left_text(h,finishes[recommended])
 	if s.paired_workshops(): diagnosis = "Keep gear   •   "+pair_text(h,-1)
 	if shared:
 		diagnosis = "At completion   •   "+priority.result(h,priority.routes[0]) if is_finite(priority.routes[0].finish) else "Current gearing stalls before both lifts finish."
@@ -636,7 +660,7 @@ func draw(h):
 	var info := "Brassworks 2 unlocks bridge gear forging."
 	if s.early_press() and not s.bridge_gears:
 		var bid: Vector2 = forecasts[4]
-		gear_title = "Reroute to Gearmill" if s.forge_site==4 else "Forge for Gearmill"
+		gear_title = "Reroute to Gearmill" if s.forge_site==4 else "Forge "+s.forge_name(forge_target(s))
 		if s.forge_site==3: gear_title = "Forging for Gearmill"
 		if s.forge_site==s.WINDMILL_CLUTCH: gear_title = "Forging Windmill Auto"
 		if bid.is_finite():
@@ -644,8 +668,11 @@ func draw(h):
 			if forge_reduce: gear_title = "Torque + Reduction + forge" if forge_shift else "Reduction + forge"
 			bonus = "+%.1f N·m base shaft"%(s.GEAR_TORQUE/s.ratio(s.drive and not forge_shift))
 			info = "Gear in "+h.duration_text(bid.x)
-			if s.forge_site==s.WINDMILL_CLUTCH: bonus = "+%.1f N·m on lifts"%(s.GEAR_TORQUE/s.ratio(s.drive and not forge_shift))
-			if bid.y: info += "   •   Lift in "+h.duration_text(bid.y)
+			if forge_target(s)==s.WINDMILL_CLUTCH: bonus = "+%.1f N·m on lifts"%(s.GEAR_TORQUE/s.ratio(s.drive and not forge_shift))
+			if bid.y:
+				var id := single_workshop(s)
+				var name: String = s.NAMES[id] if id>=0 else "Lift"
+				info += "   •   "+name+" in "+h.duration_text(bid.y)
 			if s.forge_stock: info += "   •   %d prepaid"%s.forge_stock
 		else:
 			bonus = "Blocked"
@@ -656,6 +683,12 @@ func draw(h):
 		if gear[2]: info = "Trade the +%d%% base brass bonus for torque."%(20 if s.precision_gear(gear[1]) else 15)
 	elif s.sun_pair() or s.indexing_star() or s.pair_mode==1:
 		info = "The bridge gear is committed to an automatic order."
+	elif s.clutch_fitted():
+		var lifting: bool = s.clutch_output()==3
+		gear_title = "Windmill Auto"
+		var gain: float = s.GEAR_TORQUE/s.ratio(s.drive)
+		bonus = "+%.1f N·m base shaft"%gain if lifting else "+15% base brass"
+		info = "Powering lifts now   •   +15% base brass between lifts" if lifting else "Next connected lift   •   %.1f → %.1f N·m base shaft"%[s.base_shaft_capacity(),s.base_shaft_capacity()+gain]
 	elif s.bridge_gears:
 		info = "Already adding %.1f N·m at the shaft before boosts."%(s.bridge_torque()/s.ratio(s.drive))
 		bonus = "Fitted" if s.bridge_torque() else "Automatic"

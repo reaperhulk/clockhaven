@@ -1457,6 +1457,39 @@ func auto_forge():
 	var gear = game.hud.production.gears
 	var src: Vector2 = gear.CREST.get_center()
 	var dst: Vector2 = gear.FORGE_AUTO.get_center()
+	var panel = game.hud.production.torque
+	var tab: Vector2 = panel.TAB.get_center()
+	for i in [4,panel.STOCK]:
+		var trial = s.simulation_copy()
+		trial.matching_angle = trial.SECTOR_ANGLE
+		assert(trial.buy(2))
+		game.state = trial
+		game.island.populate(trial,2)
+		settle()
+		click(tab,true,false)
+		click(tab,false)
+		assert(panel.opened and panel.action(game,i))
+		var choice: Vector2 = panel.forge_card(i).get_center()
+		var fit: float = panel.forecasts[i].x
+		var finish: float = panel.forecasts[i].y
+		assert(finish>0 and (fit<finish)==(i==panel.STOCK))
+		if i==4: await capture("auto-torque")
+		cash = trial.brass
+		click(choice,true,false)
+		click(choice,false)
+		assert(not panel.opened and trial.forge_site==s.WINDMILL_CLUTCH)
+		assert(trial.brass==cash-(60 if i==panel.STOCK else 0))
+		assert(is_equal_approx(fit,trial.forge_seconds()))
+		var replay = trial.simulation_copy()
+		replay.advance_offline(finish-.01)
+		assert(replay.jobs.has(2))
+		replay.advance_offline(.02)
+		assert(not replay.jobs.has(2))
+		trial.advance_offline(fit+.01)
+		assert(trial.clutch_fitted() and trial.clutch_output()==(3 if fit<finish else 4))
+	game.state = s
+	game.island.populate(s)
+	settle()
 	await capture("auto-ready")
 	click(src,true,false)
 	drag_stock(dst)
@@ -1493,11 +1526,21 @@ func auto_forge():
 	s.advance_offline(eta-.01)
 	game._process(.02)
 	assert(s.clutch_fitted() and s.clutch_output()==4 and "Auto" in game.hud.message)
+	var base := s.base_shaft_capacity()
+	click(tab,true,false)
+	click(tab,false)
+	await capture("auto-idle")
+	key(KEY_ESCAPE)
 	assert(s.buy(2))
+	assert(is_equal_approx(s.base_shaft_capacity(),base+s.GEAR_TORQUE/s.ratio(s.drive)))
 	game.island.populate(s,2)
 	settle()
 	assert(s.clutch_output()==3 and game.island.districts.clutch_seat==3)
 	assert(game.island.windmill_coupling.visible)
+	click(tab,true,false)
+	click(tab,false)
+	await capture("auto-lift")
+	key(KEY_ESCAPE)
 	game.state = original
 	game.island.populate(original)
 	game.reset_view()
