@@ -273,6 +273,11 @@ func _advance_socket(id: int, radians: float, fraction: float) -> float:
 # lead over powered travel counts. Earlier wheels stay keyed to the shaft.
 const ROOF_STOP := 0.5
 
+# During the first parallel build the mill has a handwheel from the
+# start. The press only has a usable rim once the walls are raised.
+func building_pair() -> bool:
+	return levels[0]==1 and not levels[1] and jobs.size()==2 and jobs.has(0) and jobs.has(1)
+
 func can_push_roof(id: int) -> bool:
 	return id in [0,1,2] and levels[id] in [1,2,3,4] and jobs.has(id) and progress(id)<ROOF_STOP-1e-8
 

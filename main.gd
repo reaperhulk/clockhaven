@@ -2632,14 +2632,9 @@ func resume_view():
 
 # Prefer the same plan the workshop forecast names. Hold the pivot
 # still once the trip ends so an advancing lift cannot turn the cursor.
-# During the first parallel build the mill has a handwheel from the
-# start. The press only has a usable rim once the walls are raised.
-func building_pair() -> bool:
-	return state.levels[0]==1 and not state.levels[1] and state.jobs.size()==2 and state.jobs.has(0) and state.jobs.has(1)
-
 func roof_subject() -> int:
 	if region or ledger or inspecting or north.browsing or tour_time>=0: return -1
-	if building_pair(): return 0
+	if state.building_pair(): return 0
 	var id: int = state.workshop_order
 	if id<0 and not state.jobs.is_empty(): id = state.jobs.keys()[0]
 	if id<0: id = state.grip_site()

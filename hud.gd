@@ -1009,7 +1009,7 @@ func torque_cue(s) -> Array:
 # Once the low gear is engaged, the mill can add lasting torque.
 # Quote the running press with and without the second construction load.
 func mill_offer(s) -> bool:
-	if s.drive or s.levels[0]!=1 or s.levels[1] or s.jobs.size()!=1 or not s.jobs.has(1): return false
+	if not game or s.drive or s.levels[0]!=1 or s.levels[1] or s.jobs.size()!=1 or not s.jobs.has(1): return false
 	if game.region or game.inspecting or game.ledger or game.placing or game.winding or game.panning or game.seating>=0: return false
 	return production.torque.mill_ready(s)
 
@@ -3101,7 +3101,7 @@ func update_workshop_times(s, id: int, single_wind := false):
 	var target: int = s.next_workshop_grip(id) if planned and s.seated[id]>=s.seat_limit(id) else 0
 	var slots: int = mini(1,s.wind_slots()) if single_wind else s.wind_slots()
 	var hand: float = s.workshop_hand(id)
-	var pair: bool = id in [0,1] and s==game.state and game.building_pair()
+	var pair: bool = id in [0,1] and s.building_pair()
 	var key := [id,planned,pair,s.payment_shift,s.payment_from_speed,hand>0,slots,s.queued_winds,s.levels[id],s.drive,s.seated[id],s.accepts_wind(),s.planned_job(),
 		s.brass<target,id==1 and mill_offer(s),id==1 and s.brass>=s.cost(0),s.jobs.size(),s.motor_torque(),s.gravity(),s.drag()]
 	if workshop_age>=0.1 or workshop_key!=key or s.reserve>workshop_charge:
@@ -3822,7 +3822,7 @@ func workshop_forecast(s, id: int):
 	if not s.levels[0] or id<0 or id>=4 or game.connected_drag: return
 	var planned: bool = s.workshop_order==id
 	var credit: bool = not planned and s.workshop_hand(id)>0
-	var pair: bool = game.building_pair() and id in [0,1]
+	var pair: bool = s.building_pair() and id in [0,1]
 	var area := Rect2(23,107,301 if planned or credit or pair else 218,193 if pair else 132)
 	if not forecast_clear(area):
 		if not credit or pair: return
@@ -3981,7 +3981,7 @@ func world():
 	var live: int = -1
 	if not s.jobs.is_empty():
 		live = game.region+3 if game.region and s.jobs.has(game.region+3) else s.jobs.keys()[0]
-	if not game.region and game.building_pair():
+	if not game.region and s.building_pair():
 		live = 0 if game.roof_focused or offer_roof(s,0) or not offer_roof(s,1) else 1
 	if game.pushing_roof: live = game.seating
 	var connecting: bool = game.bridge_connecting()
@@ -4337,7 +4337,7 @@ func world():
 					help = "Helping   •   %.1f%% by hand   •   Motor takes over at 50%%" % (100*hand)
 				else:
 					help = "Turn clockwise faster than the shaft to help"
-		if game.building_pair() and id==0 and guide and not game.pushing_roof:
+		if s.building_pair() and id==0 and guide and not game.pushing_roof:
 			help = "Turn the roof clockwise for torque sooner"
 		if game.pushing_roof and guide and rpm>=game.ROOF_HAND_SPEED*60/TAU:
 			help = "Motor ahead   •   Release to let the shaft finish"
