@@ -571,7 +571,9 @@ func play(t):
 	var fast: bool = t.decision==1.
 	var focused := "delta" in OS.get_cmdline_user_args() or "prism" in OS.get_cmdline_user_args()
 	var chapter := fast and focused
-	var pipes := "--delta-pipes" in OS.get_cmdline_user_args()
+	var prime := "--delta-prime" in OS.get_cmdline_user_args()
+	var bank := prime and "--delta-bank" in OS.get_cmdline_user_args()
+	var pipes := prime or "--delta-pipes" in OS.get_cmdline_user_args()
 	var casting := "--delta-cast" in OS.get_cmdline_user_args()
 	var planning := casting or "--delta-queue" in OS.get_cmdline_user_args()
 	var pours := 0
@@ -697,6 +699,21 @@ func play(t):
 			if n==0 or pumps:
 				await engage(t,pumps)
 				if D.doubled(s): engaged += 1
+		if bank and D.salvage(s)>0 and D.unfunded(s)>0. and s.brass<2*D.price(d.queue[0].site):
+			var j: Dictionary = d.queue[0]
+			var from: Vector2 = b.point(g,j.site)
+			var to: Vector2 = b.point(g,j.outlet)
+			var price := D.salvage(s)
+			t.click(from,true,false)
+			t.move_to(to)
+			t.wait_for_drive(.35)
+			if not screens: await t.capture("brass-return")
+			var cash: float = s.brass
+			var quote := D.flow_time(s,D.preview(s).z,true)
+			t.click(to,false,false)
+			assert(s.brass==cash+price and not D.doubled(s))
+			assert(is_equal_approx(quote,D.time_left(s)))
+			screens += 1
 		if salvage and D.salvage(s) and not D.automatic(s):
 			var job: Dictionary = d.queue.front()
 			var before: float = s.brass
@@ -862,7 +879,8 @@ func play(t):
 				continuity(s)
 				sampled = true
 			t.wait_for_drive(.7)
-			if pipes: await prepare_pipe(t)
+			if prime: await prime_pipe(t)
+			elif pipes: await prepare_pipe(t)
 			continue
 		t.wait_for_drive(1.)
 		if tick%41==0: motion(t)
@@ -883,7 +901,7 @@ func play(t):
 	t.settle()
 	print("Manual drains ",drains," | Delta seconds ",t.elapsed-start)
 	assert(drains==(3 if gates else 36 if assist else 0))
-	print("Auxiliary pumps ",engaged)
+	if not prime: print("Auxiliary pumps ",engaged)
 	if pumps: assert(engaged==36)
 	if assist:
 		assert(aids==(23 if gates else 56))
@@ -937,9 +955,18 @@ func play(t):
 	if pipes:
 		assert(not D.gates(s) and not aids and not drains)
 		for j in d.links.values(): assert(j.outlet==j.pipe and j.help==[j.pipe])
-		assert(absf(t.elapsed-start-1878.88)<12.)
-		assert(t.gaps.all(func(gap):return gap[0]<80.))
-		print("PASS: 36 return pipes")
+		if prime:
+			var twins: int = d.links.values().filter(func(j):return j.get("boost",false)).size()
+			print("Twin starts ",twins+screens," | Recoveries ",screens," in ",t.elapsed-start," s")
+			assert(twins+screens==36 and screens==(4 if bank else 0))
+			assert(absf(t.elapsed-start-(1611.94 if bank else 1645.76))<6.)
+			if bank:
+				assert(t.gaps.all(func(gap):return gap[0]<60.) and t.elapsed-t.released<60.)
+			print("PASS: twin pump loops")
+		else:
+			assert(absf(t.elapsed-start-1878.88)<12.)
+			assert(t.gaps.all(func(gap):return gap[0]<80.))
+			print("PASS: 36 return pipes")
 	elif t.hands_on:
 		print("Crew collections ",d.links.values().filter(func(j): return j.has("automatic")).size()," | manual ",screens)
 		assert(screens==3 and absf(t.elapsed-start-1341.5)<12.)
@@ -1047,3 +1074,91 @@ func stroke_time(s) -> float:
 		s.advance(.1)
 	assert(false,"Pump did not finish")
 	return INF
+
+func prime_pipe(t):
+	var g = t.game
+	var s = g.state
+	var b = t.map.coast
+	var job: Dictionary = s.fleet.delta.queue[0]
+	var n := D.count(s)
+	var from: Vector2 = b.point(g,job.site)
+	var to: Vector2 = b.point(g,job.parent)
+	t.wait_for_drive(t.decision)
+	if n==1: verify_curves(s)
+	if n==0:
+		await t.capture("start-loop")
+		t.click(from,true,false)
+		t.move_to(to)
+		t.click(Vector2(760,110),false,false)
+		assert(not job.has("pipe") and not job.has("primed"))
+	t.click(from,true,false)
+	t.move_to(to)
+	assert(b.traced_inlet==job.parent)
+	t.wait_for_drive(.35)
+	if n in [0,1,14,31]: await t.capture("loop%d"%n)
+	var quote := D.pipe_quote(s)
+	var twin := quote.y<quote.x
+	if twin:
+		t.move_to(from)
+		t.wait_for_drive(.35)
+		if n in [0,1,14,31]: await t.capture("prime%d"%n)
+	quote = D.pipe_quote(s)
+	var at := D.progress(s)
+	var angle: float = s.Honey.travel(s)
+	var price: float = s.brass
+	t.click(from if twin else to,false,false)
+	assert(job.get("pipe",-1)==job.parent,str([n,job,quote,at]))
+	assert(is_equal_approx(at,D.progress(s)) and angle==s.Honey.travel(s) and price==s.brass)
+	assert(D.doubled(s)==(twin and at>=.15) and job.has("primed")==(twin and at<.15))
+	var rate: float = s.Honey.forecast(s,s.Honey.gear(s)).z
+	var eta := D.flow_time(s,rate)
+	assert(is_equal_approx(eta,quote.y if twin else quote.x),str([n,eta,quote]))
+	t.wait_for_drive(0.)
+	check(t)
+	if n in [0,1,14]:
+		print("Loop ",n," at ",at," ",quote)
+		await t.capture("armed%d"%n)
+		continuity(s)
+		if n==1:
+			assert(job.has("primed"))
+			var weak = s.simulation_copy()
+			weak.governor = false
+			weak.fleet.hive.shift = false
+			weak.couplings[4] = 2
+			weak.Honey.shift(weak,0)
+			var cut: Dictionary = weak.fleet.delta.queue[0]
+			for tick in 1200:
+				if cut.help: break
+				weak.advance(.1)
+			assert(cut.help and not cut.has("primed") and not D.doubled(weak),str([cut,D.progress(weak)]))
+			assert(D.preview(weak).z==0.)
+			weak.advance_offline(600.)
+			assert(D.count(weak)==2 and not cut.has("boost"))
+		for step in 140:
+			if D.progress(s)>=.15: break
+			t.wait_for_drive(.2)
+			check(t)
+		assert(not job.has("primed") and D.doubled(s)==twin)
+		await t.capture("driving%d"%n)
+
+func verify_curves(s):
+	var copy = s.simulation_copy()
+	for drum in [1,2]:
+		for k in 3:
+			for auto in [false,true]:
+				for shift in [false,true]:
+					copy.couplings[4] = drum
+					copy.fleet.hive.gear = k
+					copy.governor = auto
+					copy.fleet.hive.shift = shift
+					var lines := D.pump_curves(copy)
+					for load in [0.,4.,16.94,22.,33.88,80.,120.]:
+						assert(absf(D.pump_rpm(lines,load)-D.steady_rpm(copy,load))<.0001)
+	var start := Time.get_ticks_usec()
+	for i in 80:
+		D.pipe_quote(s)
+	var elapsed := Time.get_ticks_usec()-start
+	start = Time.get_ticks_usec()
+	for i in 80:
+		for load in [16.94,13.2,33.88,26.4]: D.steady_rpm(s,load)
+	print("Pipe preview | %.3f ms for both times | %.3f ms for four separate load forecasts"%[elapsed/80000.,(Time.get_ticks_usec()-start)/80000.])

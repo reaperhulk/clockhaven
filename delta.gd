@@ -95,11 +95,13 @@ static func pump_change(s,sluices: int) -> Dictionary:
 	var job: Dictionary = s.fleet.delta.queue[0]
 	var r := ratio(job.rank)
 	var load := staffed_load(s,sluices)
+	return {"load":load/r,"rpm":steady_rpm(s,load)*r}
+
+static func steady_rpm(s,load: float) -> float:
 	var extra := load-load_at(s)
 	var k: int = s.Honey.gear(s)
 	if s.Honey.shifting(s) and s.couplings[4]: k = s.Honey.best_gear(s,extra)
-	var rpm: float = s.Honey.forecast(s,k,extra).z
-	return {"load":load/r,"rpm":rpm*r}
+	return s.Honey.forecast(s,k,extra).z
 
 static func idle_load(s) -> float:
 	return s.fleet.delta.drag if s.fleet.has("delta") else 0.
@@ -283,14 +285,60 @@ static func gates(s) -> bool:
 
 # A return pipe is a local commitment. Its two stops follow terrace
 # travel even if the player later switches off the network cam.
-static func lay_pipe(s,site: int,inlet: int) -> bool:
+# A dry pipe can carry a valve setting. Compare both choices over the
+# same remaining travel, including the drain at 55% and both governors.
+static func pipe_quote(s) -> Vector2:
+	if not active(s) or gates(s) or progress(s)>=.55: return Vector2(INF,INF)
+	var job: Dictionary = s.fleet.delta.queue[0]
+	if job.help or job.has("pipe"): return Vector2(INF,INF)
+	var rpm: float = s.Honey.forecast(s,s.Honey.gear(s)).z
+	var curves := pump_curves(s)
+	return Vector2(flow_time(s,rpm,false,1,curves),flow_time(s,rpm,false,2,curves))
+
+# Every valve position uses the same resistance and unloaded speed for
+# a given drum. Sample that line once per available drum, then reflect
+# each pump load through the allowed inlet gears. Never cache across
+# frames because a shift or a crew loan can change the result.
+static func pump_curves(s) -> Array:
+	var idle: float = s.Honey.torque(s)-load_at(s)
+	var extra: float = s.Rounds.LOAD if s.round_stop>0 else 0.
+	var drum: int = s.couplings[4]
+	var auto_inlet: bool = s.Honey.shifting(s) and drum!=0
+	var curves := []
+	for slot in ([1,2] if s.governor else [drum]):
+		var line: Vector2 = s.North.forecast(s,slot,0.)
+		if line.x<=0.: continue
+		for k in ([0,1,2] if auto_inlet else [s.Honey.gear(s)]):
+			var r: float = s.Honey.ratio(k)
+			# Store pump-side stall torque and rpm per N·m of headroom.
+			curves.append(Vector2((line.x-extra)/r-idle,line.y*r*r/line.x))
+	return curves
+
+static func pump_rpm(curves: Array,load: float) -> float:
+	var best := 0.
+	for line: Vector2 in curves:
+		best = maxf(best,(line.x-load)*line.y)
+	return best
+
+static func open_inlet(s,job: Dictionary,inlet: int):
+	if not divert(s,inlet): return
+	if not job.erase("primed"): return
+	# Load or manual gearing can change between pickup and the gate.
+	var single: float = s.Honey.forecast(s,s.Honey.gear(s)).z
+	if preview(s).z*2.>single: engage(s,job.site,true)
+
+static func lay_pipe(s,site: int,inlet: int,prime := false) -> bool:
 	if not active(s) or gates(s) or progress(s)>=.55: return false
 	var job: Dictionary = s.fleet.delta.queue.front()
 	if site!=job.site or job.has("pipe") or job.has("outlet"): return false
 	if job.help.is_empty():
 		if not can_help(s,inlet): return false
-		if progress(s)>=.15: divert(s,inlet)
-	elif inlet not in job.help: return false
+		if prime:
+			var quote := pipe_quote(s)
+			if not is_finite(quote.y) or quote.y>=quote.x: return false
+			job.primed = true
+		if progress(s)>=.15: open_inlet(s,job,inlet)
+	elif prime or inlet not in job.help: return false
 	job.pipe = inlet
 	return true
 
@@ -303,7 +351,7 @@ static func gate_stop(s) -> float:
 
 static func trip(s):
 	var job: Dictionary = s.fleet.delta.queue.front()
-	if job.help.is_empty(): divert(s,job.get("pipe",job.parent))
+	if job.help.is_empty(): open_inlet(s,job,job.get("pipe",job.parent))
 	else: drain(s,job.site,job.get("pipe",job.help[0]))
 
 static func toggle_gates(s) -> bool:
@@ -599,8 +647,8 @@ static func divert(s,a: int) -> bool:
 
 # Integrate the remaining stroke between known valve positions. Future
 # player inputs and unreserved brass collections stay out of the quote.
-static func flow_time(s,rpm: float,change := false) -> float:
-	if rpm<=0.: return INF
+static func flow_time(s,rpm: float,change := false,pipe_pumps := 0,curves: Array = []) -> float:
+	if rpm<=0. and not pipe_pumps: return INF
 	var job: Dictionary = s.fleet.delta.queue[0]
 	var h: Dictionary = s.fleet.hive
 	var twin := doubled(s)
@@ -609,15 +657,23 @@ static func flow_time(s,rpm: float,change := false) -> float:
 	var at := progress(s)
 	var elapsed := 0.
 	var discount := relief(job)
-	var gated := (job.has("pipe") or gates(s)) and not job.has("outlet")
+	var gated := (pipe_pumps>0 or job.has("pipe") or gates(s)) and not job.has("outlet")
 	var payout := maxf(.75,job.get("screen_at",.55)+.15) if twin and job.has("reserve") else INF
 	while at<1.:
 		var stop := minf(payout,1.)
-		if gated: stop = .15 if not discount else .55
-		elapsed += maxf(0.,stop-at)*length*60./rpm/(2. if twin else 1.)
+		if gated: stop = maxf(at,.15) if not discount else .55
+		if stop>at:
+			if rpm<=0.: return INF
+			elapsed += (stop-at)*length*60./rpm/(2. if twin else 1.)
 		if stop>=1.: break
 		at = stop
-		if gated and not discount: discount = 23
+		if not curves: curves = pump_curves(s)
+		if gated and not discount:
+			discount = 23
+			if pipe_pumps==2 or job.has("primed"):
+				var single := effort(s,job.site,job.rank)*.77
+				twin = pump_rpm(curves,2.*single)*2.>pump_rpm(curves,single)
+				if not twin and pipe_pumps==2: return INF
 		elif gated:
 			discount += 17
 			gated = false
@@ -625,10 +681,7 @@ static func flow_time(s,rpm: float,change := false) -> float:
 			twin = false
 			payout = INF
 		var load := effort(s,job.site,job.rank)*(1.-discount*.01)*(2. if twin else 1.)
-		var extra := load-load_at(s)
-		var k: int = s.Honey.gear(s)
-		if s.Honey.shifting(s) and s.couplings[4]: k = s.Honey.best_gear(s,extra)
-		rpm = s.Honey.forecast(s,k,extra).z
+		rpm = pump_rpm(curves,load)
 		if rpm<=0.: return INF
 	return elapsed
 
@@ -645,7 +698,7 @@ static func cue(s) -> Dictionary:
 	if active(s):
 		var j: Dictionary = d.queue[0]
 		if j.help.is_empty() and not j.has("pipe") and not d.has("gates") and drains(s)<3 and progress(s)<.55:
-			return {"kind":"Pipe","src":j.site,"dst":j.parent,"action":"Drag gold back to teal","effect":"Lay a pipe for 40% less pump load"}
+			return {"kind":"Pipe","src":j.site,"dst":j.parent,"action":"Drag gold back to teal","effect":"Release for a pipe or loop back for 2×"}
 		if draining(s):
 			var benefit := "Drain • 17% less base load"
 			if doubled(s) and progress(s)<.85: benefit = "Drain to fill the brass screen"

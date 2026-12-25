@@ -2931,6 +2931,7 @@ func input(game, event):
 		hive.trace(game,pointer)
 		ice.trace(game,pointer)
 		if fjord.inside: fjord.trace(game,pointer)
+		if coast.inside: coast.trace_pipe(game,pointer)
 		if sunpress.inside: sunpress.move(game,pointer)
 		chart.move(game,pointer)
 		return

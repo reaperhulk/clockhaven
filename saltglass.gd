@@ -33,6 +33,7 @@ var crew_pump := -1
 var valve_site := -1
 var valve_on := false
 var held := -1
+var traced_inlet := -1
 var source := -1
 var target := -1
 var prior := -1
@@ -618,7 +619,19 @@ func on_valve(game,p: Vector2) -> bool:
 	var job: Dictionary = s.fleet.delta.queue.front()
 	return edges.has(job.site) and edges[job.site].has("rod") and lever(game,job).distance_to(p)<=VALVE_RADIUS
 
+func tracing(s) -> bool:
+	if held<0 or target>=0 or not D.active(s): return false
+	var job: Dictionary = s.fleet.delta.queue[0]
+	return held==job.site and not job.help and not job.has("pipe") and not D.gates(s) and D.progress(s)<.55
+
+func trace_pipe(game,p: Vector2):
+	var s = game.state
+	if not tracing(s): return
+	var site := hit(game,p)
+	if D.can_help(s,site): traced_inlet = site
+
 func press(game,p: Vector2) -> bool:
+	traced_inlet = -1
 	var s = game.state
 	held = -1
 	if not inside:
@@ -665,6 +678,8 @@ func press(game,p: Vector2) -> bool:
 func release(game,p: Vector2):
 	var s = game.state
 	var a := held
+	var inlet := traced_inlet
+	traced_inlet = -1
 	held = -1
 	if a==50:
 		var entrance: Rect2 = game.north.RIDGE_LINK if game.north.organ.side else LINK
@@ -706,6 +721,11 @@ func release(game,p: Vector2):
 	var d: Dictionary = s.fleet.delta
 	var i := hit(game,p)
 	if a in range(37) and D.release_screen(s,a,i): game.save()
+	if inlet>=0 and i==a:
+		if D.lay_pipe(s,a,inlet,true):
+			game.play_sound(game.LATCH,-6.)
+			game.save()
+		return
 	if a in range(53,56):
 		trained_rank = -1
 		if card(a-53).has_point(p) and D.count(s)<D.SIZE:
@@ -874,7 +894,13 @@ func board(h,s,d):
 		if held==active and pour:
 			var id := hit(g,end)
 			if D.mould(s,id): end = point(g,id).move_toward(point(g,held),28.)
-		g.north.arrow(h,point(g,held),end,h.MINT)
+		if traced_inlet>=0 and tracing(s):
+			var from := point(g,traced_inlet)
+			var to := point(g,held)
+			h.draw_dashed_line(from,to,h.MINT,4.,6.,true,true)
+			h.ring(from,26,h.MINT)
+			if from.distance_to(end)>20.: g.north.arrow(h,from,end,h.GOLD)
+		else: g.north.arrow(h,point(g,held),end,h.MINT)
 
 func station_finished(game):
 	var s = game.state
@@ -1047,6 +1073,38 @@ func loan_hint(s,a: int,b: int,plan: Dictionary,v: Vector3) -> Array:
 	elif D.active(s) and (a==1 or b==1):
 		help = "Current screw unchanged   •   New turns apply from the next station"
 	return [title,help]
+
+func pipe_hint(h,s) -> Array:
+	var g = h.game
+	var quote := D.pipe_quote(s)
+	var single := "1×   ~%d s"%ceili(quote.x) if is_finite(quote.x) else "1×   stalled"
+	var at := hit(g,g.north.pointer)
+	var useful := quote.y<quote.x
+	var twin := "2×   ~%d s"%ceili(quote.y) if useful else "2× needs more torque"
+	var job: Dictionary = s.fleet.delta.queue[0]
+	var local := D.load_at(s)/D.ratio(job.rank)*.77
+	var title := "Pump   %.1f N·m   •   %s   |   %.1f N·m   •   %s"%[local,single,2.*local,twin]
+	var tip := "Drag to a teal neighbour"
+	if traced_inlet<0:
+		for i in [D.GATE]+s.fleet.delta.order:
+			if D.can_help(s,i): h.ring(point(g,i),29,h.MINT)
+	else:
+		tip = "Release on teal for 1×   •   Return to gold for 2×" if useful else "Release on teal to lay the pipe"
+		if at==held:
+			tip = "Release for twin pumps now" if D.progress(s)>=.15 else "Release to engage twin pumps at 15%"
+			if not useful: tip = "Release to cancel   •   Finish on teal for one pump"
+		var origin := point(g,traced_inlet)
+		h.draw_circle(origin,23,h.INK)
+		h.ring(origin,24,h.MINT)
+		h.label(origin.x-22,origin.y+6,"1×",18,h.MINT,true,44)
+		if useful:
+			var p := point(g,held)
+			h.draw_circle(p,23,h.INK)
+			h.ring(p,24,h.GOLD)
+			h.label(p.x-22,p.y+6,"2×",18,h.GOLD,true,44)
+	if not is_finite(quote.x):
+		tip = "Stalled   •   Fit 24 → 40 and press 1 for Reduction"
+	return [title,tip]
 
 func overlay(h) -> Array:
 	var g = h.game
@@ -1286,7 +1344,7 @@ func overlay(h) -> Array:
 			g.north.arrow(h,card(held-53).get_center(),g.north.pointer,h.MINT)
 	if held in range(40,43) and g.north.pointer.x<769:
 		g.north.arrow(h,Vector2(805,card(held-40).get_center().y),g.north.pointer,h.GOLD)
-	if target<0 and held<=D.GATE:
+	if target<0 and held<=D.GATE and not tracing(s):
 		if cue and held<0 and (not link or source<0 or source==link.src):
 			show_cue(h,cue)
 			if Time.get_ticks_msec()>=until:
@@ -1310,4 +1368,17 @@ func overlay(h) -> Array:
 			if after.rpm>v.z*r*1.05:
 				help = "Drag %s to gold pump   •   %.1f → %.1f N·m"%[D.WORKS[k],D.load_at(s)/r,after.load]
 			break
+	if tracing(s): return pipe_hint(h,s)
+	if target<0 and d.queue and held==d.queue[0].site and D.salvage(s)>0 and hit(g,g.north.pointer)==d.queue[0].outlet:
+		var refund := D.salvage(s)
+		var single := estimate(s,D.preview(s),true)
+		var remaining := maxf(0.,D.unfunded(s)-refund)
+		var funding: String = "Delta funded" if remaining==0 else h.amount(ceili(remaining))+" still needed"
+		return ["Release for +%s brass   •   %s"%[h.amount(refund),funding],"Twin pumps   %s left   •   Collect and finish at 1×   %s"%[estimate(s,v,false),single]]
+	if target<0 and held<0 and d.queue and d.queue[0].has("primed"):
+		help = "Twin pumps at 15%   •   Drain at 55%   •   One pump if torque falls short"
+	if target<0 and held<0 and d.queue and v.z<=0.:
+		help = "Stalled   •   Fit 24 → 40 and press 1 for Reduction"
+		if D.doubled(s) and D.preview(s).z>0.:
+			help = "Stalled   •   Tap 1× on the shaft to halve pump load"
 	return [title,help]
