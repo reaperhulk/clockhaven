@@ -3686,12 +3686,12 @@ func shaft_readings(s):
 
 # Reuse the same simulated handoffs as the site cards. Rows stay in
 # geographic order (mill first, then works) as funding changes.
-func sunwheel_times(s,onward = null) -> Array[Vector2]:
+func sunwheel_times(s,onward = null,gears := []) -> Array[Vector2]:
 	var rows: Array[Vector2] = []
 	if not s.sunwheel_choice(): return rows
 	var legs := {}
 	for first in 2:
-		var lift: Array[Vector2] = s.workshop_preview(first,legs,onward)
+		var lift: Array[Vector2] = s.workshop_preview(first,legs,onward,null,gears)
 		if s.levels[1]:
 			rows.append(Vector2(lift[0].y,lift[1].y) if lift.size()==2 else Vector2(INF,INF))
 		else:
@@ -3741,8 +3741,10 @@ func choice_cue(s,i: int) -> bool:
 		var result: Vector2 = s.bench_output(i,s.drive!=(game.placing and game.fit_shift))
 		output = "%s brass/s  ·  %s N·m"%[amount(result.x),amount(result.y)]
 	elif s.levels[1]:
-		output = "+%s brass/s  ·  %s"%[amount(s.gain(i)),"+%s N·m"%amount(s.MILL_TORQUE/s.ratio(s.drive)) if i==0 else "Forge gear"]
-		detail = "Stamp brass or lift faster" if i==0 else "+15%% brass or +%s N·m"%amount(s.GEAR_TORQUE/s.ratio(s.drive))
+		var fast := fitting_speed(s)
+		var gain: float = s.gain(i,fast)
+		output = "+%s brass/s  ·  %s"%[amount(gain),"+%s N·m"%amount(s.MILL_TORQUE/s.ratio(fast)) if i==0 else "Forge gear"]
+		detail = "Stamp brass or lift faster" if i==0 else "+15%% brass or +%s N·m"%amount(s.GEAR_TORQUE/s.ratio(fast))
 	choice_cues[i] = {"rect":box,"text":title,"detail":detail,"output":output}
 	draw_line(start,end,Color(INK,opacity),6,true)
 	draw_line(start,end,color,2,true)
@@ -3755,10 +3757,13 @@ func choice_cue(s,i: int) -> bool:
 
 # Compare the best ordering for each outcome in the selected drive.
 # A second press can delay Sunwheel yet bring Skyport forward.
+func fitting_speed(s) -> bool:
+	return s.drive!=(game.placing and game.fit_shift)
+
 func route_lead(s,skyport: bool) -> String:
 	var rows := onward_times if skyport else route_times
 	if rows.size()!=3-s.levels[1]: return ""
-	var column := 1 if skyport else int(s.drive)
+	var column := 1 if skyport else int(fitting_speed(s))
 	var mixed := INF
 	for i in rows.size()-1: mixed = minf(mixed,rows[i][column])
 	var presses: float = rows.back()[column]
@@ -3790,11 +3795,12 @@ func preview_sunwheel(s):
 	if extend:
 		area = wide
 		width = int(area.size.x)
-	var key := ["routes",extend,s.levels[1],s.drive,s.seated[0],s.seated[1],s.queued_winds,s.motor_torque(),s.brass>=s.cost(0),s.brass>=s.cost(1)]
+	var fast := fitting_speed(s)
+	var key := ["routes",extend,s.drive,s.levels[1],fast,s.seated[0],s.seated[1],s.queued_winds,s.motor_torque(),s.brass>=s.cost(0),s.brass>=s.cost(1)]
 	if preview_age>=.1 or key!=preview_key:
 		onward_times.clear()
-		route_times = sunwheel_times(s,onward_times if extend else null)
-		route_rewards = s.sunwheel_outcomes()
+		route_times = sunwheel_times(s,onward_times if extend else null,[fast])
+		route_rewards = s.sunwheel_outcomes(fast)
 		preview_key = key
 		preview_age = 0
 	workshop_area = area
@@ -3803,9 +3809,9 @@ func preview_sunwheel(s):
 	panel(x,top_y,width,area.size.y,INK,EDGE,16)
 	label(x+15,top_y+27,"Routes" if extend else ("Sunwheel" if s.levels[1] else "Time to Sunwheel"),18,GOLD,true)
 	var column := x+width-168-(148 if extend else 0)
-	label(column,top_y+27,"Sunwheel  ·  Shift [X]" if extend else ("Speed" if s.drive else "Torque")+"   ·   Shift  [X]",15,MINT,false,152)
+	label(column,top_y+27,("Sunwheel · Undo [X]" if game.fit_shift else "Sunwheel · Shift [X]") if extend else ("Speed" if fast else "Torque")+"   ·   Shift  [X]",15,MINT,false,152)
 	if extend:
-		label(column+152,top_y+27,("Speed" if s.drive else "Torque")+" + Reduction",14,MINT,false,148)
+		label(column+152,top_y+27,("Speed" if fast else "Torque")+" + Reduction",14,MINT,false,148)
 		label(column+152,top_y+52,"Windmill lift",12,FAINT,false,74)
 		label(column+226,top_y+52,"Skyport",14,FAINT,false,74)
 	if not game.placing: mark_selector()
@@ -3817,7 +3823,7 @@ func preview_sunwheel(s):
 	else:
 		label(x+15,top_y+52,"Fit in order" if not s.levels[1] else "Fit either",14,FAINT)
 	for j in 2:
-		label(column+76*j,top_y+52,"Speed" if j else "Torque",14,GOLD if j==int(s.drive) else FAINT,false,76)
+		label(column+76*j,top_y+52,"Speed" if j else "Torque",14,GOLD if j==int(fast) else FAINT,false,76)
 	draw_line(Vector2(x+13,top_y+61),Vector2(x+width-13,top_y+61),EDGE,1)
 	var names := ["Gearmill 3","Brassworks 2"] if s.levels[1] else ["Gearmill → Brassworks","Brassworks → Gearmill","Brassworks twice"]
 	var best := INF
@@ -3938,6 +3944,60 @@ func preview_supplier(s):
 	draw_line(Vector2(x+15,242),Vector2(x+389,242),EDGE,1)
 	label(x,269,"Press 4 casts bearings   •   Skyport 3 flies cargo",15,MINT,false,404)
 
+var roof_times: Array[Vector2] = []
+
+func preview_space_for_tag(tag: Rect2) -> bool:
+	if workshop_area.intersects(tag) or tag.grow(10).has_point(game.pointer): return false
+	for cue in choice_cues.values():
+		if cue.rect.intersects(tag): return false
+	for i in 2:
+		if tag.grow(900/game.zoom).has_point(game.screen_point(game.mount_point(i))): return false
+	return true
+
+# Compare identical purchases at both ratios while the player is still
+# holding the gear. The far column follows Reduction through Sunwheel.
+func preview_roof_fit(s,id: int) -> bool:
+	reserve_controls()
+	var area := Rect2()
+	for corner in [Vector2(796,107),Vector2(23,107),Vector2(796,523),Vector2(23,523)]:
+		var box := Rect2(corner,Vector2(461,171))
+		if preview_space(box):
+			area = box
+			break
+	if not area.has_area(): return false
+	var key := ["roof",id,s.drive,s.seated[id],s.queued_winds,s.motor_torque(),s.brass>=s.cost(id)]
+	if preview_age>=.1 or key!=preview_key:
+		roof_times.clear()
+		preview_rows = s.workshop_preview(id,{},roof_times,null,[false,true])
+		preview_age = 0.
+		preview_key = key
+	if preview_rows.size()!=2 or roof_times.size()!=2: return false
+	workshop_area = area
+	var x := area.position.x
+	var y := area.position.y
+	panel(x,y,461,171,INK,EDGE,16)
+	label(x+15,y+27,"%s %d   •   %d brass"%[s.NAMES[id],s.levels[id]+1,s.cost(id)],18,GOLD,true)
+	label(x+320,y+27,"Undo shift [X]" if game.fit_shift else "Shift on fit [X]",15,MINT,false,130)
+	label(x+15,y+54,"Drive",14,FAINT)
+	for j in 5:
+		label(x+85+j*73,y+54,["N·m","Brass/s","Funds","Sunwheel","Skyport"][j],14,FAINT,false,73)
+	draw_line(Vector2(x+12,y+62),Vector2(x+449,y+62),EDGE,1)
+	for j in 2:
+		var on := j==int(fitting_speed(s))
+		var tint := MINT if on else WHITE
+		var line := y+86+32*j
+		if on: panel(x+8,line-21,445,30,Color("14433f"),MINT,8)
+		label(x+15,line,"Speed" if j else "Torque",16,tint,true)
+		var result: Vector2 = s.bench_output(id,bool(j))
+		label(x+85,line,amount(result.y),16,tint,false,73)
+		label(x+158,line,"%.2f"%result.x,16,tint,false,73)
+		var times := [preview_rows[j].x,preview_rows[j].y,roof_times[j].y]
+		for k in 3:
+			var t: float = times[k]
+			label(x+231+k*73,line,"Now" if t==0. else duration_text(t) if is_finite(t) else "Stall",15,tint,false,73)
+	label(x,y+154,"Base output after fitting   •   Skyport via Reduction",15,FAINT,false,461)
+	return true
+
 func preview_workshop(s):
 	if game.placing and s.star_supplier(1):
 		preview_supplier(s)
@@ -3951,6 +4011,11 @@ func preview_workshop(s):
 	if not s.levels[0] or s.region_open(1) or not s.jobs.is_empty() or s.planned_job()>=0 or game.ledger: return
 	if not game.placing and (game.dragging or game.panning): return
 	var id = game.mount_at(game.pointer) if game.placing else target(mouse)
+	if game.sunwheel_fit():
+		if id in [0,1] and preview_roof_fit(s,id): return
+		if id<0 and game.fit_shift:
+			preview_sunwheel(s)
+			return
 	if game.roof_choice() or (game.roof_handoff and game.placing and id<0):
 		preview_sunwheel(s)
 		return
@@ -5552,6 +5617,32 @@ func world():
 			if early and late:
 				goal = early
 				help = late+"   •   Drag to a roof"
+	if game.sunwheel_fit():
+		var site: int = game.mount_at(game.pointer)
+		var gear := "Speed" if fitting_speed(s) else "Torque"
+		var reach: float = game.fit_shift_radius()
+		if reach>0 and site<0:
+			var arbor: Vector2 = game.fit_hub()
+			var tag := Rect2(arbor+Vector2(-73,reach+16),Vector2(146,32))
+			var hint := "Via hub → "+("Torque" if s.drive else "Speed")
+			if game.fit_passed: hint = "Fit in "+gear
+			if not workshop_area.grow(reach).has_point(arbor): ring(arbor,reach,GOLD if game.fit_passed else MINT)
+			if Rect2(10,107,1260,589).encloses(tag) and preview_space_for_tag(tag):
+				panel(tag.position.x,tag.position.y,146,32,INK,MINT,10)
+				label(tag.position.x,tag.position.y+22,hint,15,MINT,true,146)
+		var pick := "X to undo shift" if game.fit_shift else "X to shift on fit"
+		if site in [0,1] and game.start.distance_to(game.pointer)>=game.CRANK_SLOP:
+			var order := "Build" if s.brass>=s.cost(site) else "Plan"
+			goal = "%s %s %d   •   %s   •   %d brass"%[order,s.NAMES[site],s.levels[site]+1,gear,s.cost(site)]
+			help = "Release to fit   •   "+pick+"   •   Esc cancels"
+			help_tint = MINT
+		elif site<0:
+			goal = "Fit in "+gear+"   •   Mill for torque or press for brass"
+			if workshop_area.has_area() and not preview_key.is_empty() and is_same(preview_key[0],"routes"):
+				var lead := route_lead(s,true)
+				if lead: goal = lead+" in "+gear
+			help = "Cross the mint hub or press X to shift on fit" if reach>0 and not game.fit_passed else pick+"   •   Release away to cancel"
+			help_tint = MINT
 	var advice: Array = production.torque.lift.guide(self)
 	if advice:
 		goal = advice[0]
@@ -7214,6 +7305,8 @@ func controls_menu():
 		tip = "Drag the gear to a roof to mill scrap and fit it. Drag brass left to stamp a piece for 30 brass."
 	elif not game.region and game.state.workshop_catch():
 		tip = "Drag the brass dial to the site or press C to run Speed until payment, then switch to Torque."
+	elif game.sunwheel_fit() or (game.state.sunwheel_choice() and game.state.levels[1]):
+		tip = "Carry a gear through the mint winding hub or press X to shift when you fit it. X again undoes the shift."
 	elif game.first_roof_fit():
 		tip = "Drag through both centers to order both sites. X shifts on release. Esc cancels."
 	elif production.gears.star_view(game):

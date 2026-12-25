@@ -1936,10 +1936,11 @@ func sunwheel_choice() -> bool:
 
 # Two build orders end at the same mixed workshops. Quote the two
 # distinct outcomes at steady load, independent of any spring charge.
-func sunwheel_outcomes() -> Array[Vector3]:
+func sunwheel_outcomes(fast := drive) -> Array[Vector3]:
 	var result: Array[Vector3] = []
 	if not sunwheel_choice(): return result
 	var trial = simulation_copy()
+	trial.shift(fast)
 	var common := 0
 	if levels[1]==0:
 		common = cost(1)
@@ -2532,18 +2533,18 @@ func branch_times(first: int) -> Array[float]:
 
 # At the Bell fork both lifts leave bearing drag unchanged. Tideforge
 # changes the motor curve as well as the value of each output turn.
-func branch_rate(site := 0) -> float:
+func branch_rate(site := 0,fast := drive) -> float:
 	var base := stall_torque() + (TIDE_TORQUE if site==3 else 0.0)
-	return yield_per_turn(site)*equilibrium_speed(drive,base,1.0)*ratio(drive)/TAU
+	return yield_per_turn(site)*equilibrium_speed(fast,base,1.0)*ratio(fast)/TAU
 
 func forecast(fast: bool) -> float:
 	return yield_per_turn()*steady_speed(fast)*ratio(fast)/TAU
 
 # Quote workshop income at the current load without temporary spring power.
-func gain(i: int) -> float:
-	var before := branch_rate()
+func gain(i: int,fast := drive) -> float:
+	var before := branch_rate(0,fast)
 	levels[i] += 1
-	var result := branch_rate()-before
+	var result := branch_rate(0,fast)-before
 	levels[i] -= 1
 	return result
 
@@ -3264,7 +3265,7 @@ func finish_skyport_route(elapsed: float) -> Vector2:
 
 # Optional bridge times are keyed by the second workshop. Each vector
 # holds total elapsed seconds in Torque and Speed, without further input.
-func workshop_preview(id: int, bridge: Dictionary = {}, onward = null, opening = null) -> Array[Vector2]:
+func workshop_preview(id: int, bridge: Dictionary = {}, onward = null, opening = null, onward_gears := []) -> Array[Vector2]:
 	if opening!=null: opening.clear()
 	bridge.clear()
 	var rows: Array[Vector2] = []
@@ -3285,7 +3286,10 @@ func workshop_preview(id: int, bridge: Dictionary = {}, onward = null, opening =
 				times[int(fast)] = elapsed.y+trial.workshop_elapsed(other).y
 				opening.times = times
 			continue
-		if onward!=null and drive==fast and levels[1]==1 and levels[0]==2:
+		# Always start the comparison from the live inertia. Previewing a
+		# different gear must not shift the flywheel twice on the return row.
+		var follow: bool = onward!=null and (drive==fast if onward_gears.is_empty() else fast in onward_gears)
+		if follow and levels[1]==1 and levels[0]==2:
 			onward.append(trial.finish_skyport_route(elapsed.y))
 		if levels[0]!=2 or levels[1]!=0 or not is_finite(elapsed.y): continue
 		# Continue from the actual handoff. Carry surplus brass, shaft
@@ -3297,7 +3301,7 @@ func workshop_preview(id: int, bridge: Dictionary = {}, onward = null, opening =
 			var total: Vector2 = bridge.get(second,Vector2(INF,INF))
 			total[int(fast)] = elapsed.y+route.workshop_elapsed(second).y
 			bridge[second] = total
-			if onward!=null and drive==fast:
+			if follow:
 				onward.append(route.finish_skyport_route(total[int(fast)]))
 	return rows
 

@@ -84,6 +84,12 @@ func straight_throws():
 							game.update_drag(press+Vector2.from_angle(k*TAU/16)*(game.placement_axes(1)+Vector2.ONE))
 							assert(not game.fit_shift)
 							count += 1
+							if game.sunwheel_fit():
+								game.pointer = game.start
+								var body: Vector2 = game.screen_point(game.state.PLOTS[1]+Vector3.UP*1.1)
+								game.update_drag(body+Vector2.from_angle(k*TAU/16)*game.bearing_radius())
+								assert(not game.fit_shift)
+								count += 1
 					game.abort_drag()
 	assert(enabled>0 and enabled<3072)
 	print("Straight throws ",count," | optional hub available on ",enabled," / 3072 grips")
@@ -255,7 +261,10 @@ func check_brassworks():
 	assert(not s.drive and game.shifts==shifts+3 and s.shaft_capacity(false)==2*before)
 	game._process(.8)
 	await shot("brassworks-engaged",center)
-	if folder and "--assist-view" not in OS.get_cmdline_user_args(): await parallel_upgrade(s)
+	if folder and "--assist-view" not in OS.get_cmdline_user_args():
+		await parallel_upgrade(s)
+		shifts += 1 # One committed shift via the winding hub at Brassworks 2.
+		assert(game.shifts==shifts+3)
 	assert(not h.hits.has("lift_torque"))
 	shift_key()
 	game._process(.1)
@@ -449,7 +458,10 @@ func check_handoff(original):
 		assert(s.brass==purse and s.sunwheel_choice())
 		if site==-2:
 			assert(game.placing)
+			shift_key()
+			assert(game.fit_shift and not s.drive)
 			button(hub,false)
+			assert(not game.fit_shift and not s.drive)
 		if site<0:
 			assert(not game.island.loose.visible and not game.placing and not game.roof_handoff)
 			await shot("both-choice",h.selector_center())
@@ -457,6 +469,7 @@ func check_handoff(original):
 		assert(game.placing and game.island.loose.visible)
 		assert(game.screen_point(game.island.loose.global_position).distance_to(hub)<.1)
 		await shot("carry-%d"%site,hub)
+		print("Roof ",site," | pickup ",hub," | selector ",game.fit_hub()," radius ",game.fit_shift_radius())
 		assert(h.choice_cues.size()==2 and h.route_times.size()==2 and h.onward_times.size()==2)
 		assert(not h.workshop_area.intersects(h.choice_cues[0].rect))
 		assert(not h.workshop_area.intersects(h.choice_cues[1].rect))
@@ -466,10 +479,52 @@ func check_handoff(original):
 		move(socket)
 		game._process(.0)
 		await shot("fit-%d"%site,socket)
+		assert(h.preview_key[0]=="roof" and h.roof_times.size()==2)
+		assert(not h.workshop_area.has_point(socket) and not game.fit_shift)
+		var speed: float = s.speed
+		var shifts: int = game.shifts
+		var rows: Array = h.preview_rows.duplicate()
+		var times: Array = h.roof_times.duplicate()
+		shift_key()
+		assert(game.fit_shift and not s.drive and s.speed==speed and s.brass==purse)
+		await shot("shift-fit-%d"%site,socket)
+		assert(h.preview_rows==rows and h.roof_times==times)
+		shift_key()
+		assert(not game.fit_shift and not s.drive)
+		if site==1:
+			# Re-grip. A planned shift can only be triggered once by the pointer.
+			button(hub,false)
+			assert(not game.placing and s.sunwheel_choice())
+			var source: Vector2 = game.screen_point(game.bench_source())
+			await shot("direct",source)
+			button(source,true)
+			assert(game.sunwheel_fit() and game.fit_shift_radius()>0)
+			var arbor: Vector2 = game.fit_hub()
+			move(arbor)
+			game._process(0.)
+			assert(game.fit_shift and not s.drive and s.speed==speed)
+			await shot("via-hub",arbor)
+			assert(h.route_rewards==s.sunwheel_outcomes(true))
+			assert(h.onward_times[0].y<h.onward_times[1].y)
+			assert(h.onward_times[1].is_equal_approx(times[1]))
+			move(socket)
+			game._process(0.)
+			assert(game.fit_shift and not s.drive)
+			await shot("via-fit",socket)
 		button(socket,false)
-		assert(not game.placing and not game.roof_handoff)
+		assert(not game.placing and not game.roof_handoff and not game.fit_shift)
+		assert(s.drive==bool(site) and game.shifts==shifts+site)
+		var trial = s.simulation_copy()
+		trial.advance(rows[site].y-.005)
+		assert(not trial.region_open(1))
+		trial.advance(.01)
+		assert(trial.region_open(1))
+		var finish: Vector2 = trial.finish_skyport_route(rows[site].y+.005)
+		assert(absf(finish.y-times[site].y)<.02,str([finish,times]))
 		if site==0: assert(s.jobs.has(0) and s.brass==0)
 		else: assert(s.workshop_order==1 and s.brass==purse)
+	game.state = original
+	straight_throws()
 	print("Roof transfer | tap, paid mill and planned press")
 
 func order_views():
@@ -628,6 +683,20 @@ func run():
 	var s = game.state
 	s.muted = true
 	game._process(0)
+	if "--roof-view" in OS.get_cmdline_user_args():
+		s.levels = [2,1,0,0]
+		s.brass = 6.
+		game.island.populate(s)
+		game.act("home")
+		settle()
+		s.workshop_order = 0
+		game.focus_roof()
+		settle()
+		s.cancel_order()
+		await check_handoff(s)
+		print("PASS: first shift")
+		quit()
+		return
 	if "--mill-view" in OS.get_cmdline_user_args():
 		await check_brassworks()
 		print("PASS: first shift")

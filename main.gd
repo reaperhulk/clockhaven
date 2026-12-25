@@ -2246,15 +2246,37 @@ func abort_drag():
 	dragging = false
 
 func fit_hub() -> Vector2:
+	# The transfer from a roof starts next to the selector. Route the
+	# loose pinion over the exposed winding arbor farther out instead.
+	if sunwheel_fit(): return screen_point(island.handle.global_position+Vector3.UP*.17)
 	return screen_point(island.pairs[int(state.drive)][1].global_position+Vector3.UP*.245)
 
 func first_roof_fit() -> bool:
 	return placing and state.levels[0]==1 and state.levels[1]==0 and state.jobs.is_empty() and state.planned_job()<0 and state.available(0)
 
+func sunwheel_fit() -> bool:
+	return placing and state.levels[1]==1 and state.sunwheel_choice()
+
+# A straight throw to any part of either roof or its wall should
+# never count as a shift. Project the hub onto each possible corridor.
+func roof_shift_radius(hub: Vector2) -> float:
+	var reach := minf(270./zoom,hub.distance_to(start)-pickup_radius())
+	for i in 2:
+		var top := screen_point(mount_point(i))
+		var foot := screen_point(state.PLOTS[i]+Vector3.UP*1.1)
+		var triangle := PackedVector2Array([start,top,foot])
+		if Geometry2D.is_point_in_polygon(hub,triangle): return 0.
+		var pad := maxf(bearing_radius(),placement_axes(i).x+1.)+6.
+		for edge in 3:
+			var point := Geometry2D.get_closest_point_to_segment(hub,triangle[edge],triangle[(edge+1)%3])
+			reach = minf(reach,hub.distance_to(point)-pad)
+	return reach if reach>=14. else 0.
+
 func fit_shift_radius() -> float:
-	if not placing or not (state.starting() or first_roof_fit()): return 0.
+	if not placing or not (state.starting() or first_roof_fit() or sunwheel_fit()): return 0.
 	var hub := fit_hub()
 	if not Rect2(40,145,1200,510).has_point(hub): return 0.
+	if sunwheel_fit(): return roof_shift_radius(hub)
 	if not state.starting():
 		# A straight throw stays inside the convex hull of the grip and
 		# both drop discs. Separate the hub from all three by one line.
@@ -4266,7 +4288,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and (roof_handoff or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit()):
+		if event.keycode==KEY_ESCAPE and (roof_handoff or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or priority_drag or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
 			abort_drag()
 			moved = true
 			return
@@ -4301,7 +4323,7 @@ func _input(event):
 				if region and not ledger and not bridge_connecting():
 					build_project(state.projects[region-1],1 if event.keycode==KEY_1 else 2)
 			KEY_X:
-				if placing and (state.starting() or first_roof_fit()): plan_fit_shift()
+				if placing and (state.starting() or first_roof_fit() or sunwheel_fit()): plan_fit_shift()
 				else: act("shift")
 			KEY_ESCAPE: act("home")
 			KEY_T: act("tour")
@@ -4689,7 +4711,7 @@ func _input(event):
 					elif not hud.first_pair(state): hud.notify("Drag the glowing hub to a gear pair")
 					return
 				if placing:
-					if state.starting() or first_roof_fit(): update_drag(event.position)
+					if state.starting() or first_roof_fit() or sunwheel_fit(): update_drag(event.position)
 					if roof_handoff and (not state.sunwheel_choice() or state.levels[1]!=1):
 						abort_drag()
 						return
