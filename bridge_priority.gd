@@ -4,25 +4,42 @@ extends RefCounted
 var stamp := []
 var until := 0
 var routes := {}
-var reductions := {}
-var wound := INF
-var shifted := INF
+var reduced := {}
+var wound := {}
+var shifted := {}
 
 func refresh(s):
-	var key := [s.drive,s.couplings[2],s.couplings[3],s.projects[2],s.projects[3],
+	var key := [s.get_instance_id(),s.wind_slots(),s.drive,s.couplings[2],s.couplings[3],s.projects[2],s.projects[3],
 		s.phase_index(6),s.phase_index(7),s.cam_slot(3),s.cam_slot(4),s.queued_winds,
 		s.spring_burst,s.reserve>0,s.twin_press,s.bearing_site,s.motor_torque(),s.gravity(),s.bridge_gears.duplicate()]
 	if key==stamp and Time.get_ticks_msec()<until: return
 	stamp = key
 	until = Time.get_ticks_msec()+250
 	for id in [0,3,4]: routes[id] = s.bridge_finish(id)
+	reduced.clear()
 	for id in [3,4]:
 		if s.couplings[id-1]!=2: continue
 		var trial = s.simulation_copy()
 		trial.fit(id,1)
-		reductions[id] = trial.bridge_finish().finish
-	wound = s.bridge_finish(0,true).finish
-	shifted = s.bridge_finish(0,false,true).finish if s.drive else routes[0].finish
+		reduced[id] = trial.bridge_finish()
+	wound = s.bridge_finish(0,true)
+	shifted = s.bridge_finish(0,false,true) if s.drive else routes[0]
+
+# Compare both completions, even when the spring gives a stalled drive
+# a short head start. Keep a parallel route on close calls for its gear.
+func best_reduction() -> int:
+	var best := 0
+	for site in reduced:
+		if not best or reduced[site].finish<reduced[best].finish: best = site
+	return best
+
+func reward(path: Dictionary) -> String:
+	if not path.gears: return "No gear"
+	return "+%d gear"%path.gears+("s" if path.gears>1 else "")
+
+func result(h,path: Dictionary) -> String:
+	if not is_finite(path.finish): return "Stalls before both finish"
+	return h.duration_text(path.finish)+" · "+reward(path)+" · "+h.amount(floorf(path.balance))+" brass"
 
 func hub(g,site: int) -> Vector2:
 	var line = g.island.districts.lines[site]

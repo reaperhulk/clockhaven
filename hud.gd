@@ -4290,8 +4290,9 @@ func world():
 					pin(anchor,title,"visit"+str(i),true,
 						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) and not earned else 0.0,false,i if s.jobs.has(i+3) else 0,
 						detail,GOLD if earned and i==4 else MINT)
-			production.rollers.pin_ship(self)
-			production.rollers.pin_spindle(self)
+			if not production.torque.opened:
+				production.rollers.pin_ship(self)
+				production.rollers.pin_spindle(self)
 			production.spring_fork.guide_spare(self)
 			if not coupling_hover: preview_workshop(s)
 			workshop_forecast(s,s.workshop_order if s.workshop_order>=0 else live)

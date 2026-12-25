@@ -648,8 +648,64 @@ func replay_priority():
 	assert(not slow.reserve and slow.overloaded() and slow.speed==0.)
 	print("PASS: ",count," bridge handoffs across both job orders, cams and save boundaries, plus temporary restart")
 
+# Verify each free choice against real motion, including the two
+# different drum targets and the amount left when both lifts finish.
+func check_shared_offers(tool):
+	var cases := 0
+	for mill in [3,4]:
+		for tide in [1,2]:
+			for cloud in [1,2]:
+				for fast in [false,true]:
+					var s = bridge_load(false,mill,tide,cloud)
+					s.shift(fast)
+					var context := {"state":s,"region":0}
+					var pick: int = tool.remedy(context)
+					var p = tool.priority
+					var options := {2:p.wound,6:p.routes[3],7:p.routes[4]}
+					if fast: options[0] = p.shifted
+					for id in p.reduced:
+						options[tool.reduction_action(s,id)] = p.reduced[id]
+					var best: float = p.routes[0].finish
+					for plan in options.values(): best = minf(best,plan.finish)
+					assert(options.has(pick) and is_finite(best) and options[pick].finish<=best+.25)
+					assert(tool.action(context,pick))
+					if tide==2 and cloud==2 and not fast:
+						assert(pick==tool.REDUCE_TIDE and p.reduced[3].gears==1)
+						assert(p.reduced[4].gears==0 and p.reduced[4].balance>p.reduced[3].balance)
+					cases += 1
+	print("PASS: ",cases," shared torque recommendations")
+
+func test_reduction_cards(tool):
+	var p = tool.priority
+	for id in [3,4]:
+		var s = bridge_load(id==4)
+		game.state = s
+		game.island.populate(s)
+		game._process(.1)
+		var tab: Vector2 = tool.TAB.get_center()
+		button(tab,true)
+		button(tab,false)
+		assert(tool.opened)
+		p.refresh(s)
+		var quote: Dictionary = p.reduced[id]
+		var pos: Vector2 = tool.reduction_box(id).get_center()
+		var before: float = s.brass
+		button(pos,true)
+		button(pos,false)
+		assert(not tool.opened and s.couplings[id-1]==1 and s.couplings[6-id]==2)
+		assert(s.brass==before and s.shared_drive())
+		var remaining: float = quote.finish
+		while remaining>.1:
+			s.advance(.1)
+			remaining -= .1
+		assert(s.jobs)
+		s.advance(remaining+.000001)
+		assert(not s.jobs and absf(s.brass-quote.balance)<.01 and s.bridge_gears.size()==quote.gears)
+
 func priority_controls():
 	var original = game.state
+	check_shared_offers(game.hud.production.torque)
+	test_reduction_cards(game.hud.production.torque)
 	var s = bridge_load()
 	game.state = s
 	game.island.populate(s)
@@ -713,9 +769,10 @@ func priority_controls():
 	button(tab,true)
 	button(tab,false)
 	await capture("priority-burst")
-	assert(torque.opened and is_inf(p.routes[0].finish) and is_finite(p.shifted))
+	assert(torque.shared_stall(s) and torque.recommended==0)
+	assert(torque.opened and is_inf(p.routes[0].finish) and is_finite(p.shifted.finish))
 	var reduce: Vector2 = torque.row(1).get_center()
-	var estimate: float = p.reductions[3]
+	var estimate: float = p.reduced[3].finish
 	button(reduce,true)
 	button(reduce,false)
 	assert(s.couplings[2]==1 and is_equal_approx(s.bridge_finish().finish,estimate))

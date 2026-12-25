@@ -22,6 +22,22 @@ func slow(s) -> bool:
 # the shaft stalled is never offered as the immediate fix.
 func remedy(g) -> int:
 	var s = g.state
+	if s.shared_drive():
+		priority.refresh(s)
+		var options := {}
+		var site: int = priority.best_reduction()
+		if s.drive: options[0] = priority.shifted
+		if site: options[reduction_action(s,site)] = priority.reduced[site]
+		if action_for_lift(s,0,2): options[2] = priority.wound
+		for id in [3,4]: options[id+3] = priority.routes[id]
+		var best: float = priority.routes[0].finish
+		var pick := -1
+		for i in options:
+			var finish: float = options[i].finish
+			if finish+.25<best:
+				best = finish
+				pick = i
+		return pick
 	if lift.active(s):
 		lift.refresh(s,self)
 		var best: float = lift.current.finish
@@ -46,26 +62,33 @@ func advice(g,i: int) -> String:
 	var s = g.state
 	match i:
 		0: return "X for Torque   %.1f → %.1f N·m"%[s.shaft_capacity(true),s.shaft_capacity(false)]
-		1: return "Fit Reduction at "+s.REGIONS[drum(g)]
+		1,REDUCE_TIDE,REDUCE_CLOUD: return "Fit Reduction at "+s.REGIONS[drum(g)]
 		2: return "Wind for Burst" if s.spring_unlocked() else "Wind the spring"
+		6,7: return s.REGIONS[i-3]+" first"
 		8: return "Torque + Reduction"
 	return "Check loads and upgrades"
+
+func shared_stall(s) -> bool:
+	if not s.shared_drive(): return false
+	priority.refresh(s)
+	return not is_finite(priority.routes[0].finish)
 
 func header(h):
 	var s = h.game.state
 	var stop: int = lift.warning(s,self)
-	var low := slow(s) or stop>=0
+	var later: bool = shared_stall(s) and not s.overloaded()
+	var low := slow(s) or stop>=0 or later
 	var color: Color = h.CORAL if s.overloaded() else h.GOLD if low else h.MINT
 	var hover := TAB.has_point(h.mouse)
 	var text := "%s [X]   •   %.1f N·m max   •   Get more torque"%["Speed" if s.drive else "Torque",s.shaft_capacity(s.drive)]
 	if not low and mill_ready(s):
 		text = "%s [X]   •   %.1f N·m max   •   Gearmill +%.1f N·m"%["Speed" if s.drive else "Torque",s.shaft_capacity(s.drive),s.MILL_TORQUE/s.ratio(s.drive)]
 	if low:
-		var reason := "Stall at %d%%"%stop if stop>=0 else "Overload" if s.overloaded() else "Heavy load"
+		var reason := "Stall at %d%%"%stop if stop>=0 else "Stall ahead" if later else "Overload" if s.overloaded() else "Heavy load"
 		var fix := remedy(h.game)
 		text = reason+"   •   "+advice(h.game,fix)
 		if fix==8: text += "   "+h.duration_text(lift.paths[8].finish)
-		if fix<0 and not s.overloaded() and mill_ready(s):
+		if fix<0 and not later and not s.overloaded() and mill_ready(s):
 			text = reason+"   •   Gearmill +%.1f N·m after build"%(s.MILL_TORQUE/s.ratio(s.drive))
 	var fill: Color = Color("492333") if s.overloaded() else Color("45341c") if low else h.PANEL
 	h.panel(TAB.position.x,TAB.position.y,TAB.size.x,TAB.size.y,fill,color if low or hover or opened else h.EDGE,8)
@@ -76,6 +99,9 @@ func header(h):
 
 func drum(g) -> int:
 	var s = g.state
+	if s.shared_drive():
+		priority.refresh(s)
+		return priority.best_reduction()
 	var best := 0
 	var load := -1.
 	for id in s.jobs:
@@ -198,8 +224,24 @@ func draw_forge(h):
 			result = "Need %d more brass"%ceili(s.forge_price()-s.brass)
 		h.label(x,546,result,14,h.WHITE,false,238)
 
+const REDUCE_TIDE := 11
+const REDUCE_CLOUD := 12
+
+func split_reduction(s) -> bool:
+	return s.shared_drive() and s.couplings[2]==2 and s.couplings[3]==2
+
+func reduction_action(s,site: int) -> int:
+	if not split_reduction(s): return 1
+	return REDUCE_TIDE if site==3 else REDUCE_CLOUD
+
+func reduction_box(site: int) -> Rect2:
+	return Rect2(399+244*(site-3),row(1).position.y,238,62)
+
 func action(g,i: int) -> Array:
 	var s = g.state
+	if i in [REDUCE_TIDE,REDUCE_CLOUD]:
+		if not split_reduction(s): return []
+		return action_for_lift(s,3 if i==REDUCE_TIDE else 4,1)
 	if i in [4,STOCK] and s.early_press() and not s.bridge_gears: return forge_action(s,i)
 	if i in [0,1,2,3,4]: return action_for_lift(s,drum(g) if i==1 else 0,i)
 	if i in [8,9]: return action_for_lift(s,lift.active(s),i)
@@ -270,6 +312,10 @@ func pick(g,p: Vector2) -> int:
 		for i in [4,STOCK]:
 			if forge_card(i).has_point(p): return i
 		return -1
+	if split_reduction(s) and row(1).has_point(p):
+		if reduction_box(3).has_point(p): return REDUCE_TIDE
+		if reduction_box(4).has_point(p): return REDUCE_CLOUD
+		return -1
 	for i in 6:
 		if row(i).has_point(p): return i
 	if lift.CAM.has_point(p) and action(g,9): return 9
@@ -337,13 +383,26 @@ func workshop_readout(h):
 	var change := "%s   •   %s → %s steady"%[status,h.rpm_text(motion.z*60/TAU),h.rpm_text(motion.w*60/TAU)]
 	h.label(395,686,change,16,h.MINT if motion.x>=motion.y-.005 else h.GOLD,false,490)
 
+func bridge_card(h,box: Rect2,title: String,path: Dictionary,highlight: bool,detail := ""):
+	var ink: Color = h.CORAL if not is_finite(path.finish) else h.GOLD if box.has_point(h.mouse) else h.MINT
+	var x := box.position.x
+	var y := box.position.y
+	h.panel(x,y,box.size.x,box.size.y,Color("14433f") if highlight else h.PANEL,ink,11)
+	if highlight: h.draw_rect(Rect2(x+4,y+9,4,box.size.y-18),h.MINT)
+	h.label(x,y+18,title,16,ink,true,238)
+	if detail: h.label(x,y+37,detail,14,h.WHITE,false,238)
+	var result: String = priority.result(h,path)
+	var px := 14
+	while px>12 and ThemeDB.fallback_font.get_string_size(result,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>222: px -= 1
+	h.label(x,box.end.y-7,result,px,h.WHITE,false,238)
+
 func draw(h):
 	var g = h.game
 	var s = g.state
 	var cap: float = s.shaft_capacity(s.drive)
 	var load: float = s.gravity()
 	var color: Color = h.CORAL if s.overloaded() else h.GOLD if slow(s) else h.MINT
-	recommended = remedy(g) if slow(s) or lift.warning(s,self)>=0 else -1
+	recommended = remedy(g) if s.shared_drive() or slow(s) or lift.warning(s,self)>=0 else -1
 	var shared: bool = s.shared_drive()
 	if shared: priority.refresh(s)
 	lift.refresh(s,self)
@@ -369,9 +428,8 @@ func draw(h):
 		if s.drive and s.steady_speed(false)>s.steady_speed(true)*s.ratio(true):
 			diagnosis = "Shift to Torque to restart now." if s.overloaded() else "Shift to Torque to turn faster under this load."
 
-	if shared and not is_finite(priority.routes[0].finish):
-		if s.drive and is_finite(priority.shifted): diagnosis = "Shift to Torque to finish both in "+h.duration_text(priority.shifted)+"."
-		elif is_finite(priority.routes[3].finish) or is_finite(priority.routes[4].finish): diagnosis = "Run one lift first to prevent a stall."
+	if shared:
+		diagnosis = "At completion   •   "+priority.result(h,priority.routes[0]) if is_finite(priority.routes[0].finish) else "Current gearing stalls before both lifts finish."
 	if lift.site:
 		var now: String = lift.outcome(h,lift.current)
 		var need_now: float = s.lift_weight(lift.site+3)
@@ -382,17 +440,21 @@ func draw(h):
 	h.label(403,197,diagnosis,16,h.CORAL if lift.site and is_inf(lift.current.finish) else h.WHITE)
 	var shift := "Speed doubles free rpm and halves starting torque."
 	if s.drive: shift = "Under this load   •   "+h.rpm_text(s.steady_speed(true)*s.ratio(true)*60./TAU)+" → "+h.rpm_text(s.steady_speed(false)*60./TAU)+" at steady speed"
+	if shared and s.drive: shift = "Both in Torque   •   "+priority.result(h,priority.shifted)
 	option(h,0,"Shift to Torque  [X]" if s.drive else "Torque 1:1 engaged",shift,"%.1f → %.1f N·m"%[cap,s.shaft_capacity(false)] if s.drive else "1:1 ratio")
-	if site:
+	if split_reduction(s):
+		for id in [3,4]:
+			var change := "%.1f → %.1f N·m"%[s.drum_capacity(id,2),s.drum_capacity(id,1)]
+			bridge_card(h,reduction_box(id),s.REGIONS[id]+" · Reduction",priority.reduced[id],recommended==reduction_action(s,id),change)
+	elif site:
 		var need: float = s.lift_weight(site+3)
 		var tag := "%.1f → %.1f N·m"%[s.drum_capacity(site,2),s.drum_capacity(site,1)]
 		var tip := "Drum needs %.2f N·m to start   •   Trades rpm for torque"%need
 		if not need: tip = "Trade drum rpm for more torque and less shaft drag."
 		if s.cam_slot(site)==1: tip = "Shift now instead of waiting for the cam"
 		if shared and site in [3,4]:
-			var finish: float = priority.reductions[site]
 			tip = "Needs %.2f N·m   •   "%need
-			tip += "Both finish in "+h.duration_text(finish) if is_finite(finish) else "Still stalls before both finish"
+			tip += priority.result(h,priority.reduced[site])
 		option(h,1,s.REGIONS[site]+"   •   Reduction",tip,tag)
 	else:
 		option(h,1,"Reduction","Use the large gear pair on a lift for more drum torque.","No Overdrive")
@@ -405,8 +467,7 @@ func draw(h):
 	if shared and s.spring_burst and is_inf(priority.routes[0].finish) and not s.overloaded():
 		detail = "The lifts will stall when this burst runs out."
 	elif shared and action(g,2):
-		if is_finite(priority.wound): detail = "Both lifts finish in "+h.duration_text(priority.wound)+" with one winding."
-		elif peak>load: detail = "Both will stall before finishing, even with this boost."
+		detail = "One winding   •   "+priority.result(h,priority.wound)
 	option(h,2,"Wind for Burst" if burst else "Wind the spring",detail,"Up to %.1f N·m"%peak)
 	var mill: int = s.levels[0]
 	var title := "Gearmill %d   •   "%(mill+1)+shaft_gain(s,s.MILL_TORQUE)
@@ -471,15 +532,9 @@ func draw(h):
 		h.label(413,608,hint_cam,15,h.WHITE)
 	else: option(h,5,"Tideforge   •   "+shaft_gain(s,s.TIDE_TORQUE),hint,tag)
 	if shared:
-		var together: float = priority.routes[0].finish
-		var note := "Time for both   •   Together "+priority.duration(h,together)+"   •   Or take turns"
-		h.label(393,644,note,16,h.WHITE,false,494)
+		h.label(393,644,"Take turns   •   The second lift restarts automatically",16,h.WHITE,false,494)
 		for id in [3,4]:
-			var box := choice(id)
-			var t: float = priority.routes[id].finish
-			var ink: Color = h.CORAL if not is_finite(t) else h.GOLD if box.has_point(h.mouse) else h.MINT
-			h.panel(box.position.x,657,238,45,h.PANEL,ink,11)
-			h.label(box.position.x,686,s.REGIONS[id]+" first   •   "+priority.duration(h,t),16,ink,true,238)
+			bridge_card(h,choice(id),s.REGIONS[id]+" first",priority.routes[id],recommended==id+3)
 	elif lift.site: lift.draw(h,recommended)
 	elif workshop: workshop_readout(h)
 	var clickable: bool = not panel.has_point(h.mouse) or h.mouse.y<151 or not action(g,pick(g,h.mouse)).is_empty()
