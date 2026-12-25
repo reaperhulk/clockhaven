@@ -12,6 +12,8 @@ Run the first Brassworks lift on Speed with one Gearmill. Before touching the cr
 
 While Brassworks is still rising, look at the Gearmill roof. When would you get the extra 2 N·m? How much longer would the press take if you ordered the upgrade now? Try it once with 13 brass and once with less. Did either order spend brass sooner than expected?
 
+While both workshops are rising, press F and turn the mill wheel clockwise. Which finish times changed? How much time did your hand save at each site? Try shifting with X before the wheel stops. How much of the motor upgrade will reach the shaft now?
+
 ## Choose a Windmill route
 
 Reach the Windmill with Gearmill 2 and Brassworks 2. Compare going straight to the hub with dragging Reduction to the Gearmill card. Which would get you to Skyport first? Wind the spring and check which torque reading changes. After paying for the Gearmill, try cancelling the Windmill. Was it clear which construction would continue?

@@ -295,6 +295,65 @@ func check_brassworks():
 	assert(s.levels[1]==1 and h.torque_lift(s)<0)
 	print("Brassworks shaft | ",before," → ",2*before," N·m | keep / wind / torque ",rows)
 
+func mill_grip(angle: float) -> Vector2:
+	return game.screen_point(game.socket_face(0)+Vector3.BACK.rotated(Vector3.UP,-angle)*.44)
+
+func assist_pair(original,mill: float,press: float):
+	var s = original.simulation_copy()
+	game.state = s
+	var h = game.hud
+	game._process(.1)
+	await shot("both-lifts",h.selector_center())
+	assert(game.roof_subject()==0 and h.hits.has("focus_roof"))
+	assert(absf(h.workshop_rows[0].y+.1-mill)<.005 and absf(h.other_finish[0].y+.1-press)<.005)
+	var focus: Vector2 = h.hits.focus_roof.get_center()
+	button(focus,true)
+	button(focus,false)
+	settle()
+	assert(game.roof_focused and game.focused_workshop==0)
+	await shot("mill-focus",mill_grip(0))
+	var untouched = s.simulation_copy()
+	button(mill_grip(0),true)
+	assert(game.pushing_roof and game.seating==0)
+	for i in range(1,31):
+		game._process(1./60)
+		move(mill_grip(i/12.))
+	await shot("mill-turn",mill_grip(2.5))
+	button(mill_grip(2.5),false)
+	untouched.advance(.5)
+	assert(s.workshop_hand(0)>1 and s.workshop_hand(1)==0)
+	assert(is_equal_approx(s.brass,untouched.brass) and is_equal_approx(s.output_angle,untouched.output_angle))
+	h.workshop_age = INF
+	await shot("mill-helped",mill_grip(2.5))
+	var earlier: float = h.workshop_rows[0].y
+	var other: float = h.other_finish[0].y
+	assert(earlier+.6<mill and other+.6<press)
+	assert(h.pair_saved.distance_to(Vector2(mill-.6-earlier,press-.6-other))<.005)
+	assert(h.hits.focus_roof.position.y>=107+193+6)
+	var fast = s.simulation_copy()
+	fast.shift(true)
+	assert("4 → 5 N·m" in h.mill_change(fast,false))
+	var shifted_mill: float = h.workshop_rows[2].y
+	var shifted_press: float = h.other_finish[2].y
+	fast.advance(shifted_mill-.01)
+	assert(fast.jobs.has(0))
+	fast.advance(.02)
+	assert(fast.levels[0]==2 and fast.jobs.has(1))
+	fast.advance(shifted_press-shifted_mill)
+	assert(fast.levels[1]==1)
+	print("Hand turn | mill saves ",mill-.6-earlier," | press saves ",press-.6-other)
+	s.advance(earlier-.01)
+	assert(s.jobs.has(0))
+	s.advance(.02)
+	assert(s.levels[0]==2 and s.jobs.has(1))
+	s.advance(other-earlier)
+	assert(s.levels[1]==1)
+	game.focus_roof()
+	settle()
+	game.state = original
+	game.island.populate(original)
+	h.workshop_age = INF
+
 func parallel_upgrade(original):
 	var h = game.hud
 	for funded in [false,true]:
@@ -331,9 +390,17 @@ func parallel_upgrade(original):
 		assert(copy.jobs.has(1))
 		copy.advance(.02)
 		assert(copy.levels[1]==1)
-		s.advance(mill-.01)
-		assert(s.levels[0]==1)
-		s.advance(.02)
+		if funded: await assist_pair(s,mill,press)
+		var path := "funded" if funded else "reserved"
+		var elapsed := 0.
+		for at in [1.,4.,mill-1.,mill+.1]:
+			while at-elapsed>.00001:
+				var step := minf(.125,at-elapsed)
+				game._process(step)
+				elapsed += step
+			await shot(path+"-"+str(int(at)),h.selector_center())
+			assert(s.levels[0]==(1 if at<mill else 2))
+		assert("8 → 10 N·m" in h.message,h.message)
 		assert(s.levels[0]==2 and is_equal_approx(s.shaft_capacity(false),cap+s.MILL_TORQUE))
 		print("Parallel Gearmill | funded ",funded," | mill ",mill," | press ",press)
 	game.state = original
@@ -353,6 +420,11 @@ func run():
 	var s = game.state
 	s.muted = true
 	game._process(0)
+	if "--mill-view" in OS.get_cmdline_user_args():
+		await check_brassworks()
+		print("PASS: first shift")
+		quit()
+		return
 	check_stall()
 	for i in 6: game.act("wind")
 	game._process(1.)
