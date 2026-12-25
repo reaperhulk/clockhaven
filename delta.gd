@@ -287,13 +287,30 @@ static func gates(s) -> bool:
 # travel even if the player later switches off the network cam.
 # A dry pipe can carry a valve setting. Compare both choices over the
 # same remaining travel, including the drain at 55% and both governors.
-static func pipe_quote(s) -> Vector2:
-	if not active(s) or gates(s) or progress(s)>=.55: return Vector2(INF,INF)
+static func pipe_quote(s,rpm := -1.) -> Vector2:
+	if not active(s): return Vector2(INF,INF)
 	var job: Dictionary = s.fleet.delta.queue[0]
-	if job.help or job.has("pipe"): return Vector2(INF,INF)
-	var rpm: float = s.Honey.forecast(s,s.Honey.gear(s)).z
+	if not job.has("pipe") and (gates(s) or job.help or progress(s)>=.55): return Vector2(INF,INF)
+	if job.has("primed") or job.has("boost"): return Vector2(INF,INF)
+	if rpm<0.: rpm = s.Honey.forecast(s,s.Honey.gear(s)).z
 	var curves := pump_curves(s)
+	if job.help:
+		# A return stroke after the inlet opens starts the second
+		# pump immediately. Include any additional manual diversion.
+		var twin := pump_rpm(curves,2.*load_at(s))
+		var left := flow_time(s,rpm,false,0,curves)
+		return Vector2(left,flow_time(s,twin,true,0,curves) if 2.*twin>rpm else INF)
 	return Vector2(flow_time(s,rpm,false,1,curves),flow_time(s,rpm,false,2,curves))
+
+static func return_stroke(s,inlet: int,site: int) -> bool:
+	if not active(s) or inlet<0: return false
+	var job: Dictionary = s.fleet.delta.queue[0]
+	if job.site!=site or job.get("pipe",-1)!=inlet: return false
+	var quote := pipe_quote(s)
+	if quote.y>=quote.x: return false
+	if job.help: return engage(s,site,true)
+	job.primed = true
+	return true
 
 # Every valve position uses the same resistance and unloaded speed for
 # a given drum. Sample that line once per available drum, then reflect
@@ -692,13 +709,23 @@ static func time_left(s) -> float:
 
 # The board and Goals share one actionable suggestion. Never offer an
 # automatic control again after the player has turned it off.
-static func cue(s) -> Dictionary:
+static func cue(s,rpm := -1.) -> Dictionary:
 	if not s.fleet.has("delta") or count(s)==SIZE: return {}
 	var d: Dictionary = s.fleet.delta
 	if active(s):
 		var j: Dictionary = d.queue[0]
 		if j.help.is_empty() and not j.has("pipe") and not d.has("gates") and drains(s)<3 and progress(s)<.55:
-			return {"kind":"Pipe","src":j.site,"dst":j.parent,"action":"Drag gold back to teal","effect":"Release for a pipe or loop back for 2×"}
+			var quote := pipe_quote(s,rpm)
+			var effect := "Release on teal for one pump"
+			if quote.y<quote.x:
+				var saved := ceili(quote.x)-ceili(quote.y)
+				effect = "Loop back for twin pumps"
+				if saved>0: effect += "   •   Save ~%d s"%saved
+			return {"kind":"Pipe","src":j.site,"dst":j.parent,"action":"Drag gold to teal","effect":effect,"quote":quote}
+		if j.has("pipe") and not j.has("primed") and not j.has("boost") and progress(s)<.55:
+			var quote := pipe_quote(s,rpm)
+			if quote.y<quote.x and quote.x-quote.y>=1.:
+				return {"kind":"Pump","src":j.pipe,"dst":j.site,"action":"Drag teal back to gold","effect":"Second pump   •   Save ~%d s"%(ceili(quote.x)-ceili(quote.y)),"quote":quote}
 		if draining(s):
 			var benefit := "Drain • 17% less base load"
 			if doubled(s) and progress(s)<.85: benefit = "Drain to fill the brass screen"

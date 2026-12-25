@@ -382,7 +382,7 @@ func follow(t):
 			moves[kind] = moves.get(kind,0)+1
 			match kind:
 				"Pipe": assert(owner.pipe==fresh.dst)
-				"Pump": assert(D.doubled(s))
+				"Pump": assert(D.doubled(s) or owner.has("primed"))
 				"Drain": assert(owner.outlet==fresh.dst)
 				"Recover":
 					if owner.has("reserve"):
@@ -1092,21 +1092,69 @@ func prime_pipe(t):
 		t.click(Vector2(760,110),false,false)
 		assert(not job.has("pipe") and not job.has("primed"))
 	t.click(from,true,false)
-	t.move_to(to)
+	if n==14:
+		# Both pointer samples miss the hub. The stroke crosses its center.
+		var past := to+from.direction_to(to)*42.
+		assert(b.hit(g,past)!=job.parent)
+		t.move_to(past)
+	else: t.move_to(to)
 	assert(b.traced_inlet==job.parent)
 	t.wait_for_drive(.35)
 	if n in [0,1,14,31]: await t.capture("loop%d"%n)
 	var quote := D.pipe_quote(s)
 	var twin := quote.y<quote.x
+	var dest := from if twin else to
+	if n in [0,1,31]:
+		# Commit the pipe separately. A slow first cut opens the
+		# inlet later, while the first site is already taking water.
+		t.click(to,false,false)
+		t.wait_for_drive(0.)
+		assert(job.pipe==job.parent and not D.doubled(s))
+		var hint := D.cue(s)
+		assert(hint.kind=="Pump" and hint.src==job.parent and hint.dst==job.site)
+		assert(not D.return_stroke(s,job.site,job.parent))
+		await t.capture("return%d"%n)
+		if n==1:
+			var weak = s.simulation_copy()
+			weak.governor = false
+			weak.fleet.hive.shift = false
+			weak.couplings[4] = 2
+			weak.Honey.shift(weak,0)
+			assert(not D.return_stroke(weak,job.parent,job.site))
+			assert(D.cue(weak).get("kind","")!="Pump")
+			# The player can finish the stroke on either side of the
+			# gate opening, even after the gravity drain has opened.
+			for stage in [.19,.58]:
+				var late = s.simulation_copy()
+				for tick in 240:
+					if D.progress(late)>=stage: break
+					late.advance(.5)
+				var u := D.progress(late)
+				assert(u>=stage)
+				var predicted := D.pipe_quote(late)
+				assert(D.return_stroke(late,job.parent,job.site))
+				assert(D.doubled(late) and is_equal_approx(D.progress(late),u))
+				var speed: float = late.Honey.forecast(late,late.Honey.gear(late)).z
+				assert(is_equal_approx(predicted.y,D.flow_time(late,speed)))
+				late.advance_offline(600.)
+				assert(not D.return_stroke(late,job.parent,job.site))
+			t.pull(to,Vector2(760,110))
+			assert(not job.has("primed") and not D.doubled(s))
+		t.click(to,true,false)
+		assert(b.return_site==job.site)
+		if n==0:
+			assert(D.auxiliary(s))
+			dest = b.lever(g,job)
 	if twin:
-		t.move_to(from)
+		t.move_to(dest)
 		t.wait_for_drive(.35)
 		if n in [0,1,14,31]: await t.capture("prime%d"%n)
 	quote = D.pipe_quote(s)
 	var at := D.progress(s)
 	var angle: float = s.Honey.travel(s)
 	var price: float = s.brass
-	t.click(from if twin else to,false,false)
+	t.click(dest,false,false)
+	assert(not D.return_stroke(s,job.parent,job.site))
 	assert(job.get("pipe",-1)==job.parent,str([n,job,quote,at]))
 	assert(is_equal_approx(at,D.progress(s)) and angle==s.Honey.travel(s) and price==s.brass)
 	assert(D.doubled(s)==(twin and at>=.15) and job.has("primed")==(twin and at<.15))

@@ -34,6 +34,8 @@ var valve_site := -1
 var valve_on := false
 var held := -1
 var traced_inlet := -1
+var pipe_previous := Vector2.ZERO
+var return_site := -1
 var source := -1
 var target := -1
 var prior := -1
@@ -576,16 +578,20 @@ func lever(g,job: Dictionary) -> Vector2:
 	var e: Dictionary = edges[job.site]
 	return g.screen_point(root.global_position+e.axis+U*(e.y+1.21))
 
-func pump_hint(h,s,job: Dictionary,current: Vector3,quote: Vector3) -> String:
+func pump_hint(h,s,job: Dictionary,current: Vector3,quote: Vector3,returning: bool) -> String:
 	var g = h.game
 	var on := D.doubled(s)
 	var dest := lever(g,job)
 	var tap: bool = held==VALVE and valve_site==job.site and valve_on==on
 	var aim: bool = on_valve(g,g.north.pointer) if tap else held==job.site and dest.distance_to(g.north.pointer)<20.
-	var tint: Color = h.GOLD if aim else h.MINT
-	h.draw_circle(dest,15,h.INK)
-	h.ring(dest,16,tint)
-	h.label(dest.x-17,dest.y+5,"1×" if on else "2×",14,tint,true,34)
+	var tint: Color = h.MINT if on else h.GOLD
+	if returning and not tap and not aim:
+		h.draw_circle(dest,12,h.INK)
+		h.cog(dest,10,tint)
+	else:
+		h.draw_circle(dest,15,h.INK)
+		h.ring(dest,16,h.WHITE if aim else tint)
+		h.label(dest.x-17,dest.y+5,"1×" if on else "2×",14,tint,true,34)
 	if tap and not aim: return "Release to cancel"
 	if aim and on and D.salvage(s)>0: return "Bypass loses %s brass   •   Drag gold to the arrow instead"%h.amount(D.salvage(s))
 	if held!=job.site and not tap:
@@ -619,6 +625,12 @@ func on_valve(game,p: Vector2) -> bool:
 	var job: Dictionary = s.fleet.delta.queue.front()
 	return edges.has(job.site) and edges[job.site].has("rod") and lever(game,job).distance_to(p)<=VALVE_RADIUS
 
+func at_return(game,p: Vector2,site: int) -> bool:
+	if return_site<0: return false
+	if site==return_site: return true
+	var s = game.state
+	return D.active(s) and s.fleet.delta.queue[0].site==return_site and on_valve(game,p)
+
 func tracing(s) -> bool:
 	if held<0 or target>=0 or not D.active(s): return false
 	var job: Dictionary = s.fleet.delta.queue[0]
@@ -628,10 +640,26 @@ func trace_pipe(game,p: Vector2):
 	var s = game.state
 	if not tracing(s): return
 	var site := hit(game,p)
-	if D.can_help(s,site): traced_inlet = site
+	if D.can_help(s,site):
+		traced_inlet = site
+	elif pipe_previous.distance_squared_to(p)>34.*34.:
+		# A fast flick can pass right over the inlet between two events.
+		# Require the stroke to cross the inner hub and take the last hit.
+		var nearest := INF
+		for i in [D.GATE]+s.fleet.delta.order:
+			if not D.can_help(s,i): continue
+			var center := point(game,i)
+			var hit_at := Geometry2D.get_closest_point_to_segment(center,pipe_previous,p)
+			var left := hit_at.distance_squared_to(p)
+			if hit_at.distance_squared_to(center)<20.*20. and left<nearest:
+				nearest = left
+				traced_inlet = i
+	pipe_previous = p
 
 func press(game,p: Vector2) -> bool:
+	pipe_previous = p
 	traced_inlet = -1
+	return_site = -1
 	var s = game.state
 	held = -1
 	if not inside:
@@ -669,7 +697,12 @@ func press(game,p: Vector2) -> bool:
 		valve_on = D.doubled(s)
 		return true
 	held = hit(game,p)
-	if target<0 and held>=0: D.grip_screen(s,held)
+	if target<0 and held>=0:
+		D.grip_screen(s,held)
+		if D.active(s):
+			var job: Dictionary = s.fleet.delta.queue[0]
+			if job.get("pipe",-1)==held and not job.has("boost") and not job.has("primed"):
+				return_site = job.site
 	if held<0:
 		source = -1
 		target = -1
@@ -721,6 +754,11 @@ func release(game,p: Vector2):
 	var d: Dictionary = s.fleet.delta
 	var i := hit(game,p)
 	if a in range(37) and D.release_screen(s,a,i): game.save()
+	if at_return(game,p,i):
+		if D.return_stroke(s,a,return_site):
+			game.play_sound(game.LATCH,-6.)
+			game.save()
+		return
 	if inlet>=0 and i==a:
 		if D.lay_pipe(s,a,inlet,true):
 			game.play_sound(game.LATCH,-6.)
@@ -894,12 +932,12 @@ func board(h,s,d):
 		if held==active and pour:
 			var id := hit(g,end)
 			if D.mould(s,id): end = point(g,id).move_toward(point(g,held),28.)
-		if traced_inlet>=0 and tracing(s):
+		if return_site>=0 and held!=active:
+			if hit(g,end)!=return_site: g.north.arrow(h,point(g,held),end,h.GOLD)
+		elif traced_inlet>=0 and tracing(s):
 			var from := point(g,traced_inlet)
-			var to := point(g,held)
-			h.draw_dashed_line(from,to,h.MINT,4.,6.,true,true)
-			h.ring(from,26,h.MINT)
-			if from.distance_to(end)>20.: g.north.arrow(h,from,end,h.GOLD)
+			if from.distance_to(end)>20. and hit(g,end)!=held:
+				g.north.arrow(h,from,end,h.GOLD)
 		else: g.north.arrow(h,point(g,held),end,h.MINT)
 
 func station_finished(game):
@@ -932,11 +970,48 @@ func cue_points(g,cue: Dictionary) -> PackedVector2Array:
 		"Pump": pos = lever(g,g.state.fleet.delta.queue[0])
 	return PackedVector2Array([pos,pos])
 
+# The two directions use opposite sides of the shaft so the arrows
+# stay clear of the valve. The moving point follows the actual gesture.
+func pipe_arc(h,a: Vector2,b: Vector2,tint: Color,phase: float):
+	var axis := a.direction_to(b)
+	var mid := (a+b)*.5+axis.orthogonal()*68.
+	var path := PackedVector2Array()
+	for i in 25:
+		var u := i/24.
+		path.append(a.lerp(mid,u).lerp(mid.lerp(b,u),u))
+	h.draw_polyline(path,h.INK,8,true)
+	h.draw_polyline(path,tint,3,true)
+	var head := path[12]+axis*5.
+	var wing := axis.orthogonal()*6.
+	h.draw_colored_polygon(PackedVector2Array([head,head-axis*10.+wing,head-axis*10.-wing]),tint)
+	if phase>=0. and phase<=1.:
+		var p := a.lerp(mid,phase).lerp(mid.lerp(b,phase),phase)
+		h.draw_circle(p,7,h.INK)
+		h.draw_circle(p,4.5,h.WHITE)
+
+func pipe_route(h,cue: Dictionary,a: Vector2,b: Vector2):
+	var first: bool = cue.kind=="Pipe"
+	var loop: bool = first and cue.quote.y<cue.quote.x
+	var time := fposmod(float(h.game.island.time)*.8,2. if loop else 1.)
+	pipe_arc(h,a,b,h.MINT if first else h.GOLD,time)
+	if loop: pipe_arc(h,b,a,h.GOLD,time-1.)
+	for k in 2:
+		var p := a if not k else b
+		var gold := first==(k==0)
+		var ink: Color = h.GOLD if gold else h.MINT
+		var label := "Drag" if k==0 else ("2×" if gold else "1×")
+		h.draw_circle(p,23,h.INK)
+		h.ring(p,24,ink)
+		h.label(p.x-23,p.y+6,label,15 if label=="Drag" else 18,ink,true,46)
+
 func show_cue(h,cue: Dictionary):
 	var g = h.game
 	var points := cue_points(g,cue)
 	var a := points[0]
 	var b := points[1]
+	if cue.has("quote"):
+		pipe_route(h,cue,a,b)
+		return
 	var phase := fposmod(float(g.island.time)*.85,1.)
 	if cue.kind=="Link":
 		if D.level(g.state,cue.rank)>0:
@@ -1074,9 +1149,9 @@ func loan_hint(s,a: int,b: int,plan: Dictionary,v: Vector3) -> Array:
 		help = "Current screw unchanged   •   New turns apply from the next station"
 	return [title,help]
 
-func pipe_hint(h,s) -> Array:
+func pipe_hint(h,s,rpm: float) -> Array:
 	var g = h.game
-	var quote := D.pipe_quote(s)
+	var quote := D.pipe_quote(s,rpm)
 	var single := "1×   ~%d s"%ceili(quote.x) if is_finite(quote.x) else "1×   stalled"
 	var at := hit(g,g.north.pointer)
 	var useful := quote.y<quote.x
@@ -1094,6 +1169,7 @@ func pipe_hint(h,s) -> Array:
 			tip = "Release for twin pumps now" if D.progress(s)>=.15 else "Release to engage twin pumps at 15%"
 			if not useful: tip = "Release to cancel   •   Finish on teal for one pump"
 		var origin := point(g,traced_inlet)
+		if useful: pipe_arc(h,origin,point(g,held),h.GOLD,fposmod(float(g.island.time),1.))
 		h.draw_circle(origin,23,h.INK)
 		h.ring(origin,24,h.MINT)
 		h.label(origin.x-22,origin.y+6,"1×",18,h.MINT,true,44)
@@ -1145,7 +1221,13 @@ func overlay(h) -> Array:
 			h.panel(1004,170,204,39,h.PANEL,color,10)
 			h.label(1004,195,"Auto gate   "+("On" if D.gates(s) else "Off"),17,color,true,204)
 	h.label(815,196,sub,17,h.FAINT)
-	var cue := D.cue(s) if target<0 else {}
+	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	var cue := D.cue(s,v.z) if target<0 and not tracing(s) else {}
+	if cue.has("quote") and not D.auxiliary(s):
+		for k in 2:
+			var seconds: float = cue.quote[k]
+			var eta := "~%d s"%ceili(seconds) if is_finite(seconds) else "—"
+			h.label(1009+k*103,158,"%d× %s"%[k+1,eta],16,h.MINT if k==0 else h.GOLD,true,103)
 	var link: Dictionary = {}
 	if target>=0:
 		link = D.branch(s,g.survey.delta_guild,g.survey.delta_routes)
@@ -1219,11 +1301,12 @@ func overlay(h) -> Array:
 	if g.survey.delta_guild>=0:
 		state = D.WORKS[g.survey.delta_guild]+" route   •   Tap again to clear"
 	if target>=0: state = "Hold a gear pair to compare times"
-	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	if d.queue:
 		var j: Dictionary = d.queue.front()
 		state = "%s   •   %d%%   •   %d / %d queued"%[D.WORKS[j.rank],D.progress(s)*100.,d.queue.size()-1,D.capacity(s)-1]
-		if v.z>0: state += "   •   ~"+estimate(s,v,false)
+		if v.z>0:
+			var left := "%d s"%ceili(cue.quote.x) if cue.has("quote") and j.has("pipe") else estimate(s,v,false)
+			state += "   •   ~"+left
 		var second := false
 		if target<0:
 			if D.progress(s)>=.15 and j.help.size()<2: help = "Drag a teal neighbour to the gold hub to divert water"
@@ -1256,13 +1339,15 @@ func overlay(h) -> Array:
 		if v.z<=0: help = "Stalled   •   Select 24 → 40 and press 1"
 		if target<0 and D.auxiliary(s):
 			var quote := D.preview(s)
-			var hint := pump_hint(h,s,j,v,quote)
+			var hint := pump_hint(h,s,j,v,quote,cue.has("quote"))
 			for slot in 2:
 				var change := bool(slot)!=D.doubled(s)
 				var output := quote if change else v
-				var ink: Color = h.CORAL if output.z<=0 else (h.MINT if change else h.GOLD)
-				var text := "%d× %s"%[slot+1,estimate(s,output,change)]
+				var ink: Color = h.CORAL if output.z<=0 else (h.MINT if slot==0 else h.GOLD)
+				var eta := "%d s"%ceili(cue.quote[slot]) if cue.has("quote") else estimate(s,output,change)
+				var text := "%d× %s"%[slot+1,eta]
 				h.label(1009+slot*103,158,text,16,ink,true,103)
+				if not change: h.draw_rect(Rect2(1028+slot*103,163,65,2),ink)
 			if (D.gates(s) or j.has("pipe")) and D.doubled(s) and not j.has("outlet") and held<0:
 				hint = "Auto drain at 55%   •   Twin pumps fill the screen"
 			if held!=VALVE and D.automatic(s) and D.screen_ready(j)<1.:
@@ -1352,6 +1437,10 @@ func overlay(h) -> Array:
 				else: help = cue.action+"   •   "+cue.effect
 		elif held>=0 and cue.get("src",-1)==held:
 			var p := point(g,cue.dst)
+			if cue.has("quote"):
+				pipe_arc(h,point(g,held),p,h.GOLD,fposmod(float(g.island.time),1.))
+				h.draw_circle(p,23,h.INK)
+				h.label(p.x-23,p.y+6,"2×",18,h.GOLD,true,46)
 			var aimed: bool = hit(g,g.north.pointer)==cue.dst
 			var tint: Color = h.GOLD if aimed else h.MINT
 			h.ring(p,31,tint)
@@ -1368,7 +1457,15 @@ func overlay(h) -> Array:
 			if after.rpm>v.z*r*1.05:
 				help = "Drag %s to gold pump   •   %.1f → %.1f N·m"%[D.WORKS[k],D.load_at(s)/r,after.load]
 			break
-	if tracing(s): return pipe_hint(h,s)
+	if tracing(s): return pipe_hint(h,s,v.z)
+	if held>=0 and return_site>=0 and at_return(g,g.north.pointer,hit(g,g.north.pointer)):
+		if not d.queue or d.queue[0].site!=return_site:
+			return ["Station complete","Release to cancel"]
+		var times: Vector2 = cue.quote if cue.has("quote") else D.pipe_quote(s,v.z)
+		if times.y>=times.x:
+			return ["Keep one pump","Release to cancel   •   Check the drive gear"]
+		h.ring(point(g,return_site),30,h.GOLD)
+		return ["Release for twin pumps"+(" at 15%" if not d.queue[0].help else " now"),"Time left   •   ~%d s → ~%d s"%[ceili(times.x),ceili(times.y)]]
 	if target<0 and d.queue and held==d.queue[0].site and D.salvage(s)>0 and hit(g,g.north.pointer)==d.queue[0].outlet:
 		var refund := D.salvage(s)
 		var single := estimate(s,D.preview(s),true)

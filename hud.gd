@@ -5929,7 +5929,7 @@ func controls_menu():
 				["Fit a pair","Tap or drag onto site"],
 				["Tap 2× or 1×","Engage or bypass pump"],
 				["Teal → gold","Divert water after 15%"],
-				["Gold → teal → gold","Loop back for twin pumps"],
+				["Gold → teal → gold","One or two drags for 2×"],
 				["After 9 sites","Guild → pump to ease load"]])
 		elif game.north.organ.inside:
 			control_section(670,175,"Windglass Hall",[
