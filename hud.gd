@@ -6226,9 +6226,6 @@ func world():
 	if production.torque.pull: production.torque.draw_pull(self)
 	var drum_help: Array = production.torque.pull_hint(self)
 	if drum_help:
-		if not production.torque.pull:
-			var line = game.island.districts.lines[game.region]
-			ring(game.screen_point(line.origin+Vector3.UP*line.GRIP_Y),15,MINT)
 		if drum_help.size()>1: goal = drum_help[1]
 		help = drum_help[0]
 		help_tint = MINT
