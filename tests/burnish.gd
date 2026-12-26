@@ -169,10 +169,40 @@ func early_bridge(saved):
 			click(Vector2(640,500) if cancel else sign,false,false)
 			assert(s.brass==1000 and s.north_site==(-1 if cancel else dest))
 		assert(s.north_left==0 and N.finished(s,i)==1)
-		s.advance(wait-.001)
-		assert(s.north_left==0)
-		s.advance(.002)
-		assert(s.north_left>0 and N.finished(s,i)==1)
+		var idle = s.simulation_copy()
+		idle.advance(wait-.001)
+		assert(idle.north_left==0)
+		idle.advance(.002)
+		assert(idle.north_left>0 and N.finished(idle,i)==1)
+		settle()
+		assert(map.unfinished_source(s)==i)
+		await capture(N.NAMES[i]+"-visit")
+		if output:
+			for down in [true,false]: click(game.hud.hits.visit_shop.get_center(),down,false)
+		else: map.action(game,"visit_shop")
+		settle()
+		assert(map.return_site==dest and map.selected==i)
+		j = pick_blank(table,60)
+		click(blank(table,j),true,false)
+		for tick in 180:
+			move_to(blank(table,j))
+			game._process(1./60)
+			if tick==12: await capture(N.NAMES[i]+"-saving")
+			if map.polish.slot<0: break
+		click(blank(table,j),false,false)
+		assert(N.finished(s,i)==2 and s.north_left==0 and s.north_site==dest)
+		var faster: float = s.north_timing().payment
+		var plain = s.simulation_copy()
+		plain.burnished[i] = 1<<j
+		assert(faster<plain.north_timing().payment)
+		game._process(faster+.01)
+		assert(s.north_left>0 and map.selected==i)
+		await capture(N.NAMES[i]+"-return")
+		if output:
+			for down in [true,false]: click(game.hud.hits.work_back.get_center(),down,false)
+		else: map.action(game,"work_back")
+		settle()
+		assert(map.return_site<0 and map.selected==dest and s.north_site==dest)
 		print(N.NAMES[i]," first station | ",N.NAMES[dest]," paid at ",wait)
 	game.state = saved
 

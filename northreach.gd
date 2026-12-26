@@ -52,6 +52,7 @@ func fit_collar(tower: Node3D, rail: float) -> MeshInstance3D:
 	ring.position.y = LOWER
 	return ring
 
+var return_site := -1
 var primer := preload("res://primer.gd").new()
 var polish := preload("res://burnish.gd").new()
 var assist := preload("res://tower_assist.gd").new()
@@ -934,6 +935,10 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 	mill.holding = 0
 	detail = close
 	held = -1
+	# Remember the job even if it finishes while the player is working.
+	return_site = -1
+	if close and not following and selected in range(1,9) and game.state.north[selected]==3:
+		return_site = game.state.north_site
 	var pos := Vector3(-1,0,-13.65)
 	if close:
 		pos = N.center(selected)+UP*2.0
@@ -1862,6 +1867,41 @@ func draw_pairs(h, hover: int):
 			if die_source>=0 and i==die_partner(die_source) and not s.quadrants.has(press):
 				h.draw_circle(p,21,h.WHITE,false,2,true)
 
+func unfinished_source(s) -> int:
+	var live: int = s.north_site
+	if not detail or following or selected!=live or live not in range(3,9): return -1
+	if N.recovery(s)!=N.Shift.NONE or not s.couplings[4]: return -1
+	var source_site: int = N.PARENT[live]
+	if s.north[source_site]!=3: return -1
+	var count := tool_counts(s,source_site)
+	return source_site if count.x<count.y else -1
+
+func draw_source(h, site: int):
+	var s = h.game.state
+	var count := tool_counts(s,site)
+	var reward := "+%.3f N·m per valve"%N.valve_gain(s) if site in N.PRESSES else "+%s brass/turn per blank"%h.amount(N.station_gain(s,site))
+	h.panel(28,104,286,62,h.INK,h.EDGE,14,"visit_shop")
+	h.draw_mesh(tool_rings.mesh(h,count,true),null,Transform2D(0.,Vector2(60,135)))
+	h.label(92,129,"Visit "+N.NAMES[site]+"   •   %d/%d →"%[count.x,count.y],17,h.GOLD,true)
+	h.label(92,151,reward,14,h.MINT)
+
+func draw_return(h):
+	var s = h.game.state
+	var status := "Stage complete"
+	var stage: int = s.north[return_site]
+	if s.north_site==return_site:
+		if s.north_left>0:
+			status = "%s   %d%%"%[N.STAGES[stage],floori(100*N.fraction(s,return_site))]
+		else:
+			var shortfall: int = ceili(N.price(s,return_site)-s.brass)
+			status = h.amount(shortfall)+" brass short" if shortfall>0 else "Awaiting freight"
+	elif stage==3: status = "Beacon lit"
+	elif stage==0: status = "Link available"
+	else: status = N.STAGES[stage]+" next"
+	h.panel(895,30,156,48,h.PANEL,h.MINT,12,"work_back")
+	h.label(895,50,"← "+N.NAMES[return_site],16,h.WHITE,true,156)
+	h.label(895,70,status,14,h.MINT,false,156)
+
 func draw_workshops(h, hovered: int):
 	var s = h.game.state
 	for i in range(1,9):
@@ -2457,6 +2497,15 @@ func action(game, id):
 			game.dawn.configure(s,1,game.island.pending_input())
 			game.play_sound(game.SHIFT)
 			game.save()
+		"visit_shop":
+			var site := unfinished_source(s)
+			if site>=0:
+				selected = site
+				frame(game,true)
+		"work_back":
+			if detail and not following and return_site>=0:
+				selected = return_site
+				frame(game,true)
 		"tune_forge","tune_mint":
 			var workshop: int = 1 if id=="tune_forge" else 2
 			if not detail and s.north[workshop]==3 and s.north_site<0:
@@ -2504,6 +2553,7 @@ func action(game, id):
 			elif s.north_site>=0 and s.north_left==0:
 				var restore: bool = detail and selected==s.north_site and not following
 				s.dawn_return = false
+				return_site = -1
 				s.north_site = -1
 				s.north_delivery = -1
 				before = -1
@@ -3666,8 +3716,11 @@ func overlay(h):
 		h.label(435,49,h.balance(h.visible_brass(s))+" brass",19,h.GOLD,true)
 		h.label(435,71,"+"+h.amount(s.rate())+" / sec",15,h.MINT)
 	else: h.production.header(h,true)
-	h.panel(895,32,156,43,h.PANEL,h.EDGE,12,"wide")
-	h.label(895,60,"Kingdom [Esc]" if detail else "Inspect",17,h.WHITE,false,156)
+	if return_site>=0 and detail and not following:
+		draw_return(h)
+	else:
+		h.panel(895,32,156,43,h.PANEL,h.EDGE,12,"wide")
+		h.label(895,60,"Kingdom [Esc]" if detail else "Inspect",17,h.WHITE,false,156)
 	h.panel(1063,32,93,43,h.PANEL,h.EDGE,12,"survey")
 	h.label(1063,60,"Goals [9]",16,h.GOLD,false,93)
 	h.panel(1163,32,84,43,h.PANEL,h.EDGE,12,"city")
@@ -3914,8 +3967,14 @@ func overlay(h):
 	if press_view and held<0: primer.draw(h,early)
 	var mint_view := polish.active(game)
 	if mint_view and held<0: polish.draw(h)
-	if overview and open and live<0:
+	if overview and open:
 		draw_workshops(h,hovered)
+		if live>=0 and hovered in range(1,9) and s.north[hovered]==3 and recovery==N.Shift.NONE:
+			var count := tool_counts(s,hovered)
+			if count.x<count.y:
+				help = tool_tip(h,hovered)
+				gear_hint = ""
+	if overview and open and live<0:
 		if s.north[9]<3 and not game.hud.production.opened: draw_exchange(h)
 		if hovered>0 and hovered<9 and s.north[hovered]==3 and cable<0:
 			help = tool_tip(h,hovered)
@@ -4278,17 +4337,20 @@ func overlay(h):
 			recommend_slot = 1 if s.couplings[4]!=1 else 0
 		elif fork_needs_reduction(): suggested = N.Shift.REDUCTION
 	h.panel(22,698,1236,89,h.INK,h.EDGE,20)
-	var latch_view: bool = live>=0 and live==i and detail and not following and not busy and level<2 and s.north_left>0 and (s.latch_work>0 or assist.available(game))
+	var latch_view: bool = live>=0 and live==i and selected==live and detail and not following and not busy and level<2 and s.north_left>0 and (s.latch_work>0 or assist.available(game))
 	var choosing_latch: bool = latch_view and assist.held and s.latch_ready()
 	var rescue: bool = not following and not busy and assist.offer_shift(game)
 	if rescue or (not busy and not following and assist.showing_result(game)):
 		assist.draw_board(h,rescue)
+	elif not busy and not assist.held and not game.controls_open and not h.production.opened:
+		var source_site := unfinished_source(s)
+		if source_site>=0: draw_source(h,source_site)
 	if rescue:
 		suggested = N.Shift.NONE
 		recommend_main = timing.fast!=s.drive
 		recommend_slot = timing.slot if timing.slot!=s.couplings[4] else 0
 	if latch_view and (not rescue or s.latch_ready() or assist.blocked_by(s)<0): draw_latch(h,i)
-	if live==i and not following:
+	if live==i and not following and return_site<0:
 		var hand = assist.timing
 		if detail and not busy and recovery==N.Shift.NONE and hand.sample_age>0 and hand.saved>=.05 and hand.same_stage(s):
 			var x := 550 if latch_view and s.latch_ready() else (312 if latch_view else 34)
@@ -4447,7 +4509,7 @@ func overlay(h):
 		primer.footer(h,offering)
 	elif mint_view and recovery==N.Shift.NONE and not governor_hover:
 		polish.footer(h,offering)
-	elif gear_hint and not governor_hover and hint_age<=0:
+	elif gear_hint and return_site<0 and not governor_hover and hint_age<=0:
 		h.label(321,719,goal,18,h.WHITE,true,710)
 		h.label(321,740,gear_hint,16,h.GOLD,false,710)
 		h.label(321,759,help,15,h.FAINT,false,710)
@@ -4654,7 +4716,7 @@ var timing
 
 # The hand target and keyboard tip share the same four simulations.
 func running_plan(s, i: int, fresh := false):
-	var key := ["running",s.get_instance_id(),s.tower_cam,s.lens_cam,i,s.north[i],s.north_left>0,s.north_delivery,s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.primed,N.balanced(s,i),N.force(s,i),s.stall_torque()]
+	var key := ["running",s.get_instance_id(),s.tower_cam,s.lens_cam,i,s.north[i],s.north_left>0,s.north_delivery,s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.primed,s.burnished.duplicate(),N.balanced(s,i),N.force(s,i),s.stall_torque()]
 	if fresh or quote_age<=0 or quote_key!=key:
 		timing = s.north_timing()
 		quote_key = key

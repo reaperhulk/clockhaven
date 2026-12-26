@@ -250,6 +250,47 @@ func early_press(saved):
 			if cancel: assert(s.brass==cash and s.north_site<0 and map.held<0)
 		assert(s.north_site==dest and s.dawn_return and N.primed(s,i)==1)
 		assert(s.brass==cash-N.stage_price(dest,0))
+		settle()
+		assert(map.unfinished_source(s)==i)
+		await capture(N.NAMES[i]+"-visit")
+		if output:
+			for down in [true,false]: click(game.hud.hits.visit_shop.get_center(),down,false)
+		else: map.action(game,"visit_shop")
+		settle()
+		assert(map.selected==i and map.return_site==dest and s.north_site==dest)
+		var left: float = s.north_left
+		var before: float = s.stall_torque()
+		click(press.pin(game,work),true,false)
+		assert(press.down)
+		for step in 720:
+			move_to(game.screen_point(work.valve_tip(1)))
+			game._process(1./60)
+			if press.anchor==1: break
+		await capture(N.NAMES[i]+"-under-load")
+		click(game.screen_point(work.valve_tip(1)),false,false)
+		assert(N.primed(s,i)==2 and s.stall_torque()==before+N.VALVE_TORQUE)
+		assert(s.north_left<left and s.north_site==dest)
+		if i==1:
+			game._process(30.)
+			assert(s.north_site<0 and s.north[dest]==1 and map.selected==i)
+		await capture(N.NAMES[i]+"-return")
+		if output:
+			for down in [true,false]: click(game.hud.hits.work_back.get_center(),down,false)
+		else: map.action(game,"work_back")
+		settle()
+		assert(map.selected==dest and map.return_site<0 and map.detail)
+		if i==3:
+			key(KEY_ESCAPE)
+			settle()
+			var point: Vector2 = map.tool_point(game,i)
+			game.hud.mouse = point
+			await capture("live-map")
+			for down in [true,false]: click(point,down,false)
+			settle()
+			assert(map.selected==i and map.return_site==dest and s.north_site==dest)
+			map.action(game,"work_back")
+			settle()
+			assert(map.selected==dest and map.return_site<0)
 		print(N.NAMES[i]," first valve linked ",N.NAMES[dest])
 	game.state = saved
 	map.before = -1
