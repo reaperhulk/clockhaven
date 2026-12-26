@@ -642,6 +642,27 @@ func run():
 		for down in [true,false]: click(game.hud.hits.reduction.get_center(),down,false)
 		assert(s.couplings[4]==1 and s.brass==funds and s.north_site==-1)
 		await capture("fork-restored")
+		assert(not game.hud.hits.has("fork_torque"))
+		key(KEY_X)
+		await capture("fork-slow")
+		assert(map.fork_lifts.size()==2 and map.fork_routes[1].first_light>200)
+		assert(map.fork_lifts[1].finish<80)
+		key(KEY_2)
+		await capture("fork-both")
+		var shift: Vector2 = game.hud.hits.fork_torque.get_center()
+		game.hud.mouse = shift
+		await capture("fork-hover")
+		click(shift,true,false)
+		click(shift+Vector2(0,-80),false,false)
+		assert(s.drive and s.couplings[4]==2)
+		var predicted: Array = map.fork_lifts.duplicate()
+		for down in [true,false]: click(shift,down,false)
+		assert(not s.drive and s.couplings[4]==1 and s.brass==funds and s.north_site==-1)
+		await capture("fork-shifted")
+		assert(not game.hud.hits.has("fork_torque"))
+		for row in 2:
+			assert(absf(predicted[row].finish-map.fork_routes[row].first_light)<.01)
+		game.hud.mouse = start
 		assert(not map.fork_needs_reduction())
 		assert(is_finite(map.fork_routes[0].finish))
 	var cash: float = s.brass

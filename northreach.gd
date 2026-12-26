@@ -2429,6 +2429,13 @@ func action(game, id):
 	var s = game.state
 	assist.release()
 	match id:
+		"fork_torque":
+			if detail or held>=0 or not gate_source(s) or not s.complete(5): return
+			update_fork(s)
+			if fork_lifts.is_empty(): return
+			game.dawn.configure(s,1,game.island.pending_input())
+			game.play_sound(game.SHIFT)
+			game.save()
 		"tune_forge","tune_mint":
 			var workshop: int = 1 if id=="tune_forge" else 2
 			if not detail and s.north[workshop]==3 and s.north_site<0:
@@ -4236,7 +4243,10 @@ func overlay(h):
 	var fork_comparison: bool = show_fork and not preview_link and (aiming or hint_age<=0)
 	if fork_comparison:
 		update_fork(s)
-		if fork_needs_reduction(): suggested = N.Shift.REDUCTION
+		if held<0 and not fork_lifts.is_empty():
+			recommend_main = s.drive
+			recommend_slot = 1 if s.couplings[4]!=1 else 0
+		elif fork_needs_reduction(): suggested = N.Shift.REDUCTION
 	h.panel(22,698,1236,89,h.INK,h.EDGE,20)
 	var latch_view: bool = live>=0 and live==i and detail and not following and not busy and level<2 and s.north_left>0 and (s.latch_work>0 or assist.available(game))
 	var choosing_latch: bool = latch_view and assist.held and s.latch_ready()
@@ -4443,11 +4453,24 @@ var quote_age := 0.0
 var quote_key := []
 
 var fork_routes := []
+var fork_lifts := []
 
 func update_fork(s):
-	var key := ["fork",s.get_instance_id(),s.bridge_gears.duplicate(),s.precision_mask,s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.planned_job(),s.jobs.size()]
+	var key := ["fork",s.get_instance_id(),s.motor_torque(),s.dawn_return,s.brass>=N.price(s,1),s.bridge_gears.duplicate(),s.precision_mask,s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.planned_job(),s.jobs.size()]
 	if quote_age>0 and quote_key==key: return
 	fork_routes = [s.northern_route([1,2]),s.northern_route([2,1])]
+	fork_lifts.clear()
+	# Only offer a shared shift if it helps whichever district the player
+	# chooses. Include saving for the tower and beacon in both forecasts.
+	if s.drive or s.couplings[4]!=1:
+		var plan = s.simulation_copy()
+		plan.dawn_return = false
+		for site in [1,2]:
+			var q = plan.district_quote(site,false,1)
+			if q.finish+2.0>=fork_routes[site-1].first_light:
+				fork_lifts.clear()
+				break
+			fork_lifts.append(q)
 	quote_key = key
 	quote_age = 0.25
 
@@ -4456,7 +4479,27 @@ func fork_needs_reduction() -> bool:
 		if q.shift!=N.Shift.REDUCTION or q.reduced_capacity<=q.stall_load: return false
 	return fork_routes.size()==2
 
+func draw_fork_lifts(h):
+	var s = h.game.state
+	var action := "Shift to Torque" if s.couplings[4]==1 else ("Fit Torque + Reduction" if s.drive else "Fit Reduction")
+	h.panel(321,711,236,63,h.PANEL,h.GOLD,12,"fork_torque")
+	h.game.dawn.pair_mark(h,Vector2(348,742),1,h.GOLD)
+	h.label(369,736,action,15,h.GOLD,true,184)
+	h.label(369,759,"%.1f → %.1f N·m   •   Free"%[N.lift_capacity(s,s.couplings[4]),fork_lifts[0].dawn_capacity],14,h.WHITE,false,184)
+	for column in 3:
+		h.label(568+column*154,720,["Tower load","Current gears","After shift"][column],14,h.FAINT,false,154)
+	for row in 2:
+		var q = fork_routes[row]
+		var y := 744+24*row
+		var color: Color = h.GOLD if not row else h.MINT
+		h.label(568,y,"%s   %.1f N·m"%[N.NAMES[row+1],fork_lifts[row].dawn_load],15,color,false,154)
+		h.label(722,y,h.duration_text(q.first_light) if is_finite(q.first_light) else "Stall",16,color,false,154)
+		h.label(876,y,h.duration_text(fork_lifts[row].finish),16,color,true,154)
+
 func draw_fork(h):
+	if held<0 and not fork_lifts.is_empty():
+		draw_fork_lifts(h)
+		return
 	var mint = fork_routes[1]
 	if not is_finite(mint.weighted_finish) or not is_finite(fork_routes[0].finish) or not is_finite(mint.finish):
 		var title := "Drag from Dawn Gate   •   Estimate for both beacons"
