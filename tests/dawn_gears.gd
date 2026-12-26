@@ -154,33 +154,43 @@ func camera_routes():
 				game.yaw = TAU*bearing/48
 				game.update_camera()
 				if not game.dawn_visible(): continue
-				var gate: Vector2 = game.dawn_target()
-				var sun: Vector2 = game.sun_point()
-				d.pickup(game)
-				var panel := Rect2(d.origin,d.SIZE)
-				assert(not panel.has_point(sun) and not panel.has_point(gate))
-				trace(sun,gate)
-				assert(not d.slot and not d.bonus)
-				for pair in [1,2]:
-					var fork: Vector2 = d.center(pair)
-					trace(sun,fork)
-					trace(fork,gate)
-					assert(d.slot==pair and not d.bonus and d.rack.has_area())
-					assert(not d.rack.intersects(panel))
-					for site in [3,4]:
-						d.trace(game,sun)
-						trace(sun,fork)
-						var cog: Vector2 = d.socket_center(site)
-						trace(fork,cog)
-						trace(cog,gate)
-						assert(d.slot==pair and d.bonus==site)
-					d.trace(game,sun)
-					count += 1
+				var tag: Rect2 = game.hud.dawn_label(game.sun_point(),game.dawn_target(),game.dawn_radius())
+				game.linking_dawn = true
+				game.hud.hits["dawn_gate"] = tag
+				for reverse in [false,true]:
+					d.pickup(game,reverse)
+					var end: Vector2 = d.destination(game)
+					var start: Vector2 = d.source(game)
+					var panel := Rect2(d.origin,d.SIZE)
+					assert(not panel.has_point(start) and not panel.has_point(end),str([zoom,pitch,bearing,reverse,start,end,tag,panel]))
+					if tag.has_area():
+						assert(not panel.intersects(tag),str([zoom,pitch,bearing,reverse,tag,panel]))
+						trace(tag.get_center() if reverse else start,end if reverse else tag.get_center())
+						assert(not d.slot and not d.bonus,str([zoom,pitch,bearing,reverse,tag,panel]))
+					trace(start,end)
+					assert(not d.slot and not d.bonus)
+					for pair in [1,2]:
+						var fork: Vector2 = d.center(pair)
+						trace(start,fork)
+						trace(fork,end)
+						assert(d.slot==pair and not d.bonus and d.rack.has_area())
+						assert(not d.rack.intersects(panel))
+						for site in [3,4]:
+							d.trace(game,start)
+							trace(start,fork)
+							var cog: Vector2 = d.socket_center(site)
+							trace(fork,cog)
+							trace(cog,end)
+							assert(d.slot==pair and d.bonus==site)
+						d.trace(game,start)
+						count += 1
+	game.linking_dawn = false
+	game.hud.hits.erase("dawn_gate")
 	game.zoom = pose.x
 	game.pitch = pose.y
 	game.yaw = pose.z
 	game.update_camera()
-	assert(count>500)
+	assert(count>1000)
 	print("PASS: ",count," camera and gear combinations, direct and both bonus paths")
 
 func trace(a: Vector2,b: Vector2):

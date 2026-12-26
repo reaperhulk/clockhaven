@@ -4475,7 +4475,7 @@ func _input(event):
 			var tap := not moved and start.distance_to(event.position)<9
 			abort_drag()
 			if tap: act("sun")
-			elif dawn_drop(event.position): dawn.connect_gate(self)
+			elif dawn.ready(self,event.position): dawn.connect_gate(self)
 		elif event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
 			abort_drag()
 			moved = true
@@ -4732,9 +4732,9 @@ func _input(event):
 					moved = true
 					return
 				if not blocked and not ledger and not inspecting and start.y>105 and start.y<705 and not (flight and flight.is_running()):
-					if is_same(hit,"sun") and dawn_visible():
-						dawn.pickup(self)
+					if hit is String and hit in ["sun","dawn_gate"] and dawn_visible():
 						linking_dawn = true
+						dawn.pickup(self,hit=="dawn_gate")
 						return
 					if is_same(hit,"hoist_rim"):
 						overview_rim.grab(self)

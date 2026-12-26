@@ -219,6 +219,7 @@ func world_hit(p):
 	if game.inspecting: return null
 	if s.complete(5) and game.region in [0,5] and not game.ledger and p.distance_to(game.sun_point())<=sun_radius():
 		return "sun"
+	if s.complete(5) and game.dawn_drop(p): return "dawn_gate"
 	for i in range(1,6):
 		if not s.region_open(i): continue
 		var land: Vector3 = game.region_point(i)
@@ -549,20 +550,37 @@ func dawn_guide():
 	var sun: Vector2 = game.sun_point()
 	var gate: Vector2 = game.dawn_target()
 	var radius: float = game.dawn_radius()
-	var held: bool = game.linking_dawn
-	var ready: bool = held and game.dawn_drop(game.pointer)
 	var direction := sun.direction_to(gate)
 	var a := sun+direction*(sun_radius()+9)
 	var b := gate-direction*(radius+6)
-	var tint := GOLD if ready else MINT
-	sun_marks(gate,radius,tint)
-	if not ready: game.north.arrow(self,a,b,tint,false)
-	if held:
-		var tip: Vector2 = gate if ready else game.pointer
-		draw_line(sun,tip,INK,6,true)
-		draw_line(sun,tip,tint,3,true)
-		draw_circle(tip,10,tint,true,-1,true)
-		draw_circle(tip,4,INK,true,-1,true)
+	var box := dawn_label(sun,gate,radius)
+	var hover := box.has_point(mouse) or is_same(target(mouse),"dawn_gate")
+	sun_marks(gate,radius,WHITE if hover else MINT)
+	game.north.arrow(self,b if hover else a,a if hover else b,MINT,false)
+	if box.has_area(): dawn_tag(box,WHITE if hover else MINT,true)
+
+func dawn_label(sun: Vector2,gate: Vector2,radius: float) -> Rect2:
+	var direction := sun.direction_to(gate)
+	# Put a name on the sleeping bearing without covering the shaft.
+	var occupied := hits.values()+pins.values()
+	for offset in [Vector2.DOWN,Vector2.UP,Vector2.LEFT,Vector2.RIGHT]:
+		var size := Vector2(142,34)
+		var center: Vector2 = gate+offset*(size/2+Vector2.ONE*(radius+7))
+		var box := Rect2(center-size/2,size)
+		if not Rect2(12,110,1256,582).encloses(box): continue
+		if box.grow(sun_radius()+6).has_point(sun) or offset.dot(direction)<0: continue
+		var clear := true
+		for rect in occupied:
+			if rect.grow(5).intersects(box):
+				clear = false
+				break
+		if not clear: continue
+		return box
+	return Rect2()
+
+func dawn_tag(box: Rect2,tint: Color,interactive: bool):
+	panel(box.position.x,box.position.y,box.size.x,box.size.y,INK,tint,15,"dawn_gate" if interactive else null)
+	label(box.position.x,box.position.y+23,"Dawn Gate",16,tint,true,box.size.x)
 
 func sun_guide(s) -> bool:
 	if not s.complete(5) or game.region not in [0,5] or game.ledger or game.inspecting or game.placing: return false
@@ -4867,7 +4885,7 @@ func world():
 					var origin: Vector2 = game.screen_point(bell)
 					var foot: Vector2 = game.screen_point(s.PLOTS[3]+Vector3.UP*1.5)
 					var source := Geometry2D.get_closest_point_to_segment(mouse,foot,origin)
-					pin(bell,"New era","rewind",true,source,maxf(32,1150/game.zoom))
+					pin(bell,"Optional rewind" if s.complete(5) else "New era","rewind",true,source,maxf(32,1150/game.zoom))
 				elif s.available(i):
 					if game.focused_workshop==2 and i==2 and s.workshop_order<0 and s.grip_site()==2: continue
 					var pos: Vector3 = s.PLOTS[i]
@@ -5894,7 +5912,9 @@ func world():
 			var price: int = s.North.price(s,0)
 			var cost := "%s brass"%balance(price)
 			goal = "Dawn Gate   •   "+cost+" to link"
-			help = "Drag the Sun to the gate   •   Light it to open Forge and Mint"
+			help = "Drag Sun to gate   •   Light the beacon to open Forge and Mint"
+			if is_same(target(mouse),"dawn_gate"):
+				help = "Tap to inspect   •   Drag to the Sun to link"
 			if game.linking_dawn: help = "Drag to compare gears   •   Release here to inspect"
 	if s.north_site>=0:
 		var site: int = s.north_site
@@ -8279,7 +8299,7 @@ func _draw():
 	bridge_guide(hover)
 	var cursor := Input.CURSOR_POINTING_HAND if hover != null else Input.CURSOR_ARROW
 	if is_same(hover,"connecting"): cursor = Input.CURSOR_ARROW
-	if hover is String and hover in ["driver","wind","hub","rim","hoist_rim","pair","seat","roof","haul","band"]: cursor = Input.CURSOR_DRAG
+	if hover is String and hover in ["driver","wind","hub","rim","dawn_gate","hoist_rim","pair","seat","roof","haul","band"]: cursor = Input.CURSOR_DRAG
 	if coupling_hover or game.linking_dawn or game.turning_rim or game.seating>=0: cursor = Input.CURSOR_DRAG
 	if game.placing or game.connected_drag: cursor = Input.CURSOR_CAN_DROP
 	if is_same(hover,"mill_torque"): cursor = Input.CURSOR_DRAG
