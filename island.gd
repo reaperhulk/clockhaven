@@ -1554,6 +1554,12 @@ func takeoff_post(base: Node3D, middle: Vector3, pitch_radius: float) -> MeshIns
 # Split the cap into adjoining strips so the inlay stays flush at
 # every height of the extending sleeve.
 func workshop_register(seat: Metalwork, index: float, mill: bool):
+	# The full-size workshops rise through this seat. Keep the
+	# register clear of their corner shoes even on the first stroke.
+	var bore := .94 if mill else 1.306
+	var band := 1.194 if mill else 1.326
+	var edge := 1.218 if mill else 1.34
+	var ticks := 1.354 if mill else 1.40
 	var step := TAU/Train.COLLAR_TEETH
 	var blue := Color("136071")
 	for j in Train.COLLAR_TEETH:
@@ -1565,11 +1571,11 @@ func workshop_register(seat: Metalwork, index: float, mill: bool):
 			var v := seat.radial(edges[k+1],1)
 			var mark := k==1
 			var tint := Color("58eee1") if j==0 else (EDGE if j%2==0 else BRASS)
-			seat.strip(u*1.194,v*1.194,0.94 if mill else 1.07,0.297,0.052,
+			seat.strip(u*band,v*band,bore,0.297,0.052,
 				BRASS if mark and j%2==0 else blue,Metalwork.OUTER_WALL)
-			seat.strip(u*1.218,v*1.218,1.194,0.297,0.052,BRASS,Metalwork.INLAY)
-			seat.strip(u*1.354,v*1.354,1.218,0.297,0.052,tint if mark else INK,Metalwork.INLAY)
-			seat.strip(u*1.42,v*1.42,1.354,0.297,0.052,INK,Metalwork.INLAY)
+			seat.strip(u*edge,v*edge,band,0.297,0.052,BRASS,Metalwork.INLAY)
+			seat.strip(u*ticks,v*ticks,edge,0.297,0.052,tint if mark else INK,Metalwork.INLAY)
+			seat.strip(u*1.42,v*1.42,ticks,0.297,0.052,INK,Metalwork.INLAY)
 			seat.strip(u*1.435,v*1.435,1.42,0.297,0.052,BRASS,Metalwork.SHAFT)
 
 # Solve the intersection of two pitch circles. Both center distances
@@ -2228,7 +2234,8 @@ func workshop(i, level, pos):
 		root.scale = Vector3.ONE * minf(1.0,0.61+0.13*level)
 	var h = 1.18 + level*0.16
 	root.set_meta("span",h)
-	box(root,UP*(0.3+h/2),Vector3(1.85,h,1.63),"5a4540").set_meta("rise",h)
+	if i==1: press.build_housing(self,root,h)
+	else: box(root,UP*(0.3+h/2),Vector3(1.85,h,1.63),"5a4540").set_meta("rise",h)
 	for x in [-0.86,0.86]:
 		for z in [-0.76,0.76]:
 			box(root,Vector3(x,0.3+h/2,z),Vector3(0.19,h,0.19),BRONZE).set_meta("rise",h)
@@ -2307,6 +2314,7 @@ func cast_flue(x: float) -> Mesh:
 # drag the foundation off the shaft or deform a spinning gear.
 func seal_site(id: int):
 	var site: Node3D = sites[id]
+	if id==1 and is_instance_valid(press.register): press.register.free()
 	if not site.has_meta("span"):
 		Batch.bake_upright(site)
 		return
@@ -2529,6 +2537,10 @@ func drive_carriage(state, id: int):
 	if id in [1,2] and not state.levels[id]:
 		turn += state.jobs[id].get("roof_hand",0.0)
 	cranks[id].rotation.y = fmod(turn,TAU)
+	if id==1 and is_instance_valid(press.register):
+		press.hand.rotation.y = cranks[id].rotation.y-sites[id].rotation.y
+		# The square eave now encloses the full swept disk.
+		press.register.visible = state.progress(id)<COVERED+(1.-COVERED)*.66
 
 func sample_builds(state, shafts = null):
 	orrery_stroke = state.prepared[1]
@@ -2691,6 +2703,7 @@ func populate(state, changed := -1):
 			continue
 		workshop(i,state.levels[i]+int(state.jobs.has(i)),state.PLOTS[i])
 		if state.jobs.has(i):
+			if i==1 and not state.levels[1]: press.fit_register(self)
 			if i<3 and not state.levels[i]:
 				start_finish(i,state.progress(i))
 			rising[i] = Assembly.new()
