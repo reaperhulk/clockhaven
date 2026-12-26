@@ -181,6 +181,79 @@ func time_lift():
 		elapsed += 1./30
 	assert(s.north[3]==3 and absf(elapsed-fast)<.034)
 
+func early_press(saved):
+	for i in [1,3]:
+		var s = saved.simulation_copy()
+		game.state = s
+		s.north.fill(0)
+		for site in [0,1,i]: s.north[site] = 3
+		s.primed = 0
+		s.brass = 150000
+		s.governor = false
+		s.drive = false
+		s.couplings[4] = 1
+		map.before = -1
+		map.selected = i
+		map.frame(game,true)
+		settle()
+		var work = map.sites[i].works
+		var press = map.primer
+		assert(map.workshop_links(s).is_empty())
+		click(press.pin(game,work),true,false)
+		for step in 720:
+			move_to(game.screen_point(work.valve_tip(0)))
+			game._process(1./60)
+			if press.anchor==0: break
+		click(game.screen_point(work.valve_tip(0)),false,false)
+		assert(N.primed(s,i)==1 and not map.workshop_shipping(s))
+		var exits: PackedInt32Array = map.workshop_links(s)
+		assert(exits==PackedInt32Array([3,5] if i==1 else [7]))
+		var dest := exits[0]
+		var spot: Vector2 = map.workshop_socket(game,dest,2).get_center()
+		var angle: float = s.shafts[4]
+		for step in 72:
+			s.shafts[4] = angle+TAU*step/72./N.tool_ratio(i)
+			map.sync(s)
+			var check: Vector2 = game.screen_point(work.valve_tip(0))
+			for link in exits:
+				var area: Rect2 = map.workshop_sign(game,link).merge(map.workshop_socket(game,link,2))
+				for j in N.valves(i):
+					assert(not area.grow(36).has_point(game.screen_point(work.valve_tip(j))))
+			assert(press.bridge_at(game,check)==0 and not press.hit(game,check))
+			assert(press.bridge_at(game,game.screen_point(work.valve_tip(1)))==-1)
+			assert(press.bridge_at(game,press.pin(game,work))==-1)
+		s.shafts[4] = angle
+		map.sync(s)
+		key(KEY_2)
+		if i==1:
+			assert(press.bridge_hint(s,i,N.lens_load(3))=="Prime 1 → 0.05 spare")
+			assert(press.bridge_hint(s,i,N.lens_load(5))=="1.42 N·m short")
+		var reduced := N.lift_capacity(s,1)
+		key(KEY_X)
+		assert(s.drive and N.lift_capacity(s,1,true)==reduced)
+		await capture(N.NAMES[i]+"-speed")
+		key(KEY_X)
+		await capture(N.NAMES[i]+"-early")
+		var cash: float = s.brass
+		# Releasing the crank over a hidden socket must never buy a link.
+		click(press.pin(game,work),true,false)
+		assert(press.down and map.held<0)
+		click(spot,false,false)
+		assert(s.brass==cash and s.north_site<0 and N.primed(s,i)==1)
+		for cancel in [true,false]:
+			var p: Vector2 = game.screen_point(work.valve_tip(0))
+			click(p,true,false)
+			assert(not press.down and map.held==dest and map.workshop_pin(game).distance_to(p)<.1)
+			move_to(spot)
+			if cancel: await capture(N.NAMES[i]+"-offer")
+			click(Vector2(640,460) if cancel else spot,false,false)
+			if cancel: assert(s.brass==cash and s.north_site<0 and map.held<0)
+		assert(s.north_site==dest and s.dawn_return and N.primed(s,i)==1)
+		assert(s.brass==cash-N.stage_price(dest,0))
+		print(N.NAMES[i]," first valve linked ",N.NAMES[dest])
+	game.state = saved
+	map.before = -1
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	open_gate()
@@ -204,6 +277,7 @@ func run():
 		var fresh = s.get_script().new()
 		fresh.restore()
 		assert(fresh.primed==s.primed and fresh.stall_torque()==44.25)
+	await early_press(s)
 	await time_mint()
 	await time_lift()
 	s.rewind()

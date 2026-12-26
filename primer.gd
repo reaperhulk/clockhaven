@@ -12,6 +12,7 @@ var close_angle := 0.
 var origin := 0.
 var message := ""
 var timer := 0.
+var bridge_tip := -1
 var last_tip := -1
 var last_press := -1
 var awarded := 0
@@ -25,6 +26,7 @@ func active(game) -> bool:
 		and not (game.flight and game.flight.is_running())
 
 func reset():
+	bridge_tip = -1
 	cancel()
 	timer = 0.
 
@@ -176,6 +178,8 @@ func gain_box(game, work, j: int) -> Rect2:
 		if map.workshop_gears(game,dest): sign = sign.merge(map.workshop_socket(game,dest,2))
 		blocked.append(sign.grow(6))
 	if map.workshop_shipping(game.state): blocked.append(map.shipping_sign(game).grow(6))
+	if not map.workshop_ready(game.state) and not map.workshop_links(game.state).is_empty():
+		blocked.append(Rect2(270,96,740,94))
 	var sign_x := 1 if p.x>=640 else -1
 	for offset in [Vector2(161*sign_x,0),Vector2(-161*sign_x,0),Vector2(0,82),Vector2(0,-82),Vector2(161*sign_x,88),Vector2(161*sign_x,-88)]:
 		var pos: Vector2 = (p+offset-Vector2(112,31)).round()
@@ -200,13 +204,15 @@ func draw_gain(h,work,focus: int):
 	var box := gain_box(game,work,j)
 	if not box.has_area(): return
 	var count := awarded
-	var start := prior
-	var finish := after
+	# If the player shifts immediately, show the same valves at the
+	# new ratio so the readout stays comparable with the drive.
+	var finish := steady_hub(s)
+	var start := prior if finish==after else finish-awarded*N.valve_gain(s)
 	var live := true
 	if down:
 		live = ready(game,j)
 		count = 2 if neighbor(game,j) else 1
-		start = steady_hub(s)
+		start = finish
 		finish = start+count*N.valve_gain(s)
 	var p: Vector2 = game.screen_point(work.valve_tip(j))
 	var tip := p.clamp(box.position,box.end)
@@ -265,7 +271,54 @@ func footer(h, links := false):
 	h.label(321,747,tip,16,h.MINT,false,710)
 	h.label(321,770,line,15,h.FAINT,false,710)
 
-func draw(h):
+# A separate gesture keeps a missed compression stroke from placing an order.
+func bridge_at(game,p: Vector2) -> int:
+	var i: int = game.north.selected
+	var work = game.north.sites[i].works
+	for j in N.valves(i):
+		if not set_valve(game.state,i,j): continue
+		if game.screen_point(work.valve_tip(j)).distance_to(p)<=GRIP: return j
+	return -1
+
+func bridge_hint(s,i: int,load: float) -> String:
+	if not s.couplings[4]: return "Drive disconnected"
+	var capacity := N.lift_capacity(s,s.couplings[4])
+	if capacity>load: return "%.2f N·m spare"%(capacity-load)
+	for count in range(1,N.valves(i)-N.primed(s,i)+1):
+		var spare := capacity+count*N.valve_gain(s)-load
+		if spare>0.000001:
+			return "Prime %d → %.2f spare"%[count,spare]
+	return "%.2f N·m short"%(load-capacity)
+
+func draw_bridges(h,exits: PackedInt32Array):
+	var game = h.game
+	var s = game.state
+	var i: int = game.north.selected
+	var width := 260+220*exits.size()
+	var x := 640-width/2
+	var current := N.lift_capacity(s,s.couplings[4])
+	var reduced := N.lift_capacity(s,1,true)
+	var compare: bool = reduced>current
+	var height := 82 if compare else 60
+	h.panel(x,102,width,height,h.INK,h.EDGE,14)
+	h.label(x,127,"Drag a checked valve",17,h.MINT,true,260)
+	h.label(x,148,"Current gears   •   %.2f N·m"%current,14,h.WHITE,false,260)
+	if compare:
+		var action := "Reduction [1]"
+		if s.drive: action = "Torque [X]" if s.couplings[4]==1 else "Torque [X] + [1]"
+		h.label(x,170,action+"   •   %.2f N·m"%reduced,14,h.MINT,false,260)
+	x += 260
+	for dest in exits:
+		var load := maxf(N.tower_load(dest),N.lens_load(dest))
+		h.draw_line(Vector2(x,114),Vector2(x,90+height),h.EDGE,1)
+		h.label(x,127,N.NAMES[dest]+"   •   "+String.num(load,2)+" N·m",16,h.GOLD,true,220)
+		h.label(x,148,bridge_hint(s,i,load),15,h.WHITE if current>load else h.GOLD,false,220)
+		if compare:
+			var alt := "%.2f N·m spare"%(reduced-load) if reduced>load else "More torque needed"
+			h.label(x,170,alt,15,h.MINT,false,220)
+		x += 220
+
+func draw(h, early := false):
 	var game = h.game
 	var map = game.north
 	var i: int = map.selected
@@ -297,7 +350,10 @@ func draw(h):
 	for j in N.valves(i):
 		var p: Vector2 = game.screen_point(work.valve_tip(j))
 		if set_valve(game.state,i,j):
-			h.draw_circle(p,11,h.INK,true,-1,true)
+			if early:
+				h.draw_circle(p,21,h.INK,true,-1,true)
+				h.draw_circle(p,20,h.MINT,false,3,true)
+			else: h.draw_circle(p,11,h.INK,true,-1,true)
 			h.draw_polyline(PackedVector2Array([p+Vector2(-6,0),p+Vector2(-2,5),p+Vector2(6,-5)]),h.MINT,3,true)
 			continue
 		var r := 27. if j==focus or j==anchor else 23.

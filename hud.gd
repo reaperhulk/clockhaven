@@ -7174,14 +7174,14 @@ func controls_menu():
 				["Keep holding","Sweep back to the next blank"],
 				["Empty gold ring","Hold here for the next blank"],
 				["1   /   Reduction","Slow the table"],
-				["Teal dot","Station finished until rewind"]])
+				["Blue lamp","Drag to build a bridge"] if not game.north.workshop_links(game.state).is_empty() else ["Teal dot","Station finished until rewind"]])
 		elif game.north.detail and game.north.selected in [1,3,5,7] and game.state.north[game.north.selected]==3:
 			control_section(670,175,"Press valves",[
 				["Gold crank pin","Drag to an unprimed valve"],
 				["Teal ring","Release to prime one valve"],
 				["Teal link","Sweep to the next valve"],
 				["Inner arc","Release before it runs out"],
-				["Check mark","Valve primed until rewind"],
+				["Check mark","Drag to build a bridge" if game.north.selected in [1,3] and not game.north.workshop_links(game.state).is_empty() and not game.north.workshop_ready(game.state) else "Valve primed until rewind"],
 				["1   /   Reduction","Slow the press"]])
 		else: control_section(670,175,"Restore a beacon",[
 			["Drag from a hub","Lay a train of gears"],

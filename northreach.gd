@@ -1871,15 +1871,13 @@ func draw_workshops(h, hovered: int):
 		var p := tool_point(h.game,i)
 		h.draw_mesh(tool_rings.mesh(h,count,hovered==i),null,Transform2D(0.,p))
 
-# Once the tool is finished, its last working handle becomes a second
-# way to lay the same outbound links as the hub on the kingdom map.
+# One finished station opens a bridge handle. Freight waits for the
+# whole workshop, when its main handle is free.
 func workshop_ready(s, bridge := false) -> bool:
 	if not detail or following or selected<1 or selected>8 or s.north_site>=0: return false
 	if s.north[selected]!=3 or not s.jobs.is_empty() or s.planned_job()>=0: return false
 	var count := tool_counts(s,selected)
-	# The lamp is independent of the coin track. Leave the crank and
-	# freight rules alone, as they share handles with other gestures.
-	if bridge and selected in [2,4]: return count.x>0
+	if bridge: return count.x>0
 	return count.x==count.y
 
 func workshop_shipping(s) -> bool:
@@ -1894,7 +1892,10 @@ func workshop_links(s) -> PackedInt32Array:
 
 func workshop_pin(game) -> Vector2:
 	var work: Works = sites[selected].works
-	if selected in N.PRESSES: return primer.pin(game,work)
+	if selected in N.PRESSES:
+		if held>=0 and primer.bridge_tip>=0 and not workshop_ready(game.state):
+			return game.screen_point(work.valve_tip(primer.bridge_tip))
+		return primer.pin(game,work)
 	return game.screen_point(work.root.to_global(UP*Works.LAMP_HEIGHT))
 
 func hub_capacity(s) -> float:
@@ -1952,6 +1953,10 @@ func workshop_sign(game, dest: int) -> Rect2:
 		var anchor := (center+ray*reach).round()
 		# Keep the lamp and the turning crank clear even at steep bearings.
 		anchor.x = 640 + (1 if ray.x>=0 else -1)*maxf(233.,absf(anchor.x-640))
+		# During early expansion the drag starts at an outer valve. Keep
+		# the sockets away from every valve throughout its full stroke.
+		if selected in N.PRESSES and not workshop_ready(game.state):
+			anchor.x = 1099 if ray.x>=0 else 181
 		return Rect2(anchor-Vector2(149,89),Vector2(298,100))
 	var edge := minf(496./maxf(.001,absf(ray.x)),243./maxf(.001,absf(ray.y)))
 	return Rect2((center+ray*edge).round()-Vector2(96,31),Vector2(192,62))
@@ -1990,6 +1995,9 @@ func draw_workshop_links(h, exits: PackedInt32Array, focus: int, shipping_box: R
 		h.draw_line(pin,tip,h.MINT if valid else h.GOLD,3,true)
 	h.draw_circle(pin,radius,h.INK,false,7,true)
 	h.draw_circle(pin,radius,h.MINT if held>=0 else h.GOLD,false,3,true)
+	if selected in N.PRESSES and not workshop_ready(s):
+		h.draw_circle(pin,15,h.INK,true,-1,true)
+		h.draw_polyline(PackedVector2Array([pin+Vector2(-8,0),pin+Vector2(-2,6),pin+Vector2(8,-6)]),h.MINT,3,true)
 	if not exits.is_empty() and workshop_gears(game,exits[0]): game.dawn.refresh_fork(s,exits)
 	for dest in exits:
 		var box := workshop_sign(game,dest)
@@ -3068,7 +3076,10 @@ func input(game, event):
 		if s.north_site>=0: return
 		var exits := workshop_links(s)
 		if not exits.is_empty() or workshop_shipping(s):
-			if start.distance_to(workshop_pin(game))<=40:
+			if selected in N.PRESSES and not workshop_ready(s):
+				primer.bridge_tip = primer.bridge_at(game,start)
+				if primer.bridge_tip>=0: held = exits[0]
+			elif start.distance_to(workshop_pin(game))<=40:
 				held = selected if exits.is_empty() else exits[0]
 			return
 		if gate_source(s) and tag_at(game,start)==0:
@@ -3570,7 +3581,10 @@ func overlay(h):
 			h.panel(tag.position.x,tag.position.y,tag.size.x,tag.size.y,h.INK,h.MINT,15)
 			h.label(tag.position.x,tag.position.y+23,"Gearmill bench" if s.starting() else "Workshops",16,h.MINT,false,tag.size.x)
 		if early:
-			polish.draw_bridges(h,exits)
+			if selected in N.PRESSES:
+				primer.draw_bridges(h,exits)
+				pin_hover = primer.bridge_at(game,h.mouse)>=0
+			else: polish.draw_bridges(h,exits)
 		elif offering:
 			draw_workshop_links(h,exits,focus_link,shipping_box,parcel)
 		elif held>=0:
@@ -3897,7 +3911,7 @@ func overlay(h):
 	if overview and hovered==9 and s.north[9]==3:
 		help = "Click to inspect the orrery   •   %d / 4 constellations"%chart.complete(s)
 	var press_view := primer.active(game)
-	if press_view: primer.draw(h)
+	if press_view and held<0: primer.draw(h,early)
 	var mint_view := polish.active(game)
 	if mint_view and held<0: polish.draw(h)
 	if overview and open and live<0:
@@ -4390,6 +4404,7 @@ func overlay(h):
 		draw_link_choice(h,focus_link,aiming,"crank pin" if selected in N.PRESSES else "blue lamp")
 	elif offering and not parcel and not exits.is_empty() and workshop_gears(game,exits[0]):
 		var handle := "crank pin" if selected in N.PRESSES else "blue lamp"
+		if selected in N.PRESSES and not workshop_ready(s): handle = "checked valve"
 		h.label(321,723,"Drag the "+handle+" to a gear to build the bridge",18,h.GOLD,true,710)
 		h.label(321,747,"Reduction for torque   •   Timed shift runs Overdrive until the bridge seats",16,h.MINT,false,710)
 		h.label(321,771,"Drop on the name to keep gearing   •   Times include saving and both lifts",15,h.FAINT,false,710)
