@@ -1893,17 +1893,60 @@ func workshop_pin(game) -> Vector2:
 	if selected in N.PRESSES: return primer.pin(game,work)
 	return game.screen_point(work.root.to_global(UP*Works.LAMP_HEIGHT))
 
+func hub_capacity(s) -> float:
+	var gear: float = s.gearing(s.couplings[4])
+	return (s.shaft_capacity(s.drive)/gear if gear else 0.)+assist.torque(s)
+
+func workshop_gears(game, dest: int) -> bool:
+	return detail and selected in [1,2] and dest in range(3,7) and N.PARENT[dest]==selected and not game.state.governor
+
+func workshop_socket(game, dest: int, pair: int) -> Rect2:
+	var box := workshop_sign(game,dest)
+	return Rect2(box.position+Vector2(152*(pair-1),box.size.y+6),Vector2(146,64))
+
+func draw_workshop_gears(h, dest: int, tint: Color):
+	var game = h.game
+	var cam = game.dawn
+	var box := workshop_sign(game,dest)
+	var pos: Vector2 = pointer if held>=0 else h.mouse
+	var choice: int = cam.socket(game,dest,pos)
+	var price := N.price(game.state,dest)
+	var terms: String = h.amount(price)+" brass" if game.state.brass>=price else h.amount(ceili(price-game.state.brass))+" short"
+	h.panel(box.position.x,box.position.y,298,86,h.PANEL if box.has_point(pos) else h.INK,tint,14)
+	h.label(box.position.x,box.position.y+25,N.NAMES[dest]+"   •   "+terms,18,tint,true,298)
+	h.label(box.position.x,box.position.y+49,"Lit in Reduction   •   "+cam.fork_gain[dest],15,h.WHITE,false,298)
+	var unlock := "Auto shift down under load"
+	if dest==4: unlock = "Auto shift up on light loads"
+	if dest==5: unlock = "Prime valves for more torque"
+	if dest==6: unlock = "Polish blanks for more brass"
+	h.label(box.position.x,box.position.y+72,unlock,16,h.MINT,false,298)
+	for pair in [1,2]:
+		var q = cam.fork_quotes[Vector2i(dest,pair)]
+		var area := workshop_socket(game,dest,pair)
+		var x := area.position.x
+		var y := area.position.y
+		h.panel(x,y,146,64,h.PANEL if pair==choice else h.INK,tint if pair==choice else h.EDGE,14)
+		cam.pair_mark(h,Vector2(x+23,y+32),pair,tint)
+		h.label(x+46,y+25,"Reduction" if pair==1 else "Timed shift",16,tint,true)
+		h.label(x+46,y+47,"Lit "+h.duration_text(q.finish) if is_finite(q.finish) else "Stalled",15,h.WHITE)
+
 func workshop_sign(game, dest: int) -> Rect2:
 	# The neighboring plate lies outside the close camera. Project its
 	# bearing from the center of the view onto the safe play area.
 	var center := Vector2(640,400)
 	var ray := center.direction_to(point(game,dest))
+	if workshop_gears(game,dest):
+		var reach := minf(460./maxf(.001,absf(ray.x)),199./maxf(.001,absf(ray.y)))
+		var anchor := (center+ray*reach).round()
+		# Keep the lamp and the turning crank clear even at steep bearings.
+		anchor.x = 640 + (1 if ray.x>=0 else -1)*maxf(233.,absf(anchor.x-640))
+		return Rect2(anchor-Vector2(149,78),Vector2(298,86))
 	var edge := minf(496./maxf(.001,absf(ray.x)),243./maxf(.001,absf(ray.y)))
 	return Rect2((center+ray*edge).round()-Vector2(96,31),Vector2(192,62))
 
 func workshop_at(game, exits: PackedInt32Array, p: Vector2) -> int:
 	for dest in exits:
-		if workshop_sign(game,dest).has_point(p): return dest
+		if workshop_sign(game,dest).has_point(p) or game.dawn.socket(game,dest,p): return dest
 	return -1
 
 func shipping_sign(game) -> Rect2:
@@ -1925,15 +1968,21 @@ func draw_workshop_links(h, exits: PackedInt32Array, focus: int, shipping_box: R
 		var tip := pointer
 		if focus>=0 or parcel:
 			var box := shipping_box if parcel else workshop_sign(game,focus)
+			var pair: int = 0 if parcel else game.dawn.socket(game,focus,pointer)
+			if pair: box = workshop_socket(game,focus,pair)
 			tip = pin.clamp(box.position,box.end)
 		var valid: bool = s.brass>=sites[selected].tram.fare() if parcel else focus>=0
 		h.draw_line(pin,tip,h.INK,7,true)
 		h.draw_line(pin,tip,h.MINT if valid else h.GOLD,3,true)
 	h.draw_circle(pin,radius,h.INK,false,7,true)
 	h.draw_circle(pin,radius,h.MINT if held>=0 else h.GOLD,false,3,true)
+	if not exits.is_empty() and workshop_gears(game,exits[0]): game.dawn.refresh_fork(s,exits)
 	for dest in exits:
 		var box := workshop_sign(game,dest)
 		var tint: Color = h.MINT if focus==dest else h.GOLD
+		if workshop_gears(game,dest):
+			draw_workshop_gears(h,dest,tint)
+			continue
 		var x := box.position.x
 		var y := box.position.y
 		h.panel(x,y,192,62,h.PANEL if focus==dest else h.INK,tint,14)
@@ -3604,8 +3653,7 @@ func overlay(h):
 		var slot: int = s.couplings[4]
 		var gear: float = s.gearing(slot)
 		var rpm: float = s.speed*s.ratio(s.drive)*gear*60/TAU
-		var capacity: float = s.shaft_capacity(s.drive)/gear if gear else 0.0
-		capacity += assist.torque(s)
+		var capacity := hub_capacity(s)
 		h.label(764,49,h.rpm_text(rpm),18,h.WHITE)
 		h.label(764,71,"%.2f N·m max"%capacity,15,h.MINT)
 		if s.north[3]==3 or s.north[4]==3:
@@ -4311,6 +4359,11 @@ func overlay(h):
 		draw_governor(h,s,live)
 	elif offering and focus_link>=0:
 		draw_link_choice(h,focus_link,aiming,"crank pin" if selected in N.PRESSES else "blue lamp")
+	elif not exits.is_empty() and workshop_gears(game,exits[0]):
+		var handle := "crank pin" if selected==1 else "blue lamp"
+		h.label(321,723,"Drag the "+handle+" to a gear to build the bridge",18,h.GOLD,true,710)
+		h.label(321,747,"Reduction for torque   •   Timed shift runs Overdrive until the bridge seats",16,h.MINT,false,710)
+		h.label(321,771,"Drop on the name to keep gearing   •   Times include saving and both lifts",15,h.FAINT,false,710)
 	elif shipping and not governor_hover:
 		var dest: int = N.SUPPLIES[selected]
 		var fare: int = sites[selected].tram.fare()
@@ -4462,8 +4515,10 @@ func draw_link_choice(h, i: int, aiming: bool, handle := ""):
 	var cost := N.price(s,i)
 	var paid: bool = s.brass>=cost
 	var pair: int = h.game.dawn.socket(h.game,i,pointer) if aiming else 0
+	if not aiming and handle and workshop_gears(h.game,i):
+		pair = h.game.dawn.socket(h.game,i,h.mouse)
 	if pair:
-		h.game.dawn.draw_choice(h,i,pair)
+		h.game.dawn.draw_choice(h,i,pair,"" if aiming else handle)
 		return
 	var key := [i,0,s.drive,s.couplings[4],s.governor,paid,s.queued_winds,s.reserve>0,s.planned_job(),s.jobs.size()]
 	if quote_age<=0 or quote_key!=key:

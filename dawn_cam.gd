@@ -310,22 +310,27 @@ func draw_pinions(h):
 			if choice==pair: h.draw_circle(p,PIN_RADIUS,h.WHITE,false,2,true)
 
 func socket(g, site: int, p: Vector2) -> int:
-	if site not in [1,2] or g.north.detail or not g.north.gate_source(g.state): return 0
+	if g.north.detail:
+		if not g.north.workshop_gears(g,site): return 0
+		for pair in [1,2]:
+			if g.north.workshop_socket(g,site,pair).has_point(p): return pair
+		return 0
+	if site not in [1,2] or not g.north.gate_source(g.state): return 0
 	var box: Rect2 = g.north.site_tag(g,site)
 	for pair in [1,2]:
 		if socket_box(box,pair).has_point(p) or p.distance_to(pinion(g,site,pair))<=PIN_RADIUS: return pair
 	return 0
 
-func refresh_fork(s):
-	var key := [s.get_instance_id(),s.drive,s.couplings[4],s.queued_winds,s.reserve>0,s.motor_torque(),
-		s.brass>=s.North.price(s,1),s.bridge_gears.duplicate(),s.precision_mask,s.twin_press,s.bank_stop(),s.jobs.size(),s.planned_job()]
+func refresh_fork(s, routes := PackedInt32Array([1,2])):
+	var key := [routes,s.get_instance_id(),s.drive,s.couplings[4],s.queued_winds,s.reserve>0,s.motor_torque(),
+		s.brass>=s.North.price(s,routes[0]),s.brass>=s.North.price(s,routes[-1]),s.bridge_gears.duplicate(),s.precision_mask,s.twin_press,s.bank_stop(),s.jobs.size(),s.planned_job()]
 	if key==fork_stamp and Time.get_ticks_msec()<fork_until: return
 	fork_stamp = key
 	fork_until = Time.get_ticks_msec()+250
 	for pair in [1,2]:
 		var plan = s.simulation_copy()
 		configure(plan,pair)
-		for site in [1,2]:
+		for site in routes:
 			if pair==1: fork_gain[site] = s.North.beacon_gain(plan,site)
 			fork_quotes[Vector2i(site,pair)] = plan.district_quote(site)
 
@@ -364,7 +369,7 @@ func draw_sockets(h,site: int,box: Rect2,color: Color):
 	h.label(x,y+89,"Idle   %s → %s brass/s"%[h.balance(result.link_rate),h.balance(result.beacon_rate)],15,h.WHITE,false,254)
 	h.label(x,y+113,"Next   •   Foundry shifts down" if site==1 else "Next   •   Exchange shifts up",14,color,false,254)
 
-func draw_choice(h,site: int,pair: int):
+func draw_choice(h,site: int,pair: int,handle := ""):
 	var s = h.game.state
 	var q = fork_quotes[Vector2i(site,pair)]
 	if not is_finite(q.finish):
@@ -372,7 +377,11 @@ func draw_choice(h,site: int,pair: int):
 		return
 	var cost: int = s.North.price(s,site)
 	var action: String = "Release to link for "+h.balance(cost)+" brass" if s.brass>=cost else "Release to reserve   •   "+h.balance(ceili(cost-s.brass))+" brass short"
+	if handle: action = "Drag the "+handle+" here to link for "+h.amount(cost)+" brass"
 	var local := "Reduction" if pair==1 else "Overdrive → Reduction"
 	h.label(321,722,s.North.NAMES[site]+"   •   "+action,18,h.GOLD,true,710)
 	h.label(321,746,"Torque + "+local+"   •   Link in "+h.duration_text(q.dawn_link),16,h.WHITE,false,710)
+	if site>=3:
+		h.label(321,771,"Now %.2f → Lift %.2f N·m   •   Tower needs %.1f   •   Lens needs %.2f"%[h.game.north.hub_capacity(s),q.dawn_capacity,q.dawn_load,s.North.lens_load(site)],16,h.MINT,false,710)
+		return
 	h.label(321,771,"Tower   •   %.1f N·m available, %.1f needed   •   "%[q.dawn_capacity,q.dawn_load]+fork_gain[site],16,h.MINT,false,710)

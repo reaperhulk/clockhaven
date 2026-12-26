@@ -331,6 +331,68 @@ func check_tower_pins(s):
 
 # Keep the final press/coin release separate from starting a bridge.
 # Test the next drag at all six destinations, including both forks.
+func check_exit_gears(s, exits):
+	var pin: Vector2 = map.workshop_pin(game)
+	var previous := Rect2()
+	for site in exits:
+		var area: Rect2 = map.workshop_sign(game,site).merge(map.workshop_socket(game,site,2))
+		assert(Rect2(25,105,1230,575).encloses(area) and not area.intersects(previous))
+		var angle: float = s.shafts[4]
+		for step in 72:
+			s.shafts[4] = angle+TAU*step/72./N.tool_ratio(map.selected)
+			map.sync(s)
+			assert(not area.grow(40).has_point(map.workshop_pin(game)))
+		s.shafts[4] = angle
+		map.sync(s)
+		previous = area
+		for pair in [1,2]:
+			var p: Vector2 = map.workshop_socket(game,site,pair).get_center()
+			var trial = s.simulation_copy()
+			game.state = trial
+			trial.governor = true
+			assert(game.dawn.socket(game,site,p)==0)
+			trial.governor = false
+			if site==4 and pair==1:
+				game.hud.mouse = p
+				await capture("inspect-Exchange")
+			trial.shift(true)
+			trial.couplings[4] = 2
+			click(pin,true,false)
+			drag_to(p)
+			assert(map.link_target(game,map.held,p)==site)
+			game.dawn.refresh_fork(trial,exits)
+			var q = game.dawn.fork_quotes[Vector2i(site,pair)]
+			assert(q.dawn_capacity>q.dawn_load and q.dawn_load==15+site)
+			assert(trial.drive and trial.brass==s.brass and not trial.dawn_return)
+			if pair==2: await capture("shift-"+N.NAMES[site])
+			click(p,false,false)
+			assert(trial.north_site==site and not trial.drive and trial.couplings[4]==pair)
+			assert(trial.dawn_return==(pair==2))
+			var cfg := ConfigFile.new()
+			for key in trial.SAVE_KEYS: cfg.set_value("town",key,trial.get(key))
+			var saved = trial.get_script().new()
+			var disk := ConfigFile.new()
+			assert(disk.parse(cfg.encode_to_text())==OK)
+			saved.restore_config(disk,0.)
+			saved.advance_offline(q.dawn_link-.001)
+			assert(saved.north[site]==0 and saved.couplings[4]==pair)
+			saved.advance(.002)
+			assert(saved.north[site]==1 and saved.couplings[4]==1 and not saved.dawn_return)
+			var elapsed := 0.
+			while trial.north[site]<3 and elapsed<300:
+				if trial.north_site<0: assert(N.start(trial,site))
+				trial.advance(.04)
+				elapsed += .04
+			print("Workshop ",site," pair ",pair," forecast ",q.finish," elapsed ",elapsed)
+			assert(trial.north[site]==3 and absf(q.finish-elapsed)<1.)
+			game.state = s
+			map.before = -1
+			map.selected = N.PARENT[site]
+			map.frame(game,true)
+			if game.flight: game.flight.custom_step(3)
+			game.update_camera()
+			game._process(0.)
+
 func check_workshop_links(s):
 	s.north.fill(0)
 	s.north[0] = 3
@@ -356,6 +418,7 @@ func check_workshop_links(s):
 		s.brass = cash
 		game.hud.mouse = Vector2(30,200)
 		await capture(N.NAMES[i]+"-routes")
+		if i<=2: await check_exit_gears(s,exits)
 		var pin: Vector2 = map.workshop_pin(game)
 		click(pin,true,false)
 		assert(map.held==exits[0])
