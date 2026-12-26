@@ -1634,9 +1634,9 @@ func footing_arc() -> PackedVector2Array:
 # A long stroke shows direction until the stop enters the next half turn.
 func held_rim_guide():
 	var center: Vector2 = game.rim_center()
-	var radius: float = game.rim_radius()+14
-	var start: float = game.rim_pickup+game.state.shafts[game.region-1]
-	var left: float = game.state.hand_remaining(game.region,true)
+	var radius: float = game.rim_radius()+(14 if game.region else 0)
+	var start: float = game.rim_pickup+game.state.shafts[game.turning_rim-1]
+	var left: float = game.state.hand_remaining(game.turning_rim,true)
 	var span := minf(left,PI)
 	var path := PackedVector2Array()
 	for i in 49:
@@ -6234,6 +6234,13 @@ func world():
 		if drum_help.size()>1: goal = drum_help[1]
 		help = drum_help[0]
 		help_tint = MINT
+	if not game.region:
+		game.overview_rim.draw(self)
+		var hand_hint: Array = game.overview_rim.hint(self)
+		if hand_hint:
+			goal = hand_hint[0]
+			help = hand_hint[1]
+			help_tint = MINT
 	label(393,740,goal,16 if planning else 17,GOLD,false,475)
 	label(391,762,help,14,help_tint,false,480)
 
@@ -8272,7 +8279,7 @@ func _draw():
 	bridge_guide(hover)
 	var cursor := Input.CURSOR_POINTING_HAND if hover != null else Input.CURSOR_ARROW
 	if is_same(hover,"connecting"): cursor = Input.CURSOR_ARROW
-	if hover is String and hover in ["driver","wind","hub","rim","pair","seat","roof","haul","band"]: cursor = Input.CURSOR_DRAG
+	if hover is String and hover in ["driver","wind","hub","rim","hoist_rim","pair","seat","roof","haul","band"]: cursor = Input.CURSOR_DRAG
 	if coupling_hover or game.linking_dawn or game.turning_rim or game.seating>=0: cursor = Input.CURSOR_DRAG
 	if game.placing or game.connected_drag: cursor = Input.CURSOR_CAN_DROP
 	if is_same(hover,"mill_torque"): cursor = Input.CURSOR_DRAG

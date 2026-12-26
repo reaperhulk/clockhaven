@@ -432,18 +432,23 @@ var rim_angle := 0.0
 var rim_pickup := INF
 var rim_valid := false
 
-func rim_center() -> Vector2:
-	var dock: Node3D = island.districts.docks[region]
-	return screen_point(dock.position+Vector3.UP*island.rim_height(region+3)*dock.scale.x)
+var overview_rim := preload("res://overview_rim.gd").new()
 
-func rim_radius() -> float:
-	return island.RADII[region+3]*island.districts.docks[region].scale.x*800.0/zoom
+func rim_site() -> int:
+	return turning_rim if turning_rim else region
+
+func rim_center(site := rim_site()) -> Vector2:
+	var dock: Node3D = island.districts.docks[site]
+	return screen_point(dock.position+Vector3.UP*island.rim_height(site+3)*dock.scale.x)
+
+func rim_radius(site := rim_site()) -> float:
+	return island.RADII[site+3]*island.districts.docks[site].scale.x*800.0/zoom
 
 func rim_vector(p: Vector2) -> Vector2:
 	return (p-rim_center())/Vector2(1.0,view_sine)
 
 func rim_ready() -> bool:
-	return state.hand_remaining(region,true)>1e-7
+	return state.hand_remaining(rim_site(),true)>1e-7
 
 func on_rim(p: Vector2) -> bool:
 	return rim_ready() and rim_radius()>30 and absf(rim_vector(p).length()-rim_radius())<=maxf(18.0,rim_radius()*0.13)
@@ -1100,7 +1105,7 @@ func drag_rim(p: Vector2):
 				abort_drag()
 				save()
 		return
-	if turning_rim!=region: return
+	if region and turning_rim!=region: return
 	if pulling_sail:
 		if not sail_ready(): return
 	elif not (turning_pinion and early_pinion()) and not (dial_ready(socket_pin>=0) if turning_dial else rim_ready()): return
@@ -1171,8 +1176,8 @@ func drag_rim(p: Vector2):
 		ratchet_slack = maxf(0,-delta)
 		if delta<=0: return
 		# The motor may have advanced while the pointer was stationary.
-		if is_finite(rim_pickup) and state.couplings[region-1]:
-			rim_pickup = rim_angle-delta-state.shafts[region-1]
+		if is_finite(rim_pickup) and state.couplings[turning_rim-1]:
+			rim_pickup = rim_angle-delta-state.shafts[turning_rim-1]
 		advance_rim(p,delta)
 	else:
 		crank_pending = 0
@@ -1222,7 +1227,7 @@ func advance_rim(p: Vector2, delta: float):
 			crank_sample = p
 			delta += crank_pending
 			var tolerance := minf(.04,1.5/maxf(1,rim_radius()*view_sine))
-			var left: float = state.hand_remaining(region,true)
+			var left: float = state.hand_remaining(rim_site(),true)
 			# Two rounded endpoints can miss a marked stop by a pixel.
 			# Seating still spends the current frame's allowance.
 			if (region==1 or state.footing_stage(region) or state.open_orrery(region)) and delta>0 and absf(left-delta)<minf(.02,tolerance):
@@ -1271,7 +1276,8 @@ func advance_rim(p: Vector2, delta: float):
 		moved_by = state.turn_dial(left if delta>0 and absf(left-delta)<0.00001 else delta,region,socket_pin>=0)
 		if socket_pin>=0 and state.brass>before: hud.stamp_roof(state.brass-before)
 	else:
-		moved_by = state.turn_rim(region,delta,rim_takeover)
+		moved_by = state.turn_rim(turning_rim,delta,rim_takeover)
+		if not region: overview_rim.travel += moved_by
 		# The first forward stroke holds the clutch through payment.
 		if moved_by>0 and state.parked_rim(region) and state.progress(region+3)<state.HAND_LIMIT-1e-8:
 			rim_takeover = true
@@ -4729,6 +4735,9 @@ func _input(event):
 					if is_same(hit,"sun") and dawn_visible():
 						dawn.pickup(self)
 						linking_dawn = true
+						return
+					if is_same(hit,"hoist_rim"):
+						overview_rim.grab(self)
 						return
 					if map_pickup(hit,start): return
 					if hit is String and hit=="haul":
