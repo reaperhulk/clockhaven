@@ -334,6 +334,39 @@ func check_tune_pump(t):
 	g.state = original
 	g._process(0.)
 
+func restart_pump(t):
+	var g = t.game
+	var original = g.state
+	var s = original.simulation_copy()
+	var b = t.map.organ
+	var o: Dictionary = s.fleet.organ
+	assert(B.exchange(s,o.to.find(0),o.rates.find(o.rates.max()),0))
+	s.governor = false
+	s.drive = true
+	s.couplings[4] = 2
+	s.fleet.hive.shift = false
+	s.Honey.shift(s,2)
+	s.speed = 0.
+	assert(B.pump_forecast(s,0.).z==0.)
+	g.state = s
+	g._process(0.)
+	var pick := B.refit(s,b.refit_cache)
+	assert(pick and is_inf(pick.saved) and pick.change<0.)
+	await t.capture("restart")
+	var src: Vector2 = b.key(g,pick.old)
+	var dest: Vector2 = b.key(g,pick.spare)
+	t.click(src,true,false)
+	t.move_to(dest)
+	b.listen(g,0.)
+	assert(is_finite(b.after_drop.finish))
+	await t.capture("restart-preview")
+	t.click(dest,false,false)
+	assert(B.pump_forecast(s,0.).z>0.)
+	s.advance_offline(600.)
+	assert(B.count(s)==1)
+	g.state = original
+	g._process(0.)
+
 func inspect(t):
 	var g = t.game
 	var original = g.state
@@ -344,6 +377,7 @@ func inspect(t):
 	var b = t.map.organ
 	var eye: Vector2 = b.valve(g,0)
 	var wheel: Vector2 = b.target(g,0)
+	if "--refit" in OS.get_cmdline_user_args(): await restart_pump(t)
 	await check_tune_pump(t)
 	assert(not B.divert(s,1,0) and not B.divert(s,0,2))
 	t.pull(eye,b.target(g,2))
@@ -954,6 +988,9 @@ func play(t):
 	await t.capture("organ-help")
 	t.check_controls("Windglass Hall")
 	t.key(KEY_ESCAPE)
+	var refits := 0
+	var lighter_swaps := 0
+	var swapping := "--refit" in OS.get_cmdline_user_args()
 	var keys := "--organ-keys" in OS.get_cmdline_user_args()
 	var automatic := "--organ-returns" in OS.get_cmdline_user_args()
 	var passive := automatic and "--no-cranks" in OS.get_cmdline_user_args()
@@ -1055,6 +1092,26 @@ func play(t):
 					continuity(s)
 				continue
 			assert(B.active(s))
+			if swapping:
+				var pick := B.refit(s,b.refit_cache)
+				if pick:
+					var before = s.chord_forecast()
+					var load_before: float = o.load
+					var a: Vector2 = b.key(game,pick.old)
+					var z: Vector2 = b.key(game,pick.spare)
+					if pick.change<0: lighter_swaps += 1
+					if refits==0 or lighter_swaps==1 and pick.change<0: await t.capture("relief")
+					t.click(a,true,false)
+					t.move_to(z)
+					b.listen(game,0.)
+					assert(b.after_drop!=null and b.after_drop.finish+4.99<before.finish)
+					if refits==0: await t.capture("relieved")
+					t.click(z,false,false)
+					assert(o.to[pick.old]<0 and o.to[pick.spare]==pick.rank)
+					assert(is_equal_approx(o.load,load_before+pick.change))
+					refits += 1
+					t.wait_for_drive(t.decision)
+					continue
 			if harmony or keys:
 				var seated := false
 				for rank in 3:
@@ -1253,6 +1310,9 @@ func play(t):
 	elif guided:
 		print("Crank hints followed ",assists)
 		assert(assists>=18 and t.elapsed-start<950. and t.gaps.all(func(gap):return gap[0]<60.))
+	elif swapping:
+		print("Refits ",refits," | lower torque ",lighter_swaps)
+		assert(refits>=15 and t.elapsed-start<1100. and t.gaps.all(func(gap): return gap[0]<80.))
 	elif solo:
 		assert(tuned>0 and not paired)
 	elif combined:

@@ -17,6 +17,7 @@ var root: Node3D
 var line := []
 var banks := []
 var stop_cache := {}
+var refit_cache := {}
 var pipes := []
 # Each physical pipe owns one chord in its rank. The two pipes in
 # each column are neighbours in pitch, with the shorter one in front.
@@ -954,7 +955,9 @@ func overlay(h) -> Array:
 	var assigned: int = 18-routes.count(-1)
 	var can_tune := false
 	var valve_rank := -1
-	var hint := B.guide(s) if busy and not preview and held<0 else {}
+	var swap := B.refit(s,refit_cache) if busy and not preview and (held<0 or source_rank>=0 and held in range(18)) else {}
+	if swap and held>=0 and held!=swap.old: swap = {}
+	var hint := B.guide(s) if not swap and busy and not preview and held<0 else {}
 	var suggestion := B.suggest(s,B.waiting(s),stop_cache) if not preview and not complete and held<0 and not hint else {}
 	if suggestion.has("crank"): hint = suggestion
 	var reference := -1
@@ -1120,10 +1123,15 @@ func overlay(h) -> Array:
 		var idle := unavailable(o,i)
 		var ink: Color = COLORS[j].lightened(.4) if j>=0 else (h.FAINT if idle else h.WHITE)
 		h.draw_circle(p,24,h.INK)
+		if swap and i in [swap.old,swap.spare]:
+			var mark: Color = h.GOLD if i==swap.old else h.MINT
+			h.ring(p,30,mark)
+			h.draw_circle(p,23,mark)
+			ink = h.INK
 		if suggestion.get("stop",-1)==i:
 			h.ring(p,27,h.MINT)
 			ink = h.MINT
-		if j>=0 or i==held: h.draw_circle(p,26,ink,false,3,true)
+		if j>=0 or i==held: h.draw_circle(p,26,COLORS[j].lightened(.4) if j>=0 else ink,false,3,true)
 		var word := str(i+1) if complete else ("Rest" if idle else "%.2f"%o.rates[i])
 		if not preview and o.next[i]>=0:
 			ink = h.MINT
@@ -1308,7 +1316,12 @@ func overlay(h) -> Array:
 		else: help = "End on gold to tune   •   Release here to cancel"
 	if busy and not preview and held<0 and v.z>0 and v.x>.8*v.y and not can_tune and not hint and not suggestion:
 		help = "High load   •   Drag a working stop onto a smaller spare to free torque"
+	if swap and held<0:
+		var gain := "~%.0fs faster"%swap.saved if is_finite(swap.saved) else "Resume pumping"
+		title = "%s   •   Pump load %+.2f N·m   •   %s"%[B.RANK[swap.rank],swap.change,gain]
+		help = "Drag gold %.2f to teal %.2f   •   Keep the air already pumped"%[o.rates[swap.old],o.rates[swap.spare]]
+		if v.z<=0: help = "Stalled   •   Drag gold %.2f to teal %.2f to ease the load"%[o.rates[swap.old],o.rates[swap.spare]]
 	if held in range(32,35) and stage==n and B.audible(s,held-32): return tune_preview(h,held-32)
 	if held in range(PIN,PIN+3): return pin_advice(s,game.north.pointer)
-	if busy and v.z<=0 and held not in [35,36,MOUTHS] and held not in range(18): help = "Stalled   •   Release a stop or select 24 → 40 and press 1"
+	if not swap and busy and v.z<=0 and held not in [35,36,MOUTHS] and held not in range(18): help = "Stalled   •   Release a stop or select 24 → 40 and press 1"
 	return [title,help]

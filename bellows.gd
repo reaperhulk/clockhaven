@@ -468,6 +468,57 @@ static func route(s,i: int,j: int) -> bool:
 	plan(s)
 	return true
 
+# Screen exchanges at steady speed, then run the leading candidate through
+# the real valve events. Only recommend a gain on the entire chord.
+static func refit(s,cache: Dictionary) -> Dictionary:
+	if not active(s) or waiting(s)>=0 or s.Honey.pending(s) or not s.couplings[4]: return {}
+	var o: Dictionary = s.fleet.organ
+	var h: Dictionary = s.fleet.hive
+	var key := [s.get_instance_id(),o.stage,h.start,h.stop,o.to.duplicate(),o.next.duplicate(),
+		o.load,outlet(o,0),outlet(o,1),s.drive,s.governor,s.couplings[4],s.Honey.gear(s),
+		s.Honey.shifting(s),s.Honey.torque(s),s.stall_torque(),s.drag(),s.gravity()]
+	# With constant flow the remaining choices shrink as the pumps run.
+	# Recheck a live offer every half turn until it expires or a valve changes.
+	if cache.get("key",[])!=key or cache.pick and turns(s)>=cache.refresh:
+		cache.key = key
+		cache.pick = find_refit(s,o)
+		cache.refresh = turns(s)+.5
+	var pick: Dictionary = cache.pick
+	if pick and is_finite(pick.saved) and remaining(s,pick.rank)<o.flow[pick.rank]: return {}
+	return pick
+
+static func find_refit(s,o: Dictionary) -> Dictionary:
+	var best := estimate(s,pump_forecast(s,0.).z)-3.
+	var pick := {}
+	for i in 18:
+		var rank: int = o.to[i]
+		if rank<0 or is_finite(best) and remaining(s,rank)<o.flow[rank]: continue
+		var seen := {}
+		for k in 18:
+			var rate: float = o.rates[k]
+			if o.to[k]>=0 or o.next[k]>=0 or k in o.rest or rate==o.rates[i] or seen.has(rate): continue
+			seen[rate] = true
+			var diff: float = rate-o.rates[i]
+			var rpm := pump_forecast(s,diff*pressure(s,rank)).z
+			if rpm<=0.: continue
+			var seconds := 0.
+			for j in 3:
+				var flow: float = o.flow[j]+extra(o,j)+(diff if rank==j else 0.)
+				if flow>0.: seconds = maxf(seconds,60.*remaining(s,j)/(rpm*flow))
+			if seconds<best:
+				best = seconds
+				pick = {"old":i,"spare":k,"rank":rank}
+	if not pick: return {}
+	var trial = s.simulation_copy()
+	if not exchange(trial,pick.old,pick.spare,pick.rank): return {}
+	var after = trial.advance_chord()
+	if not is_finite(after.finish): return {}
+	var saved: float = s.chord_forecast().finish-after.finish
+	if saved<5.: return {}
+	pick.saved = saved
+	pick.change = after.start_torque-o.load
+	return pick
+
 # Keep the rank connected throughout so a paired crank stays engaged.
 static func exchange(s,old: int,spare: int,rank: int) -> bool:
 	if not active(s) or s.Honey.pending(s) or rank not in range(3): return false
