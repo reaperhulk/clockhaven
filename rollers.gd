@@ -178,9 +178,142 @@ func sling(h):
 	h.label(p.x+61,p.y+25,"Drag counterweight",17,h.GOLD,true)
 	h.label(p.x+61,p.y+47,"Free gears or %d brass"%cost,15,h.WHITE)
 
+# A ship picked up before any district order carries a route, never a
+# live counterweight. Keep the original project and drive until release.
+var booking := {}
+var booking_speed := false
+var booking_quotes := {}
+
+func booking_limit(g,site: int) -> int:
+	var s = g.state
+	if not s.jobs.is_empty() or not g.map_buildable(site): return 0
+	return 1+s.heavy_step(site,s.PROJECTS[site-1].size())
+
+func booking_valid(g) -> bool:
+	if not in_city(g) or booking_speed!=g.state.drive or not g.state.deployment_ready(0): return false
+	for site in booking:
+		if booking[site]!=g.state.projects[site-1] or not booking_limit(g,site): return false
+	return true
+
+# Compare with the drum at the heavy project. Earlier Tideforge
+# lifts add motor torque, and a temporary wind may expire en route.
+func booking_capacity(s,site: int,pair: int,limit: int) -> float:
+	var trial = s.simulation_copy()
+	trial.projects[site-1] = limit-1
+	trial.reserve = 0.
+	return trial.drum_capacity(site,pair)
+
+func booking_cell(g,site: int,pair: int,paid: int) -> Rect2:
+	var pos := cast_box(g,site).position
+	return Rect2(pos.x+122+paid*132,pos.y+88+(pair-1)*47,128,43)
+
+func booking_drop(g,p: Vector2) -> Vector3i:
+	if not booking_valid(g): return Vector3i.ZERO
+	for site in booking:
+		var box := cast_box(g,site)
+		if not Rect2(box.position,Vector2(394,221)).has_point(p): continue
+		for pair in [1,2]:
+			for paid in 2:
+				if booking_cell(g,site,pair,paid).has_point(p): return Vector3i(site,pair,paid)
+		return Vector3i.ZERO
+	# A direct fit on a gear takes the weight along with it.
+	if p.y<105 or p.y>704: return Vector3i.ZERO
+	for site in booking:
+		var pair: int = g.hud.bridge_part(p,site)
+		if pair>0: return Vector3i(site,pair,1)
+	return Vector3i.ZERO
+
+func book_flight(g,p: Vector2):
+	var pick := booking_drop(g,p)
+	if not pick.x: return
+	var s = g.state
+	var limit := booking_limit(g,pick.x)
+	var kind: int = s.Supply.AIRSHIP if pick.z else s.Supply.NONE
+	var route: Dictionary = s.district_path(pick.x,pick.y,limit,kind)
+	if not is_finite(route.get("finish",INF)):
+		g.hud.notify("Would stall   •   No orders placed")
+		return
+	if s.start_district(pick.x,pick.y,limit,kind):
+		g.island.sample_builds(s)
+		g.hud.notify(s.PROJECTS[pick.x-1][limit-1]+("   •   Airlift reserved" if pick.z else "   •   Gears only"))
+		g.play_sound(g.LATCH)
+		g.save()
+
+func draw_booking(h):
+	var g = h.game
+	var s = g.state
+	var pick := booking_drop(g,pointer)
+	h.panel(140,14,1000,84,h.INK,h.GOLD,15)
+	if not booking_valid(g):
+		h.label(140,64,"Drive or orders changed   •   Pick up the ship again",20,h.GOLD,true,1000)
+		return
+	var refresh := Time.get_ticks_msec()>=until
+	if refresh: until = Time.get_ticks_msec()+500
+	var title := "Skyport   •   %s drive   •   Faster time per pair in green"%("Speed" if s.drive else "Torque")
+	var over_panel := pointer.y<105
+	var hint := "Drop on a gear pair for an airlift or choose a time below   •   Esc cancels"
+	for site in booking:
+		var limit := booking_limit(g,site)
+		var name: String = s.PROJECTS[site-1][limit-1]
+		var fee: int = s.freight_price(s.PROJECT_COSTS[site-1][limit-1])
+		var base := 0
+		for step in range(s.projects[site-1],limit): base += int(s.PROJECT_COSTS[site-1][step])
+		var pos := cast_box(g,site).position
+		var x := pos.x
+		var y := pos.y
+		var edge: Color = h.GOLD if pick.x==site else h.MINT
+		var line = g.island.districts.lines[site]
+		for pair in [1,2]:
+			var path: PackedVector2Array = h.pair_outline(line,pair-1)
+			h.draw_polyline(path,h.INK,6,true)
+			h.draw_polyline(path,h.GOLD if pick==Vector3i(site,pair,1) else h.MINT,2,true)
+		over_panel = over_panel or Rect2(pos,Vector2(394,221)).has_point(pointer)
+		h.panel(x,y,394,221,h.INK,edge,16)
+		h.label(x,y+27,s.REGIONS[site]+"   •   "+name,19,edge,true,394)
+		var count: int = limit-s.projects[site-1]
+		var scope: String = name if count==1 else s.job_name(site+3)+" through "+name
+		h.label(x,y+51,"%d lift%s   •   %d brass   •   Pay at each start"%[count,"" if count==1 else "s",base],15,h.WHITE,false,394)
+		h.label(x+12,y+77,"Base max",15,h.FAINT)
+		h.label(x+122,y+77,"Gears only",15,h.WHITE,true,128)
+		h.label(x+254,y+77,"Airlift +%d"%fee,15,h.WHITE,true,128)
+		for pair in [1,2]:
+			h.label(x+12,y+106+(pair-1)*47,h.PAIRS[pair-1],16,h.WHITE)
+			for paid in 2:
+				var key := Vector3i(site,pair,paid)
+				if refresh or not booking_quotes.has(key):
+					booking_quotes[key] = s.district_path(site,pair,limit,s.Supply.AIRSHIP if paid else s.Supply.NONE)
+			var gears: Dictionary = booking_quotes[Vector3i(site,pair,0)]
+			if not gears.has("capacity"): gears.capacity = booking_capacity(s,site,pair,limit)
+			h.label(x+12,y+125+(pair-1)*47,"%.2f N·m"%gears.capacity,15,h.FAINT)
+			var direct: float = gears.finish
+			var air: float = booking_quotes[Vector3i(site,pair,1)].finish
+			for paid in 2:
+				var cell := booking_cell(g,site,pair,paid)
+				var key := Vector3i(site,pair,paid)
+				var route: Dictionary = booking_quotes[key]
+				var ok := is_finite(route.finish)
+				var faster: bool = route.finish+.5<(direct if paid else air)
+				var tint: Color = h.CORAL if not ok else h.GOLD if key==pick else h.MINT if faster else h.WHITE
+				h.panel(cell.position.x,cell.position.y,128,43,h.PANEL if pick==key else h.INK,tint,9)
+				h.label(cell.position.x,cell.position.y+28,h.duration_text(route.finish) if ok else "Stalls",17,tint,true,128)
+				if pick==key:
+					title = "%s   •   %s   •   %d brass total"%[scope,h.PAIRS[pair-1],base+fee*paid]
+					hint = "Release to order   •   "+("Pay %d freight when %s starts"%[fee,name] if paid else "No airlift or freight charge")
+					if not ok: hint = "Stalls at "+route.stop+"   •   Choose another time"
+					if not is_finite(direct) and is_finite(air): hint += "   •   Airlift prevents stall"
+					elif is_finite(direct) and is_finite(air) and absf(air-direct)>=.5:
+						hint += "   •   "+("Airlift saves " if air<direct else "Gears only save ")+h.duration_text(absf(air-direct))
+		var spec: Array = s.LIFTS[site-1][limit-1]
+		var load_nm: float = s.holding(maxf(spec[1],spec[3] if spec.size()>2 else 0.))
+		h.label(x,y+206,"Peak load at landing   •   %.2f → %.2f N·m"%[load_nm,load_nm*.5],15,h.MINT,false,394)
+	h.label(140,47,title,20,h.GOLD,true,1000)
+	h.label(140,77,hint,16,h.WHITE,false,1000)
+	if not pick.x and not over_panel: weight(h,pointer)
+
 func moored(g) -> bool:
 	if not in_city(g) or not g.state.deployment_ready(0): return false
 	if not is_instance_valid(g.island.ship) or not g.island.ship.is_visible_in_tree(): return false
+	if booking_limit(g,3) or booking_limit(g,4): return true
 	for id in g.state.jobs:
 		if g.state.airlift_cost(id-3): return true
 	return false
@@ -188,6 +321,9 @@ func moored(g) -> bool:
 func pin_ship(h):
 	var g = h.game
 	if g.dragging or not moored(g): return
+	if g.state.jobs.is_empty():
+		h.pin(g.island.ship.global_position,"Drag airship","air_cargo",true,Vector2.ZERO,0,true,0,"Plan heavy lifts")
+		return
 	h.pin(g.island.ship.global_position,"Drag counterweight","air_cargo",true,Vector2.ZERO,0,true,0,"Compare free gears")
 
 func cargo_hit(g,p: Vector2) -> bool:
@@ -519,11 +655,18 @@ func begin(g,p: Vector2,air := false):
 	shipping = air
 	borrowing = g.state.lends_race()
 	manifest.clear()
+	booking.clear()
+	booking_quotes.clear()
 	prices.clear()
 	if air:
 		for site in [3,4,5]:
 			if g.state.airlift_cost(site): manifest[site] = g.state.projects[site-1]
-		if manifest.is_empty(): return
+		if manifest.is_empty():
+			if not moored(g): return
+			booking_speed = g.state.drive
+			for site in [3,4]:
+				if booking_limit(g,site): booking[site] = g.state.projects[site-1]
+			if booking.is_empty(): return
 	elif not ready(g.state): return
 	held = true
 	origin = p
@@ -545,6 +688,8 @@ func input(g,event) -> bool:
 			if event.position.distance_to(origin)<=24: return true
 			if from_press:
 				place_cast(g,event.position)
+			elif booking:
+				book_flight(g,event.position)
 			elif shipping:
 				deliver(g,site,event.position)
 			elif borrowing and not g.state.lends_race():
@@ -585,6 +730,9 @@ func draw(h):
 	Input.set_default_cursor_shape(Input.CURSOR_DRAG)
 	if from_press:
 		draw_cast(h)
+		return
+	if booking:
+		draw_booking(h)
 		return
 	if shipping:
 		air_draw(h)

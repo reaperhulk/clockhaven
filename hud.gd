@@ -6141,7 +6141,8 @@ func world():
 				help = "Last lift   •   "+("Adds %s N·m motor torque"%amount(s.TIDE_TORQUE) if id==3 else "Increases brass per turn")
 			if s.district_delivery>=0:
 				var equipped := "Bearings   •   " if s.bearing_site==id else ""
-				help = equipped+"Airship at "+s.PROJECTS[id-1][s.district_delivery]+"   •   [0] Stop orders"
+				var fee: int = s.freight_price(s.PROJECT_COSTS[id-1][s.district_delivery])
+				help = equipped+"%d freight at %s   •   [0] Stop"%[fee,s.PROJECTS[id-1][s.district_delivery]]
 			if s.overloaded(): help = "Stalled   •   Tap the bar under Wind for torque"
 		elif s.pair_mode>=0:
 			goal = "%s   •   %s then %s"%[cut_cam.TITLES[s.pair_mode],s.job_name(s.order+3),s.job_name(10-s.order)]

@@ -17,6 +17,11 @@ func run():
 	if "--air-film" in OS.get_cmdline_user_args():
 		await air_film(s)
 		return
+	await sky_booking(panel.rollers)
+	if "--booking-only" in OS.get_cmdline_user_args():
+		report_captures()
+		quit()
+		return
 	await sky_rescue(panel.rollers)
 	if "--sky-only" in OS.get_cmdline_user_args():
 		report_captures()
@@ -744,6 +749,110 @@ func cast_orders(panel):
 	game.act("home")
 	settle()
 	print("PASS: cast bearings from the press to Tideforge Overdrive")
+
+func sky_booking(r):
+	var original = game.state
+	var base = original.get_script().new()
+	game.state = base
+	base.muted = true
+	base.levels = [3,2,3,1]
+	base.projects = [3,3,0,0,0]
+	game.island.populate(base)
+	game.act("home")
+	settle()
+	game._process(10.)
+	base.brass = 20
+	assert(r.moored(game))
+	await capture("ship-ready")
+	var balloon: Vector2 = game.screen_point(game.island.ship.global_position)
+	var pin: Vector2 = game.hud.pins.get("air_cargo",Rect2(balloon,Vector2.ZERO)).get_center()
+	assert(r.cargo_hit(game,pin))
+	click(pin,true,false)
+	assert(r.held and r.booking.size()==2)
+	await capture("ship-compare")
+	pin = balloon
+	assert(r.cargo_hit(game,pin))
+	key(KEY_ESCAPE)
+	click(pin,false)
+	assert(not r.held and not base.order)
+	var first: Vector2 = r.booking_cell(game,3,1,1).get_center()
+	click(pin,true,false)
+	base.shift(true)
+	click(first,false)
+	assert(not base.order)
+	base.shift(false)
+	var checks := 0
+	for site in [3,4]:
+		var limit: int = r.booking_limit(game,site)
+		assert(limit==(3 if site==3 else 4))
+		for fast in [false,true]:
+			for pair in [1,2]:
+				for paid in 2:
+					for cash in [0,80000]:
+						var s = base.simulation_copy()
+						game.state = s
+						s.brass = cash
+						s.shift(fast)
+						var quote: Dictionary = s.district_path(site,pair,limit,s.Supply.AIRSHIP if paid else s.Supply.NONE)
+						var target: Vector2 = r.booking_cell(game,site,pair,paid).get_center()
+						click(pin,true,false)
+						assert(r.held and r.booking_drop(game,target)==Vector3i(site,pair,paid),str([site,pair,paid,fast,cash,r.held,r.booking,r.cargo_hit(game,pin)]))
+						var event := InputEventMouseMotion.new()
+						event.position = target
+						event.button_mask = MOUSE_BUTTON_MASK_LEFT
+						game._input(event)
+						if site==3 and fast and pair==2 and cash==0: await capture("ship-plan-%d"%paid)
+						click(target,false)
+						assert(not r.held and s.brass==cash and s.jobs.is_empty())
+						checks += 1
+						if not is_finite(quote.finish):
+							assert(not s.order and not s.district_run)
+							continue
+						assert(s.district_run==site and s.district_limit==limit and s.ordered_slot==pair)
+						assert(s.district_delivery==(limit-1 if paid else -1))
+						var cfg := ConfigFile.new()
+						for k in s.SAVE_KEYS: cfg.set_value("town",k,s.get(k))
+						var saved = original.get_script().new()
+						var disk := ConfigFile.new()
+						assert(disk.parse(cfg.encode_to_text())==OK)
+						saved.restore_config(disk,0.)
+						saved.advance_offline(quote.finish-.02)
+						assert(saved.jobs.has(site+3) and saved.projects[site-1]==limit-1)
+						assert(saved.jobs[site+3].get("airlift",false)==bool(paid))
+						assert(is_equal_approx(saved.drum_capacity(site,pair),r.booking_capacity(s,site,pair,limit)))
+						saved.advance(.04)
+						assert(saved.projects[site-1]==limit and not saved.district_run)
+						var elapsed := 0.
+						var minted := 0.
+						while s.projects[site-1]<limit and elapsed<quote.finish+.2:
+							minted += s.advance(.1)
+							elapsed += .1
+						assert(absf(quote.finish-elapsed)<.101,str([site,pair,paid,fast,cash,quote,elapsed]))
+						assert(absf(cash+minted-quote.price-s.brass)<.02,str([site,pair,paid,fast,cash,quote,minted,s.brass]))
+	game.state = base
+	var line = game.island.districts.lines[3]
+	var gear: Vector2 = game.screen_point(line.wheels[0][0].global_position)
+	pull(pin,gear)
+	assert(base.district_run==3 and base.district_delivery==2 and base.ordered_slot==1)
+	game.uncouple()
+	assert(not base.order and not base.district_run and base.district_delivery<0 and base.brass==20)
+	base.projects[2] = 2
+	base.brass = 80000
+	click(pin,true,false)
+	assert(r.booking_drop(game,Vector2(gear.x,80))==Vector3i.ZERO)
+	await capture("ship-last")
+	click(first,false)
+	assert(base.district_run==3 and base.district_delivery==2)
+	game._process(.2)
+	assert(base.jobs[6].freight_cost==1700 and base.district_delivery==-1)
+	game._process(base.FLIGHT_TIME)
+	assert(base.jobs[6].airlift)
+	await capture("ship-lift")
+	game.state = original
+	game.island.populate(original)
+	game.act("home")
+	settle()
+	print("PASS: ",checks," Skyport bookings, pricing, cancellation and live vs offline replay")
 
 func sky_rescue(r):
 	var original = game.state
