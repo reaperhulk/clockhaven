@@ -209,6 +209,85 @@ func check_drums():
 	assert(game.region==4 and not game.inspecting and not s.couplings[3])
 	print("Drum readout | two loads, clutch release and visit")
 
+func check_clutch():
+	var h = game.hud
+	var original = game.state
+	var tool = h.production.torque
+	var old := Vector3(game.zoom,game.pitch,game.yaw)
+	var count := 0
+	for zoom in [8.,14.,24.]:
+		game.zoom = zoom
+		for pitch in [.28,.55,.86,1.4]:
+			game.pitch = pitch
+			for i in 16:
+				game.yaw = i*TAU/16
+				game.update_camera()
+				if not h.clutch_offer(original): continue
+				assert(is_same(h.target(h.assist_hub()),"wind"))
+				assert(is_same(h.target(h.selector_center()),"shift"))
+				assert(not h.on_selector(h.assist_hub()))
+				count += 1
+	assert(count>0 and count<192)
+	print("Clutch clear views ",count," / 192")
+	game.zoom = old.x
+	game.pitch = old.y
+	game.yaw = old.z
+	game.update_camera()
+	var from: Vector2 = h.selector_center()
+	var hub: Vector2 = h.assist_hub()
+	var cue: Vector2 = h.hits.lift_torque.get_center()
+	for completed in [false,true]:
+		var stale = original.simulation_copy()
+		game.state = stale
+		button(from,true)
+		move(hub)
+		assert(game.clutch_action)
+		if completed: stale.advance(30.)
+		else: shift_key()
+		button(hub,false)
+		assert(not game.clutch_action and not stale.queued_winds and stale.drive==completed)
+	for origin in [from,cue]:
+		var s = original.simulation_copy()
+		game.state = s
+		h.timer = 0.
+		h.workshop_age = INF
+		await shot("clutch-source" if origin==from else "clutch-label",origin)
+		var before: int = game.shifts
+		button(origin,true)
+		assert(game.clutch_action)
+		move(from.lerp(hub,.35))
+		if origin==from: await shot("clutch-pull",game.pointer)
+		move(hub)
+		button(hub+Vector2.RIGHT*100,false)
+		assert(s.drive and not s.queued_winds and not game.clutch_action)
+		await shot("clutch-cancel",from)
+		button(origin,true)
+		move(hub)
+		var cancel := InputEventKey.new()
+		cancel.keycode = KEY_ESCAPE
+		cancel.pressed = true
+		game._input(cancel)
+		button(hub,false)
+		assert(s.drive and not s.queued_winds and not game.clutch_action)
+		button(origin,true)
+		move(hub)
+		assert(game.clutch_action)
+		s.advance(.38)
+		h.workshop_age = INF
+		await shot("clutch-ready" if origin==from else "clutch-tag",hub)
+		var eta: float = tool.finishes[1]
+		button(hub,false)
+		assert(not s.drive and s.queued_winds>0 and not game.clutch_action)
+		assert(game.shifts==before+1)
+		s.advance(eta-.01)
+		assert(s.jobs.has(1))
+		s.advance(.02)
+		assert(not s.jobs.has(1))
+	game.state = original
+	h.workshop_age = INF
+	await shot("clutch-reset",from)
+	print("PASS: clutch drag")
+
 func check_brassworks():
 	game.act("home")
 	settle()
@@ -228,6 +307,8 @@ func check_brassworks():
 	h.timer = 0
 	var center: Vector2 = h.selector_center()
 	await shot("brassworks-torque",center)
+	if folder: await check_clutch()
+	if "--clutch" in OS.get_cmdline_user_args(): return
 	assert(h.hits.has("lift_torque") and h.target(center)=="shift")
 	var rect: Rect2 = h.hits.lift_torque
 	var chip := rect.get_center()

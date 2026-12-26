@@ -364,6 +364,8 @@ var punch_pick := ""
 var district_pick := ""
 var shared_pick := false
 var torque_pick := -1
+var clutch_action := []
+var clutch_source := ""
 var mill_pick := -1
 var opening_pick := -1
 var pair_pan := Vector2.ZERO
@@ -2344,6 +2346,7 @@ func abort_drag():
 	payment_label = false
 	shared_pick = false
 	torque_pick = -1
+	clutch_action = []
 	mill_pick = -1
 	opening_pick = -1
 	hud.cut_cam.district_menu = false
@@ -4624,7 +4627,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and (rescue_label!="" or not drum_pick.is_empty() or not sail_pick.is_empty() or not rescue_pick.is_empty() or roof_handoff or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or hud.production.torque.pull or priority_drag or shared_spare or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
+		if event.keycode==KEY_ESCAPE and (rescue_label!="" or not drum_pick.is_empty() or not sail_pick.is_empty() or not rescue_pick.is_empty() or roof_handoff or torque_pick>=0 or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or hud.production.torque.pull or priority_drag or shared_spare or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
 			abort_drag()
 			moved = true
 			return
@@ -4734,7 +4737,7 @@ func _input(event):
 		if event is InputEventMouseButton and not event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 			abort_drag()
 		if event is InputEventMouseButton or event is InputEventMouseMotion: return
-	if event is InputEventMouseMotion and (opening_pick>=0 or mill_pick>=0):
+	if event is InputEventMouseMotion and (opening_pick>=0 or mill_pick>=0 or torque_pick>=0):
 		pointer = event.position
 		if start.distance_to(pointer)>=8: moved = true
 		return
@@ -4791,10 +4794,13 @@ func _input(event):
 						mill_pick = int(state.brass>=state.cost(0))
 						hud.mill_due = 0
 					return
-				if is_same(hit,"lift_torque") and not blocked:
-					dragging = false
-					torque_pick = hud.torque_lift(state)
-					return
+				if not blocked and (is_same(hit,"lift_torque") or is_same(hit,"shift")):
+					clutch_action = hud.clutch_offer(state)
+					if clutch_action or is_same(hit,"lift_torque"):
+						dragging = false
+						clutch_source = hit
+						torque_pick = hud.torque_lift(state)
+						return
 				if not region and is_same(hit,"shift") and not blocked and not ledger and not inspecting and state.shared_restart():
 					shared_pick = true
 					return
@@ -5018,7 +5024,13 @@ func _input(event):
 				if torque_pick>=0:
 					var lift := torque_pick
 					torque_pick = -1
-					if start.distance_to(event.position)<8 and is_same(hud.target(event.position),"lift_torque") and lift==hud.torque_lift(state):
+					var assist := clutch_action
+					var on_wheel := hud.clutch_drop(event.position)
+					clutch_action = []
+					if blocked or lift!=hud.torque_lift(state): return
+					if on_wheel and assist==hud.clutch_offer(state):
+						hud.production.torque.apply(self,assist)
+					elif not moved and start.distance_to(event.position)<8 and is_same(hud.target(event.position),clutch_source):
 						act("shift")
 					return
 				if rescue_label:

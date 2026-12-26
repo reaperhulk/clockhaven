@@ -1027,6 +1027,46 @@ func torque_lift(s) -> int:
 	update_workshop_times(s,id)
 	return id if best_workshop_action==2 else -1
 
+# Pull the clutch to the winding wheel for the same shift and spring
+# strokes quoted by the workshop. Hide the gesture in crowded views.
+func assist_hub() -> Vector2:
+	var island = game.island
+	return game.screen_point(island.handle.global_position+Vector3.UP*island.GRIP.y)
+
+func assist_radius() -> float:
+	return clampf(440./game.zoom,24.,36.)
+
+func clutch_offer(s) -> Array:
+	if torque_lift(s)<0 or not selector_visible(): return []
+	var hub := assist_hub()
+	var box := Rect2(hub,Vector2.ZERO).grow(assist_radius()+4)
+	if not Rect2(0,108,1280,588).encloses(box) or not is_same(target(hub),"wind"): return []
+	if hub.distance_to(selector_center())<assist_radius()+30. or on_selector(hub): return []
+	var tool = production.torque
+	tool.workshop_quotes(game,tool.quote_id(s))
+	if tool.recommended!=1: return []
+	return tool.action(game,1)
+
+func clutch_drop(p: Vector2) -> bool:
+	return game.clutch_action and game.start.distance_to(p)>24 and assist_hub().distance_to(p)<=assist_radius()
+
+func draw_clutch(s) -> Array:
+	if game.clutch_action!=clutch_offer(s): return ["Load changed","Release to cancel"]
+	var hub := assist_hub()
+	var active := clutch_drop(game.pointer)
+	var color := MINT if active else GOLD
+	var start := selector_center()
+	mark_selector()
+	draw_line(start,hub,INK,6,true)
+	draw_line(start,hub,color,2,true)
+	ring(hub,assist_radius(),color)
+	draw_circle(game.pointer,8,INK,true,-1,true)
+	draw_circle(game.pointer,5,color,true,-1,true)
+	var rows: Dictionary = production.torque.finishes
+	var title := "Torque + "+("Burst" if s.spring_unlocked() else "Fill")
+	var eta := duration_text(rows[-1])+" → "+duration_text(rows[1])
+	return [title+"   •   "+eta,"Release to shift and wind" if active else "Drop on the handwheel   •   Esc cancels"]
+
 func torque_cue(s) -> Array:
 	var id := torque_lift(s)
 	if id<0 or not selector_visible(): return []
@@ -1036,18 +1076,24 @@ func torque_cue(s) -> Array:
 	var save := workshop_rows[0].y-workshop_rows[2].y
 	var benefit := duration_text(save)+" sooner" if is_finite(save) else "Avoid a stall"
 	var detail := "%.1f → %.1f N·m max  •  %s"%[s.shaft_capacity(true),s.shaft_capacity(false),benefit]
-	var width := maxf(244.,ThemeDB.fallback_font.get_string_size(detail,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+26)
+	var assist := not clutch_offer(s).is_empty()
+	var pull := ""
+	if assist:
+		var finish: float = production.torque.finishes[1]
+		pull = "Drag to handwheel for "+("Burst" if s.spring_unlocked() else "Fill")+"  •  "+duration_text(finish)
+	var width := maxf(286. if assist else 244.,ThemeDB.fallback_font.get_string_size(detail,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+26)
 	var side := -1 if mount.x>=p.x else 1
 	for dir in [side,-side]:
 		var start: Vector2 = p+Vector2.RIGHT*dir*radius
 		var end: Vector2 = start+Vector2(dir*44,44)
-		var rect := Rect2(end-Vector2(width if dir<0 else 0.,32),Vector2(width,68))
+		var rect := Rect2(end-Vector2(width if dir<0 else 0.,32),Vector2(width,94 if assist else 68))
 		var span := rect.expand(start).grow(5)
 		if not Rect2(12,108,1256,588).encloses(span) or not forecast_clear(rect): continue
 		if workshop_area.intersects(span) or span.grow(880/game.zoom).has_point(mount): continue
 		if pins.values().any(func(box): return span.intersects(box)): continue
 		if hits.values().any(func(box): return span.intersects(box)): continue
-		return [{"rect":rect,"start":start,"end":end,"text":"Tap copper for Torque",
+		if assist and rect.grow(assist_radius()).has_point(assist_hub()): continue
+		return [{"rect":rect,"start":start,"end":end,"text":"Tap copper for Torque","pull":pull,
 			"detail":detail,
 			"tint":MINT,"lift":id}]
 	return []
@@ -1178,6 +1224,7 @@ func mill_comparison(s) -> Array:
 	return ["Drag to the mill or the press","Release elsewhere to cancel   •   Gearmill 3 is optional"]
 
 func draw_bench_cues(s):
+	if game.clutch_action and game.moved: return
 	if production.torque.opened or game.opening_pick>=0 or (game.mill_pick>=0 and game.moved): return
 	var cues := torque_cue(s) if s.jobs else bench_cues(s)
 	if s.jobs and not cues: cues = mill_cue(s)
@@ -1195,7 +1242,10 @@ func draw_bench_cues(s):
 		panel(rect.position.x,rect.position.y,rect.size.x,rect.size.y,INK,color,14,hit)
 		label(rect.position.x,rect.position.y+29,cue.text,19,color,true,rect.size.x)
 		if cue.has("mill"): label(rect.position.x,rect.position.y+54,cue.mill,16,MINT,false,rect.size.x)
-		if cue.detail: label(rect.position.x,rect.end.y-14,cue.detail,15,WHITE,false,rect.size.x)
+		if cue.get("pull",""):
+			label(rect.position.x,rect.position.y+53,cue.detail,15,WHITE,false,rect.size.x)
+			label(rect.position.x,rect.end.y-14,cue.pull,15,GOLD,false,rect.size.x)
+		elif cue.detail: label(rect.position.x,rect.end.y-14,cue.detail,15,WHITE,false,rect.size.x)
 
 func crank_guide(s):
 	var handle = game.island.handle
@@ -6473,6 +6523,11 @@ func world():
 		var comparison := mill_comparison(s)
 		goal = comparison[0]
 		help = comparison[1]
+		help_tint = MINT
+	if game.clutch_action and game.moved:
+		var pull := draw_clutch(s)
+		goal = pull[0]
+		help = pull[1]
 		help_tint = MINT
 	if production.torque.pull: production.torque.draw_pull(self)
 	var drum_help: Array = production.torque.pull_hint(self)
