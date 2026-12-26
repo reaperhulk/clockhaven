@@ -326,6 +326,21 @@ func live_panel(s) -> Rect2:
 func live_cell(choice: int, x := 24.) -> Rect2:
 	return Rect2(x+125+95*int(choice>2),168+54*((choice-1)%2),90,50)
 
+# Use the same loaded finish estimates as the buttons. A timed shift
+# changes the starting pair immediately, then flips it at the chime.
+func drum_preview(s,site: int,choice: int,finish: float,button := false) -> String:
+	var slot := (choice-1)%2+1
+	var before: float = s.drum_capacity(site,s.output_slot(site))
+	var after: float = s.drum_capacity(site,slot,choice>2)
+	var effect := "Tap to shift"
+	if button: effect = "Tap below"
+	elif not is_finite(finish):
+		effect = "Stalls later" if after>s.lift_weight(site+3) else "Too little torque"
+	elif s.overloaded(): effect = "Tap to restart"
+	elif after>before: effect = "More torque"
+	elif after<before: effect = "Less torque"
+	return effect+"   •   %.1f → %.1f N·m"%[before,after]
+
 func draw_live(h):
 	var g = h.game
 	if not live(g): return
@@ -334,7 +349,7 @@ func draw_live(h):
 	var current: int = s.output_slot(site)+2*int(s.drive)
 	var job: Dictionary = s.jobs.get(site+3,{})
 	var key := [s.get_instance_id(),site,s.projects[site-1],s.district_run,s.district_limit,current,s.order,
-		s.bearing_site,s.district_delivery,s.queued_winds,s.reserve>0,s.phase_index(site+3),s.overloaded(),
+		s.bearing_site,s.district_delivery,s.queued_winds,s.reserve>0,s.spring_burst,s.stall_torque(),s.phase_index(site+3),s.overloaded(),
 		job.has("flight"),job.has("airlift"),s.cam_slot(site),s.press_cam,s.twin_press,s.bridge_gears.duplicate(),s.precision_mask,s.sun_die,s.sun_rollers,s.star_rollers]
 	# Publish four estimates from the same instant. A mechanical change
 	# needs immediate feedback, routine refreshes can span four frames.
@@ -356,6 +371,15 @@ func draw_live(h):
 	for i in 4:
 		if live_paths[i].finish<live_paths[best-1].finish: best = i+1
 	var fastest: float = live_paths[best-1].finish
+	var timed: bool = site<=2 and s.can_set_cam(site)
+	var armed: bool = timed and s.cam_slot(site)!=0
+	var cam_start := current
+	if timed and not armed:
+		for i in 4:
+			if live_paths[i].timed<live_paths[cam_start-1].timed: cam_start = i+1
+	var eta_timed: float = live_paths[cam_start-1].timed if timed and not armed else now
+	var suggest_cam := timed and not armed and eta_timed+.5<fastest
+	var preview := 0
 	var box := live_panel(s)
 	var x := box.position.x
 	h.panel(x,box.position.y,box.size.x,box.size.y,h.INK,h.EDGE,16)
@@ -369,6 +393,7 @@ func draw_live(h):
 		h.label(x+4,198+i*54,"%s [%d]"%[h.PAIRS[i],i+1],15,h.GOLD if s.output_slot(site)==i+1 else h.WHITE,true,120)
 	for choice in range(1,5):
 		var b := live_cell(choice,x)
+		if site<=2 and b.has_point(h.mouse) and choice!=current: preview = choice
 		var slot := (choice-1)%2+1
 		var finish: float = live_paths[choice-1].finish
 		var color: Color = h.GOLD if choice==current else h.MINT
@@ -376,7 +401,7 @@ func draw_live(h):
 		var eta: String = h.duration_text(finish) if is_finite(finish) else "Stall"
 		if site<=2 and not is_finite(finish) and live_paths[choice-1].stop_percent>0 and s.can_set_cam(site):
 			eta = "Stall %d%%"%live_paths[choice-1].stop_percent
-		var fill: Color = Color("43321b") if choice==current else Color("10574e") if choice==best and fastest+1.<now else h.PANEL
+		var fill: Color = Color("43321b") if choice==current else Color("10574e") if choice==best and fastest+1.<now and not suggest_cam else h.PANEL
 		h.panel(b.position.x,b.position.y,90,50,fill,color,10,live_key(s,choice))
 		h.label(b.position.x,b.position.y+21,eta,16,color,true,90)
 		h.label(b.position.x,b.position.y+41,"%.1f N·m"%s.drum_capacity(site,slot,choice>2),14,h.WHITE,false,90)
@@ -393,29 +418,42 @@ func draw_live(h):
 		var better: bool = (best-1)%2+1==spare and fastest+1.<now
 		if (hovered or better) and guide_spare(h,site,spare) and hovered:
 			tip = "Drag "+h.PAIRS[spare-1]+" to the hub"
-	if site<=2 and s.can_set_cam(site):
-		var armed: bool = s.cam_slot(site)!=0
-		var choice := current
-		if not armed:
-			for i in 4:
-				if live_paths[i].timed<live_paths[choice-1].timed: choice = i+1
-		var eta: float = now if armed else live_paths[choice-1].timed
+	var cue: Color = h.WHITE
+	if timed:
 		var pct := roundi(100*s.LIFTS[site-1][s.projects[site-1]][2])
-		if armed or is_finite(eta):
-			var code := 9 if armed else choice+4
+		if armed or is_finite(eta_timed):
+			var code := 9 if armed else cam_start+4
 			var tint: Color = h.GOLD if armed else h.MINT
-			var line := "Torque" if choice<=2 else "Speed"
-			line += " + %s → %s at %d%%"%[h.PAIRS[(choice-1)%2],h.PAIRS[choice%2],pct]
-			var action := "Tap to cancel" if armed else "Set timed shift"
-			action += "   •   "+(h.duration_text(eta) if is_finite(eta) else "Stall")
-			h.panel(x+10,307,300,54,h.PANEL,tint,10,live_key(s,code))
+			var line := "Torque" if cam_start<=2 else "Speed"
+			line += " + %s → %s at %d%%"%[h.PAIRS[(cam_start-1)%2],h.PAIRS[cam_start%2],pct]
+			var action := "Armed   •   Tap to cancel" if armed else "Set timed shift"
+			if suggest_cam:
+				if s.overloaded(): action = "Restart with timed shift"
+				elif not is_finite(now): action = "Prevent stall"
+			action += "   •   "+(h.duration_text(eta_timed) if is_finite(eta_timed) else "Stall")
+			h.panel(x+10,307,300,54,Color("10574e") if suggest_cam else h.PANEL,tint,10,live_key(s,code))
 			h.label(x+10,328,action,16,tint,true,300)
 			h.label(x+10,349,line,14,h.WHITE,false,300)
-			if not armed and eta+.5<fastest:
-				tip = "Tower needs torque   •   Sails favor speed" if site==1 else "Light lanterns first   •   Heavy dome at 50%"
+			if armed and is_finite(now) and now<=fastest+1.:
+				if site==1 and s.cam_slot(site)==2: tip = "Torque for the tower   •   Speed for sails"
+				if site==2 and s.cam_slot(site)==1: tip = "Speed for lanterns   •   Torque for dome"
+			if suggest_cam:
+				if s.overloaded():
+					tip = drum_preview(s,site,cam_start,eta_timed,true)
+				elif not is_finite(now) and live_paths[current-1].stop_percent==pct:
+					tip = "At %d%%   •   %.1f → %.1f N·m"%[pct,live_paths[current-1].stop_capacity,live_paths[cam_start-1].change_torque]
+				elif not is_finite(now):
+					tip = "Tap below to shift before the stall"
+				else:
+					tip = "Tap below   •   Save "+h.duration_text(now-eta_timed)
+				cue = h.MINT
 		else:
 			h.label(x,340,"Timed shift would stall",15,h.CORAL,false,320)
-	h.label(x,296,tip,14,h.WHITE,false,320)
+	if preview:
+		var finish: float = live_paths[preview-1].finish
+		tip = drum_preview(s,site,preview,finish)
+		cue = h.MINT if is_finite(finish) else h.CORAL
+	h.label(x,296,tip,14,cue,false,320)
 	# Register after the cells so gaps never pick a building underneath.
 	h.hits["district_panel"] = box
 

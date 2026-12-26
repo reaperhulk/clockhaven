@@ -3549,6 +3549,7 @@ func change_district_pair(choice: int):
 	var site: int = state.live_district()
 	if choice>4:
 		if site>2 or not state.can_set_cam(site): return
+		var start_nm: float = state.drum_capacity(site,state.output_slot(site))
 		var cancel := choice==9
 		if cancel!=(state.cam_slot(site)!=0): return
 		if not cancel:
@@ -3560,7 +3561,11 @@ func change_district_pair(choice: int):
 				state.shift(speed_mode,island.pending_input())
 			if pair!=state.output_slot(site): state.fit(site,pair)
 		if state.toggle_cam(site):
-			hud.notify(["Timed shift cancelled","Reduction at the chime","Overdrive at the chime"][state.cam_slot(site)])
+			var note: String = ["Timed shift cancelled","Reduction at the chime","Overdrive at the chime"][state.cam_slot(site)]
+			var engaged: float = state.drum_capacity(site,state.output_slot(site))
+			if not is_equal_approx(start_nm,engaged):
+				note = "%.1f → %.1f N·m   •   "%[start_nm,engaged]+note
+			hud.notify(note)
 			play_sound(LATCH)
 			save()
 		return

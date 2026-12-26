@@ -132,6 +132,12 @@ func header(h):
 		var capacity: float = lift.current.stop_capacity if stop>=0 else s.drum_capacity(site,s.output_slot(site))
 		var reason := "Stall at %d%%"%stop if stop>=0 else "Stalled"
 		text = reason+"   •   Drum %.1f of %.1f N·m"%[capacity,need]
+	elif h.cut_cam.live(h.game) and s.live_district()<=2 and s.cam_slot(s.live_district()):
+		var site: int = s.live_district()
+		var pct := roundi(100*s.LIFTS[site-1][s.projects[site-1]][2])
+		text = "Drum max %.1f N·m   •   %s at %d%%"%[s.drum_capacity(site,s.output_slot(site)),h.PAIRS[s.cam_slot(site)-1],pct]
+		low = false
+		color = h.MINT
 	elif h.cut_cam.live(h.game):
 		text = "%s [X]   •   Shaft max %.1f N·m   •   %s"%["Speed" if s.drive else "Torque",s.shaft_capacity(s.drive),"Stalled" if s.overloaded() else "Heavy load" if low else "Get more torque"]
 	var fill: Color = Color("492333") if s.overloaded() else Color("45341c") if low else h.PANEL

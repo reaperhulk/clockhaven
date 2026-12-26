@@ -1120,7 +1120,8 @@ func district_alternative(slot: int, fast: bool = drive) -> Dictionary:
 		# Keep the same spring and inertia to the chime, then compare the
 		# second fork against staying on this pair.
 		var path := lift_path(trial,site+3,trial.can_set_cam(site) and not trial.cam_slot(site))
-		return {"finish":path.finish,"timed":path.change_finish,"stop_percent":path.stop_percent}
+		return {"finish":path.finish,"timed":path.change_finish,"stop_percent":path.stop_percent,
+			"change_torque":path.change_torque,"stop_capacity":path.stop_capacity}
 	return district_remaining(trial)
 
 func district_remaining(trial) -> Dictionary:
