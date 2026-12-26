@@ -3317,7 +3317,18 @@ func preview_clutch(delta: float):
 	var origin := start+pair_shift
 	if spare_pair:
 		var hub := screen_point(line.origin if region else line.origin+Vector3.UP*line.GRIP_Y)
-		line.approach(spare_pair,1.0 if swap_at_selector(pointer) else 1.0-pointer.distance_to(hub)/maxf(origin.distance_to(hub),1.0))
+		var travel := 1.0-pointer.distance_to(hub)/maxf(origin.distance_to(hub),1.0)
+		var tool = hud.production.torque
+		if tool.pull.get("reduce",false) and tool.pull==tool.drum_offer(self):
+			# The same idle clutch closes as the hand approaches a spring
+			# socket. The shaft stays on its old pair until release.
+			var left: float = tool.MILL_SOCKET.position.x
+			var right: float = tool.SPRING_SOCKET.end.x
+			var edge: float = tool.MILL_SOCKET.end.y
+			var rise := smoothstep(edge,origin.y,pointer.y)
+			var side := absf(pointer.x-clampf(pointer.x,left,right))
+			travel = maxf(travel,(1.-rise)*(1.-smoothstep(0.,120.,side)))
+		line.approach(spare_pair,1.0 if swap_at_selector(pointer) else travel)
 		return
 	# Either wheel is a valid destination. Prefer an actual drop target
 	# over a shorter projected stroke on the other fork.
@@ -4827,6 +4838,7 @@ func _input(event):
 							if at_hub:
 								hud.production.torque.lift.press_pick = hud.production.torque.lift.press_target(self,start)
 								drum_pick = torque_target(start)
+							if at_hub or (spare_pair==1 and state.levels[0]==5):
 								hud.production.torque.pull = hud.production.torque.drum_offer(self)
 							connected_drag = region
 							if slot==2 and region==1: hud.production.rollers.grip_pair(self,start)

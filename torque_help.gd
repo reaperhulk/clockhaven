@@ -429,6 +429,11 @@ func apply(g,a: Array):
 			g.act("hand")
 			wind(s,a[3])
 			g.hud.notify("Torque   •   %.1f N·m base   •   "%s.base_shaft_capacity()+("Burst" if a[3] else "Filling spring"))
+		"reduce_fork":
+			if not s.fit(a[2],1): return
+			if g.hud.production.spring_fork.engage(g.hud.production,g,a[1]):
+				g.hud.notify("Reduction engaged   •   "+("Burst" if a[1] else "Long pull"),a[2])
+			return
 		"fork":
 			g.hud.production.spring_fork.engage(g.hud.production,g,a[1])
 			return
@@ -748,7 +753,8 @@ func drum_offer(g) -> Dictionary:
 	if g.inspecting or g.ledger or g.bridge_connecting(): return {}
 	if s.levels[0]==5:
 		if s.spring_burst: return {}
-		return {"lift":[s.get_instance_id(),id,s.projects[id-1],s.phase_index(id+3),s.drive,s.couplings[id-1],s.cam_slot(id)],
+		if g.spare_pair and (g.spare_pair!=1 or s.couplings[id-1]!=2 or s.cam_slot(id)): return {}
+		return {"reduce":g.spare_pair==1,"lift":[s.get_instance_id(),id,s.projects[id-1],s.phase_index(id+3),s.drive,s.couplings[id-1],s.cam_slot(id)],
 			"long":s.wind_slots()>0}
 	if not mill_ready(s): return {}
 	return {"lift":[s.get_instance_id(),id,s.projects[id-1],s.phase_index(id+3),s.drive,s.couplings[id-1]],
@@ -765,6 +771,7 @@ func pull_action(g,p: Vector2) -> Array:
 	if id<0 or pull!=drum_offer(g): return []
 	if pull.has("long"):
 		if id==3 and not pull.long: return []
+		if pull.reduce: return ["reduce_fork",id==2,g.region]
 		return ["fork",id==2]
 	return pull.mill if id==3 else pull.spring
 
@@ -798,11 +805,22 @@ func draw_pull(h):
 		h.label(x,86,"Lift   "+eta,14,color,false,w)
 	if g.pointer.y<180: lift.draw_mill(h,true)
 
+func reduction_hint(g) -> Array:
+	var tip := "Hub to fit now   •   Drag up to fit and wind"
+	var cam := lift.offer(g)
+	if cam and (not g.connected_drag or cam==lift.held):
+		tip = "Hub fits now   •   Overdrive sets the cam   •   Up adds spring"
+	return [tip,"Choose where to drag Reduction"]
+
 func pull_hint(h) -> Array:
 	var g = h.game
 	if not pull:
 		if not g.region or g.connected_drag or g.dragging or g.winding or g.turning_rim or g.panning or opened or h.production.opened: return []
-		if not is_same(h.target(h.mouse),"hub") or not drum_offer(g): return []
+		var hover = h.target(h.mouse)
+		if g.state.levels[0]==5 and is_same(hover,"pair") and g.port_at(h.mouse)==1:
+			if g.state.couplings[g.region-1]==2 and not g.state.cam_slot(g.region) and drum_offer(g):
+				return reduction_hint(g)
+		if not is_same(hover,"hub") or not drum_offer(g): return []
 		if h.torque_lesson(g.state,g.region): return []
 		var line = g.island.districts.lines[g.region]
 		var hub: Vector2 = g.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
@@ -814,11 +832,16 @@ func pull_hint(h) -> Array:
 	if pull.has("long"):
 		if aimed==3 and not pull.long: return ["Already wound   •   Release to cancel"]
 		if aimed>0:
-			var path = lift.paths[2] if aimed==2 else lift.long_pull
+			var path = lift.burst_pull if aimed==2 else lift.long_pull
 			var name := "Burst" if aimed==2 else "Long pull"
+			if pull.reduce: name = "Reduction + "+name
 			if not is_finite(path.finish):
 				return ["Try changing gears before winding",name+"   •   "+lift.outcome(h,path)]
-			return ["No brass spent   •   Release elsewhere to cancel","Release for "+name+"   •   Finish in "+h.duration_text(path.finish)]
+			return ["No brass spent   •   Esc cancels winding","Release for "+name+"   •   Finish in "+h.duration_text(path.finish)]
+		if pull.reduce:
+			if g.hub_drop(g.pointer) or lift.aimed(g,g.pointer): return []
+			if g.rescue_pick and not g.moved: return ["Drag up to fit Reduction and wind instead"]
+			return reduction_hint(g)
 		if g.pair_drop(g.pointer): return []
 		return ["Drag up for Long pull or Burst   •   Drag to gears to shift"]
 	if aimed==3:
@@ -838,7 +861,7 @@ func draw_fork(h,target: int):
 	for i in 2:
 		var burst := i==1
 		var box := SPRING_SOCKET if burst else MILL_SOCKET
-		var path = lift.paths[2] if burst else lift.long_pull
+		var path = lift.burst_pull if burst else lift.long_pull
 		var active: bool = burst or pull.long
 		var hot: bool = target==3-i and active
 		var x := box.position.x
@@ -853,7 +876,7 @@ func draw_fork(h,target: int):
 	var x := 909
 	var show_load: bool = lift.fork_drum.size()==2
 	h.panel(x,326,349,373 if show_load else 341,h.INK,h.EDGE,14)
-	h.label(x,355,"Spring gearbox",19,h.GOLD,true,349)
+	h.label(x,355,"Reduction + spring" if pull.reduce else "Spring gearbox",19,h.GOLD,true,349)
 	h.label(x,381,"Finish times in "+("Speed" if s.drive else "Torque"),15,h.FAINT,false,349)
 	var travel: float = g.start.y-g.pointer.y
 	for i in 2:
@@ -865,15 +888,15 @@ func draw_fork(h,target: int):
 		var title := "Long pull" if i==0 else "Burst"
 		var left := x+171*i
 		h.label(left,516,title+"   %d:%d"%[pair.x,pair.y],15,h.GOLD if target==3-i else h.WHITE,false,175)
-		var path = lift.paths[2] if i else lift.long_pull
+		var path = lift.burst_pull if i else lift.long_pull
 		h.label(left,542,lift.outcome(h,path),16,h.MINT if is_finite(path.finish) else h.CORAL,false,175)
 		var other = lift.shifted_fork[i]
 		h.label(left,622,lift.outcome(h,other),16,h.GOLD if other.finish<path.finish else h.FAINT,false,175)
 	h.draw_line(Vector2(x+16,556),Vector2(x+333,556),h.EDGE,1.)
 	var mode := "Torque" if s.drive else "Speed"
 	h.label(x,586,"X to shift to "+mode+" while holding",16,h.WHITE,false,349)
-	var detail: String = "Without winding   •   "+lift.outcome(h,lift.current)
-	if not is_finite(lift.long_pull.finish) and not is_finite(lift.paths[2].finish):
+	var detail: String = ("Keep Overdrive" if pull.reduce else "Without winding")+"   •   "+lift.outcome(h,lift.current)
+	if not is_finite(lift.long_pull.finish) and not is_finite(lift.burst_pull.finish):
 		var fix := remedy(g)
 		detail = advice(g,fix) if fix in [0,1,8] else "Both stall   •   Check the drive ratio"
 	if show_load:

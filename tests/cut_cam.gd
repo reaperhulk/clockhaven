@@ -1820,6 +1820,7 @@ func check_full_mill(plan):
 	line = game.island.districts.lines[5]
 	hub = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
 	await capture("sun-motor",hub)
+	await reduction_pull(sun,hub)
 	print("Meridian ",hub," target ",h.target(hub))
 	button(hub,true)
 	assert(tool.pull.has("long"))
@@ -1847,3 +1848,75 @@ func check_full_mill(plan):
 	game.fly_to(1)
 	settle()
 	await capture("fork-return",hub)
+
+func reduction_pull(sun,hub: Vector2):
+	var h = game.hud
+	var tool = h.production.torque
+	var lift = tool.lift
+	var key := InputEventKey.new()
+	key.keycode = KEY_X
+	key.pressed = true
+	var focus: Vector3 = game.focus
+	var line = game.island.districts.lines[5]
+	for mode in ["long","cancel","stale","hub","cam","burst","shift"]:
+		var s = sun.simulation_copy()
+		game.state = s
+		var start: Vector2 = lift.anchor(game,1,true)
+		assert(start.is_finite())
+		if mode=="long": await capture("reduce-hover",start)
+		button(start,true)
+		assert(game.spare_pair==1 and tool.pull.get("reduce",false))
+		var end: Vector2 = tool.SPRING_SOCKET.get_center() if mode=="burst" else tool.MILL_SOCKET.get_center()
+		if mode=="long":
+			var prior: float = -line.GAP
+			var idle: float = s.turns[4][0]
+			var running: float = s.turns[4][1]
+			for tick in 31:
+				move(start.lerp(end,tick/30.))
+				game._process(1./60)
+				var z: float = line.shafts[0].position.z
+				assert(z>=prior-.00001 and z<=-.03499)
+				assert(line.shafts[1].position.z==0. and s.turns[4][0]==idle)
+				prior = z
+			assert(is_equal_approx(prior,-.035) and s.turns[4][1]!=running)
+			lift.stamp.clear()
+		move(end)
+		if mode=="shift": game._input(key)
+		if mode in ["long","burst","shift"]: await capture("reduce-"+mode,end)
+		else: lift.refresh(s,tool)
+		var path = lift.burst_pull if mode=="burst" else lift.long_pull
+		assert(path.finish<lift.current.finish and lift.fork_drum.size()==2)
+		assert(s.couplings[4]==2 and not s.queued_winds and not s.reserve)
+		if mode=="stale":
+			assert(s.toggle_cam(5))
+			assert(not tool.pull_action(game,end))
+		if mode=="cancel": end = Vector2(891,125)
+		if mode=="hub": end = hub
+		if mode=="cam": end = lift.anchor(game,2,false)
+		move(end)
+		var before: float = s.shafts[4]
+		var balance: float = s.brass
+		button(end,false)
+		assert(s.shafts[4]==before and game.focus==focus and game.region==5)
+		assert(not tool.pull and not game.connected_drag and s.brass==balance)
+		if mode=="cam":
+			assert(s.couplings[4]==2 and s.cam_slot(5)==1 and not s.drive and not s.queued_winds)
+			continue
+		if mode in ["stale","cancel"]:
+			assert(s.couplings[4]==2 and not s.queued_winds)
+			continue
+		assert(s.couplings[4]==1 and s.drive==(mode!="shift"))
+		if mode=="hub":
+			assert(not s.queued_winds)
+			continue
+		assert(s.queued_winds and s.spring_burst==(mode=="burst"))
+		var crossing = s.simulation_copy()
+		crossing.advance_offline(path.seconds+.00001)
+		assert(is_equal_approx(crossing.drum_capacity(5,1),lift.fork_drum[int(mode=="burst")]))
+		s.advance_offline(path.finish-.01)
+		assert(s.jobs.has(8))
+		s.advance(.02)
+		assert(s.complete(5))
+		print("Reduction pull ",mode," | ",path.finish)
+	game.state = sun
+	await capture("reduce-return",hub)

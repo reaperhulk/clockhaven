@@ -2212,6 +2212,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 				draw_dashed_line(span[0],span[-1],Color("ffdb8777"),2.0,7.0,true,true)
 		draw_polyline(outline,INK,4,true)
 		draw_polyline(outline,tint,3 if current and stuck else 2,true)
+		if production.torque.pull.get("reduce",false) and game.pointer.y<180: continue
 		var axis: Vector2 = (tip-game.screen_point(line.ports[1-i])).normalized()
 		var rect := fitting_rect(tip,axis,outline,stroke)
 		if not rect.has_area(): continue

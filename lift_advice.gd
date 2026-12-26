@@ -11,6 +11,7 @@ var mill_times := Vector2.INF
 var followups := []
 var spring_next := {}
 var long_pull
+var burst_pull
 var shifted_fork := []
 var fork_drum := []
 var fork_load := 0.
@@ -40,10 +41,11 @@ func refresh(s,tool,preview := false):
 	if not site: return
 	var id := site+3
 	var compare_mill: bool = tool.opened or not tool.pull.is_empty()
+	var reduce: bool = tool.pull.get("reduce",false)
 	var key := [s.get_instance_id(),site,s.projects[site-1],s.couplings[site-1],s.drive,
 		s.phase_index(id),s.cam_slot(site),s.spring_burst,s.queued_winds,s.wind_slots(),
 		s.motor_torque(),s.gravity(),s.jobs.keys(),s.bridge_gears.duplicate(),s.brass>=s.cost(0),
-		s.overloaded(),s.order,s.workshop_order,s.levels[0],compare_mill,not tool.pull.is_empty(),s.forge_site,s.forge_stock,s.strike_at,s.twin_press,s.bearing_site,s.press_cam,s.bank_stop(),via_hub,not held.is_empty()]
+		s.overloaded(),s.order,s.workshop_order,s.levels[0],compare_mill,reduce,not tool.pull.is_empty(),s.forge_site,s.forge_stock,s.strike_at,s.twin_press,s.bearing_site,s.press_cam,s.bank_stop(),via_hub,not held.is_empty()]
 	var fresh := key==stamp and Time.get_ticks_msec()<until
 	if fresh and (preview or paths): return
 	until = Time.get_ticks_msec()+250
@@ -55,6 +57,7 @@ func refresh(s,tool,preview := false):
 		followups.clear()
 		spring_next.clear()
 		long_pull = null
+		burst_pull = null
 		shifted_fork.clear()
 		fork_drum.clear()
 		fork_load = 0.
@@ -62,12 +65,18 @@ func refresh(s,tool,preview := false):
 		keep = s.simulation_copy()
 		current = s.lift_path(keep,id)
 	if preview: return
+	# Preview the loose gear on a private drive. The running lift and
+	# its other drag destinations still use the fitted pair until release.
+	var fork_state = s
+	if reduce:
+		fork_state = s.simulation_copy()
+		fork_state.fit(site,1)
 	if tool.pull.has("long"):
-		var slow = s.simulation_copy()
+		var slow = fork_state.simulation_copy()
 		slow.spring_pull(false)
 		long_pull = slow.lift_path(slow,id)
 		for burst in [false,true]:
-			var other = s.simulation_copy()
+			var other = fork_state.simulation_copy()
 			other.shift(not s.drive)
 			other.spring_pull(burst)
 			shifted_fork.append(other.lift_path(other,id))
@@ -111,13 +120,19 @@ func refresh(s,tool,preview := false):
 		else:
 			if i==9: sample = trial.simulation_copy()
 			paths[i] = trial.lift_path(trial,id)
+		if i==2 and tool.pull.has("long"):
+			burst_pull = paths[2]
+			if reduce:
+				var quick = fork_state.simulation_copy()
+				quick.spring_pull(true)
+				burst_pull = quick.lift_path(quick,id)
 		if i==2 and tool.pull.has("long") and s.can_set_cam(site) and s.jobs[id].next_drag>=18:
 			# A short winding can run out before the heavy cam reaches
 			# the follower. Read the actual spring and gear at that point.
 			for burst in [false,true]:
-				var path = paths[2] if burst else long_pull
+				var path = burst_pull if burst else long_pull
 				if not is_finite(path.seconds): break
-				var handoff = s.simulation_copy()
+				var handoff = fork_state.simulation_copy()
 				handoff.spring_pull(burst)
 				handoff.advance(path.seconds+.000001)
 				if not handoff.jobs.has(id) or handoff.phase_index(id)!=1: break
@@ -336,6 +351,7 @@ func anchor(g,slot: int,pick: bool) -> Vector2:
 
 func guide(h) -> Array:
 	var g = h.game
+	if h.production.torque.pull.get("reduce",false) and g.pointer.y<180: return []
 	if not g.region or g.inspecting or g.ledger or g.turning_rim or g.winding or g.panning or g.placing or g.bridge_connecting(): return []
 	var s = g.state
 	var action := offer(g)
