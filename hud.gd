@@ -4090,8 +4090,11 @@ func choice_cue(s,i: int) -> bool:
 	var color := Color(GOLD if s.brass>=s.cost(i) else MINT,opacity)
 	var output := ""
 	if bench:
-		var result: Vector2 = s.bench_output(i,s.drive!=(game.placing and game.fit_shift))
-		output = "%s brass/s  ·  %s N·m"%[amount(result.x),amount(result.y)]
+		var fast := fitting_speed(s)
+		var result: Vector2 = s.bench_output(i,fast)
+		var gain: float = result.x-s.branch_rate(0,fast)
+		var torque_gain: float = result.y-s.stall_torque()/s.ratio(fast)
+		output = "+%s brass/s  ·  "%amount(gain)+("+%s N·m"%amount(torque_gain) if i==0 else "Same torque")
 	elif s.levels[1]:
 		var fast := fitting_speed(s)
 		var gain: float = s.gain(i,fast)
@@ -4604,6 +4607,14 @@ func preview_minute(s):
 	draw_line(Vector2(x+13,266),Vector2(x+407,266),EDGE,1)
 	label(x,294,"After costs   •   No extra winding or hand work",15,FAINT,false,420)
 
+# Quote the permanent change with a relaxed spring at the selected ratio.
+# A wound spring can otherwise make an upgrade look like a loss of torque.
+func bench_reward(s,id: int,fast: bool) -> String:
+	var after: Vector2 = s.bench_output(id,fast)
+	if id==0:
+		return "Shaft   %s → %s N·m   •   Motor +%s N·m"%[amount(s.stall_torque()/s.ratio(fast)),amount(after.y),amount(s.MILL_TORQUE)]
+	return "Steady  %s → %s brass/s  •  Same torque"%[amount(s.branch_rate(0,fast)),amount(after.x)]
+
 func preview_workshop(s):
 	if game.restart_drag_site:
 		first_fit_guide(true)
@@ -4662,6 +4673,13 @@ func preview_workshop(s):
 		extended.size.y += 37+26*maxi(1,bridge_times.size())
 		if not preview_space(extended): extended.position.x = 1280-area.end.x
 		if preview_space(extended): area = extended
+	var reward := ""
+	if opening_pair.has("times") and area.size.y>141:
+		var taller := area
+		taller.size.y += 35
+		if preview_space(taller):
+			area = taller
+			reward = bench_reward(s,id,fitting_speed(s))
 	workshop_area = area
 	var x := area.position.x
 	panel(x,107,328,area.size.y,INK,EDGE,16)
@@ -4684,16 +4702,21 @@ func preview_workshop(s):
 
 	if area.size.y>141:
 		draw_line(Vector2(x+13,237),Vector2(x+315,237),EDGE,1)
+		var offset := 0
+		if reward:
+			label(x,260,reward,14,MINT,false,328)
+			offset = 35
+			draw_line(Vector2(x+13,237+offset),Vector2(x+315,237+offset),EDGE,1)
 		var both: bool = opening_pair.has("times")
 		var next_name := "Then Brassworks" if id==0 else "Then Gearmill 2"
-		label(x+15,261,next_name if both else "Sunwheel total",15,GOLD,true)
-		label(x+153,261,"Torque",14,FAINT,false,80)
-		label(x+233,261,"Speed",14,FAINT,false,82)
+		label(x+15,261+offset,next_name if both else "Sunwheel total",15,GOLD,true)
+		label(x+153,261+offset,"Torque",14,FAINT,false,80)
+		label(x+233,261+offset,"Speed",14,FAINT,false,82)
 		if both:
-			label(x+15,288,"%d brass total"%opening_pair.price,15,WHITE)
+			label(x+15,288+offset,"%d brass total"%opening_pair.price,15,WHITE)
 			for j in 2:
 				var seconds: float = opening_pair.times[j]
-				label(x+153+80*j,288,duration_text(seconds) if is_finite(seconds) else "Stall",15,MINT if seconds<opening_pair.times[1-j] else WHITE,false,80)
+				label(x+153+80*j,288+offset,duration_text(seconds) if is_finite(seconds) else "Stall",15,MINT if seconds<opening_pair.times[1-j] else WHITE,false,80)
 			return
 		var quickest := INF
 		for pair in bridge_times.values():

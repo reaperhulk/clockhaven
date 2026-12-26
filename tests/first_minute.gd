@@ -214,7 +214,7 @@ func place(id: int):
 	assert(game.mount_at(end)==id)
 	if game.first_roof_fit() and OS.get_environment("CAPTURE_DIR"):
 		await capture("04-mill")
-		assert(game.hud.opening_pair.price==51 and game.hud.workshop_area.size.y>141)
+		assert(game.hud.opening_pair.price==51 and game.hud.workshop_area.size.y>=239)
 		assert(not game.hud.workshop_area.has_point(end))
 	if id==1 and not game.state.levels[1] and OS.get_environment("CAPTURE_DIR"):
 		await capture("06-drop")
@@ -502,6 +502,13 @@ func drive_route(original):
 					assert(is_equal_approx(output.y,trial.base_shaft_capacity()))
 					trial.advance(20.)
 					assert(absf(output.x-trial.rate())<.001)
+					var h = game.hud
+					var preview = original.simulation_copy()
+					preview.twin_press = s.twin_press
+					var reward: String = h.bench_reward(preview,site,s.drive)
+					var expected: String = h.amount(trial.branch_rate())+" brass/s" if site else h.amount(trial.base_shaft_capacity())+" N·m"
+					assert("→ "+expected in reward,str([reward,expected,output,trial.rate(),trial.branch_rate()]))
+					assert(ThemeDB.fallback_font.get_string_size(reward,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x<312)
 					game.stop_flight()
 					game.state = original
 					game.island.populate(original)
@@ -735,7 +742,9 @@ func run():
 			assert("Save 12" in game.hud.choice_cues[1].detail)
 			for id in 2:
 				var cue: Dictionary = game.hud.choice_cues[id]
-				assert("brass/s" in cue.output and "N·m" in cue.output)
+				var gain: String = game.hud.amount(s.MILL_TORQUE/s.ratio(s.drive))
+				var effect := "Same torque" if id else "+%s N·m"%gain
+				assert("brass/s" in cue.output and effect in cue.output)
 				assert(ThemeDB.fallback_font.get_string_size(cue.output,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x<cue.rect.size.x-12)
 			assert(not game.hud.pins[0].intersects(game.hud.pins[1]))
 		await slide_dies()
@@ -969,7 +978,7 @@ func fit_spare(s):
 		if OS.get_environment("CAPTURE_DIR"):
 			assert(game.hud.preview_key[0]==1)
 			if rank==1:
-				assert(game.hud.opening_pair.price==39 and game.hud.workshop_area.size.y>141)
+				assert(game.hud.opening_pair.price==39 and game.hud.workshop_area.size.y>=239)
 				assert(not game.hud.workshop_area.has_point(end))
 		button(end,false)
 		assert(s.drive==fast and s.workshop_order==1 and s.order_price()==price)
