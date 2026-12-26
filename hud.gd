@@ -2651,9 +2651,17 @@ func draw_torque_lesson(s,site: int,stage: String):
 		draw_rect(Rect2(42,y+8,value*scale,7),color)
 		draw_rect(Rect2(41+required*scale,y+4,2,15),WHITE)
 	if restart:
-		var teeth: Vector2i = s.Train.LOCAL[0]
-		label(23,301,"%d teeth driving %d gives more torque"%[teeth.x,teeth.y],14,FAINT,false,301)
-		label(23,330,"Reduction [1]   •   Finish in "+duration_text(lift_paths[0][0].finish),16,MINT,false,301)
+		var single: float = lift_paths[0][0].finish
+		var both: float = lift_paths[1][0].finish
+		if s.drive and both+.25<single:
+			label(41,301,"Tap Reduction [1]",15,WHITE)
+			label(207,301,duration_text(single),15,WHITE,false,100)
+			label(41,330,"Then Torque [X]",15,MINT)
+			label(207,330,duration_text(both),16,MINT,false,100)
+		else:
+			var teeth: Vector2i = s.Train.LOCAL[0]
+			label(23,301,"%d teeth driving %d gives more torque"%[teeth.x,teeth.y],14,FAINT,false,301)
+			label(23,330,"Reduction [1]   •   Finish in "+duration_text(single),16,MINT,false,301)
 	else:
 		var current := duration_text(lift_paths[0][0].finish)
 		var faster := duration_text(lift_paths[1][0].finish)
@@ -5922,7 +5930,7 @@ func world():
 			var held: int = s.parked_bridge()
 			goal = "%s first   •   %s resumes next"%[s.REGIONS[7-held],s.REGIONS[held]]
 			help = "Reconnect the waiting pair to run both again"
-			if s.overloaded(): help = "Stalled   •   Open More torque below Wind"
+			if s.overloaded(): help = "Stalled   •   Tap the bar under Wind for torque"
 		elif s.shared_drive() and not s.overloaded():
 			help = "Drag a spare to compare gears   •   Hub to hub for priority"
 		elif s.district_run:
@@ -5934,7 +5942,7 @@ func world():
 			if s.district_delivery>=0:
 				var equipped := "Bearings   •   " if s.bearing_site==id else ""
 				help = equipped+"Airship at "+s.PROJECTS[id-1][s.district_delivery]+"   •   [0] Stop orders"
-			if s.overloaded(): help = "Stalled   •   Open More torque below Wind"
+			if s.overloaded(): help = "Stalled   •   Tap the bar under Wind for torque"
 		elif s.pair_mode>=0:
 			goal = "%s   •   %s then %s"%[cut_cam.TITLES[s.pair_mode],s.job_name(s.order+3),s.job_name(10-s.order)]
 			help = "Saving %d / %d brass   •   [0] Cancel"%[int(s.brass),s.order_price()]

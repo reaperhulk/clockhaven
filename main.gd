@@ -2058,7 +2058,7 @@ func prioritize(first: int):
 	if not state.shared_drive(): return
 	var route: Dictionary = state.bridge_finish(first)
 	if not is_finite(route.finish):
-		hud.notify("This route stalls   •   Open More torque below Wind")
+		hud.notify("This route stalls   •   Tap the bar under Wind for torque")
 		return
 	if not state.give_priority(first): return
 	hud.quote_age = INF

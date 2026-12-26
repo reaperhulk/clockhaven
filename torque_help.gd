@@ -102,6 +102,8 @@ func header(h):
 			text = "Reduction [1]   •   More torque, stamp pauses"
 		if fix==8:
 			text += "   "+h.duration_text(lift.paths[8].finish)
+			if h.game.region==lift.site and s.drive and s.couplings[lift.site-1]==2 and not h.game.bridge_connecting():
+				text = reason+"   •   Reduction [1] → Torque [X]"
 			if lift.dome_offer(h) and lift.routes[0].finish<lift.paths[8].finish:
 				text = "Torque now   •   Reduction at 50%   •   "+h.duration_text(lift.routes[0].finish)
 		if fix<0 and not later and not s.overloaded() and mill_ready(s):

@@ -872,6 +872,24 @@ func torque_steps():
 	button(tool.row(0).get_center(),false)
 	assert(s.drive and s.couplings[0]==2 and not tool.opened)
 	await capture("torque-alert")
+	assert(tool.remedy(game)==8)
+	var times := Vector2(game.hud.lift_paths[0][0].finish,game.hud.lift_paths[1][0].finish)
+	assert(times.y+.25<times.x and is_equal_approx(times.y,tool.lift.paths[8].finish))
+	var keys = s.simulation_copy()
+	game.state = keys
+	for i in 2:
+		var step := InputEventKey.new()
+		step.keycode = [KEY_1,KEY_X][i]
+		step.pressed = true
+		game._input(step)
+		assert(keys.couplings[0]==1 and keys.drive==(i==0) and not keys.overloaded())
+		var replay = keys.simulation_copy()
+		replay.advance_offline(times[i]-.02)
+		assert(replay.jobs.has(4))
+		replay.advance(.04)
+		assert(not replay.jobs.has(4))
+	game.state = s
+	print("Tower repair | Reduction then Torque | ",times)
 	assert(game.hud.drum_equation(s,1)=="Shaft 5.0 × 16/24 ≈ 3.3 N·m drum")
 	assert(game.hud.torque_lesson(s,1))
 	var grip: Vector2 = tool.lift.anchor(game,1,true)
