@@ -34,7 +34,7 @@ func run():
 	var post: Node3D = dock.find_child("SailRiser",true,false)
 	var miter: Node3D = dock.find_child("SailMiter",true,false)
 	var axle: Node3D = dock.find_child("SailAxle",true,false)
-	var pivot := bearing.to_global(Vector3.UP*0.115)
+	var pivot := bearing.to_global(Vector3.UP*game.Districts.SAIL_TIP.y)
 	game.automatic=false
 	game.focus=pivot
 	game.zoom=5.5
@@ -73,12 +73,21 @@ func deployment(s, dock: Node3D, path: String):
 	game.update_camera()
 	var trace := FileAccess.open(path.path_join("deployment.csv"),FileAccess.WRITE)
 	trace.store_csv_line(["frame","built","shaft_rad"])
+	var pose: Transform3D = game.camera.transform
+	var run_on := 72 if "--run-on" in OS.get_cmdline_user_args() else 0
 	for frame in 600:
 		game._process(1.0/24)
+		# The normal return flight uses wall time rather than sampling time.
+		if s.complete(1) and game.flight and game.flight.is_running():
+			game.stop_flight()
+			game.automatic = false
+		assert(game.camera.transform.is_equal_approx(pose) and is_equal_approx(game.zoom,5.4))
 		trace.store_csv_line([frame,s.progress(4) if not s.complete(1) else 1.0,s.shafts[0]])
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_jpg(path.path_join("%03d.jpg"%frame),0.96)==OK)
-		if s.complete(1): break
+		if s.complete(1):
+			if run_on==0: break
+			run_on -= 1
 	trace.close()
 	assert(s.complete(1))
 	print("PASS: sail deployment captured")

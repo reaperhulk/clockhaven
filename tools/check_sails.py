@@ -15,6 +15,12 @@ if rows.shape != (78, 9) or not np.array_equal(rows[:, 0], np.arange(78)) or not
 angle = np.arange(1080)*np.pi/540
 radius = np.linspace(1.09, 1.83, 60)[:, None]
 samples = []
+# A sixfold phase check alone accepts a rotor that is one whole blade
+# out of phase. Project the grip from shaft travel and the fixed bearing,
+# independently of the joint transform or the game's hit-test coordinates.
+grip_angles = np.arange(6)[:, None, None] * np.pi/3 + np.pi/2
+side, reach = np.meshgrid(np.linspace(-.043, .043, 9), np.linspace(1.75, 1.91, 11))
+grips = []
 for n, shaft, cx, cy, xx, xy, yx, yy, slot in rows:
     with Image.open(root / f"{int(n):03}.jpg") as image:
         if xx*yy-xy*yx <= 0:
@@ -23,7 +29,23 @@ for n, shaft, cx, cy, xx, xy, yx, yy, slot in rows:
         y = (cy + radius*(xy*np.cos(angle) + yy*np.sin(angle))).astype(int)
         if min(x.min(), y.min()) < 0 or x.max() >= image.width or y.max() >= image.height:
             sys.exit("Blade sampling ring outside frame")
-        samples.append(np.asarray(image)[y, x, 1])
+        rgb = np.asarray(image)
+        samples.append(rgb[y, x, 1])
+        a = shaft + grip_angles
+        u = reach*np.cos(a) + side*np.sin(a)
+        v = reach*np.sin(a) - side*np.cos(a)
+        px = (cx + xx*u + yx*v).astype(int)
+        py = (cy + xy*u + yy*v).astype(int)
+        if px.min() < 0 or py.min() < 0 or px.max() >= image.width or py.max() >= image.height:
+            sys.exit("Blade grips outside frame")
+        colors = rgb[py, px].mean(axis=(1, 2))
+        grips.append(np.minimum(colors[:, 1], colors[:, 2]) - colors[:, 0])
+grips = np.array(grips)
+margin = grips[:, 0] - grips[:, 1:].max(axis=1)
+print("Minimum grip cyan contrast", round(grips[:, 0].min(), 1),
+      "separation from other tips", round(margin.min(), 1))
+if grips[:, 0].min() < 40 or margin.min() < 60:
+    sys.exit("Lost the blue handhold or found it on the wrong blade")
 frames = np.array(samples)
 signal = np.clip((frames - np.median(frames, axis=0) - 15)/65, 0, 1)
 # Six identical blades repeat every 60 degrees. Adjacent samples must

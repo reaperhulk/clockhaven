@@ -1243,6 +1243,21 @@ const FOLDED_HUB := 0.127
 const SAIL_ROOT := 0.13
 const SAIL_TIP := Vector3(0,0.155,1.83)
 
+# A single raised brass rail binds the eight shutter ends together.
+# Its two feet sit on the outer corners of the first and last slats.
+func sail_rail(m: Metal,axis: Vector3,side: Vector3):
+	var span := (axis+side*.125)*(.162*7+.145)
+	var foot := axis*.59+side*(.0425+.195+.59*.125)+UP*.115
+	var a := foot-side*.042
+	var b := a+side*.010+UP*.021
+	var c := foot-side*.008+UP*.021
+	m.quad(a,b,b+span,a+span,city.BRASS)
+	m.quad(b,c,c+span,b+span,city.EDGE)
+	m.quad(c,foot,foot+span,c+span,city.COPPER)
+	m.quad(foot,a,a+span,foot+span,city.BRONZE)
+	m.quad(a,foot,c,b,city.BRASS)
+	m.quad(b+span,c+span,foot+span,a+span,city.BRASS)
+
 func windmill(dock):
 	# The fixed pier ends at 2.05. Unfold the annulus vertically so
 	# its bore clears the tower, even during the first cam stroke.
@@ -1292,8 +1307,10 @@ func windmill(dock):
 	var rotor = spin(hub,Vector3.ZERO,UP,ratio)
 	rotor.name = "Sails"
 	var sails := Metal.new()
-	sails.ring(0.39,0.51,0,0.12,city.BRASS,36)
-	sails.ring(0.51,0.53,0,0.12,city.COPPER,36)
+	sails.ring(0.39,0.42,0,0.12,city.EDGE,36,Metal.OUTER_WALL)
+	sails.ring(0.42,0.49,0,0.12,Color(TEAL),36,Metal.OUTER_WALL|Metal.SHAFT)
+	sails.ring(0.49,0.51,0,0.12,city.BRASS,36,Metal.OUTER_WALL|Metal.SHAFT)
+	sails.ring(0.51,0.53,0,0.12,city.COPPER,36,Metal.SHAFT)
 	# The spars sit on the forward face of both hub and ring. A
 	# stepped retaining cap clamps them without crossing the rim.
 	var rim_end := sails.vertices.size()
@@ -1323,15 +1340,30 @@ func windmill(dock):
 			var edge := u+side*(0.195+r*0.125)
 			var tip := edge+axis*0.145+side*(0.145*0.125)
 			var h := UP*0.045
-			sails.quad(u,edge,tip,v,tint)
+			# Flush enamel follows the taper. Split the face so the stripe
+			# stays attached all the way down to a collapsed blade.
+			var a0 := u.lerp(edge,0.53)
+			var a1 := v.lerp(tip,0.53)
+			var b0 := u.lerp(edge,0.86)
+			var b1 := v.lerp(tip,0.86)
+			sails.quad(u,a0,a1,v,tint)
+			sails.quad(a0,b0,b1,a1,Color(TEAL))
+			sails.quad(b0,edge,tip,b1,tint)
 			sails.quad(v-h,tip-h,edge-h,u-h,tint.darkened(0.25))
 			for pair in [[u,edge],[edge,tip],[tip,v]]:
 				sails.quad(pair[0],pair[1],pair[1]-h,pair[0]-h,tint.darkened(0.25))
+		sail_rail(sails,axis,side)
+		# Six register pins seat on the front of the spars at the rim.
+		var pin := sails.vertices.size()
+		sails.disk(.039,.141,.032,city.EDGE,8,true)
+		sails.disk(.022,.162,.010,city.INK,6,true)
+		for j in range(pin,sails.vertices.size()): sails.vertices[j] += axis*.455
 		for j in range(folded.size(),sails.vertices.size()):
 			var v := sails.vertices[j]
 			var reach := 0.10*FOLDED_HUB/0.19 if v.dot(axis)<0.15 else SAIL_ROOT
 			folded.append(axis*reach+UP*v.y)
-	sails.bar(0,SAIL_TIP.z-0.114,SAIL_TIP.z+0.114,0.085,SAIL_TIP.y-0.015,0.03,Color(AZURE))
+	# One distinct grip stays indexed to the player's hand as it extends.
+	sails.bar(0,SAIL_TIP.z-.114,SAIL_TIP.z+.114,.144,SAIL_TIP.y-.015,.03,BLUE_GLASS)
 	for j in range(folded.size(),sails.vertices.size()):
 		folded.append(Vector3(0,sails.vertices[j].y,SAIL_ROOT))
 	Metal.attach_stroke(sails.attach(rotor,city.metal),hub,folded)
