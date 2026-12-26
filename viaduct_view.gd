@@ -302,7 +302,70 @@ func catches(game,i: int,p: Vector2) -> bool:
 func ship_at(step: int) -> int:
 	return 2-step if reverse else step
 
+const HAND := 14
+var pawl := preload("res://hand_pawl.gd").new()
+var hand_span := -1
+var hand_shaft := 0.
+
+func hand_ready(game) -> bool:
+	var s = game.state
+	return inside and not wide and not game.controls_open and not game.display.opened and s.couplings[4]!=0 and S.working(s) and decks.size()==S.spans(s).size() and not (game.flight and game.flight.is_running())
+
+func hand_center(game) -> Vector2:
+	return game.screen_point(decks.back().drum.global_position+UP*.09)
+
+func hand_radius(game) -> float:
+	return S.TEETH[decks.back().k]*.05*800./game.zoom
+
+func hand_local(game,p: Vector2) -> Vector2:
+	return (p-hand_center(game))/Vector2(1,game.view_sine)/hand_radius(game)
+
+func hand_hit(game,p: Vector2) -> bool:
+	if not hand_ready(game): return false
+	var r := hand_local(game,p).length()
+	return r>=.52 and r<=1.12
+
+func consume_hand(game,delta: float) -> float:
+	if held!=HAND: return 0.
+	if not hand_ready(game) or hand_span!=S.count(game.state):
+		held = -1
+		return 0.
+	hand_shaft = game.state.shafts[4]
+	# Equal force at the rim. A 16T wheel needs twice the angular
+	# travel of a 32T wheel for the same work at the line shaft.
+	return pawl.take_turn(delta,1./S.ratio(decks.back().k),game.state.HAND_HUB_SPEED)
+
+func hand_guide(h):
+	var game = h.game
+	var s = game.state
+	var p := hand_center(game)
+	var r := hand_radius(game)
+	var clock = game.north.assist.timing
+	var tip := "Turn the copper wheel clockwise to help the hoist"
+	var showing: bool = clock.sample_age>0. and clock.saved>=.05 and clock.same_stage(s)
+	if showing and held in [-1,HAND]:
+		var x := clampf(p.x-112.,36.,532.)
+		var y := maxf(120.,p.y-r*game.view_sine-88.)
+		h.panel(x,y,224,36,h.INK,h.MINT,14)
+		h.label(x,y+24,"Hand drive   •   "+h.duration_text(clock.saved)+" saved",16,h.MINT,false,224)
+	if held==HAND:
+		var grip := p+pawl.previous.normalized()*Vector2(1,game.view_sine)*r*.92
+		h.draw_circle(grip,9,h.INK,false,6,true)
+		h.draw_circle(grip,9,h.GOLD,false,3,true)
+		var travel: float = s.shafts[4]-hand_shaft
+		var torque: float = s.hand_work/travel if travel>1e-8 else 0.
+		tip = "Hand   +%.1f N·m at shaft   •   Keep turning clockwise"%torque
+		if pawl.slack>.08: tip = "Turn clockwise to catch the pawl again"
+	elif held<0:
+		game.north.assist.draw_turn(h,p,r*.92,true,false)
+		if showing: tip = "Turn clockwise again or let the motor finish"
+	h.label(798,572,tip,15,h.MINT,false,424)
+
 func trace(game,p: Vector2):
+	if held==HAND:
+		if hand_ready(game) and hand_span==S.count(game.state):
+			pawl.trace_turn(hand_local(game,p),1.)
+		return
 	if inside and held in range(3,6) and gathered and S.working(game.state) and tow_span==S.count(game.state):
 		var taken: int = S.spans(game.state).back().mask | gathered
 		for i in 3:
@@ -634,6 +697,14 @@ func press(game,p: Vector2) -> bool:
 			reverse = catches(game,2,p)
 			held = 7
 			crossed = 1
+		elif hand_hit(game,p):
+			held = HAND
+			hand_span = S.count(s)
+			pawl.reset_samples()
+			pawl.slack = 0.
+			pawl.sweep = 0.
+			pawl.previous = hand_local(game,p)
+			hand_shaft = s.shafts[4]
 		elif S.working(s):
 			for i in 3:
 				if not card(i).has_point(p) or S.spans(s).back().mask & (1<<i): continue
@@ -651,6 +722,9 @@ func release(game,p: Vector2):
 	trace(game,p)
 	var from := held
 	held = -1
+	if from==HAND:
+		game.north.assist.timing.close_stroke()
+		return
 	var ok := false
 	if from==10:
 		if game.north.lathe.LINK.has_point(p): game.north.view_lathe(game,false)
@@ -829,7 +903,8 @@ func overlay(h) -> Array:
 		var source_name := "Beacon %d"%(s.fleet.lead_beacon+1) if s.fleet.has("lead_beacon") else "Last beacon"
 		note = "%s   %d%%   •   Estimates use current motor"%[source_name,floori(S.beacon_progress(s)*100.)]
 		h.label(810,627,"← Silk fleet   •   Check beacons",18,h.MINT,true,399)
-	h.label(798,572,note,15,h.FAINT,false,424)
+	if hand_ready(game): hand_guide(h)
+	else: h.label(798,572,note,15,h.FAINT,false,424)
 	if n==S.LOAD.size():
 		h.panel(808,452,406,61,h.INK,h.GOLD,13)
 		h.label(808,490,"Rose lathe   →",21,h.GOLD,true,406)
@@ -971,7 +1046,10 @@ func overlay(h) -> Array:
 			help = "Hold a Lift ship to preview cheaper gears"
 	elif S.working(s):
 		var a: Dictionary = line.back()
-		var f := S.forecast(s,a.gear,a.mask)
+		# Manual overrides last until the next cam. Compare this lift with
+		# the actual engaged drum, even when the governor prefers another.
+		var steady: Vector2 = s.North.forecast(s,s.couplings[4])
+		var f := Vector3(s.North.cam_load(s),steady.x,steady.y*S.ratio(a.gear))
 		var p := point(game,a.gear,true)
 		target(h,p,"%d%%"%int(S.fraction(s)*100.))
 		var left := 1.-S.fraction(s)
@@ -1021,7 +1099,7 @@ func overlay(h) -> Array:
 				h.ring(ring,25,h.GOLD if selected else h.MINT)
 				h.label(ring.x-20,ring.y+6,str(i+1),18,h.INK if selected else h.WHITE,true,40)
 		var rpm := S.hoist_rpm(s)
-		h.label(798,473,"%.1f / %.1f N·m   •   %.1f hoist rpm"%[f.x,f.y,rpm],18,h.MINT if f.z else h.CORAL,false,424)
+		h.label(798,473,"%.1f needed   •   %.1f N·m max   •   %.1f rpm"%[f.x,f.y,rpm],17,h.MINT if f.z else h.CORAL,false,424)
 		var detail := "%.1f turns left   •   %.1f rpm steady"%[S.TURNS[n]*left,f.z]
 		if S.ballast(s): detail += "   •   Weight −%d%%"%roundi(100*S.SUPPORT*S.ballast(s))
 		h.label(798,503,detail,15,h.FAINT,false,424)

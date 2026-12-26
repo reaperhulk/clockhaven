@@ -3006,10 +3006,15 @@ func skyway_timing(k: int) -> Vector2:
 	var wait: float = trial._wait_for_price(Skyway.price(trial,k))
 	if not is_finite(wait) or not trial.couplings[4] or not Skyway.place(trial,k,Skyway.Launch.FLEET):
 		return Vector2(wait,INF)
+	return Vector2(wait,wait+trial.hoist_seconds())
+
+# Consume a private copy up to the exact disengagement of the screw.
+func hoist_seconds() -> float:
+	if not Skyway.working(self) or not couplings[4]: return INF
 	var quote := StageQuote.new()
-	quote.shaft_target = Skyway.limit(trial)
-	trial._integrate(28800.,WATCH_SHAFT,quote)
-	return Vector2(wait,wait+quote.seconds)
+	quote.shaft_target = Skyway.limit(self)
+	_integrate(28800.,WATCH_SHAFT,quote)
+	return quote.seconds
 
 # Both bobbins start with the same yarn. The slower one reaches the
 # tensioner last, before either clutch can run out of its first band.
@@ -3850,7 +3855,7 @@ const HAND_HUB_SPEED := 2.5
 var hand_arc := 0.0
 var hand_work := 0.0
 
-func advance(seconds: float, held_tool := 0, holding_crank := false, hand_turn := 0.0, at_hub := false) -> float:
+func advance(seconds: float, held_tool := 0, holding_crank := false, hand_turn := 0.0, at_hub := false, hoist_arc := 0.) -> float:
 	hand_work = 0.0
 	if hand_turn>0 and is_finite(hand_turn) and seconds>0 and (North.can_push_hub(self) if at_hub else North.can_push(self)):
 		# The beacon rim has twice the idler radius and drives the hub
@@ -3858,6 +3863,10 @@ func advance(seconds: float, held_tool := 0, holding_crank := false, hand_turn :
 		# 6 N·m torque ceiling and 2.5 rad/s hub travel budget.
 		var hub_turn := hand_turn if north[north_site]==2 else hand_turn/2
 		hand_arc = minf(hub_turn,minf(.09,seconds*HAND_HUB_SPEED))
+	elif hoist_arc>0 and is_finite(hoist_arc) and seconds>0 and north_site<0 and couplings[4] and Skyway.working(self):
+		# Copper hoist wheels have the same pitch as the 32T line shaft.
+		# The view supplies travel already reflected through the installed ratio.
+		hand_arc = minf(hoist_arc,minf(.09,seconds*HAND_HUB_SPEED))
 	var made := _integrate_motor(seconds,-1,null,held_tool) if holding_crank else _integrate(seconds,-1,null,held_tool)
 	hand_arc = 0.0
 	return made
@@ -3940,7 +3949,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		var resistance := stall_torque()/FREE_SPEED + drag()*r*r
 		# Only advance() can supply hand travel, after validating the
 		# specific grip. A completed lift must shed any unused stroke.
-		var push := hand_arc>1e-8 and north_site>=0
+		var push := hand_arc>1e-8 and (north_site>=0 or Skyway.working(self))
 		var extra := 2*HAND_TORQUE*gearing(couplings[4]) if push else 0.0
 		var steady := (motor_torque()+(extra-gravity())*r)/resistance
 		# A pawl holds the load once the flywheel has spent its energy.
@@ -4017,10 +4026,10 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		var roller := roller_region()
 		var batch := main_batch()
 		var value := rolled_batch(batch,roller)/TAU
+		# A single stroke can straddle docking, payment and a governor
+		# shift. Reprice only its remaining hub arc at the new ratio.
+		if push: limit = minf(limit,hand_arc/gearing(couplings[4]))
 		if north_site>=0:
-			# A single stroke can straddle docking, payment and a governor
-			# shift. Reprice only its remaining hub arc at the new ratio.
-			if push: limit = minf(limit,hand_arc/gearing(couplings[4]))
 			if north_left>0 and couplings[4]:
 				var stop := North.change_at(self,north_site)
 				if north_left<=stop+1e-8: stop = 0

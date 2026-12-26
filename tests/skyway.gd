@@ -483,11 +483,129 @@ func try_trade(t):
 	g.state = base
 	b.sync(t.map,base)
 
+func hoist_seconds(s) -> float:
+	var trial = s.simulation_copy()
+	var quote = trial.StageQuote.new()
+	quote.shaft_target = S.limit(trial)
+	trial._integrate(300.,trial.WATCH_SHAFT,quote)
+	return quote.seconds
+
+func hand_button(g,p: Vector2,down: bool):
+	var event := InputEventMouseButton.new()
+	event.position = p
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	g._input(event)
+
+func check_hand_rates(original,k: int):
+	var shaft := 0.
+	var energy := 0.
+	for hz in [30,60,120]:
+		var s = original.simulation_copy()
+		var pawl := preload("res://hand_pawl.gd").new()
+		pawl.previous = Vector2.RIGHT
+		var work := 0.
+		for frame in hz:
+			pawl.trace_turn(Vector2.from_angle(2.3*S.ratio(k)*(frame+1)/hz),1.)
+			var arc := pawl.take_turn(1./hz,1./S.ratio(k),s.HAND_HUB_SPEED)
+			s.advance(1./hz,0,false,0.,false,arc)
+			work += s.hand_work
+		var travel: float = s.shafts[4]-original.shafts[4]
+		assert(work>0 and work<=6.*minf(travel,2.3)+.0001)
+		if hz==30:
+			shaft = travel
+			energy = work
+		assert(absf(shaft-travel)<.02 and absf(energy-work)<.25,str([hz,k,shaft,travel,energy,work]))
+
+func hand_test(t,n: int):
+	var g = t.game
+	var b = t.map.bridge
+	var original = g.state
+	var s = original.simulation_copy()
+	g.state = s
+	g._process(0.)
+	var wheel: Node3D = b.decks.back().drum
+	var k: int = b.decks.back().k
+	if n<3: check_hand_rates(original,k)
+	var center: Vector2 = b.hand_center(g)
+	var radius: Vector2 = b.hand_radius(g)*Vector2(1,g.view_sine)
+	var angle := -2.65
+	var p := center+radius*Vector2.from_angle(angle)*.92
+	assert(b.hand_hit(g,p))
+	assert(not b.hand_hit(g,center))
+	hand_button(g,p,true)
+	assert(b.held==b.HAND,str([n,p,b.held]))
+	var unassisted = s.simulation_copy()
+	for sign in [-1,1]:
+		angle += sign*.23
+		t.move_to(center+radius*Vector2.from_angle(angle)*.92)
+		g._process(1./60)
+		unassisted.advance(1./60)
+		assert(s.hand_work<1e-5)
+	assert(is_equal_approx(unassisted.shafts[4],s.shafts[4]))
+	var energy := 0.
+	var seconds := hoist_seconds(s)
+	var start: float = s.shafts[4]
+	var before: float = wheel.rotation.y
+	for j in 60:
+		angle += 2.3*S.ratio(k)/60.
+		p = center+radius*Vector2.from_angle(angle)*.92
+		t.move_to(p)
+		g._process(1./60)
+		energy += s.hand_work
+		assert(s.hand_work<=6.*s.HAND_HUB_SPEED/60.+.00001)
+		var spin: float = (s.shafts[4]-start)*S.ratio(k)
+		assert(absf(angle_difference(before-spin,wheel.rotation.y))<.00001)
+		if j==36 and n in [0,1,2,5,11]: await t.capture("hand-%d"%n)
+	assert(energy>0 and energy<=6.*2.3+.0001)
+	hand_button(g,p,false)
+	assert(b.held<0)
+	var after := hoist_seconds(s)
+	print("Hoist hand | ",n," | ",S.TEETH[k],"T | ",energy," J | ",seconds," → ",after," s")
+	if is_finite(seconds):
+		assert(after+1.<seconds)
+		assert(absf(t.map.assist.timing.saved-(seconds-1.-after))<.001)
+	# Refuse leftover work at the exact upper stop, including a
+	# single frame that crosses it. The ordinary shaft keeps coasting.
+	s.shafts[4] = S.limit(s)-.001
+	s.advance(.05,0,false,0.,false,.09)
+	assert(not S.working(s) and s.hand_work>0. and s.hand_work<=.00601)
+	g._process(.05)
+	assert(s.hand_work==0.)
+	s = original.simulation_copy()
+	s.couplings[4] = 0
+	s.advance(.05,0,false,0.,false,.1)
+	assert(s.hand_work==0.)
+	g.state = original
+	g._process(0.)
+
+# Hold for at most two seconds per pull. Advance the same clock as
+# the campaign, including the return to the rim and the time between pulls.
+func crank(t,n: int):
+	var b = t.map.bridge
+	var s = t.game.state
+	var k: int = b.decks.back().k
+	var center: Vector2 = b.hand_center(t.game)
+	var radius: Vector2 = b.hand_radius(t.game)*Vector2(1,t.game.view_sine)
+	var p := center+radius*Vector2.from_angle(-2.65)*.92
+	t.click(p,true,false)
+	assert(b.held==b.HAND)
+	for j in 60:
+		var angle := -2.65+(j+1)*2.3*S.ratio(k)/30.
+		p = center+radius*Vector2.from_angle(angle)*.92
+		t.move_to(p)
+		t.wait_for_drive(1./30.)
+		if not S.working(s): break
+		if j==50 and n==11 and S.fraction(s)<.5: await t.capture("hand-result")
+	t.click(p,false,false)
+	assert(b.held<0)
+
 func play(t):
 	var b = t.map.bridge
 	var s = t.game.state
 	var start: float = t.elapsed
 	var fast: bool = t.decision==1.
+	var hand_hoist := "--hand-hoist" in OS.get_cmdline_user_args()
 	var rings := "--tow-rings" in OS.get_cmdline_user_args()
 	var dispatch := not fast and "--sky-dispatch" in OS.get_cmdline_user_args()
 	var assist := not fast and "--sky-harness" in OS.get_cmdline_user_args()
@@ -608,6 +726,7 @@ func play(t):
 		t.wait_for_drive(.2)
 		check(t)
 		assert(not b.decks.back().out.visible)
+		if hand_hoist: await hand_test(t,n)
 		if rings: await gather(t,k,n)
 		elif not trade and not dispatch and not recall and (fast or (assist and n>=2) or not S.forecast(s,k,0).z):
 			for ship in 3:
@@ -655,7 +774,9 @@ func play(t):
 				if shots[0]==50: await t.capture("lifting")
 				await inspect_pulley(t,shots.pop_front())
 			if not S.working(s): break
-			if audit and frame<12: check_rate(t)
+			if hand_hoist and frame%32==12 and S.fraction(s)<.95:
+				await crank(t,n)
+			elif audit and frame<12: check_rate(t)
 			else: t.wait_for_drive(.25)
 			if frame%20==0: check(t)
 		assert(not S.working(s) and S.hoist_rpm(s)==0.)

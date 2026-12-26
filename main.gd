@@ -3855,10 +3855,11 @@ func _process(delta):
 	var prior_lift: int = state.north_site
 	var queued: int = state.latched_slot
 	var arc: float = north.assist.consume(self,motor_time)
-	north.assist.timing.measure(state,arc)
 	var parked: int = state.parked_bridge()
 	var blanks: int = state.bridge_gears.size()
-	state.advance(motor_time,turning_rim if held else 0,winding,arc,north.assist.at_hub)
+	var hoist: float = north.bridge.consume_hand(self,motor_time)
+	north.assist.timing.measure(state,arc+hoist)
+	state.advance(motor_time,turning_rim if held else 0,winding,arc,north.assist.at_hub,hoist)
 	north.assist.timing.record(state,motor_time)
 	if queued and not state.latched_slot and state.north_site==prior_lift and prior_lift>=0:
 		north.handoff(self,prior_lift)

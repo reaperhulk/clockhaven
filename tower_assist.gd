@@ -1,4 +1,4 @@
-extends RefCounted
+extends "res://hand_pawl.gd"
 ## Push a seated idler or the lens handwheel. Backward travel
 ## disengages the hand and must be retraced before the next push.
 const N = preload("res://north.gd")
@@ -20,18 +20,9 @@ func hub_hit(game,p: Vector2) -> bool:
 	var v: Vector2 = (p-hub_center(game))/Vector2(1,game.view_sine)*game.zoom/800.
 	return v.length()>=1.29 and v.length()<=1.74 and v.angle()>=HUB_START-.09 and v.angle()<=PI-HUB_START+.09
 
-var previous := Vector2.ZERO
 var waiting := false
 var grip_point := Vector2.ZERO
 var grip_origin := Vector2.ZERO
-var slack := 0.0
-var sweep := 0.0
-# Spread a measured arc over at most one 30 Hz pointer interval.
-# Each entry stores unspent seconds and radians per second.
-const WINDOW := 1.0/30
-var samples: Array[Vector2] = []
-var quiet := 0.0
-var tracking := false
 var shaft := 0.0
 
 # Compare the finish time without the hand at each end of a stroke.
@@ -54,7 +45,13 @@ class HandTiming:
 	var winds := 0
 
 	func same_stage(s) -> bool:
-		return measured==s and site>=0 and site==s.north_site and stage==s.north[site]
+		if measured!=s or site!=s.north_site: return false
+		if site<0: return s.Skyway.working(s) and stage==s.Skyway.count(s)
+		return stage==s.north[site]
+
+	func remaining_time() -> float:
+		if site<0: return measured.simulation_copy().hoist_seconds()
+		return measured.north_seconds(slot)
 
 	func same_drive(s) -> bool:
 		return slot==s.couplings[4] and fast==s.drive and governor==s.governor and s.reserve<=reserve and s.queued_winds<=winds
@@ -69,7 +66,7 @@ class HandTiming:
 			if arc:
 				measured = s
 				site = s.north_site
-				stage = s.north[site]
+				stage = s.north[site] if site>=0 else s.Skyway.count(s)
 		if sampling and not same_drive(s): sampling = false
 		if not sampling and arc:
 			sampling = true
@@ -77,7 +74,7 @@ class HandTiming:
 			slot = s.couplings[4]
 			fast = s.drive
 			governor = s.governor
-			baseline = s.north_seconds(slot)
+			baseline = remaining_time()
 			elapsed = 0.
 
 	func record(s, dt: float):
@@ -104,7 +101,7 @@ class HandTiming:
 			sampling = false
 			return
 		pushed = false
-		var remaining: float = measured.north_seconds(slot)
+		var remaining := remaining_time()
 		if is_finite(baseline) and is_finite(remaining):
 			var gain := baseline-elapsed-remaining
 			if gain>1e-6:
@@ -199,11 +196,6 @@ func radius(game) -> float:
 func local(game,p: Vector2) -> Vector2:
 	return (p-center(game))/Vector2(1,game.view_sine)/radius(game)
 
-func reset_samples():
-	samples.clear()
-	quiet = 0.0
-	tracking = false
-
 func release():
 	selector.reset()
 	rescue_site = -1
@@ -283,16 +275,7 @@ func move(game,p: Vector2):
 		if p==prior: return
 		previous = local(game,prior)
 		waiting = false
-	var v := local(game,p)
-	var a := previous
-	previous = v
-	var angle := a.angle_to(v)*sense(game)
-	if angle<0: reset_samples()
-	if maxf(a.length(),v.length())>1.45 or absf(angle)>PI/2 or Geometry2D.get_closest_point_to_segment(Vector2.ZERO,a,v).length()<0.28:
-		reset_samples()
-		return
-	sweep += maxf(0,angle-slack)
-	slack = maxf(0,slack-angle)
+	trace_turn(local(game,p),sense(game))
 
 func consume(game, delta: float) -> float:
 	if not held: return 0
@@ -301,35 +284,9 @@ func consume(game, delta: float) -> float:
 		release()
 		return 0
 	shaft = game.state.shafts[4]
-	if delta<=0: return 0
-	# A flick beyond the speed cap gets one tick only. Normal strokes
-	# overlap, so individual pixel steps do not switch the pawl on/off
-	# when the screen refreshes faster than the mouse.
-	var arc := sweep
-	# Equal tangential travel at the pitch circle. Express the workshop
-	# stroke at the 16T idler before applying the same speed and work caps.
-	if axle==TABLE: arc *= game.north.sites[game.north.selected].works.teeth/16.
-	sweep = 0
-	var cap: float = game.state.HAND_HUB_SPEED*(1 if lens(game) else 2)
-	if arc>0:
-		# Allow one 60 Hz packet for pixel rounding on faster displays.
-		var span := clampf(quiet+delta,1./60,WINDOW)
-		# Fast continuous strokes can exceed the speed limit on every
-		# packet. Clip each to one window of travel and still interpolate
-		# it. Treat only an isolated overspeed packet as a one-tick flick.
-		if quiet<WINDOW and (tracking or arc<=cap*span) and delta<WINDOW:
-			samples.append(Vector2(WINDOW,minf(cap,arc/WINDOW)))
-			arc = 0
-		tracking = true
-		quiet = 0
-	else:
-		quiet += delta
-	for i in range(samples.size()-1,-1,-1):
-		var dt := minf(delta,samples[i].x)
-		arc += dt*samples[i].y
-		samples[i].x -= dt
-		if samples[i].x<1e-8: samples.remove_at(i)
-	return arc
+	# Express workshop pitch travel at the 16T idler.
+	var scale: float = game.north.sites[game.north.selected].works.teeth/16. if axle==TABLE else 1.
+	return take_turn(delta,scale,game.state.HAND_HUB_SPEED*(1 if lens(game) else 2))
 
 # Average actual hand work over hub travel, including any part of the
 # tick after the pawl ran out of arc. No torque credit for a reversal.

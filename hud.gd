@@ -7570,7 +7570,7 @@ func controls_menu():
 			label(147,698,"Drag a dial from its stand to the other housing to change roles for free.",16,MINT,false,986)
 			return
 		if skyway:
-			label(147,673,"The first number is the required torque. The second is the available torque.",17,WHITE,false,986)
+			label(147,673,"Compare required and available torque. Turn the copper hoist wheel clockwise to add up to 6 N·m.",17,WHITE,false,986)
 			label(147,698,"Trace all three beacons to teach the harness, even at the top. Three trained spring crews already know it.",16,MINT,false,986)
 			return
 		if fleet:
