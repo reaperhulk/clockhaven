@@ -1999,6 +1999,11 @@ func map_buildable(id: int) -> bool:
 	return id in [3,4] and state.jobs.size()==1 and state.jobs.has(other+3) \
 		and state.couplings[other-1]!=0 and not (state.speed==0 and state.overloaded())
 
+# A stalled single lift still accepts the spare at the main selector.
+# Shared stalls and pulls from the hub keep their local recovery path.
+func stalled_swap(id: int) -> bool:
+	return state.drive and map_reduction(id) and id==state.live_district()
+
 func map_ready(id: int) -> bool:
 	if shared_spare: return id==connected_drag and state.shared_drive() and spare_pair!=state.couplings[id-1]
 	if swap_step>=0:
@@ -2021,7 +2026,7 @@ func map_pickup(hit, p: Vector2) -> bool:
 	# and hub free for camera motion, and keep stalled recovery intact.
 	if part>0 and id in [3,4] and state.shared_drive() and part!=state.couplings[id-1]:
 		shared_spare = true
-	elif not shared and not fresh and not map_ready(id):
+	elif not shared and not fresh and (not map_ready(id) or (part==1 and stalled_swap(id))):
 		if not part or id!=state.live_district() or not state.jobs.has(id+3) or part==state.couplings[id-1]: return false
 		swap_step = state.projects[id-1]
 	priority_drag = shared

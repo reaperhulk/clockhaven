@@ -799,8 +799,13 @@ func map_connection(id: int, slot: int):
 	if game.swap_step>=0 and mark_selector():
 		var selector := selector_center()
 		if absf(selector.x-hub.x)>172 or absf(selector.y-hub.y)>90:
-			route_label(hub,"Pair",lift_paths[0][candidate-1].finish,MINT)
-			route_label(selector,"Both",lift_paths[1][candidate-1].finish,GOLD)
+			var local := "Pair"
+			var both := "Both"
+			if game.state.drive and candidate==1:
+				local = "%.1f N·m"%game.state.drum_capacity(id,1)
+				both = "%.1f N·m"%game.state.drum_capacity(id,1,false)
+			route_label(hub,local,lift_paths[0][candidate-1].finish,MINT)
+			route_label(selector,both,lift_paths[1][candidate-1].finish,GOLD)
 	if active:
 		var other = game.island.districts.lines[active]
 		var remote: Vector2 = game.screen_point(other.origin+Vector3.UP*other.GRIP_Y)
@@ -2505,6 +2510,39 @@ func winding_hint(s) -> String:
 
 func click_degrees(s) -> int:
 	return maxi(1,ceili(rad_to_deg(s.next_click_travel())-0.001))
+
+# Approach from the side to avoid pointing at the tower above the selector.
+func recovery_arrow(spare: Vector2):
+	var center := selector_center()
+	var control := Vector2(lerpf(spare.x,center.x,.24),center.y)
+	var tip := center.move_toward(control,selector_radius()*.7)
+	if control.distance_to(tip)<20:
+		control = spare.lerp(center,.5)
+		tip = center.move_toward(control,selector_radius()*.55)
+	var tail := spare.move_toward(control,13)
+	var curve := PackedVector2Array()
+	for i in 37:
+		var t := i/36.
+		curve.append(tail.lerp(control,t).lerp(control.lerp(tip,t),t))
+	draw_polyline(curve,INK,6,true)
+	for i in range(0,36,2): draw_line(curve[i],curve[i+1],MINT,3,true)
+	var dir := control.direction_to(tip)
+	var edge := dir.orthogonal()*6
+	var head := PackedVector2Array([tip-dir*10+edge,tip,tip-dir*10-edge])
+	draw_polyline(head,INK,7,true)
+	draw_polyline(head,MINT,3,true)
+	draw_circle(spare,8,INK)
+	draw_circle(spare,5,MINT)
+
+func recovery_origin(id: int) -> Vector2:
+	if not selector_visible() or not reduction_visible(id): return Vector2.INF
+	var line = game.island.districts.lines[id]
+	var spare: Vector2 = game.screen_point(line.wheels[0][0].global_position)
+	var center := selector_center()
+	if spare.distance_to(center)<selector_radius()+65 or bridge_part(center,id)>=0: return Vector2.INF
+	if not is_same(target(spare),"visit"+str(id)) or bridge_part(spare,id)!=1: return Vector2.INF
+	if game.state.drum_capacity(id,1,false)<=game.state.lift_weight(id+3): return Vector2.INF
+	return spare
 
 func reduction_visible(id: int) -> bool:
 	if game.inspecting or game.ledger: return false
@@ -5834,6 +5872,8 @@ func world():
 				goal = "Release for "+("Torque" if s.drive else "Speed")+" + "+PAIRS[option-1]
 				help = "This lift   •   "+(duration_text(shifted) if is_finite(shifted) else "Would stall")+"   •   No brass cost"
 				help_tint = GOLD if is_finite(shifted) else CORAL
+				if s.drive and option==1:
+					help = "%.1f → %.1f N·m   •   "%[s.drum_capacity(id,2),s.drum_capacity(id,1,false)]+(duration_text(shifted) if is_finite(shifted) else "Would stall")
 			elif not drop and selector_visible():
 				help = "Bridge hub for the pair   •   Center gear to shift both"
 			elif shifted+1.<here:
@@ -5979,7 +6019,8 @@ func world():
 		elif s.jobs.is_empty() and ((game.map_buildable(3) and s.projects[2]<3) or (game.map_buildable(4) and s.projects[3]<3)):
 			help = "Drag a bridge pair to its tab to restore the district"
 	cut_cam.gauge(self)
-	cut_cam.draw_live(self)
+	var torque_hint := cut_cam.draw_live(self)
+	if torque_hint: help = torque_hint
 	if game.panning or game.orbiting() or aiming_pivot():
 		goal = "Shift + click to set the orbit pivot"
 		help = "Shift + drag or right-drag to pan   •   R to reset"

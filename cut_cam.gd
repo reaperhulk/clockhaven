@@ -341,9 +341,9 @@ func drum_preview(s,site: int,choice: int,finish: float,button := false) -> Stri
 	elif after<before: effect = "Less torque"
 	return effect+"   •   %.1f → %.1f N·m"%[before,after]
 
-func draw_live(h):
+func draw_live(h) -> String:
 	var g = h.game
-	if not live(g): return
+	if not live(g): return ""
 	var s = g.state
 	var site: int = s.live_district()
 	var current: int = s.output_slot(site)+2*int(s.drive)
@@ -457,6 +457,15 @@ func draw_live(h):
 	h.label(x,296,tip,14,cue,false,320)
 	# Register after the cells so gaps never pick a building underneath.
 	h.hits["district_panel"] = box
+	# Point to the double downshift only when it improves loaded finish
+	# time, with a reachable spare and a separate, visible selector.
+	if current!=4 or best!=1 or fastest+1.>=now or not is_finite(fastest): return ""
+	if s.order or s.district_run or armed or g.island.districts.deploying.has(site) or (g.flight and g.flight.is_running()): return ""
+	if not h.production.torque.slow(s) and is_finite(now): return ""
+	var spare: Vector2 = h.recovery_origin(site)
+	if not spare.is_finite() or not guide_spare(h,site,1) or not h.mark_selector(): return ""
+	h.recovery_arrow(spare)
+	return "Drag Reduction along arrow for %.1f N·m"%s.drum_capacity(site,1,false)
 
 func guide_spare(h,site: int,slot: int) -> bool:
 	var g = h.game
