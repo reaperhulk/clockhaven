@@ -437,6 +437,7 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection/opening" xvfb-run -a python3 tools/check_godot.py --expect "PASS: first minute" godot --audio-driver Dummy --script tests/first_minute.gd -- --edge
           CAPTURE_DIR="$RUNNER_TEMP/inspection/spare" xvfb-run -a python3 tools/check_godot.py --expect "PASS: spare gear" godot --audio-driver Dummy --script tests/first_minute.gd -- --spare
           CAPTURE_DIR="$RUNNER_TEMP/inspection/first-lift" xvfb-run -a python3 tools/check_godot.py --expect "PASS: first minute | winding and shift forecasts" godot --audio-driver Dummy --script tests/first_minute.gd -- --edge --lift-actions
+          CAPTURE_DIR="$RUNNER_TEMP/inspection/lift-pointer" xvfb-run -a python3 tools/check_godot.py --expect "PASS: first minute | winding and shift forecasts" godot --audio-driver Dummy --script tests/first_minute.gd -- --edge --lift-actions --lift-pointer
           CAPTURE_DIR="$RUNNER_TEMP/inspection/crank" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/crank_motion.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/powered" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/crank_motion.gd -- --powered
 

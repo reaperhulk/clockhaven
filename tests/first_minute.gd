@@ -294,7 +294,15 @@ func assist_lift():
 	var hud = game.hud
 	assert(not s.drive and not s.reserve and not s.queued_winds)
 	var wound: float = hud.workshop_rows[1].y
-	lift_key(KEY_SPACE)
+	var manual := "--lift-pointer" in OS.get_cmdline_user_args()
+	if manual:
+		var grip_point: Vector2 = game.screen_point(game.island.handle.to_global(game.island.GRIP))
+		hud.mouse = grip_point
+		await capture("03-crank-forecast")
+		assert(hud.lift_focus==1)
+		button(grip_point,true)
+		button(grip_point,false)
+	else: lift_key(KEY_SPACE)
 	assert(s.queued_winds==1 and not s.reserve)
 	for j in 8: game._process(DT)
 	assert(not s.queued_winds and s.reserve>0.)
@@ -302,15 +310,31 @@ func assist_lift():
 	hud.update_workshop_times(s,0,true)
 	assert(absf(hud.workshop_rows[0].y+8.*DT-wound)<.11)
 	var shifted: float = hud.workshop_rows[2].y
-	lift_key(KEY_X)
+	if manual:
+		hud.mouse = hud.selector_center()
+		await capture("03-gear-forecast")
+		assert(hud.lift_focus==2)
+		button(hud.mouse,true)
+		button(hud.mouse,false)
+		hud.mouse = Vector2.ZERO
+	else: lift_key(KEY_X)
 	assert(s.drive)
 	var ticks := 0
 	while not s.levels[0] and ticks<240:
 		game._process(DT)
 		ticks += 1
-		if ticks==5: await capture("03-speed")
+		if ticks==5:
+			await capture("03-speed")
+			var lines: Vector4 = s.shaft_lines()
+			var rpm: float = s.steady_speed(s.drive)*s.ratio(s.drive)*60/TAU
+			assert(hud.shaft_status(lines,s.speed*s.ratio(s.drive),true)=="Settling at "+hud.rpm_text(rpm))
+			if manual:
+				hud.mouse = hud.selector_center()
+				await capture("03-heavier")
+				assert(hud.lift_focus==2 and hud.workshop_rows[2].y>hud.workshop_rows[0].y)
+				hud.mouse = Vector2.ZERO
 	assert(s.levels[0] and absf(ticks*DT-shifted)<DT+.001)
-	print("Keyboard shift | predicted %.3f s | measured %.3f s"%[shifted,ticks*DT])
+	print("Pointer shift" if manual else "Keyboard shift"," | predicted %.3f s | measured %.3f s"%[shifted,ticks*DT])
 
 func wait_for_level(id: int, level: int):
 	for j in 1200:

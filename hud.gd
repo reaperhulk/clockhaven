@@ -32,6 +32,7 @@ var mill_visit := 0.0
 var rim_gain := 0.0
 var last_reserve := 0.0
 var workshop_area := Rect2()
+var lift_focus := -1
 var branch_age := INF
 var branch_key := []
 var branch_tip := ""
@@ -3703,11 +3704,15 @@ func starter_readings(s):
 	first_lift_table(x,345,int(s.drive))
 	label(x,431,"RPM is speed   •   N·m is turning force",14,FAINT,false,344)
 
-static func shaft_status(lines: Vector4, speed: float) -> String:
+static func shaft_status(lines: Vector4, speed: float, show_target := false) -> String:
 	if lines.y>=lines.x: return "Stalled" if speed<=0. else "Slowing to a stop"
 	var net := lines.x-lines.y+speed*(lines.z-lines.w)
 	if speed>0. and absf(net)<.005: return "Steady speed"
-	return "Speeding up" if net>0. else "Slowing down"
+	if net>0.: return "Speeding up"
+	if not show_target: return "Slowing down"
+	# A slowing shaft with torque in reserve is approaching a nonzero
+	# equilibrium. This is the target at the current spring charge.
+	return "Settling at "+rpm_text((lines.x-lines.y)/(lines.w-lines.z)*60./TAU)
 
 # Torque versus output speed. The dots share the current speed. The
 # intersection is the equilibrium for this gear, load and spring charge.
@@ -3798,12 +3803,38 @@ func drum_readings(s,x: float,regions: Array[int]):
 	label(x,y+18,note,14,FAINT,false,344)
 	label(x,y+40,"%s   %.2f × %d/%d ≈ %.2f N·m"%[s.REGIONS[selected],left,teeth.y,teeth.x,s.drum_capacity(selected,slot)],15,GOLD,false,344)
 
-# The first Space press winds one click. Later workshop comparisons
-# let the player decide whether to fill all the available slots.
+# Follow the part under the pointer, falling back to the best time.
+func first_lift_focus(s) -> int:
+	if game.winding: return 1
+	var hit = target(mouse)
+	if is_same(hit,"shift"): return 2
+	if is_same(hit,"wind"): return 1
+	return s.workshop_advice(workshop_rows,.1)
+
+func first_lift_guide(s) -> String:
+	if lift_focus==2:
+		var action := "Tap copper or X" if mark_selector() else "Press X"
+		var mode := "Torque" if s.drive else "Speed"
+		var gain := workshop_rows[0].y-workshop_rows[2].y
+		var delta := time_difference(gain) if is_finite(gain) else ("Restarts" if gain>0 else "Stall")
+		if gain<=0: action = "X"
+		return "%s for %s   •   %.1f → %.1f N·m max   •   %s"%[action,mode,s.shaft_capacity(s.drive),s.shaft_capacity(not s.drive),delta]
+	if lift_focus==1:
+		if not s.wind_slots(): return "Spring full   •   Let the shaft turn"
+		var knob: Vector2 = game.screen_point(game.island.handle.to_global(game.island.GRIP))
+		var action := "Space"
+		if is_same(target(knob),"wind") and not workshop_area.has_point(knob) and Rect2(20,125,1240,560).has_point(knob):
+			crank_guide(s)
+			ring(knob,15,GOLD)
+			action = "Tap crank or Space"
+		return action+"   •   "+("Extend the boost" if s.reserve>0 else "+%d%% torque for ½ motor turn"%roundi(100*s.spring_assist()))
+	return "Keep this gear   •   Hover over copper or the crank to compare"
+
 func first_lift_choices(s,x: float):
 	update_workshop_times(s,0,true)
 	draw_line(Vector2(x+14,267),Vector2(x+330,267),EDGE,1)
 	var best: int = s.workshop_advice(workshop_rows,.1)
+	lift_focus = first_lift_focus(s)
 	var actions := ["Finish in","Wind once","Torque [X]" if s.drive else "Speed [X]"]
 	for i in 3:
 		var left := x+7+110*i
@@ -3811,7 +3842,9 @@ func first_lift_choices(s,x: float):
 		var text := "%.2f s"%seconds if is_finite(seconds) else "Stall"
 		if seconds<0.: text = "At limit"
 		var tint := MINT if best==i and i>0 else WHITE
-		label(left,291,actions[i],15,FAINT,false,110)
+		var marked := i==lift_focus and i>0
+		if marked: draw_line(Vector2(left+14,326),Vector2(left+96,326),GOLD,2,true)
+		label(left,291,actions[i],15,GOLD if marked else FAINT,false,110)
 		label(left,317,text,17,tint,true,110)
 
 func shaft_readings(s):
@@ -3849,7 +3882,7 @@ func shaft_readings(s):
 	var speed: float = s.speed*s.ratio(s.drive)
 	var live := lines.x+speed*lines.z
 	var demand := lines.y+speed*lines.w
-	var status := shaft_status(lines,speed)
+	var status := shaft_status(lines,speed,true)
 	var hint := "Speed 2:1   •   Twice motor rpm, half torque" if s.drive else "Torque 1:1   •   Shaft matches motor rpm"
 	if lines.y>=lines.x and s.drive and s.shaft_capacity(false)>lines.y:
 		hint = "Shift to Torque [X] for %.2f N·m at rest"%s.shaft_capacity(false)
@@ -4656,6 +4689,7 @@ func world():
 	if s.starting() and (s.accepts_wind() or game.island.taps_pending()) and not game.region:
 		crank_guide(s)
 	workshop_area = Rect2()
+	lift_focus = -1
 	choice_cues.clear()
 	bench_boxes.clear()
 	# A stationary pointer often rests on the center gear when a lift ends.
@@ -4884,6 +4918,8 @@ func world():
 			goal = "%s   •   %s   •   Wheel %.1f N·m" % [job_status(id),rpm_text(rpm),s.lift_torque(id)]
 		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Space winds the spring"
 		help = assist+"   •   "+tip
+		if id==0 and lift_focus>=0:
+			help = first_lift_guide(s)
 		var hand: float = s.workshop_hand(id)/s.jobs[id].angle if id<4 else 0.
 		var guide: bool = not game.region and not game.inspecting and not game.placing and offer_roof(s,id)
 		if guide and s.can_push_gold(id):
