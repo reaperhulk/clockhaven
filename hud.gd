@@ -478,6 +478,7 @@ func workshop_return(s, i: int) -> Array:
 	return [title,"Payback after construction   •   %s without winding" % payback]
 
 func workshop_pin(s, i: int) -> String:
+	if i==0 and s.star_supplier(0): return "Gearmill  ·  %d  ·  +%s N·m"%[s.cost(0),amount(s.MILL_TORQUE/s.ratio(s.drive))]
 	if i and s.supplier_after_star==i: return s.NAMES[i]+"   ·   Queued"
 	var title := "%s  ·  %d" % [s.NAMES[i],s.cost(i)]
 	if i==2 and s.imported_jack(): return "Skyport  ·  %d  incl. jack"%s.cost(2)
@@ -1333,6 +1334,10 @@ func first_fit_guide(carry := false):
 		if not carry:
 			for i in 2: socket_outline(placement_outline(i),false,game.state.brass>=game.state.cost(i))
 		return
+	if game.state.star_supplier(0) and (carry or game.offer_driver()) and not (carry and game.mount_at(game.pointer)>=0):
+		var mill := fit_path(0,carry)
+		if mill: fit_arrow(mill,carry)
+		socket_outline(placement_outline(0),false,game.state.brass>=game.state.cost(0))
 	if game.state.bell_routes() or game.state.star_supplier(1):
 		if carry and game.bell_target().is_finite(): return
 		if not carry and (not game.offer_driver() or game.dragging): return
@@ -4266,6 +4271,54 @@ func supplier_comparison(s,site: int,x: float):
 		if not final: label(x+315,y,production.gears.span(self,times.z),15,tint,false,79)
 	label(x,264,"Finish times from now   •   Both orders automatic",15,MINT,false,404)
 
+var mill_rescue := ""
+
+# Only recommend the second mill if both upgrades can actually turn
+# before the stalled drum stops the workshop shaft.
+func star_mill_rescue(s) -> String:
+	var low = s.simulation_copy()
+	if low.projects[1]==0: low.queue_star(1)
+	elif low.jobs.has(5): low.fit(2,1)
+	elif low.order==2: low.stage(2,1)
+	var path: Array = low.star_times()
+	var reduction: bool = path.size()==3-s.projects[1] and is_finite(path.back())
+	var trial = s.simulation_copy()
+	if trial.supply_star(0):
+		var first: Vector2 = trial.workshop_elapsed(0)
+		if is_finite(first.y) and trial.star_supplier(0) and is_finite(trial.supply_schedule(0).z):
+			var target := "Gearmill %d"%[trial.levels[0]+1]
+			return "Reach "+target+" or use free Reduction" if reduction else "Upgrade again to "+target
+	return "Still stalls   •   Use free Reduction in Starwatch" if reduction else "Still stalls   •   Check Starwatch drive"
+
+func preview_star_mill(s,area: Rect2):
+	var key := ["star-mill",s.get_instance_id(),s.projects[1],s.levels.duplicate(),s.drive,s.jobs.keys(),s.order,s.ordered_slot,s.couplings[1],s.star_pair(),s.brass>=s.cost(0),s.seated[0]]
+	if preview_age>=.25 or key!=preview_key:
+		var times: Array = s.star_times()
+		supplier_times = [Vector3(0,0,times.back()),s.supply_schedule(0)]
+		mill_rescue = "" if is_finite(supplier_times[1].z) else star_mill_rescue(s)
+		preview_age = 0.
+		preview_key = key
+	workshop_area = area
+	var x := area.position.x
+	panel(x,109,404,176,INK,EDGE,16)
+	label(x+15,137,"Gearmill %d   •   %d brass"%[s.levels[0]+1,s.cost(0)],18,GOLD,true)
+	label(x+206,137,"+%d N·m motor"%s.MILL_TORQUE,16,MINT,true,185)
+	for i in 3:
+		label(x+110+i*94,163,["Base shaft","Mill ready","Orrery"][i],15,FAINT,false,94)
+	for i in 2:
+		var y := 191+32*i
+		var times: Vector3 = supplier_times[i]
+		if i: panel(x+8,y-20,388,28,Color("14433f"),MINT,8)
+		label(x+15,y,"Fit mill" if i else "Keep drive",15,GOLD if i else WHITE,true)
+		label(x+110,y,"%.1f N·m"%((s.stall_torque()+s.MILL_TORQUE*i)/s.ratio(s.drive)),15,WHITE,false,94)
+		label(x+204,y,production.gears.span(self,times.x) if i else "—",15,WHITE,false,94)
+		label(x+298,y,production.gears.span(self,times.z),15,MINT if times.z<supplier_times[1-i].z else WHITE,true,94)
+	var rate: float = s.branch_rate(0,s.drive)
+	var note := "Same load   •   %.1f → %.1f brass/s"%[rate,rate+s.gain(0)]
+	if mill_rescue: note = mill_rescue
+	if game.supplier_step>=0: note = "Press Q to leave the Bell queue before fitting"
+	label(x,264,note,15,MINT,false,404)
+
 func preview_supplier(s):
 	reserve_controls()
 	var area := Rect2(23,109,404,176)
@@ -4277,7 +4330,11 @@ func preview_supplier(s):
 			clear = true
 			break
 	if not clear: return
-	var key := ["supplier",s.projects[1],s.levels[1],s.levels[2],s.drive,s.twin_press,s.jobs.keys(),s.order,s.ordered_slot,s.couplings[1],s.star_pair(),s.brass>=s.cost(1),s.brass>=s.cost(2)]
+	if picked==0 and s.star_supplier(0):
+		preview_star_mill(s,area)
+		return
+	if not s.star_supplier(1): return
+	var key := ["supplier",s.get_instance_id(),s.levels[0],s.projects[1],s.levels[1],s.levels[2],s.drive,s.twin_press,s.jobs.keys(),s.order,s.ordered_slot,s.couplings[1],s.star_pair(),s.brass>=s.cost(1),s.brass>=s.cost(2)]
 	if preview_age>=.25 or key!=preview_key:
 		var times: Array = s.star_times()
 		supplier_times = [Vector3(0,0,times.back() if times else INF),s.supply_schedule(1),s.supply_schedule(2)]
@@ -4504,7 +4561,7 @@ func preview_workshop(s):
 	if game.placing and s.bell_routes():
 		preview_bell_routes(s)
 		return
-	if game.placing and s.star_supplier(1):
+	if game.placing and (s.star_supplier(1) or (s.star_supplier(0) and game.mount_at(game.pointer)==0)):
 		preview_supplier(s)
 		return
 	if s.dock_routes() and not game.ledger and not game.panning:
@@ -6153,6 +6210,10 @@ func world():
 		elif not game.region and s.supplier_after_star and not game.placing:
 			goal = s.job_name(5)+" first   •   "+s.NAMES[s.supplier_after_star]+" queued"
 			help = "Remove roof [0]   •   Starwatch keeps its gear"
+		elif not game.region and game.placing and s.star_supplier(0) and game.mount_at(game.pointer)==0:
+			goal = "Gearmill   •   More torque for every district"
+			help = "Pay mill first   •   Keep Starwatch gearing"
+			if game.supplier_step>=0: help = "Press Q to switch back to roof first"
 		elif not game.region and s.star_supplier(1) and not game.roof_focused:
 			var site: int = game.mount_at(game.pointer) if game.placing else -1
 			if site in [1,2]:
@@ -6164,7 +6225,8 @@ func world():
 			elif site<0:
 				goal = "Supply the Great Bell   •   "+("Saving for " if s.order==2 else "Building ")+s.job_name(5)
 				help = "Drag the center gear to Brassworks or Skyport"
-				if game.placing: help = "Upgrade either roof   •   Starwatch keeps its gear"
+				if s.star_supplier(0): help = "Drag center gear to Gearmill for torque or either supplier for the Bell"
+				elif game.placing: help = "Upgrade either roof   •   Starwatch keeps its gear"
 				help_tint = MINT
 		elif game.region==2 and s.star_resume and not s.jobs.has(5):
 			goal = "Saving for "+s.NAMES[s.workshop_order]+" before "+s.job_name(5)

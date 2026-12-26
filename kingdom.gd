@@ -1505,12 +1505,16 @@ func index_star(pair := 1, downshift := false) -> bool:
 # Give a Bell supplier the next payment without removing the gear
 # from Starwatch. A lift already turning can finish during this order.
 func defer_supplier(id: int) -> bool:
-	if order!=2 or not star_supplier(id): return false
+	if id not in [1,2] or order!=2 or not star_supplier(id): return false
 	supplier_after_star = id
 	return true
 
 func star_supplier(id: int) -> bool:
-	return not supplier_after_star and indexing_star() and id in [1,2] and not bell_supplied() and available(1) and available(2) and workshop_order<0 and (order==2 or jobs.has(5)) and not payment_shift
+	if supplier_after_star or not indexing_star() or workshop_order>=0 or payment_shift: return false
+	if order!=2 and not jobs.has(5): return false
+	# The mill drives the lift but does not count as a Bell supplier.
+	if id==0: return available(0)
+	return id in [1,2] and not bell_supplied() and available(1) and available(2)
 
 func supply_star(id: int) -> bool:
 	if not star_supplier(id): return false
@@ -4721,7 +4725,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		stop_district()
 	elif district_delivery!=heavy_step(district_run,district_limit) or (jobs.has(district_run+3) and district_delivery==projects[district_run-1]):
 		district_delivery = -1
-	if star_resume not in [1,2] or not indexing_star() or workshop_order not in [1,2]: star_resume = 0
+	if star_resume not in [1,2] or not indexing_star() or workshop_order not in [0,1,2]: star_resume = 0
 	if indexing_star() and not star_resume and not jobs.has(5) and order!=2: bridge_gears[0] = WINDMILL_CLUTCH
 	if bell_chain not in [1,2] or not complete(2) or levels[3] or bell_supplied() or not (jobs.has(bell_chain) or workshop_order==bell_chain):
 		bell_chain = 0

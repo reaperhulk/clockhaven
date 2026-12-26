@@ -1391,6 +1391,37 @@ func supply_roofs(original):
 	var press: Vector2 = game.screen_point(game.mount_point(1))
 	var sky: Vector2 = game.screen_point(game.mount_point(2))
 	var bank: float = s.brass
+	var mill: Vector2 = game.screen_point(game.mount_point(0))
+	var heavy = star_start(20)
+	heavy.shift(true)
+	assert(heavy.index_star(2))
+	game.state = heavy
+	click(start,true,false)
+	drag_stock(mill)
+	await capture("supply-rescue")
+	if output: assert("Gearmill 4" in game.hud.mill_rescue and "Reduction" in game.hud.mill_rescue)
+	key(KEY_ESCAPE)
+	click(mill,false)
+	assert(heavy.order==2 and heavy.brass==20)
+	var test = s.simulation_copy()
+	game.state = test
+	assert(test.queue_star(2) and not test.defer_supplier(0))
+	click(start,true,false)
+	drag_stock(mill)
+	assert(game.mount_at(mill)==0)
+	await capture("supply-mill")
+	key(KEY_Q)
+	assert(game.supplier_step<0)
+	click(mill,false)
+	assert(test.workshop_order==0 and test.star_resume==1 and test.star_pair()==2)
+	assert(test.brass==bank and test.indexing_star())
+	var resumed = restore(test)
+	assert(resumed.star_resume==1 and resumed.workshop_order==0 and resumed.star_pair()==2)
+	resumed.advance_offline(5.)
+	assert(resumed.order==2 and resumed.star_pair()==2 and resumed.indexing_star())
+	test.cancel_order()
+	assert(test.order==2 and test.star_pair()==2 and test.indexing_star())
+	game.state = s
 	click(start,true,false)
 	assert(game.placing)
 	drag_stock(sky)
@@ -1401,6 +1432,8 @@ func supply_roofs(original):
 	click(sky,false)
 	assert(s.supplier_after_star==2 and s.order==2 and s.workshop_order<0 and s.brass==bank)
 	assert("Queued" in game.hud.workshop_pin(s,2))
+	game.act(0)
+	assert(s.supplier_after_star==2 and s.order==2 and s.indexing_star())
 	await capture("supply-queued")
 	key(KEY_0)
 	assert(not s.supplier_after_star and s.order==2 and s.indexing_star())
@@ -1485,7 +1518,18 @@ func check_star_priority():
 	print("PASS: 24 Starwatch-first schedules, funding, removal and offline replay")
 
 func check_supply_orders():
-	for site in [1,2]:
+	var heavy = star_start(0)
+	heavy.shift(true)
+	assert(heavy.index_star(2) and not heavy.defer_supplier(0))
+	assert(not is_finite(heavy.supply_schedule(0).z))
+	assert(heavy.supply_star(0))
+	heavy.advance(20.)
+	assert(heavy.levels[0]==3 and heavy.indexing_star())
+	var upgraded: Vector3 = heavy.supply_schedule(0)
+	assert(is_finite(upgraded.z) and heavy.supply_star(0))
+	heavy.advance_offline(upgraded.z+.1)
+	assert(heavy.complete(2) and heavy.levels[0]==4)
+	for site in [0,1,2]:
 		for amount in [0,300,2000,10000]:
 			for ratio in [1,2]:
 				var s = star_start(amount)
@@ -1528,7 +1572,7 @@ func check_supply_orders():
 	assert(held.supply_star(2) and held.fit_bridge_gear(0,4))
 	held.advance_offline(500.)
 	assert(not held.star_resume and held.projects[1]==1 and held.levels[2]==2)
-	print("PASS: 16 supplier routes plus interrupted lifts, cancellation and gear removal")
+	print("PASS: 24 mill and supplier routes plus interrupted lifts, cancellation and gear removal")
 
 func check_cut_lifts(stamped: bool):
 	var gear = preload("res://bridge_gears.gd").new()

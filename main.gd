@@ -1793,7 +1793,7 @@ func pull_from_roof():
 
 func offer_driver() -> bool:
 	if region or placing or inspecting or ledger or tour_time>=0 or (flight and flight.is_running()): return false
-	if state.sunwheel_partner()>=0 or state.star_supplier(1): return true
+	if state.sunwheel_partner()>=0 or state.star_supplier(1) or state.star_supplier(0): return true
 	var plan := not state.starting() and state.planned_job()<0 and state.jobs.is_empty()
 	for i in 4:
 		if state.available(i) and (plan or state.brass>=state.cost(i)): return true
@@ -4406,6 +4406,9 @@ func act(action, hand_fitted := false, both := false):
 			bezel.show()
 			play_sound(FINISH)
 		_:
+			if action is int and action==0 and state.indexing_star() and state.brass<state.cost(0) and state.supplier_after_star:
+				hud.notify("Supplier queued   •   Remove with [0] to order the mill first")
+				return
 			if action is int and state.star_supplier(action) and state.brass<state.cost(action):
 				if not state.supply_star(action): return
 				island.sample_builds(state)
@@ -4569,7 +4572,7 @@ func _input(event):
 				if opening_drop(pointer):
 					reverse_opening = not reverse_opening
 					play_sound(LATCH)
-				elif placing and (supplier_step>=0 or (state.order==2 and state.star_supplier(1))):
+				elif placing and (supplier_step>=0 or (state.order==2 and state.star_supplier(1) and mount_at(pointer)!=0)):
 					supplier_step = -1 if supplier_step>=0 else state.projects[1]
 					play_sound(LATCH)
 			KEY_C:
