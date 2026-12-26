@@ -568,6 +568,56 @@ func route_die(original):
 	print("PASS: continuous die fitting and workshop placement")
 	await drive_route(original)
 
+func check_minute(s):
+	var h = game.hud
+	var origin: Vector2 = game.screen_point(game.bench_source())
+	var old: Vector2 = h.mouse
+	h.mouse = origin
+	await capture("04-minute")
+	assert(h.preview_key[0]=="minute" and h.minute_rows.size()==3)
+	for rect in h.pins.values(): assert(not h.workshop_area.intersects(rect))
+	button(origin,true)
+	assert(game.first_roof_fit())
+	lift_key(KEY_X)
+	await capture("04-minute-shift")
+	assert(h.preview_key[0]=="minute" and h.preview_key[1]!=s.drive)
+	assert(h.workshop_area.has_area() and not h.workshop_area.has_point(origin))
+	for cue in h.choice_cues.values(): assert(not h.workshop_area.intersects(cue.rect))
+	lift_key(KEY_ESCAPE)
+	button(origin,false)
+	h.mouse = old
+	assert(s.bench_choice() and not game.placing)
+	var count := 0
+	for fast in [false,true]:
+		for twin in [false,true]:
+			for bank in [0,30]:
+				var base = s.simulation_copy()
+				base.brass = bank
+				base.twin_press = twin
+				if bank: assert(base.queue_wind())
+				var rows: Array = base.bench_minute(fast)
+				assert(base.brass==bank and base.bench_choice())
+				for i in 3:
+					var trial = base.simulation_copy()
+					trial.shift(fast)
+					if i: assert(trial.buy(i-1,true) or trial.plan_workshop(i-1))
+					var finish := 0.
+					for tick in 240:
+						trial.advance(.25)
+						if tick==119: assert(absf(trial.brass-rows[i].y)<.01)
+						if i and not finish and trial.levels[i-1]>base.levels[i-1]: finish = (tick+1)*.25
+					var row: Vector4 = rows[i]
+					assert(absf(trial.brass-row.z)<.01,str([bank,fast,twin,i,row,trial.brass]))
+					assert(is_equal_approx(row.w,trial.stall_torque()/trial.ratio(fast)))
+					if row.x<=60.: assert(absf(finish-row.x)<.251)
+					else: assert(not finish)
+					count += 1
+				if fast and not bank:
+					assert(rows[1].y>rows[0].y and rows[1].y>rows[2].y)
+					assert(rows[2].z>rows[1].z and rows[1].w>rows[2].w)
+				if not bank: print("Bench | Speed ",fast," | Twin ",twin," | ",rows)
+	print("PASS: ",count," one-minute bench forecasts")
+
 func check_output():
 	var h = game.hud
 	var s = game.state
@@ -691,6 +741,7 @@ func run():
 		await slide_dies()
 		await route_die(s)
 		await check_output()
+		if "--minute" in OS.get_cmdline_user_args(): await check_minute(s)
 		if "--spare" in OS.get_cmdline_user_args():
 			await replay_pair(s)
 			await fit_spare(s)

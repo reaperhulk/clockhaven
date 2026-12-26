@@ -2069,6 +2069,25 @@ func bench_output(id: int, fast: bool) -> Vector2:
 	levels[id] -= 1
 	return output
 
+# One minute from the same flywheel position. Keep the current dies,
+# pay at the actual funding stop and let each lift load the motor.
+# Rows hold time to completion, cash at 30 and 60 s and final shaft capacity.
+func bench_minute(fast: bool) -> Array[Vector4]:
+	var rows: Array[Vector4] = []
+	if not bench_choice() or levels[1]: return rows
+	for site in [-1,0,1]:
+		var trial = simulation_copy()
+		trial.shift(fast)
+		var finish := 0.
+		if site>=0:
+			if not trial.buy(site,true) and not trial.plan_workshop(site): return []
+			finish = trial.simulation_copy().workshop_elapsed(site).y
+		trial.advance(30.)
+		var midway: float = trial.brass
+		trial.advance(30.)
+		rows.append(Vector4(finish,midway,trial.brass,trial.stall_torque()/trial.ratio(fast)))
+	return rows
+
 func workshop_choice() -> bool:
 	return bench_choice() or sunwheel_choice()
 

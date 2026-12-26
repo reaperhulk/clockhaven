@@ -36,6 +36,7 @@ var lift_focus := -1
 var branch_age := INF
 var branch_key := []
 var branch_tip := ""
+var minute_rows: Array[Vector4] = []
 var preview_age := INF
 var preview_key := []
 var preview_rows: Array[Vector2] = []
@@ -4307,6 +4308,47 @@ func preview_bell_routes(s):
 	label(x,258,"Brassworks casts bearings   •   Skyport opens airlifts",15,MINT,false,424)
 	label(x,280,"Trace roof → Bell   •   Pay at each start",14,FAINT,false,424)
 
+func preview_minute(s):
+	var box := Rect2()
+	for left in [837,23]:
+		var option := Rect2(left,107,420,207)
+		if not preview_space(option): continue
+		if choice_cues.values().any(func(cue): return option.grow(8).intersects(cue.rect)): continue
+		box = option
+		break
+	if not box.has_area(): return
+	var fast: bool = s.drive!=game.fit_shift
+	var key := ["minute",fast,s.twin_press,s.queued_winds,s.motor_torque(),s.seated[0],s.seated[1],s.brass>=s.cost(0),s.brass>=s.cost(1)]
+	if key!=preview_key or preview_age>=.2:
+		minute_rows = s.bench_minute(fast)
+		preview_key = key
+		preview_age = 0.
+	if minute_rows.is_empty(): return
+	workshop_area = box
+	var x := box.position.x
+	panel(x,107,420,207,INK,EDGE,16)
+	label(x+15,135,"Brass on hand",19,GOLD,true)
+	var setup := ("Twin" if s.twin_press else "Single")+"   •   "+("Speed" if fast else "Torque")
+	label(x+210,135,setup+"   [X]",15,MINT,false,200)
+	label(x+15,161,"Choice",15,FAINT)
+	label(x+117,161,"Ready in",14,FAINT,false,74)
+	label(x+191,161,"Max N·m",14,FAINT,false,72)
+	label(x+263,161,"30 s",14,FAINT,false,74)
+	label(x+337,161,"60 s",14,FAINT,false,74)
+	draw_line(Vector2(x+13,171),Vector2(x+407,171),EDGE,1)
+	for i in 3:
+		var row := minute_rows[i]
+		var y := 195+i*29
+		label(x+15,y,["No build","Gearmill 2","Brassworks"][i],16,WHITE)
+		var time := duration_text(row.x) if is_finite(row.x) else "Stall"
+		label(x+117,y,time if i else "—",15,WHITE,false,74)
+		label(x+191,y,amount(row.w),16,MINT if row.w>minute_rows[0].w else WHITE,false,72)
+		for col in [1,2]:
+			var best := row[col]>maxf(minute_rows[(i+1)%3][col],minute_rows[(i+2)%3][col])+.01
+			label(x+263+(col-1)*74,y,amount(row[col]),15,MINT if best else WHITE,false,74)
+	draw_line(Vector2(x+13,266),Vector2(x+407,266),EDGE,1)
+	label(x,294,"After costs   •   No extra winding or hand work",15,FAINT,false,420)
+
 func preview_workshop(s):
 	if game.placing and s.bell_routes():
 		preview_bell_routes(s)
@@ -4323,6 +4365,9 @@ func preview_workshop(s):
 	if not s.levels[0] or s.region_open(1) or not s.jobs.is_empty() or s.planned_job()>=0 or game.ledger: return
 	if not game.placing and (game.dragging or game.panning): return
 	var id = game.mount_at(game.pointer) if game.placing else target(mouse)
+	if s.bench_choice() and not s.levels[1] and not game.placing and is_same(id,"driver"):
+		preview_minute(s)
+		return
 	if game.sunwheel_fit():
 		if id in [0,1] and preview_roof_fit(s,id): return
 		if id<0 and game.fit_shift:
@@ -4830,6 +4875,7 @@ func world():
 			if s.workshop_choice() and game.mount_at(game.pointer)<0 and not (is_instance_valid(mate) and mate.visible):
 				reserve_controls()
 				for i in 2: choice_cue(s,i)
+				if game.first_roof_fit() and game.first_socket<0: preview_minute(s)
 		elif game.region and not connecting and not s.complete(game.region):
 			stroke = paddle_path() if game.paddle_ready() else fitting_path()
 			fittings(s,times,stroke)
@@ -4878,7 +4924,9 @@ func world():
 			if later: help = later+"   •   No extra winding"
 	if s.bench_choice() and not game.region:
 		goal = "More lifting power or faster income?"
-		help = "Drag the center gear to one site or through both in order"
+		help = "Hover over the center gear   •   Drag to one or both sites"
+		if workshop_area.has_area() and preview_key and is_same(preview_key[0],"minute"):
+			help = "Drag through both sites to build them in that order"
 		if s.levels[1]:
 			goal = "Open Sunwheel or build a stronger drive"
 			help = "Drag the center gear to either roof"
