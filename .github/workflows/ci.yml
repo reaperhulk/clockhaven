@@ -574,6 +574,7 @@ jobs:
           XDG_DATA_HOME="$RUNNER_TEMP/crew-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 180 --expect "PASS: Delta crew" godot --headless --script tests/focused_route.gd -- delta --crew
           XDG_DATA_HOME="$RUNNER_TEMP/queue-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 180 --expect "PASS: Saltglass queue" godot --headless --script tests/focused_route.gd -- delta --explore --delta-gates --delta-queue
           XDG_DATA_HOME="$RUNNER_TEMP/pipe-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 180 --expect "PASS: 36 return pipes" godot --headless --script tests/focused_route.gd -- delta --explore --delta-pipes
+          XDG_DATA_HOME="$RUNNER_TEMP/delta-gear-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 180 --expect "PASS: Delta inlet gears" godot --headless --script tests/focused_route.gd -- delta --explore --delta-shifts
           XDG_DATA_HOME="$RUNNER_TEMP/deployment-saves" python3 tools/check_godot.py --expect "PASS: deployment" godot --headless --script tests/deployment_save.gd
           XDG_DATA_HOME="$RUNNER_TEMP/play-saves" python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/play.gd
 

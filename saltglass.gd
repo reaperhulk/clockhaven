@@ -1331,7 +1331,7 @@ func overlay(h) -> Array:
 	h.label(815,196,sub,17,h.FAINT)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	var cue := D.cue(s,v.z) if target<0 and not tracing(s) else {}
-	if cue.has("quote") and not D.auxiliary(s):
+	if cue.has("quote") and not D.auxiliary(s) and v.z>0.:
 		for k in 2:
 			var seconds: float = cue.quote[k]
 			var eta := "~%d s"%ceili(seconds) if is_finite(seconds) else "—"
@@ -1504,8 +1504,8 @@ func overlay(h) -> Array:
 	if d.queue:
 		# A governor upshift can raise the reflected input load even as
 		# the water level falls. Show both sides of the transmission.
-		var local := D.load_at(s)/D.ratio(d.queue[0].rank)
-		h.label(814,527,"Pump %.1f N·m   •   Drive %.1f / %.1f N·m"%[local,v.x,v.y],17,h.MINT)
+		var budget := D.pump_budget(s,s.Honey.gear(s))
+		h.label(814,527,"Pump %.1f / %.1f   •   Drive %.1f / %.1f N·m"%[budget.x,budget.y,v.x,v.y],16,h.MINT if v.z>0 else h.CORAL)
 	elif fitting_now:
 		var rank := D.rank_at(s,source)+held-41
 		var single := D.effort(s,target,rank)*.77
@@ -1529,12 +1529,31 @@ func overlay(h) -> Array:
 			var crew: Color = h.MINT if D.automatic(s) else h.WHITE
 			h.panel(1006,552,200,41,h.PANEL,crew,10)
 			h.label(1006,579,"Screen crew   "+("Auto" if D.automatic(s) else "Off"),16,crew,true,200)
+	var gear_eta: Array[float] = []
+	if target<0: gear_eta = D.gear_times(s)
+	var faster := D.faster_gear(s,gear_eta)
+	var shift_to := "1 Reduction" if s.couplings[4]==2 else "2 Overdrive"
+	var names := ["24 → 40","32 → 32","40 → 24","Auto"]
 	for k in 4:
 		var r: Rect2 = g.north.organ.button(k+4)
 		var on: bool = s.Honey.shifting(s) if k==3 else k==s.Honey.gear(s)
-		var ink: Color = h.GOLD if on else h.WHITE
-		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.PANEL,ink if on else h.EDGE,11)
-		h.label(r.position.x,r.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,r.size.x)
+		var ink: Color = h.MINT if k==faster and k<3 else (h.GOLD if on else h.WHITE)
+		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.PANEL,ink if on or k==faster and k<3 else h.EDGE,11)
+		if gear_eta and k<3:
+			h.label(r.position.x,r.position.y+19,names[k],15,ink,true,r.size.x)
+			var eta := "~%d s"%ceili(gear_eta[k]) if is_finite(gear_eta[k]) else "Stall"
+			h.label(r.position.x,r.position.y+37,eta,15,ink if is_finite(gear_eta[k]) else h.CORAL,false,r.size.x)
+		else: h.label(r.position.x,r.position.y+29,names[k],16,ink,false,r.size.x)
+	if gear_eta and held in range(44,47):
+		var k := held-44
+		var budget := D.pump_budget(s,k)
+		title = "%s   •   Pump needs %.1f N·m   •   %.1f available"%[names[k],budget.x,budget.y]
+		help = "Slide away to cancel   •   This gear would stall"
+		if not g.north.organ.button(k+4).has_point(g.north.pointer): help = "Release to cancel"
+		elif is_finite(gear_eta[k]):
+			var action := "Lock gear and turn Auto off" if s.Honey.shifting(s) else "Release to fit"
+			help = "%s   •   %.1f rpm   •   ~%d s left"%[action,budget.z,ceili(gear_eta[k])]
+		return [title,help]
 	if held in range(53,56):
 		var pump := pump_marker(h,s,donor)
 		if receiver>=0: return loan_hint(h,s,donor,receiver,plan)
@@ -1545,7 +1564,7 @@ func overlay(h) -> Array:
 	if held in range(40,43) and g.north.pointer.x<769:
 		g.north.arrow(h,Vector2(805,card(held-40).get_center().y),g.north.pointer,h.GOLD)
 	if target<0 and held<=D.GATE and not tracing(s):
-		if cue and held<0 and (not link or source<0 or source==link.src):
+		if cue and held<0 and (not d.queue or v.z>0.) and (not link or source<0 or source==link.src):
 			show_cue(h,cue)
 			if Time.get_ticks_msec()>=until:
 				if link: help = "   •   ".join(g.survey.link_advice(s,link))
@@ -1596,6 +1615,18 @@ func overlay(h) -> Array:
 		help = cue.effect+"   •   Keep "+benefit(cue.donor,D.level(s,cue.donor))
 	elif target<0 and held<0 and d.queue and d.queue[0].has("primed"):
 		help = "Twin pumps at 15%   •   Drain at 55%   •   One pump if torque falls short"
+	if faster>=0 and held<0:
+		var gear: String = shift_to if faster==3 else names[faster]
+		var before: float = gear_eta[s.Honey.gear(s)]
+		if is_inf(before):
+			var gain := "More torque at the pump"
+			if faster<3:
+				var current := D.pump_budget(s,s.Honey.gear(s))
+				gain = "Pump capacity %.1f → %.1f N·m"%[current.y,D.pump_budget(s,faster).y]
+			return ["Stalled   •   Tap "+gear+" to resume pumping",gain+"   •   ~%d s left"%ceili(gear_eta[faster])]
+		if not cue or v.x>.8*v.y or faster==3:
+			help = "Tap %s   •   ~%d s → ~%d s"%[gear,ceili(before),ceili(gear_eta[faster])]
+			if faster!=3: help += "   •   Hold to compare torque"
 	if target<0 and held<0 and d.queue and v.z<=0.:
 		help = "Stalled   •   Fit 24 → 40 and press 1 for Reduction"
 		if D.doubled(s) and D.preview(s).z>0.:

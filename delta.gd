@@ -316,19 +316,27 @@ static func return_stroke(s,inlet: int,site: int) -> bool:
 # a given drum. Sample that line once per available drum, then reflect
 # each pump load through the allowed inlet gears. Never cache across
 # frames because a shift or a crew loan can change the result.
-static func pump_curves(s) -> Array:
+static func pump_curves(s,compare := false) -> Array:
 	var idle: float = s.Honey.torque(s)-load_at(s)
 	var extra: float = s.Rounds.LOAD if s.round_stop>0 else 0.
 	var drum: int = s.couplings[4]
 	var auto_inlet: bool = s.Honey.shifting(s) and drum!=0
-	var curves := []
-	for slot in ([1,2] if s.governor else [drum]):
+	var curves := [[],[],[]] if compare else []
+	var slots := [1,2] if s.governor else [drum]
+	# With both controls manual, include one upstream shift keeping
+	# the current inlet gear. Only suggest a single change at a time.
+	if compare and drum and not s.governor and not auto_inlet:
+		slots.append(3-drum)
+		curves.append([])
+	for slot in slots:
 		var line: Vector2 = s.North.forecast(s,slot,0.)
 		if line.x<=0.: continue
-		for k in ([0,1,2] if auto_inlet else [s.Honey.gear(s)]):
+		var upstream: bool = not s.governor and slot!=drum
+		for k in ([0,1,2] if auto_inlet or compare and not upstream else [s.Honey.gear(s)]):
 			var r: float = s.Honey.ratio(k)
 			# Store pump-side stall torque and rpm per N·m of headroom.
-			curves.append(Vector2((line.x-extra)/r-idle,line.y*r*r/line.x))
+			var group: Array = curves[3 if upstream else k] if compare else curves
+			group.append(Vector2((line.x-extra)/r-idle,line.y*r*r/line.x))
 	return curves
 
 static func pump_rpm(curves: Array,load: float) -> float:
@@ -336,6 +344,30 @@ static func pump_rpm(curves: Array,load: float) -> float:
 	for line: Vector2 in curves:
 		best = maxf(best,(line.x-load)*line.y)
 	return best
+
+# Compare fixed inlet gears through all scheduled valves. Keep the
+# upstream governor free to shift, even when the inlet is locked.
+static func gear_times(s) -> Array[float]:
+	var times: Array[float] = []
+	if not active(s): return times
+	var load := load_at(s)
+	for curves in pump_curves(s,true):
+		times.append(flow_time(s,pump_rpm(curves,load),false,0,curves))
+	return times
+
+static func faster_gear(s,times: Array[float]) -> int:
+	if not times or s.Honey.shifting(s): return -1
+	var best := times.find(times.min())
+	return best if times[best]+3.<times[s.Honey.gear(s)] else -1
+
+# Convert the selected drum's available torque back through the inlet
+# and the station train, after the other connected loads are paid.
+static func pump_budget(s,k: int) -> Vector3:
+	var v: Vector3 = s.Honey.forecast(s,k)
+	var r := ratio(s.fleet.delta.queue[0].rank)
+	var demand := load_at(s)/r
+	var available: float = demand+(v.y-v.x)/(r*s.Honey.ratio(k))
+	return Vector3(demand,maxf(0.,available),v.z*r)
 
 static func open_inlet(s,job: Dictionary,inlet: int):
 	if not divert(s,inlet): return

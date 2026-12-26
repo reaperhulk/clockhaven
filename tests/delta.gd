@@ -563,6 +563,62 @@ func prepare_pipe(t):
 		assert(job.help==[job.parent] and not job.has("outlet"))
 		await t.capture("pipe-running")
 
+var checks := 0
+var shifts := 0
+var resumes := 0
+var drum_shifts := 0
+
+func check_ratios(t):
+	var g = t.game
+	var s = g.state
+	var n := D.count(s)
+	var times := D.gear_times(s)
+	for k in 3:
+		var trial = s.simulation_copy()
+		if trial.Honey.shifting(trial): assert(trial.Honey.allocate(trial,0))
+		trial.Honey.shift(trial,k)
+		var rate: float = trial.Honey.forecast(trial,k).z
+		var expected := D.flow_time(trial,rate)
+		var budget := D.pump_budget(s,k)
+		assert((budget.x<budget.y)==(rate>0.))
+		assert(is_equal_approx(expected,times[k]) or is_inf(expected) and is_inf(times[k]),str([n,k,expected,times]))
+		checks += 1
+		if n in [0,1,18]:
+			trial.governor = true
+			trial.North.govern(trial)
+			var assisted := D.gear_times(trial)
+			assert(assisted.size()==3)
+			var auto_rate: float = trial.Honey.forecast(trial,k).z
+			assert(is_equal_approx(assisted[k],D.flow_time(trial,auto_rate)) or is_inf(assisted[k]) and not auto_rate)
+	var next := D.faster_gear(s,times)
+	if next<0: return
+	var old: int = s.Honey.gear(s)
+	var stalled := is_inf(times[old])
+	if next==3:
+		var slot: int = 3-s.couplings[4]
+		t.key(KEY_1 if slot==1 else KEY_2)
+		assert(s.couplings[4]==slot and is_equal_approx(D.gear_times(s)[old],times[3]))
+		drum_shifts += 1
+		t.wait_for_drive(t.decision)
+		return
+	var p: Vector2 = t.map.organ.button(next+4).get_center()
+	if not resumes and stalled:
+		await t.capture("stalled")
+		t.click(p,true,false)
+		t.move_to(Vector2(790,570))
+		t.click(Vector2(790,570),false,false)
+		assert(s.Honey.gear(s)==old)
+	var angle: float = s.Honey.travel(s)
+	var progress := D.progress(s)
+	t.click(p,true,false)
+	if not resumes and stalled: await t.capture("ratio")
+	t.click(p,false,false)
+	assert(s.Honey.gear(s)==next and not s.Honey.shifting(s))
+	assert(is_equal_approx(angle,s.Honey.travel(s)) and is_equal_approx(progress,D.progress(s)))
+	if stalled: resumes += 1
+	shifts += 1
+	t.wait_for_drive(t.decision)
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -576,7 +632,8 @@ func play(t):
 	var diverted := 0
 	var prime := "--delta-prime" in OS.get_cmdline_user_args()
 	var bank := prime and "--delta-bank" in OS.get_cmdline_user_args()
-	var pipes := prime or "--delta-pipes" in OS.get_cmdline_user_args()
+	var shifting := "--delta-shifts" in OS.get_cmdline_user_args()
+	var pipes := shifting or prime or "--delta-pipes" in OS.get_cmdline_user_args()
 	var casting := "--delta-cast" in OS.get_cmdline_user_args()
 	var planning := casting or "--delta-queue" in OS.get_cmdline_user_args()
 	var pours := 0
@@ -606,6 +663,12 @@ func play(t):
 	t.check_controls("Brass screen")
 	t.key(KEY_ESCAPE)
 	await t.capture("delta")
+	if shifting:
+		s.governor = false
+		s.couplings[4] = 2
+		var high: Vector2 = t.map.organ.button(6).get_center()
+		t.pull(high,high)
+		assert(s.Honey.gear(s)==2 and not s.Honey.shifting(s))
 	if focused and not fast and ("--delta-guide" in OS.get_cmdline_user_args() or "--delta-route" in OS.get_cmdline_user_args() or "--guilds" in OS.get_cmdline_user_args()):
 		await follow(t)
 		return
@@ -958,9 +1021,15 @@ func play(t):
 				continuity(s)
 				sampled = true
 			t.wait_for_drive(.7)
+			if shifting: await check_ratios(t)
 			if prime: await prime_pipe(t)
 			elif pipes: await prepare_pipe(t)
 			continue
+		if shifting and D.active(s):
+			var faster := D.faster_gear(s,D.gear_times(s))
+			if faster>=0:
+				await check_ratios(t)
+				continue
 		t.wait_for_drive(1.)
 		if tick%41==0: motion(t)
 	if chapter:
@@ -1038,6 +1107,11 @@ func play(t):
 			assert(diverted>0 and screens>0 and t.elapsed-start<1400.)
 			assert(t.gaps.all(func(gap):return gap[0]<60.) and t.elapsed-t.released<60.)
 		print("PASS: Delta station loops | ",diverted," extra diversions | ",screens," collections")
+	elif shifting:
+		print("Manual shift checks ",checks," | ",shifts," shifts | ",resumes," resumes")
+		assert(checks>=108 and resumes>0 and drum_shifts>0 and shifts>resumes)
+		assert(t.elapsed-start<1950. and t.gaps.all(func(gap):return gap[0]<80.))
+		print("PASS: Delta inlet gears | upstream shifts ",drum_shifts)
 	elif pipes:
 		assert(not D.gates(s) and not aids and not drains)
 		for j in d.links.values(): assert(j.outlet==j.pipe and j.help==[j.pipe])
