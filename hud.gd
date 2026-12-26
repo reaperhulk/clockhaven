@@ -5929,7 +5929,7 @@ func world():
 				help = "Open brass and drag the first gear to Auto for timed cuts"
 	if cut_cam.live(game) and not s.order and not s.district_run and not s.overloaded() and production.torque.slow(s):
 		var active_site: int = s.live_district()
-		if active_site<=2 and s.cam_slot(active_site) and production.torque.lift.warning(s,production.torque)<0:
+		if s.cam_slot(active_site) and production.torque.lift.warning(s,production.torque)<0:
 			help = "Timed shift armed   •   "+PAIRS[s.cam_slot(active_site)-1]+" at the chime"
 		else:
 			help = "Drag the spare pair to its hub or tap a time to shift"

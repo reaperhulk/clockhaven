@@ -1122,7 +1122,21 @@ func district_alternative(slot: int, fast: bool = drive) -> Dictionary:
 		var path := lift_path(trial,site+3,trial.can_set_cam(site) and not trial.cam_slot(site))
 		return {"finish":path.finish,"timed":path.change_finish,"stop_percent":path.stop_percent,
 			"change_torque":path.change_torque,"stop_capacity":path.stop_capacity}
-	return district_remaining(trial)
+	# The chosen fork carries into subsequent paid orders. Compare the
+	# whole run on both paths, including funding and freight after the cam.
+	var timed
+	if not cam_slot(site) and trial.can_set_cam(site):
+		timed = trial.simulation_copy()
+		timed.toggle_cam(site)
+	var route := district_remaining(trial)
+	route.timed = INF
+	if timed:
+		var chime := StageQuote.new()
+		timed._integrate(28800.,site+3,chime)
+		if is_finite(chime.seconds):
+			route.change_torque = timed.drum_capacity(site,timed.output_slot(site))
+			route.timed = chime.seconds+district_remaining(timed).finish
+	return route
 
 func district_remaining(trial) -> Dictionary:
 	var region: int = trial.live_district()
@@ -1134,7 +1148,9 @@ func district_remaining(trial) -> Dictionary:
 		total += trial.order_price()
 		var path := lift_path(trial,region+3)
 		elapsed += path.finish
-		if not is_finite(elapsed): return {"finish":INF,"stop":PROJECTS[region-1][step],"stops":stops,"price":total}
+		if not is_finite(elapsed):
+			return {"finish":INF,"stop":PROJECTS[region-1][step],"stops":stops,"price":total,
+				"stop_percent":path.stop_percent if stops.is_empty() else -1,"stop_capacity":path.stop_capacity}
 		stops.append(elapsed)
 	return {"finish":elapsed,"stops":stops,"price":total,"brass":trial.brass,
 		"torque":trial.stall_torque(),"rate":trial.branch_rate()}

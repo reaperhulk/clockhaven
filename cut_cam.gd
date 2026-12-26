@@ -320,7 +320,7 @@ func live_panel(s) -> Rect2:
 	var site: int = s.live_district()
 	var box := LIVE_PANEL
 	if site==1: box.position.x = 936
-	if site in [1,2] and s.can_set_cam(site): box.size.y += 59
+	if s.can_set_cam(site): box.size.y += 59
 	return box
 
 func live_cell(choice: int, x := 24.) -> Rect2:
@@ -371,7 +371,7 @@ func draw_live(h):
 	for i in 4:
 		if live_paths[i].finish<live_paths[best-1].finish: best = i+1
 	var fastest: float = live_paths[best-1].finish
-	var timed: bool = site<=2 and s.can_set_cam(site)
+	var timed: bool = s.can_set_cam(site)
 	var armed: bool = timed and s.cam_slot(site)!=0
 	var cam_start := current
 	if timed and not armed:
@@ -393,21 +393,21 @@ func draw_live(h):
 		h.label(x+4,198+i*54,"%s [%d]"%[h.PAIRS[i],i+1],15,h.GOLD if s.output_slot(site)==i+1 else h.WHITE,true,120)
 	for choice in range(1,5):
 		var b := live_cell(choice,x)
-		if site<=2 and b.has_point(h.mouse) and choice!=current: preview = choice
+		if not s.order and b.has_point(h.mouse) and choice!=current: preview = choice
 		var slot := (choice-1)%2+1
 		var finish: float = live_paths[choice-1].finish
 		var color: Color = h.GOLD if choice==current else h.MINT
 		if not is_finite(finish): color = h.CORAL
 		var eta: String = h.duration_text(finish) if is_finite(finish) else "Stall"
-		if site<=2 and not is_finite(finish) and live_paths[choice-1].stop_percent>0 and s.can_set_cam(site):
+		if timed and not is_finite(finish) and live_paths[choice-1].stop_percent>0:
 			eta = "Stall %d%%"%live_paths[choice-1].stop_percent
 		var fill: Color = Color("43321b") if choice==current else Color("10574e") if choice==best and fastest+1.<now and not suggest_cam else h.PANEL
 		h.panel(b.position.x,b.position.y,90,50,fill,color,10,live_key(s,choice))
 		h.label(b.position.x,b.position.y+21,eta,16,color,true,90)
 		h.label(b.position.x,b.position.y+41,"%.1f N·m"%s.drum_capacity(site,slot,choice>2),14,h.WHITE,false,90)
 	var tip := "Tap a time to change gears"
-	if not is_finite(fastest): tip = "All stall   •   Check torque above"
-	elif fastest+1.<now:
+	if not is_finite(fastest) and not suggest_cam: tip = "All stall   •   Check torque above"
+	elif fastest+1.<now and not suggest_cam:
 		var pick := "Speed" if best>2 else "Torque"
 		pick += " + "+h.PAIRS[(best-1)%2]
 		tip = "Tap "+pick+("   •   Save "+h.duration_text(now-fastest) if is_finite(now) else " to restart")
@@ -435,8 +435,9 @@ func draw_live(h):
 			h.label(x+10,328,action,16,tint,true,300)
 			h.label(x+10,349,line,14,h.WHITE,false,300)
 			if armed and is_finite(now) and now<=fastest+1.:
-				if site==1 and s.cam_slot(site)==2: tip = "Torque for the tower   •   Speed for sails"
-				if site==2 and s.cam_slot(site)==1: tip = "Speed for lanterns   •   Torque for dome"
+				var spec: Array = s.LIFTS[site-1][s.projects[site-1]]
+				var aims := ["Torque","Speed"] if s.cam_slot(site)==2 else ["Speed","Torque"]
+				tip = "%s for %s   •   %s for %s"%[aims[0],spec[4].to_lower(),aims[1],spec[5].to_lower()]
 			if suggest_cam:
 				if s.overloaded():
 					tip = drum_preview(s,site,cam_start,eta_timed,true)

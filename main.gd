@@ -3548,7 +3548,7 @@ func change_district_pair(choice: int):
 	if not hud.cut_cam.live(self): return
 	var site: int = state.live_district()
 	if choice>4:
-		if site>2 or not state.can_set_cam(site): return
+		if not state.can_set_cam(site): return
 		var start_nm: float = state.drum_capacity(site,state.output_slot(site))
 		var cancel := choice==9
 		if cancel!=(state.cam_slot(site)!=0): return

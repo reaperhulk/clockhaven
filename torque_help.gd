@@ -126,19 +126,20 @@ func header(h):
 			text = "Torque   •   Drum %.1f → %.1f N·m"%[shift_from,s.drum_capacity(site,1)]
 			low = false
 			color = h.MINT
-	if h.cut_cam.live(h.game) and s.live_district()<=2 and (stop>=0 or s.overloaded()):
-		var site: int = s.live_district()
-		var need: float = lift.current.stop_need if stop>=0 else s.lift_weight(site+3)
-		var capacity: float = lift.current.stop_capacity if stop>=0 else s.drum_capacity(site,s.output_slot(site))
+	var live: int = s.live_district() if h.cut_cam.live(h.game) else 0
+	if live and s.changing_load(live+3) and (stop>=0 or s.overloaded()):
+		var need: float = lift.current.stop_need if stop>=0 else s.lift_weight(live+3)
+		var capacity: float = lift.current.stop_capacity if stop>=0 else s.drum_capacity(live,s.output_slot(live))
 		var reason := "Stall at %d%%"%stop if stop>=0 else "Stalled"
 		text = reason+"   •   Drum %.1f of %.1f N·m"%[capacity,need]
-	elif h.cut_cam.live(h.game) and s.live_district()<=2 and s.cam_slot(s.live_district()):
-		var site: int = s.live_district()
-		var pct := roundi(100*s.LIFTS[site-1][s.projects[site-1]][2])
-		text = "Drum max %.1f N·m   •   %s at %d%%"%[s.drum_capacity(site,s.output_slot(site)),h.PAIRS[s.cam_slot(site)-1],pct]
+	elif live and s.cam_slot(live):
+		var pct := roundi(100*s.LIFTS[live-1][s.projects[live-1]][2])
+		text = "Drum max %.1f N·m   •   %s at %d%%"%[s.drum_capacity(live,s.output_slot(live)),h.PAIRS[s.cam_slot(live)-1],pct]
 		low = false
 		color = h.MINT
-	elif h.cut_cam.live(h.game):
+	elif live and s.changing_load(live+3) and low and s.drum_load(live)>0:
+		text = "Drum %.2f N·m max   •   %.2f N·m peak load"%[s.drum_capacity(live,s.output_slot(live)),s.drum_load(live)]
+	elif live:
 		text = "%s [X]   •   Shaft max %.1f N·m   •   %s"%["Speed" if s.drive else "Torque",s.shaft_capacity(s.drive),"Stalled" if s.overloaded() else "Heavy load" if low else "Get more torque"]
 	var fill: Color = Color("492333") if s.overloaded() else Color("45341c") if low else h.PANEL
 	h.panel(TAB.position.x,TAB.position.y,TAB.size.x,TAB.size.y,fill,color if low or hover or opened else h.EDGE,8)
