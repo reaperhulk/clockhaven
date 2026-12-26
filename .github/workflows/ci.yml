@@ -704,6 +704,11 @@ jobs:
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/seal-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/seals" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: High Line | 50 seals" godot --audio-driver Dummy --script tests/echo_capture.gd -- --high --seals
 
+      - name: Gearmill investments and spring gearbox gestures
+        if: matrix.suite == 'workshops'
+        run: |
+          BRANCH_SHOTS="$RUNNER_TEMP/inspection/gearmill" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Gearmill investment comparisons" godot --audio-driver Dummy --script tests/cut_cam.gd -- --mill
+
       - name: Lighting, roof drives and castings
         if: matrix.suite == 'workshops'
         run: |

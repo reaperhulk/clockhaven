@@ -120,6 +120,8 @@ func check_districts():
 
 func run():
 	if "--mill" in OS.get_cmdline_user_args():
+		var shots := OS.get_environment("BRANCH_SHOTS")
+		if shots: DirAccess.make_dir_recursive_absolute(shots)
 		game = preload("res://main.tscn").instantiate()
 		game.benchmarking = true
 		root.add_child(game)
@@ -173,7 +175,6 @@ func run():
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
-	await mill_comparison()
 	await torque_steps()
 	await supply_drag()
 	if "--torque" in OS.get_cmdline_user_args():
