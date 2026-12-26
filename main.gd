@@ -2170,8 +2170,14 @@ func dawn_visible() -> bool:
 	if not state.complete(5) or state.north_site>=0 or state.north[0] or not state.jobs.is_empty() or state.planned_job()>=0: return false
 	if not north.dormant.visible or (flight and flight.is_running()): return false
 	var area := Rect2(0,105,1280,599)
+	var gate_radius := dawn_radius()
+	var sun_margin: float = hud.sun_radius()+5
+	# A close-up can be wider than the usable viewport. Shrinking the
+	# picking rectangle past zero would give an invalid hit test.
+	if 2*maxf(gate_radius,sun_margin)>=area.size.y: return false
 	var gate := dawn_target()
-	return area.grow(-dawn_radius()).has_point(gate) and area.grow(-hud.sun_radius()-5).has_point(sun_point()) and gate.distance_to(sun_point())>dawn_radius()+hud.sun_radius()+32
+	var sun := sun_point()
+	return area.grow(-gate_radius).has_point(gate) and area.grow(-sun_margin).has_point(sun) and gate.distance_to(sun)>gate_radius+hud.sun_radius()+32
 
 func dawn_drop(p: Vector2) -> bool:
 	return dawn_visible() and p.distance_to(dawn_target())<=dawn_radius()

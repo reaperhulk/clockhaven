@@ -34,6 +34,13 @@ func run():
 	assert(game.hud.target(sun)=="sun" and game.hud.target(gate)=="dawn_gate")
 	assert(game.hud.target(label.get_center())=="dawn_gate")
 	await capture("hover",gate)
+	var zoom: float = game.zoom
+	for close in [3.,5.,6.25]:
+		game.zoom = close
+		game.update_camera()
+		assert(not game.dawn_visible() and not game.dawn_drop(game.dawn_target()))
+	game.zoom = zoom
+	game.update_camera()
 	var cash: float = s.brass
 	var price: int = s.North.price(s,0)
 	button(label.get_center(),true)
