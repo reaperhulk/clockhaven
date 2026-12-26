@@ -1486,14 +1486,19 @@ func indexing_star() -> bool:
 func can_index_star() -> bool:
 	return early_press() and clutch_available(0) and levels[2]>0 and projects[1]<2 and (planned_job()<0 or order==2)
 
-func index_star(pair := 1) -> bool:
+# The first lift must be ready to carry the shift on its own cam.
+func can_program_dome() -> bool:
+	return projects[1]==0 and not jobs.has(5) and not order and brass>=lift_price(5) and can_index_star() and not indexing_star()
+
+func index_star(pair := 1, downshift := false) -> bool:
+	if downshift and (pair!=2 or not can_program_dome()): return false
 	if pair not in [1,2] or not can_index_star() or indexing_star(): return false
 	if not jobs.has(5) and order!=2:
 		if brass>=lift_price(5):
 			if not invest(2,projects[1],pair): return false
 		elif not stage(2,pair): return false
 	bridge_gears[0] = STAR_INDEX
-	return true
+	return queue_star(1) if downshift else true
 
 # Give a Bell supplier the next payment without removing the gear
 # from Starwatch. A lift already turning can finish during this order.
@@ -1560,15 +1565,15 @@ func next_star_lift(pair: int):
 
 # Reuse the live handoffs for a cumulative quote, including the dome
 # cam and the money still needed for each individual order.
-func star_times(manual_orders := false,pair := 1) -> Array:
+func star_times(manual_orders := false,pair := 1,downshift := false) -> Array:
 	var trial = simulation_copy()
 	var times := []
-	if not trial.indexing_star() and not trial.index_star(pair): return times
+	if not trial.indexing_star() and not trial.index_star(pair,downshift): return times
 	if manual_orders: trial.fit_bridge_gear(0,WINDMILL_CLUTCH)
 	var elapsed := 0.
 	for step in range(projects[1],PROJECTS[1].size()):
 		if trial.order!=2 and not trial.jobs.has(5) and not trial.star_resume:
-			if not manual_orders or trial.planned_job()>=0 or not trial.stage(2,maxi(1,trial.couplings[1])): break
+			if not manual_orders or trial.planned_job()>=0 or not trial.stage(2,1 if downshift else maxi(1,trial.couplings[1])): break
 		elapsed += trial.lift_path(trial,5).finish
 		times.append(elapsed)
 		if not is_finite(elapsed): break

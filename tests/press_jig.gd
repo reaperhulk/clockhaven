@@ -1108,6 +1108,36 @@ func run_star(s):
 	click(edge,true,false)
 	click(edge,false)
 	assert(not s.order and not s.jobs and s.brass==10000)
+	var mixed: Vector2 = gear.star_card(gear.DOME_PLAN).get_center()
+	var plan = s.simulation_copy()
+	game.state = plan
+	plan.shift(true)
+	plan.brass = plan.lift_price(5)-1
+	assert(not plan.index_star(2,true) and plan.clutch_fitted() and not plan.order)
+	assert(not gear.star_pair(plan,mixed))
+	plan.brass = 10000
+	click(src,true,false)
+	drag_stock(mixed)
+	gear.refresh_star(plan)
+	var quote: Array = gear.star_paths
+	assert(gear.star_preview==gear.DOME_PLAN and quote.size()==3)
+	assert(quote[0]==gear.star_quotes[2][0] and quote[2]<gear.star_quotes[1].back())
+	await capture("star-mixed")
+	key(KEY_ESCAPE)
+	click(mixed,false)
+	assert(plan.brass==10000 and plan.clutch_fitted() and not plan.jobs)
+	pull(src,mixed)
+	assert(plan.brass==8000 and plan.couplings[1]==2 and plan.star_pair()==1)
+	var replay = restore(plan)
+	replay.advance_offline(quote[0]+.01)
+	assert(replay.projects[1]==1 and replay.couplings[1]==1 and not replay.star_pair())
+	replay.advance_offline(quote[2]-quote[0]-.1)
+	assert(replay.projects[1]==2)
+	replay.advance_offline(.2)
+	assert(replay.complete(2) and replay.clutch_fitted())
+	game.state = s
+	game.island.populate(s)
+	settle()
 	for fast in [true,false]:
 		var trial = s.simulation_copy()
 		game.state = trial

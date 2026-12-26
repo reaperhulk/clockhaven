@@ -348,6 +348,7 @@ func star_drum(g) -> Vector2:
 var star_quotes := {}
 var star_drums := {}
 var star_preview := 1
+const DOME_PLAN := 3
 
 func star_choice(s) -> bool:
 	return not s.indexing_star() and s.order!=2 and not s.jobs.has(5)
@@ -356,6 +357,7 @@ func star_card(pair: int) -> Rect2:
 	return Rect2(334+310*(pair-1),13,302,88)
 
 func star_pair(s,p: Vector2) -> int:
+	if star_card(DOME_PLAN).has_point(p) and s.can_program_dome(): return DOME_PLAN
 	if star_choice(s) or s.can_queue_star():
 		for pair in [1,2]:
 			if star_card(pair).has_point(p): return pair
@@ -379,6 +381,17 @@ func draw_star_choices(h,hover: int):
 		var result := "Orrery   "+span(h,times.back())
 		if blocked: result = "Stalls at "+s.PROJECTS[1][star_step+times.size()-1]
 		h.label(x,88,result,17,tint,true,b.size.x)
+
+	if star_quotes.has(DOME_PLAN):
+		var b := star_card(DOME_PLAN)
+		var times: Array = star_quotes[DOME_PLAN]
+		var selected := star_preview==DOME_PLAN
+		var edge: Color = h.GOLD if selected else h.MINT
+		var x := b.position.x
+		h.panel(x,b.position.y,b.size.x,b.size.y,Color("14433f") if selected else h.INK,edge,14)
+		h.label(x,39,"Overdrive → Reduction",20,edge,true,b.size.x)
+		h.label(x,65,"Shift after Lantern row",17,h.WHITE,false,b.size.x)
+		h.label(x,88,"Orrery   "+span(h,times.back()),17,h.MINT if is_finite(times.back()) else h.CORAL,true,b.size.x)
 
 func refresh_star_queue(s):
 	star_preview = star_pair(s,pointer)
@@ -415,10 +428,11 @@ func refresh_star(s):
 		return
 	var choice := star_choice(s)
 	star_preview = maxi(1,star_pair(s,pointer))
-	if Time.get_ticks_msec()>=star_refresh or star_quotes.has(0) or choice!=star_quotes.has(2):
+	if Time.get_ticks_msec()>=star_refresh or star_quotes.has(0) or choice!=star_quotes.has(2) or s.can_program_dome()!=star_quotes.has(DOME_PLAN):
 		star_quotes = {1:s.star_times()}
 		if choice:
 			star_quotes[2] = s.star_times(false,2)
+			if s.can_program_dome(): star_quotes[DOME_PLAN] = s.star_times(false,2,true)
 			var trial = s.simulation_copy()
 			trial.bridge_gears[0] = s.STAR_INDEX
 			for pair in [1,2]: star_drums[pair] = trial.drum_capacity(2,pair)
@@ -427,7 +441,7 @@ func refresh_star(s):
 	star_paths = star_quotes[star_preview]
 	if not windmill_paths or windmill_pair!=star_preview:
 		windmill_pair = star_preview
-		windmill_paths = s.star_times(true,star_preview)
+		windmill_paths = s.star_times(true,mini(2,star_preview),star_preview==DOME_PLAN)
 
 func draw_star(h,hover: int):
 	var g = h.game
@@ -456,6 +470,10 @@ func draw_star(h,hover: int):
 		if s.can_queue_star():
 			hint = s.job_name(5)+" keeps turning   •   Drop on the track to carry the final ratio forward"
 			if not is_finite(star_paths.front()): hint = "Current lift stalls   •   Shift now before setting the next pair"
+		elif star_preview==DOME_PLAN or (star_preview==2 and star_quotes.has(DOME_PLAN) and not is_finite(star_paths.back())):
+			var load_nm: float = s.holding(s.LIFTS[1][1][3])
+			var action := "Auto shift" if star_preview==DOME_PLAN else "Drop on Overdrive → Reduction"
+			hint = "Dome needs %.1f N·m   •   %s   •   %.1f → %.1f N·m"%[load_nm,action,star_drums[2],star_drums[1]]
 		elif hover==s.STAR_INDEX:
 			hint = h.PAIRS[star_preview-1]+" carries forward   •   Pay at each start   •   Replaces roof bonus"
 			if star_paths and not is_finite(star_paths.back()):
@@ -1071,10 +1089,11 @@ func input(g,event) -> bool:
 						g.hud.notify(name+"   •   "+(g.hud.PAIRS[next-1]+" queued" if next else "Keep last ratio"))
 						g.play_sound(g.SEAT)
 						g.save()
-				elif g.state.index_star(maxi(1,next)):
+				elif g.state.index_star(clampi(next,1,2),next==DOME_PLAN):
 					fitted(g,site)
 					g.island.sync_sections(g.state)
-					g.hud.notify("Auto to Orrery   •   R to supply Bell" if g.state.star_supplier(1) else "Starwatch   •   Automatic orders through Orrery")
+					if next==DOME_PLAN: g.hud.notify("Lantern row in Overdrive   •   Reduction queued for Observatory")
+					else: g.hud.notify("Auto to Orrery   •   R to supply Bell" if g.state.star_supplier(1) else "Starwatch   •   Automatic orders through Orrery")
 					g.play_sound(g.SEAT)
 					g.save()
 				return true
@@ -1239,7 +1258,7 @@ func compare(h,price: int,enough: bool):
 	var s = h.game.state
 	var id: int = h.production.active_id(h.game)
 	if not routing() and not early(s) and (id not in [6,7,8] or not s.jobs.has(id)): id = -1
-	var pair := maxi(1,star_pair(s,pointer)) if star_offer(h.game) else 1
+	var pair := clampi(star_pair(s,pointer),1,2) if star_offer(h.game) else 1
 	if Time.get_ticks_msec()<refresh and last_pair==pair and last_job==id and enough==last_ready and s.clutch_available(slot)==comparisons.has(s.WINDMILL_CLUTCH): return
 	comparisons.clear()
 	refresh = Time.get_ticks_msec()+300
@@ -1305,7 +1324,8 @@ func draw_clutch(h,hover: int):
 	h.cog(a if lifting else b,19,h.GOLD)
 	h.draw_line(Vector2(x+338,y+18),Vector2(x+338,y+112),h.EDGE,2)
 	if star_offer(h.game) and windmill_paths and star_paths:
-		var title_pair: String = "Orrery in "+h.PAIRS[star_preview-1] if star_choice(s) else "Orrery with current gearing"
+		var title_pair: String = "Orrery in "+h.PAIRS[mini(2,star_preview)-1] if star_choice(s) else "Orrery with current gearing"
+		if star_preview==DOME_PLAN: title_pair = "Orrery with downshift"
 		if s.can_queue_star(): title_pair = "Orrery from now"
 		h.label(x+340,y+38,title_pair,19,h.GOLD,true,360)
 		h.label(x+340,y+70,span(h,windmill_paths.back())+"   •   Order each lift immediately",16,h.WHITE,false,360)
@@ -1434,11 +1454,14 @@ func draw(h):
 			h.cog(p,26,color,0.,12)
 		var x := box.position.x
 		var y := box.position.y
-		h.panel(x,y,380,190 if early(s) or routing() else 158,h.INK,color,16)
+		var compact: bool = hover==s.STAR_INDEX and star_offer(g)
+		var panel_height := 190 if early(s) or routing() else 158
+		h.panel(x,y,380,43 if compact else panel_height,h.INK,color,16)
 		var bonus := "+2 N·m" if site==3 else "+15% base brass"
 		if s.precision_gear(slot): bonus = "+3 N·m" if site==3 else "+20% base brass"
 		var name: String = s.NAMES[site-3] if early(s) or routing() else s.REGIONS[site]
 		h.label(x,y+28,name+"   •   "+(bonus if preview[0] or routing() else "Fitted"),21,color,true,380)
+		if compact: continue
 		if early(s) or routing():
 			var info := "%.1f N·m   •   %.1f brass / turn"%[preview[1],preview[2]]
 			if routing():
