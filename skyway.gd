@@ -158,7 +158,7 @@ static func place(s,k: int,launch := Launch.SOLO) -> bool:
 	return true
 
 # Once the crew has completed three spans it can change silk at
-# the bridge. Never change a paid wheel or a line under tension.
+# the bridge. The wheel and its paid price are fixed once launched.
 static func docked(s) -> bool:
 	var n := count(s)
 	return n>=3 and n<LOAD.size() and spans(s).size()==n and ready(s)
@@ -168,6 +168,28 @@ static func handover(s) -> bool:
 
 static func refit(s,i: int,n: int) -> bool:
 	return i in range(3) and n==count(s) and (docked(s) or handover(s)) and s.Air.fit(s,i,1-s.fleet.roles[i])
+
+# Swap the silk on a ship that is already pulling. The rope, screw,
+# harness and paid gear stay in place. Only the role and load change.
+static func can_rerig(s,i: int,n: int) -> bool:
+	return i in range(3) and n>=3 and n==count(s) and working(s) and bool(spans(s).back().mask & (1<<i))
+
+static func rig_offer(s,i: int,n: int) -> Dictionary:
+	if not can_rerig(s,i,n): return {}
+	var trial = s.simulation_copy()
+	var role: int = 1-s.fleet.roles[i]
+	if not trial.Air.fit(trial,i,role): return {}
+	var drive: Vector2 = trial.North.forecast(trial,trial.couplings[4])
+	var result := {"role":role,"load":trial.North.cam_load(trial),"motor":trial.stall_torque()-s.stall_torque(),
+		"income":trial.yield_per_turn()-s.yield_per_turn(),"capacity":drive.x,"safe":role==0 or drive.y>0.,
+		"before":s.simulation_copy().hoist_seconds()}
+	result.after = trial.hoist_seconds()
+	return result
+
+static func rerig(s,i: int,n: int,roles: Array) -> bool:
+	if not can_rerig(s,i,n) or roles!=s.fleet.roles: return false
+	var offer := rig_offer(s,i,n)
+	return offer and offer.safe and s.Air.fit(s,i,offer.role)
 
 # Recheck the new price and load against the live fleet before changing
 # any silk. A rejected drop leaves the old ship and its governor intact.

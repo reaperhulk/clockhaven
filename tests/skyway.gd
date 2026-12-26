@@ -600,7 +600,82 @@ func crank(t,n: int):
 	t.click(p,false,false)
 	assert(b.held<0)
 
+var rig_changes := 0
+
+func try_rig(t,n: int):
+	var g = t.game
+	var s = g.state
+	var b = t.map.bridge
+	var stalled := n==6
+	t.wait_for_drive(1.5 if stalled else .55)
+	var i: int = s.fleet.roles.find(1 if n!=4 else 0)
+	assert(i>=0 and S.working(s) and b.approach[i]==1.)
+	var roles: Array = s.fleet.roles.duplicate()
+	var old := S.load_at(s)
+	var start: Vector2 = b.fleet_grip(i).get_center()
+	var end: Vector2 = b.balloon(g,i)
+	var before := hoist_seconds(s)
+	print("Tow ",n," roles ",roles," | ",old," Nm | ",before,"s | ",s.North.forecast(s,s.couplings[4]))
+	assert(is_inf(before)==stalled)
+	assert(not S.rerig(s,i,n-1,roles) and not S.rerig(s,i,n,[]))
+	t.pull(start,b.balloon(g,(i+1)%3))
+	assert(s.fleet.roles==roles)
+	if stalled:
+		assert(b.reduction_hint(s).contains("Reduction [1]"))
+		await t.capture("stall-role")
+		t.key(KEY_1)
+		assert(b.reduction_hint(s)=="" and is_finite(hoist_seconds(s)) and roles==s.fleet.roles)
+		t.key(KEY_2)
+		assert(is_inf(hoist_seconds(s)))
+	elif n==3: await t.capture("mid-shift")
+	t.click(start,true,false)
+	assert(b.held==b.RERIG+i)
+	t.wait_for_drive(.25)
+	end = b.balloon(g,i)
+	t.move_to(end)
+	b.compare(s,.21)
+	var quote: Dictionary = b.rig_quote
+	assert(quote.safe and is_finite(quote.after))
+	assert(s.fleet.roles==roles and S.load_at(s)==old)
+	await t.capture("stall-fix" if stalled else ("shift-now" if n==3 else "mid-trade"))
+	var travel: float = s.shafts[4]
+	var angle: float = b.decks.back().drum.rotation.y
+	var brass: float = s.brass
+	var motor: float = s.stall_torque()
+	var turn: float = s.yield_per_turn()
+	var line: Dictionary = S.spans(s).back().duplicate(true)
+	t.click(end,false,false)
+	g._process(0.)
+	assert(s.fleet.roles[i]!=roles[i] and s.brass==brass and travel==s.shafts[4])
+	assert(line==S.spans(s).back() and angle==b.decks.back().drum.rotation.y)
+	assert(is_equal_approx(quote.motor,s.stall_torque()-motor))
+	assert(is_equal_approx(quote.income,s.yield_per_turn()-turn))
+	assert(is_equal_approx(quote.load,s.North.cam_load(s)))
+	assert(is_equal_approx(quote.capacity,s.North.forecast(s,s.couplings[4]).x))
+	assert(is_equal_approx(quote.after,hoist_seconds(s)))
+	var replay = s.simulation_copy()
+	replay.advance_offline(quote.after-.005)
+	assert(S.working(replay))
+	replay.advance_offline(.01)
+	assert(not S.working(replay))
+	var landed: Array = replay.fleet.roles.duplicate()
+	assert(not S.rerig(replay,i,n,landed) and replay.fleet.roles==landed)
+	rig_changes += 1
+	check(t)
+	if stalled:
+		var applied: Array = s.fleet.roles.duplicate()
+		assert(not S.rig_offer(s,i,n).safe)
+		t.pull(start,end)
+		assert(applied==s.fleet.roles)
+		t.wait_for_drive(.75)
+		assert(s.shafts[4]>travel and S.load_at(s)<old)
+		assert(b.reduction_hint(s).contains("Reduction [1]"))
+		await t.capture("mid-result")
+		if not s.governor: t.key(KEY_A)
+	print("Refit ",n," | ",old," → ",S.load_at(s)," Nm | ",quote.before," → ",quote.after,"s")
+
 func play(t):
+	var rigging := "--sky-silk" in OS.get_cmdline_user_args()
 	var b = t.map.bridge
 	var s = t.game.state
 	var start: float = t.elapsed
@@ -652,6 +727,15 @@ func play(t):
 				if S.linked(s,slot).z>S.linked(s,k).z: k = slot
 		elif n<3: k = n
 		if "--bridge-refit" in OS.get_cmdline_user_args() and n>=3: await inspect_berth(t,n)
+		if rigging and n==6:
+			k = 0
+			for i in 3:
+				if s.fleet.roles[i]==0:
+					var target: Vector2 = b.balloon(t.game,i)
+					t.pull(target,target)
+			assert(s.fleet.roles.count(1)==3)
+			if s.governor: t.key(KEY_A)
+			t.key(KEY_2)
 		var outbound: Array = s.fleet.roles.duplicate()
 		var trade := n==11 and "--trade-garden" in OS.get_cmdline_user_args()
 		if trade:
@@ -745,6 +829,7 @@ func play(t):
 			if S.working(s) and S.can_link(s):
 				if dispatch: await t.capture("teach-harness")
 				await join(t,n)
+		if rigging and n in [3,4,6]: await try_rig(t,n)
 		if dispatch and n==0:
 			t.wait_for_drive(.6)
 			check(t)
@@ -888,4 +973,7 @@ func play(t):
 	t.key(KEY_ESCAPE)
 	t.settle()
 	await t.capture("east")
+	if rigging:
+		assert(rig_changes==3)
+		print("PASS: Skyway silk")
 	print("PASS: skyway | %.2f seconds | %.2f cumulative"%[t.elapsed-start,t.crown+t.elapsed])

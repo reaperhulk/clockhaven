@@ -7571,7 +7571,7 @@ func controls_menu():
 			return
 		if skyway:
 			label(147,673,"Compare required and available torque. Turn the copper hoist wheel clockwise to add up to 6 N·m.",17,WHITE,false,986)
-			label(147,698,"Trace all three beacons to teach the harness, even at the top. Three trained spring crews already know it.",16,MINT,false,986)
+			label(147,698,"Trace all three beacons to link ships. After 3 spans, drag a row onto its balloon to switch Lift and Trade.",16,MINT,false,986)
 			return
 		if fleet:
 			label(147,673,"Pull a ship to its matching pin for one spring, or to the center for all. Tying gives 70% total support.",17,WHITE,false,986)

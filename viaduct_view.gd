@@ -37,6 +37,9 @@ var bed: Node3D
 var deployed := false
 var samples := []
 var approach := [0.,0.,0.]
+const RERIG := 15
+var rig_quote := {}
+var rig_refresh := 0.
 const REFIT := 20
 var berth := -1
 var drift := 0.
@@ -70,6 +73,11 @@ func finish_request():
 	pending = null
 
 func compare(s,dt: float):
+	if held in range(RERIG,RERIG+3):
+		rig_refresh -= dt
+		if rig_refresh<=0.:
+			rig_refresh = .2
+			rig_quote = S.rig_offer(s,held-RERIG,refit_span) if refit_roles==s.fleet.roles else {}
 	if task>=0 and WorkerThreadPool.is_task_completed(task): finish_request()
 	if not inside or wide or not (S.docked(s) or S.handover(s)):
 		quotes = []
@@ -707,7 +715,15 @@ func press(game,p: Vector2) -> bool:
 			hand_shaft = s.shafts[4]
 		elif S.working(s):
 			for i in 3:
-				if not card(i).has_point(p) or S.spans(s).back().mask & (1<<i): continue
+				if not card(i).has_point(p): continue
+				if S.can_rerig(s,i,S.count(s)) and approach[i]>=.95:
+					held = RERIG+i
+					refit_span = S.count(s)
+					refit_roles = s.fleet.roles.duplicate()
+					rig_refresh = 0.
+					compare(s,0.)
+					break
+				if S.spans(s).back().mask & (1<<i): continue
 				held = i+3
 				tow_span = S.count(s)
 				if tow_ring(i).distance_to(p)<=31.:
@@ -743,7 +759,13 @@ func release(game,p: Vector2):
 			else: toast = "Save more brass to open the shops"
 		return
 	if from<0 or S.count(s)>=S.LOAD.size(): return
-	if from>=REFIT:
+	if from in range(RERIG,RERIG+3):
+		var ship := from-RERIG
+		if catches(game,ship,p) and S.can_rerig(s,ship,refit_span):
+			ok = S.rerig(s,ship,refit_span,refit_roles)
+			if not ok: toast = "Trade would stall the hoist   •   Lift kept" if refit_roles==s.fleet.roles else "Fleet changed   •   Choose a ship again"
+		rig_quote = {}
+	elif from>=REFIT:
 		preview = null
 		var ship := from-REFIT
 		if refit_span==S.count(s) and refit_roles==s.fleet.roles:
@@ -856,6 +878,34 @@ func span_guide(h,k: int,show_seat: bool):
 func income(h,shops: int,unit: float) -> String:
 	return "%d %s   •   +%s brass/turn"%[shops,"shop" if shops==1 else "shops",h.amount(roundf(unit*shops))]
 
+func reduction_hint(s) -> String:
+	if s.couplings[4]==1 or not S.working(s): return ""
+	var current: Vector2 = s.North.forecast(s,s.couplings[4])
+	var low: Vector2 = s.North.forecast(s,1)
+	if low.y<=current.y*1.25: return ""
+	return "Reduction [1]   •   %.1f N·m max   •   Keep all ship roles"%low.x
+
+func rig_hint(h,n: int,load: float) -> Array:
+	var g = h.game
+	var i := held-RERIG
+	if not rig_quote or refit_span!=n or refit_roles!=g.state.fleet.roles:
+		return ["Tow changed","Release to cancel"]
+	var q := rig_quote
+	var dest := balloon(g,i)
+	var p: Vector2 = g.north.pointer
+	var on := catches(g,i,p)
+	var tint: Color = (h.MINT if q.role else h.GOLD) if q.safe else h.CORAL
+	h.ring(dest,47,tint)
+	var start := Vector2(790,card(i).get_center().y)
+	if p.x<780: g.north.arrow(h,start,dest.move_toward(start,49.) if on else p,tint,false)
+	var before: String = h.duration_text(q.before) if is_finite(q.before) else "stall"
+	var after: String = h.duration_text(q.after) if is_finite(q.after) else "stall"
+	var title := "Ship %d   •   %.1f → %.1f N·m   •   %s → %s"%[i+1,load,q.load,before,after]
+	var action := "Release for " if on else "Drag to balloon for "
+	if not q.safe: return [title,"Trade would stall the hoist   •   Release to keep Lift"]
+	var money: String = ("+" if q.income>=0. else "−")+h.amount(absf(q.income))
+	return [title,action+("Trade" if q.role else "Lift")+"   •   Motor %+.1f N·m   •   %s / turn"%[q.motor,money]]
+
 func overlay(h) -> Array:
 	var game = h.game
 	var s = game.state
@@ -879,7 +929,10 @@ func overlay(h) -> Array:
 	var hint := trade_hint(live) if timed and held<0 and S.docked(live) else -1
 	var lift: int = s.fleet.roles.count(0)
 	var trade: int = s.fleet.roles.count(1)
-	h.label(798,546,"%d Lift   •   %d Trade   •   %d%% off gears"%[lift,trade,trade*20],17,h.GOLD,false,424)
+	var summary := "%d Lift   •   %d Trade   •   %d%% off gears"%[lift,trade,trade*20]
+	if held in range(RERIG,RERIG+3) and rig_quote and refit_span==n and refit_roles==s.fleet.roles:
+		summary = "Gear discount   •   %d%% → %d%%"%[trade*20,(trade+(1 if rig_quote.role else -1))*20]
+	h.label(798,546,summary,17,h.GOLD,false,424)
 	var waiting := not S.ready(s)
 	var test := S.trial(s)
 	var note := "Refit ships for more torque or lower prices"
@@ -1072,7 +1125,7 @@ func overlay(h) -> Array:
 			var linked := S.linked(s,a.gear)
 			title = "Join the lines   •   %s   •   Linked %s"%[estimate(n,f.z,left),estimate(n,linked.z,left)]
 			help = "Start at either end and drag through all three beacons to cut load by 58%"
-			help = link_guide(h,help)
+			if held not in range(RERIG,RERIG+3): help = link_guide(h,help)
 		elif a.harness:
 			title = span_name+("Fleet linked   •   "+estimate(n,f.z,left)+" left" if f.z else "Fleet linked   •   Stalled")
 			help = "Fit the output wheel when the pier reaches the top" if f.z else "Try Torque [X] and Reduction [1]"
@@ -1091,6 +1144,11 @@ func overlay(h) -> Array:
 				var next := S.project(s,a.gear,S.effort(s,a.gear,a.mask | (1<<i)))
 				label = "Tow   •   %.1f N·m   •   %.1f rpm   •   %s"%[next.x,next.z,estimate(n,next.z,left)]
 			h.label(832,y+55,label,16,h.WHITE)
+			if tied and n>=3 and approach[i]>=.95:
+				var color: Color = h.GOLD if role else h.MINT
+				h.panel(1058,y+11,142,52,h.PANEL,color,10)
+				h.label(1058,y+32,"Drag for Lift" if role else "Drag for Trade",16,color,true,142)
+				h.label(1058,y+52,"Motor +3.2 N·m" if role else "+20% discount",14,h.WHITE,false,142)
 			if not tied:
 				var ring := tow_ring(i)
 				if i and selected and gathered & (1<<(i-1)):
@@ -1098,11 +1156,23 @@ func overlay(h) -> Array:
 				h.draw_circle(ring,24,h.GOLD if selected else h.PANEL)
 				h.ring(ring,25,h.GOLD if selected else h.MINT)
 				h.label(ring.x-20,ring.y+6,str(i+1),18,h.INK if selected else h.WHITE,true,40)
+		if held in range(RERIG,RERIG+3):
+			var q := rig_quote
+			if q and refit_span==n and refit_roles==s.fleet.roles:
+				h.label(798,473,"Now   •   %.1f needed   /   %.1f N·m max"%[f.x,f.y],17,h.MINT if f.z else h.CORAL,false,424)
+				h.label(798,505,"After   •   %.1f needed   /   %.1f N·m max"%[q.load,q.capacity],17,h.MINT if q.capacity>q.load else h.CORAL,false,424)
+			return rig_hint(h,n,f.x)
 		var rpm := S.hoist_rpm(s)
 		h.label(798,473,"%.1f needed   •   %.1f N·m max   •   %.1f rpm"%[f.x,f.y,rpm],17,h.MINT if f.z else h.CORAL,false,424)
 		var detail := "%.1f turns left   •   %.1f rpm steady"%[S.TURNS[n]*left,f.z]
 		if S.ballast(s): detail += "   •   Weight −%d%%"%roundi(100*S.SUPPORT*S.ballast(s))
 		h.label(798,503,detail,15,h.FAINT,false,424)
+		if held<0 and a.harness:
+			var shift := reduction_hint(s)
+			if shift: help = shift
+			elif not f.z and n>=3 and s.couplings[4]:
+				var i: int = s.fleet.roles.find(1)
+				if i>=0: help = "Drag Lift from row %d onto its balloon   •   +3.2 N·m at motor"%(i+1)
 	else:
 		title = span_name+"Connect the next axle"
 		help = "Drag either output onto the outer pier"
