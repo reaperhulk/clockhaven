@@ -1407,6 +1407,9 @@ func blank_crest(h):
 		hint = "%s  %.2f turns"%[tool,turns] if s.speed>0 or s.steady_speed(s.drive)>0 else "Press stopped"
 		h.draw_arc(p,30,-PI/2,-PI/2+TAU*(1.-turns/(1.25+(s.SCRAP_TURNS if s.milling_scrap else 0))),64,h.WHITE,3,true)
 	if s.forge_site and hint!="Press stopped": hint = "%.1f turns  •  Drag to reroute"%((s.strike_at-s.output_angle)/TAU)
+	if s.forge_stock and hint!="Press stopped": hint = "%d paid  •  Drag to reroute"%s.forge_stock
+	if s.spare_feeds() and s.brass>=s.SECTOR_PRICE and hint!="Press stopped":
+		hint = "Drag brass  •  %d per piece"%s.SECTOR_PRICE
 	h.label(100,80,hint,15,h.WHITE)
 
 var feed_until := 0
@@ -1479,7 +1482,90 @@ func stock_guide(h,p: Vector2):
 	h.label(x,y+28,title,18,tint,true,374)
 	h.label(x,y+54,hint,15,h.WHITE,false,374)
 
+# Lock the drag to this stroke. Crossing the impact must never buy
+# the next blank or switch a two-piece order into a single purchase.
+var feed_stroke := 0.
+
+func feed_count(p: Vector2) -> int:
+	return 1 if CREST.has_point(p) else 2 if SCRAP.has_point(p) else 0
+
+func drop_feeds(g,p: Vector2):
+	var s = g.state
+	var count := feed_count(p)
+	if not blank(g) or s.strike_at!=feed_stroke or not s.prepay_feeds(count): return
+	g.hud.quote_age = INF
+	g.hud.workshop_age = INF
+	g.play_sound(g.SEAT)
+	g.hud.notify("Brass queued   •   %d paid   •   Current cut continues"%(count*s.SECTOR_PRICE))
+	g.save()
+
+var stock_times: Array[Vector3] = []
+
+# Compare the gear with the next purchase, even when the current
+# cut lasts longer than the lift itself.
+func feed_times(s,id: int,count: int) -> Vector3:
+	var trial = s.simulation_copy()
+	if count and not trial.prepay_feeds(count): return Vector3.INF
+	var fit: float = trial.forge_seconds()
+	if id<0: return Vector3(fit,INF,INF)
+	if id<4: return Vector3(fit,trial.workshop_elapsed(id).y,INF)
+	var path = trial.lift_path(trial,id,false,id==4 and s.projects[0]<2)
+	return Vector3(fit,path.finish,path.ready)
+
+func draw_feeds(h,p: Vector2):
+	var g = h.game
+	var s = g.state
+	if s.strike_at!=feed_stroke or not blank(g) or not s.spare_feeds():
+		h.panel(330,22,620,70,h.INK,h.GOLD,16)
+		h.label(330,65,"Cut finished   •   Release to cancel",19,h.WHITE,true,620)
+		return
+	var id: int = h.production.active_id(g)
+	var key := ["stock",feed_stroke,s.forge_site,s.forge_stock,id,s.projects[0],s.planned_job(),s.drive,s.twin_press,s.queued_winds,s.couplings.duplicate(),mini(2,int(s.brass/s.SECTOR_PRICE))]
+	if key!=feed_key or Time.get_ticks_msec()>=feed_until:
+		feed_key = key
+		feed_until = Time.get_ticks_msec()+200
+		stock_times.clear()
+		for n in s.spare_feeds()+1: stock_times.append(feed_times(s,id,n))
+	var aimed := feed_count(p)
+	var work: String = s.job_name(id) if id>=0 else "Brass left"
+	var next: bool = id==4 and s.projects[0]<2
+	var w := 785 if next else 605
+	h.panel(340,24,w,168,h.INK,h.EDGE,16)
+	if next:
+		h.label(935,52,("Spires" if not s.projects[0] else "Windmill")+" funded",16,h.WHITE,false,176)
+	var name: String = s.forge_name(s.forge_site)
+	if s.forge_site==3: name += "   +2 N·m"
+	elif s.forge_site==4: name += "   +15%"
+	h.label(356,52,name,18,h.GOLD,true)
+	h.label(591,52,"Gear fitted",16,h.WHITE,false,160)
+	h.label(752,52,work,16,h.WHITE,false,180)
+	for n in stock_times.size():
+		var cost: int = s.SECTOR_PRICE*n
+		var ready: bool = s.brass>=cost
+		var tint: Color = h.FAINT if not ready else h.GOLD if n==aimed else h.MINT if n else h.WHITE
+		var row := 86+n*32
+		var title := "Keep milling scrap" if not n else "Stamp %d   •   %d brass"%[n,cost]
+		if n:
+			var b := CREST if n==1 else SCRAP
+			h.panel(b.position.x,b.position.y,b.size.x,b.size.y,h.PANEL,tint,16)
+			h.cog(b.position+Vector2(38,36),22,tint,h.brass_phase())
+			h.label(96,b.position.y+32,title,17,tint,true)
+			var note := "Drop here to queue" if n!=aimed else "Release to queue"
+			if not ready: note = "Need %d more brass"%ceili(cost-s.brass)
+			h.label(96,b.position.y+56,note,15,h.WHITE)
+		h.label(356,row,title,16,tint)
+		var q := stock_times[n]
+		h.label(591,row,span(h,q.x) if ready else "—",16,tint,false,160)
+		var end: String = span(h,q.y) if id>=0 else h.balance(s.brass-cost)
+		h.label(752,row,end if ready else "—",16,tint,false,180)
+		if next: h.label(935,row,span(h,q.z) if ready else "—",16,tint,false,176)
+	h.label(340,179,"Current cut continues   •   Only later pieces change   •   Esc cancels",15,h.WHITE,false,w)
+	if not aimed: h.cog(p,18,h.GOLD,h.brass_phase())
+
 func feed_preview(h,p: Vector2):
+	if feed_stroke:
+		draw_feeds(h,p)
+		return
 	var g = h.game
 	var s = g.state
 	var id: int = h.production.active_id(g)

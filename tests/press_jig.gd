@@ -198,6 +198,11 @@ func run():
 		report_captures()
 		quit()
 		return
+	await mid_cut_stock()
+	if "--feed-only" in OS.get_cmdline_user_args():
+		report_captures()
+		quit()
+		return
 	await auto_forge()
 	if "--auto-only" in OS.get_cmdline_user_args():
 		report_captures()
@@ -541,6 +546,81 @@ func drag_stock(p: Vector2):
 	e.position = p
 	e.button_mask = MOUSE_BUTTON_MASK_LEFT
 	game._input(e)
+
+func mid_cut_stock():
+	var original = game.state
+	var panel = game.hud.production
+	var gear = panel.gears
+	var src: Vector2 = panel.CITY.get_center()
+	var one: Vector2 = gear.CREST.get_center()
+	var two: Vector2 = gear.SCRAP.get_center()
+	var base := State.new()
+	base.levels = [2,2,0,0]
+	base.brass = 260.
+	base.muted = true
+	assert(base.route_scrap(3) and base.invest(1,0,1))
+	base.advance(1.)
+	game.state = base
+	game.island.populate(base)
+	game.fly_to(1)
+	settle()
+	var focus: Vector3 = game.focus
+	var price := base.brass
+	var hit := base.strike_at
+	assert(base.spare_feeds()==2 and base.milling_scrap)
+	await capture("stock-before")
+	for n in 3:
+		var s = base.simulation_copy()
+		game.state = s
+		var dst := two if n==2 else one
+		click(src,true,false)
+		drag_stock(dst)
+		assert(panel.pressed==panel.FEED and gear.feed_stroke==hit)
+		if n==2: await capture("stock-compare")
+		var quote: Vector3 = gear.feed_times(s,4,n)
+		if not n: key(KEY_ESCAPE)
+		click(dst,false)
+		assert(s.forge_stock==n and s.brass==price-n*s.SECTOR_PRICE)
+		assert(s.strike_at==hit and s.milling_scrap and game.focus==focus)
+		var saved = restore(s)
+		assert(saved.forge_stock==n and saved.strike_at==hit and saved.milling_scrap)
+		var cancel = restore(s)
+		assert(cancel.route_scrap(0) and cancel.brass==price and cancel.strike_at==hit)
+		assert(not cancel.prepay_feeds(1))
+		saved.advance_offline(quote.x-.002)
+		assert(not saved.bridge_gears)
+		saved.advance(.004)
+		assert(saved.bridge_gears==[3] and not saved.forge_stock)
+		s.advance_offline(quote.y-.002)
+		assert(s.jobs.has(4))
+		s.advance(.004)
+		assert(s.projects[0]==1)
+		s.advance_offline(quote.z-quote.y-.004)
+		assert(s.brass<s.project_price(1))
+		s.advance(.005)
+		assert(s.brass>=s.project_price(1))
+		print("Mid-cut stock ",n," | gear, Terraces, Spires funded ",quote)
+	var stale = base.simulation_copy()
+	game.state = stale
+	click(src,true,false)
+	drag_stock(one)
+	game._process(stale.strike_seconds()+.01)
+	var cash: float = stale.brass
+	click(one,false)
+	assert(stale.brass==cash and stale.spare_feeds()==1)
+	stale.brass = 29.
+	pull(src,one)
+	assert(stale.brass==29. and not stale.forge_stock)
+	stale.brass = 60.
+	pull(src,two)
+	assert(stale.brass==60. and not stale.forge_stock)
+	pull(src,one)
+	assert(stale.brass==30. and stale.forge_stock==1)
+	game.state = original
+	game.island.populate(original)
+	game.fly_to(0)
+	settle()
+	print("PASS: mid-cut brass stock")
 
 func feed_from_sunwheel():
 	var original = game.state

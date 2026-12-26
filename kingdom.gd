@@ -1359,6 +1359,18 @@ var forge_stock := 0
 func forge_price() -> int:
 	return (3-sectors())*SECTOR_PRICE
 
+# The current blank has already passed the guide. Only replace future
+# scrap with brass. load_sector consumes this stock on successive impacts.
+func spare_feeds() -> int:
+	if not forge_site or not strike_at or not early_press() or bridge_gears: return 0
+	return maxi(0,2-sectors()-forge_stock)
+
+func prepay_feeds(count: int) -> bool:
+	if count<1 or count>spare_feeds() or brass<count*SECTOR_PRICE: return false
+	brass -= count*SECTOR_PRICE
+	forge_stock += count
+	return true
+
 func order_brass_gear() -> bool:
 	if not early_press() or bridge_gears or strike_at or brass<forge_price(): return false
 	if not load_sector(): return false
@@ -4632,7 +4644,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		strike_at = 0.
 	if not strike_at: milling_scrap = false
 	if not strike_at or not forge_destination(forge_site): forge_site = 0
-	forge_stock = clampi(forge_stock,0,2-sectors()) if forge_site and not milling_scrap else 0
+	forge_stock = clampi(forge_stock,0,2-sectors()) if forge_site else 0
 	if not is_finite(last_strike) or last_strike>output_angle: last_strike = 0.
 	if early_press(): matching_angle = 0. if bridge_gears else sectors()*SECTOR_ANGLE
 	if twin_until not in [5,6,7,8] or not jobs.has(twin_until) or press_cam or not twin_press: twin_until = -1
