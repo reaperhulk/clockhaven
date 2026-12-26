@@ -1323,6 +1323,17 @@ func fit_path(id: int,carry: bool) -> PackedVector2Array:
 	return [start+axis*(rim+6),end-axis*(gap+8)]
 
 func first_fit_guide(carry := false):
+	if game.star_restart_ready() or game.star_restart_drag:
+		var hub: Vector2 = game.star_restart_hub()
+		if not hub.is_finite() or not game.star_restart_ready(): return
+		var r: float = game.STAR_RESTART_RADIUS
+		var source: Vector2 = game.pointer if carry else game.screen_point(game.bench_source())
+		var gap: float = source.distance_to(hub)
+		ring(hub,r,GOLD if gap<=r else MINT)
+		ring(hub,r-4,MINT,.6)
+		var rim: float = 34 if carry else game.pickup_radius()
+		if gap>r+rim+36: fit_arrow(PackedVector2Array([source.move_toward(hub,rim),hub.move_toward(source,r+4)]),carry)
+		return
 	if game.state.dock_routes() and carry and game.mount_at(game.pointer)>=0: return
 	if game.state.dock_routes() or (game.state.workshop_choice() and (not carry or game.state.bench_choice())):
 		var left := fit_path(0,carry)
@@ -4558,6 +4569,9 @@ func preview_minute(s):
 	label(x,294,"After costs   •   No extra winding or hand work",15,FAINT,false,420)
 
 func preview_workshop(s):
+	if game.star_restart_drag:
+		first_fit_guide(true)
+		return
 	if game.placing and s.bell_routes():
 		preview_bell_routes(s)
 		return
@@ -5382,7 +5396,7 @@ func world():
 		goal = "Airship lift   •   %d%% → %d%%   •   Lv. %d" % [hand_percent(2),stop,s.levels[2]+1]
 		help = "Turn clockwise to %s   •   Release early to hold" % action
 		socket_guide(s,2)
-	if game.placing:
+	if game.placing and not game.star_restart_drag:
 		var mount: int = game.mount_at(game.pointer)
 		if mount<0: first_fit_guide(true)
 		# Draw the selected rim last where two guides intersect.
@@ -6204,7 +6218,19 @@ func world():
 			help_tint = MINT
 			production.rollers.guide_cross(self,grip)
 	if not game.inspecting and not game.ledger and not game.panning and not game.connected_drag and not game.turning_rim and not game.winding and not game.pushing_roof and game.seating<0:
-		if not game.region and game.placing and game.supplier_step>=0 and (s.order!=2 or s.projects[1]!=game.supplier_step):
+		if game.star_restart_drag or (game.star_restart_ready() and game.offer_driver()):
+			goal = "Starwatch stopped   •   Workshops need a turning shaft"
+			help = "Drag center gear to the marked hub for free Reduction"
+			if game.star_restart_drag:
+				goal = "Reduction   •   %.1f → %.1f N·m   •   Need %.1f"%[s.drum_capacity(2,2),s.drum_capacity(2,1),s.lift_weight(5)]
+				help = "Drop on the marked hub or press 1   •   Free"
+				if game.pointer.distance_to(game.star_restart_hub())<=game.STAR_RESTART_RADIUS: help = "Release to restart   •   No brass spent"
+				if not game.star_restart_ready():
+					goal = "Drive changed"
+					help = "Release and pick up again"
+			elif not game.star_restart_hub().is_finite(): help = "Hold center gear and press 1 for free Reduction"
+			help_tint = MINT
+		elif not game.region and game.placing and game.supplier_step>=0 and (s.order!=2 or s.projects[1]!=game.supplier_step):
 			goal = "Starwatch already started"
 			help = "Release and drag again to order a roof"
 		elif not game.region and s.supplier_after_star and not game.placing:

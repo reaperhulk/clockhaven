@@ -374,6 +374,7 @@ var holding_knob := false
 var crank_offset := Vector2.ZERO
 var crank_dot := Vector2.ZERO
 var placing := false
+var star_restart_drag := false
 var roof_handoff := false
 var fit_shift := false
 var supplier_step := -1
@@ -1791,9 +1792,26 @@ func pull_from_roof():
 		update_drag(pointer)
 	)
 
+func star_restart_ready() -> bool:
+	return not region and state.indexing_star() and state.can_tap_reduction(2) and not island.districts.deploying.has(2)
+
+const STAR_RESTART_RADIUS := 36.
+
+func star_restart_hub() -> Vector2:
+	var line = island.districts.lines[2]
+	var hub := screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	if not Rect2(42,142,1196,492).has_point(hub) or hub.distance_to(screen_point(bench_source()))<pickup_radius()+STAR_RESTART_RADIUS: return Vector2.INF
+	return hub
+
+func finish_star_restart(engage: bool):
+	abort_drag()
+	if not engage or not star_restart_ready(): return
+	fit_pair(2,1)
+	hud.notify("Starwatch restarted   •   Free Reduction")
+
 func offer_driver() -> bool:
 	if region or placing or inspecting or ledger or tour_time>=0 or (flight and flight.is_running()): return false
-	if state.sunwheel_partner()>=0 or state.star_supplier(1) or state.star_supplier(0): return true
+	if star_restart_ready() or state.sunwheel_partner()>=0 or state.star_supplier(1) or state.star_supplier(0): return true
 	var plan := not state.starting() and state.planned_job()<0 and state.jobs.is_empty()
 	for i in 4:
 		if state.available(i) and (plan or state.brass>=state.cost(i)): return true
@@ -2301,6 +2319,7 @@ func abort_drag():
 	swap_step = -1
 	if placing: island.preview_roof(0,0)
 	placing = false
+	star_restart_drag = false
 	roof_handoff = false
 	first_socket = -1
 	reverse_opening = false
@@ -2490,6 +2509,9 @@ func update_drag(p: Vector2):
 	if connected_drag and hud.cut_cam.district_drop(self,p): hud.cut_cam.district_menu = true
 	if connected_drag and start.distance_to(p)>=(8 if region else 9): moved = true
 	if placing:
+		if star_restart_drag:
+			carry_gear(-1,p,0.)
+			return
 		var site := mount_at(p)
 		if first_socket<0 and site>=0: first_socket = trace_socket(p)
 		if reverse_opening and not opening_drop(p): reverse_opening = false
@@ -2513,6 +2535,9 @@ func carry_gear(site: int, p: Vector2, delta: float):
 	var grip := Vector2.ZERO if roof_handoff else screen_point(bench_source())-start
 	var projected := p+grip*(1-smoothstep(0,1.5*radius,travel))
 	var free := camera.project_position(projected,23.0)
+	if star_restart_drag:
+		island.loose.position = free
+		return
 	var roof: bool = site in [0,1,2] and state.levels[site]>0
 	var occupied: bool = site>=0 and (state.seated[site]>0 or state.workshop_order==site or (site==2 and roof))
 	var pose := free
@@ -4580,6 +4605,9 @@ func _input(event):
 				if not region and not ledger and not placing and not inspecting and not dragging: set_workshop_catch()
 				elif region and not ledger and not turning_rim and not connected_drag and not bridge_connecting(): set_cam()
 			KEY_1, KEY_2:
+				if star_restart_drag and event.keycode==KEY_1:
+					finish_star_restart(true)
+					return
 				if hud.cut_cam.district_menu and hud.cut_cam.district_offer(self):
 					spare_pair = 1 if event.keycode==KEY_1 else 2
 				elif hud.cut_cam.live(self):
@@ -4874,6 +4902,7 @@ func _input(event):
 							return
 					if not region and not (state.starting() and state.brass<state.cost(0)) and start.distance_to(screen_point(bench_source()))<=pickup_radius():
 						placing = true
+						star_restart_drag = star_restart_ready()
 						# Placement hides all clickable site pins. A drop and
 						# the next roof grab can arrive before the HUD redraws.
 						hud.pins = {}
@@ -5047,6 +5076,9 @@ func _input(event):
 					elif not hud.first_pair(state): hud.notify("Drag the glowing hub to a gear pair")
 					return
 				if placing:
+					if star_restart_drag:
+						finish_star_restart(event.position.distance_to(star_restart_hub())<=STAR_RESTART_RADIUS)
+						return
 					if state.starting() or first_roof_fit() or sunwheel_fit(): update_drag(event.position)
 					if roof_handoff and (not state.sunwheel_choice() or state.levels[1]!=1):
 						abort_drag()

@@ -1376,6 +1376,28 @@ func check_star_orders():
 	assert(busy.projects[1]==1 and busy.levels[2]==2 and busy.clutch_fitted())
 	print("PASS: Starwatch handoffs, costs, ratios, saves, cancel and manual orders")
 
+# Optional 24 fps inspection clip using the actual Overview input path.
+# Run --supplier-only --restart-clip with NORTH_SHOTS set to write frames.
+func restart_clip(s,start: Vector2,hub: Vector2):
+	var angle: float = s.shafts[1]
+	var work: float = s.jobs[5].left
+	var cash: float = s.brass
+	for frame in 144:
+		if frame==24: click(start,true,false)
+		if frame>=24 and frame<72:
+			drag_stock(start.lerp(hub,smoothstep(24.,60.,frame)))
+		if frame==72: click(hub,false)
+		game._process(1./24)
+		if frame<72:
+			assert(s.shafts[1]==angle and s.jobs[5].left==work and s.brass==cash)
+		else:
+			assert(s.speed>0 and s.jobs[5].left<work and s.couplings[1]==1)
+			assert(not is_equal_approx(angle,s.shafts[1]))
+			angle = s.shafts[1]
+			work = s.jobs[5].left
+		await capture("restart-%03d"%frame)
+	print("PASS: stopped shaft and 72 powered frames after free restart")
+
 func supply_roofs(original):
 	var s = original.simulation_copy()
 	game.state = s
@@ -1403,6 +1425,56 @@ func supply_roofs(original):
 	key(KEY_ESCAPE)
 	click(mill,false)
 	assert(heavy.order==2 and heavy.brass==20)
+	heavy.brass = 10000
+	heavy.advance_offline(300.)
+	assert(heavy.can_tap_reduction(2))
+	game.island.populate(heavy)
+	game._process(.1)
+	settle()
+	await capture("supply-stop")
+	var line = game.island.districts.lines[2]
+	var hub: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	assert(game.star_restart_ready() and hub==game.star_restart_hub())
+	if "--restart-clip" in OS.get_cmdline_user_args():
+		await restart_clip(heavy,start,hub)
+		return
+	var held: float = heavy.brass
+	var left: float = heavy.jobs[5].left
+	assert(heavy.queue_star(2))
+	click(start,true,false)
+	drag_stock(mill)
+	assert(game.star_restart_drag)
+	await capture("supply-blocked")
+	click(mill,false)
+	assert(heavy.brass==held and not heavy.jobs.has(0) and heavy.can_tap_reduction(2))
+	click(start,true,false)
+	drag_stock(hub)
+	await capture("supply-low")
+	key(KEY_ESCAPE)
+	click(hub,false)
+	assert(heavy.can_tap_reduction(2) and heavy.brass==held)
+	click(start,true,false)
+	drag_stock(hub)
+	key(KEY_1)
+	click(hub,false)
+	assert(not game.placing and heavy.couplings[1]==1 and heavy.star_pair()==2)
+	assert(heavy.fit(2,2))
+	click(start,true,false)
+	drag_stock(hub)
+	heavy.shift(false)
+	click(hub,false)
+	assert(heavy.couplings[1]==2 and heavy.brass==held and not game.placing)
+	heavy.shift(true)
+	pull(start,hub)
+	assert(heavy.couplings[1]==1 and heavy.brass==held and heavy.jobs[5].left==left)
+	assert(heavy.star_pair()==2 and not heavy.overloaded())
+	game._process(.5)
+	assert(heavy.speed>0 and heavy.jobs[5].left<left)
+	await capture("supply-restarted")
+	game.state = s
+	game.island.populate(s)
+	settle()
+	bank = s.brass
 	var test = s.simulation_copy()
 	game.state = test
 	assert(test.queue_star(2) and not test.defer_supplier(0))
