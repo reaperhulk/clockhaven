@@ -197,6 +197,7 @@ func local(game,p: Vector2) -> Vector2:
 	return (p-center(game))/Vector2(1,game.view_sine)/radius(game)
 
 func release():
+	work_press = Vector4i.ZERO
 	selector.reset()
 	rescue_site = -1
 	timing.close_stroke()
@@ -475,9 +476,14 @@ func try_shift(game) -> bool:
 	if cell>=0:
 		if local(game,game.north.pointer).length()<1.5 or not viable(s,game.north.timing,cell): return false
 	else: cell = 2*int(rescue_fast)+rescue_slot-1
-	receipt_from = cell_capacity(s,original)
-	receipt_site = rescue_site
-	receipt_stage = rescue_stage
+	fit_cell(game,cell)
+	return true
+
+func fit_cell(game,cell: int):
+	var s = game.state
+	receipt_from = cell_capacity(s,current_cell(s))
+	receipt_site = s.north_site
+	receipt_stage = s.north[s.north_site]
 	receipt_cell = cell
 	receipt = 3.
 	release()
@@ -489,7 +495,57 @@ func try_shift(game) -> bool:
 	s.couplings[4] = 1+cell%2
 	game.play_sound(game.SHIFT)
 	game.save()
-	return true
+
+# While visiting a workshop the lift is out of view. Only offer the
+# fastest sustainable change that gives the loaded shaft more torque.
+var work_offer := Vector4i.ZERO
+var work_press := Vector4i.ZERO
+
+func workshop_shift(game, fresh := false) -> Vector4i:
+	var s = game.state
+	var site: int = s.north_site
+	if site<0 or game.north.return_site!=site or s.north_left<=0 or not s.couplings[4]: return Vector4i.ZERO
+	var stage: int = s.north[site]
+	if stage==0 or (stage==2 and not N.engaged(s,site)): return Vector4i.ZERO
+	var plan = game.north.running_plan(s,site,fresh)
+	if not plan.worth_shifting(): return Vector4i.ZERO
+	var cell: int = 2*int(plan.fast)+plan.slot-1
+	if not viable(s,plan,cell) or plan.loaded[cell].x<=plan.loaded[current_cell(s)].x: return Vector4i.ZERO
+	return Vector4i(site,stage,current_cell(s),cell)
+
+func finish_work_shift(game):
+	var requested := work_press
+	work_press = Vector4i.ZERO
+	if requested!=Vector4i.ZERO and requested==work_offer and requested==workshop_shift(game,true):
+		fit_cell(game,requested.w)
+
+func draw_work_shift(h):
+	var game = h.game
+	var s = game.state
+	work_offer = workshop_shift(game)
+	var site: int = s.north_site
+	if site<0 or s.north_left<=0: return
+	var load := N.force(s,site)
+	var job: String = N.NAMES[site]+" "+("lens" if s.north[site]==2 and site>=3 else N.STAGES[s.north[site]].to_lower())
+	if work_offer==Vector4i.ZERO:
+		if receipt>0 and receipt_site==site and receipt_stage==s.north[site] and receipt_cell==current_cell(s):
+			h.panel(28,104,290,62,h.INK,h.MINT,14)
+			h.label(28,129,job+"   •   Shifted",16,h.MINT,true,290)
+			h.label(28,151,"%.2f → %.2f N·m"%[receipt_from,cell_capacity(s,receipt_cell)],15,h.WHITE,false,290)
+		return
+	var plan = game.north.timing
+	var status: String = h.duration_text(plan.current)+" left" if is_finite(plan.current) else ("Stalled" if N.stalled(s) else "Slowing to a stop")
+	var current: float = plan.loaded[work_offer.z].x
+	h.panel(28,104,290,132,h.INK,h.EDGE,14)
+	h.label(28,129,job+"   •   "+status,16,h.GOLD,true,290)
+	h.label(28,151,"%.2f N·m steady   •   %.2f load"%[current,load],15,h.WHITE,false,290)
+	var shifts := PackedStringArray()
+	if s.drive!=plan.fast: shifts.append("Speed" if plan.fast else "Torque")
+	if s.couplings[4]!=plan.slot: shifts.append("Reduction" if plan.slot==1 else "Overdrive")
+	h.panel(36,162,274,66,h.PANEL,h.MINT,11,"work_shift")
+	h.cog(Vector2(60,195),15,h.MINT)
+	h.label(79,187,"Fit "+" + ".join(shifts),16,h.MINT,true,228)
+	h.label(79,211,"%.2f N·m   •   Finish in "%plan.loaded[work_offer.w].x+h.duration_text(plan.best),14,h.WHITE,false,228)
 
 func draw_shift(h):
 	var game = h.game

@@ -150,6 +150,58 @@ func time_mint():
 	assert(s.north[2]==2 and absf(elapsed-estimate.best)<.034)
 	settle()
 
+func remote_lifts(saved):
+	for mode in ["slow","stall","double","mint"]:
+		var s = saved.simulation_copy()
+		game.state = s
+		s.primed = 3 if mode=="slow" else 1
+		if mode=="double": s.shift(true)
+		var workshop := 2 if mode=="mint" else 1
+		s.north[workshop] = 3
+		map.selected = workshop
+		map.frame(game,true)
+		settle()
+		if mode!="slow": game._process(4.)
+		assert(s.north_site==3 and map.return_site==3 and map.selected==workshop)
+		assert(N.stalled(s)==(mode!="slow"))
+		var choice: Vector4i = map.assist.workshop_shift(game,true)
+		assert(choice==Vector4i(3,2,3 if mode=="double" else 1,0),str(choice))
+		var predicted: float = map.timing.best
+		var funds: float = s.brass
+		var left: float = s.north_left
+		await capture("remote-"+mode)
+		if output:
+			var button: Vector2 = game.hud.hits.work_shift.get_center()
+			click(button,true,false)
+			click(button+Vector2(0,90),false,false)
+			assert(s.couplings[4]==2 and s.drive==(mode=="double"))
+			click(button,true,false)
+			key(KEY_1)
+			click(button,false,false)
+			assert(s.drive==(mode=="double") and s.couplings[4]==1)
+			key(KEY_2)
+			for down in [true,false]: click(button,down,false)
+		else:
+			map.assist.work_press = choice
+			map.assist.work_offer = choice
+			map.assist.finish_work_shift(game)
+		assert(not s.drive and s.couplings[4]==1 and s.north_left==left and s.brass==funds)
+		assert(map.selected==workshop and map.return_site==3)
+		assert(map.assist.receipt_site==3 and map.assist.receipt_cell==0)
+		if mode=="double":
+			await capture("remote-restart")
+			if output: assert(not game.hud.hits.has("work_shift"))
+		assert(map.assist.workshop_shift(game)==Vector4i.ZERO)
+		game._process(predicted-.01)
+		assert(s.north_site==3 and s.north_left>0)
+		game._process(.02)
+		assert(s.north[3]==3 and s.north_site<0 and map.selected==workshop)
+		print("Workshop ",mode," | Foundry restarted and lit in ",predicted)
+	game.state = saved
+	map.selected = 3
+	map.frame(game,true)
+	settle()
+
 func time_lift():
 	var s = game.state
 	s.north = [3,3,0,2,0,0,0,0,0,0]
@@ -172,6 +224,8 @@ func time_lift():
 	print("Lens | Overdrive ",slow," s | Reduction ",fast," s")
 	assert(fast<30 and slow>1000)
 	assert(map.running_tip(game.hud,3).contains("Press 1"))
+	await remote_lifts(s)
+	fast = s.north_seconds(1)
 	await capture("foundry-slow")
 	key(KEY_1)
 	await capture("foundry-reduced")

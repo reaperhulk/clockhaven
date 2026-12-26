@@ -3085,6 +3085,9 @@ func input(game, event):
 		selector_down = torque_pick(game.hud,start)
 		held = -1
 		if selector_down: return
+		if game.hud.hits.has("work_shift") and game.hud.hits.work_shift.has_point(start):
+			assist.work_press = assist.work_offer
+			return
 		for key in game.hud.hits:
 			if game.hud.hits[key].has_point(start): return
 		if sunline.press(game,start) or hours.press(game,start) or weir.press(game,start) or road.press(game,start) or engraver.press(game,start) or choir.press(game,start) or span.press(game,start) or gallery.press(game,start) or junction.press(game,start) or highlift.press(game,start) or rain.press(game,start) or dial.press(game,start) or loom.press(game,start) or opal.press(game,start) or foundry.press(game,start) or ridge.press(game,start) or sunpress.press(game,start) or fjord.press(game,start) or coast.press(game,start) or cutter.press(game,start) or organ.press(game,start) or gale.press(game,start) or ice.press(game,start) or atlas.press(game,start) or arcade.press(game,start) or hive.press(game,start) or garden.press(game,start) or lathe.press(game,start) or bridge.press(game,start) or yard.press(game,start) or mill.press(game,start): return
@@ -3143,6 +3146,11 @@ func input(game, event):
 				held = i
 				return
 	else:
+		if assist.work_press!=Vector4i.ZERO:
+			if start.distance_to(pointer)<9 and game.hud.hits.has("work_shift") and game.hud.hits.work_shift.has_point(pointer):
+				assist.finish_work_shift(game)
+			else: assist.work_press = Vector4i.ZERO
+			return
 		if relay_down>=0:
 			var next := relay_down
 			relay_down = -1
@@ -4345,7 +4353,8 @@ func overlay(h):
 	elif not busy and not assist.held and not game.controls_open and not h.production.opened:
 		var source_site := unfinished_source(s)
 		if source_site>=0: draw_source(h,source_site)
-	if rescue:
+		elif return_site>=0 and return_site==live: assist.draw_work_shift(h)
+	if rescue or h.hits.has("work_shift"):
 		suggested = N.Shift.NONE
 		recommend_main = timing.fast!=s.drive
 		recommend_slot = timing.slot if timing.slot!=s.couplings[4] else 0
@@ -4525,7 +4534,7 @@ func overlay(h):
 		var warning := recovery!=N.Shift.NONE
 		h.label(321,731,hint if hint_age>0 and held<0 and not warning and not chart.visible(self,s) else goal,21,h.GOLD,true,710)
 		if warning:
-			help = N.advice(s)
+			help = running_tip(h,live) if h.hits.has("work_shift") else N.advice(s)
 			if assist.available(game):
 				var load: float = N.force(s,live)
 				var motor: float = s.shaft_capacity(s.drive)/s.gearing(s.couplings[4])
