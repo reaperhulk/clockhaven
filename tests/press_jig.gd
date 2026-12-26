@@ -198,6 +198,11 @@ func run():
 		report_captures()
 		quit()
 		return
+	await tower_transfer()
+	if "--tower-only" in OS.get_cmdline_user_args():
+		report_captures()
+		quit()
+		return
 	await mid_cut_stock()
 	if "--feed-only" in OS.get_cmdline_user_args():
 		report_captures()
@@ -546,6 +551,80 @@ func drag_stock(p: Vector2):
 	e.position = p
 	e.button_mask = MOUSE_BUTTON_MASK_LEFT
 	game._input(e)
+
+func tower_transfer():
+	var original = game.state
+	var gear = game.hud.production.gears
+	var src: Vector2 = gear.CREST.get_center()
+	var base := State.new()
+	base.levels = [2,2,0,0]
+	base.projects[0] = 2
+	base.bridge_gears = [4]
+	base.brass = 800
+	base.muted = true
+	base.shift(true)
+	assert(base.invest(1,2,2) and base.overloaded())
+	game.state = base
+	game.island.populate(base)
+	game.fly_to(1)
+	settle()
+	var line = game.island.districts.lines[1]
+	var pose: Vector3 = game.focus
+	for site in [3,4]:
+		for pair in [1,2]:
+			var s = base.simulation_copy()
+			game.state = s
+			var dest: Vector2 = game.screen_point(line.wheels[pair-1][0].global_position)
+			var cash: float = s.brass
+			click(src,true,false)
+			assert(gear.tower_drag)
+			drag_stock(dest)
+			assert(not gear.pair_drop(game,dest))
+			drag_stock(gear.socket(game,site))
+			if site==3 and pair==1: await capture("tower-short")
+			drag_stock(dest)
+			assert(gear.pair_drop(game,dest)==pair)
+			var q: Dictionary = gear.tower_route(game,site,pair)
+			assert(is_finite(q.finish))
+			if site==3 and pair==1:
+				await capture("tower-transfer")
+				key(KEY_ESCAPE)
+				click(dest,false)
+				assert(s.overloaded() and s.drive and s.bridge_gears==[4])
+				click(src,true,false)
+				drag_stock(gear.socket(game,site))
+				drag_stock(dest)
+			click(dest,false)
+			assert(s.bridge_gears==[site] and not s.drive and s.output_slot(1)==pair)
+			assert(s.brass==cash and not s.overloaded() and game.focus==pose)
+			assert(is_equal_approx(s.drum_capacity(1,pair),q.capacity))
+			if site==3 and pair==1:
+				game._process(.1)
+				await capture("tower-fitted")
+				q.finish -= .1
+			var saved = restore(s)
+			saved.advance_offline(q.finish-.001)
+			assert(saved.jobs.has(4))
+			saved.advance(.002)
+			assert(saved.projects[0]==3 and absf(saved.brass-q.brass)<.05)
+	var live = base.simulation_copy()
+	game.state = live
+	click(src,true,false)
+	var roof: Vector2 = gear.socket(game,3)
+	drag_stock(roof)
+	click(roof,false)
+	assert(live.bridge_gears==[3] and live.drive and live.overloaded())
+	live.shift(false)
+	click(src,true,false)
+	drag_stock(gear.socket(game,4))
+	game._process(live.lift_path(live.simulation_copy(),4).seconds+.02)
+	click(game.screen_point(line.ports[0]),false)
+	assert(live.bridge_gears==[3] and live.output_slot(1)==2)
+	game.state = original
+	game.island.populate(original)
+	game.fly_to(0)
+	settle()
+	print("PASS: Windmill workshop and pair transfers")
 
 func mid_cut_stock():
 	var original = game.state

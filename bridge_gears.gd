@@ -21,6 +21,7 @@ func routing() -> bool:
 	return from_blank and slot==0
 
 func begin_blank(g,p: Vector2):
+	tower_drag = false
 	from_reward = false
 	queue_step = -1
 	sun_site = 0
@@ -138,6 +139,7 @@ func begin(g,b: Rect2,p: Vector2,site := 0):
 	from_blank = false
 	stamp_cost = 0
 	from_press = early(s)
+	tower_drag = from_press and tower_open(g)
 	slot = index
 	origin = p
 	pointer = p
@@ -270,7 +272,7 @@ func socket(g,site: int) -> Vector2:
 			var hit := preload("res://orbit_pick.gd").new().pick(g.island,g.camera,spot)
 			roof_hits[site] = [spot,hit.distance_to(g.island.districts.lines[site].origin)<.45]
 		return spot if roof_hits[site][1] else fallback
-	if pairing(g) or queueing(g): return Vector2(225 if site==3 else 1055,211)
+	if pairing(g) or queueing(g) or (slot==0 and tower_drag): return Vector2(225 if site==3 else 1055,211)
 	if star_offer(g):
 		var hub: Vector2 = g.screen_point(g.island.districts.lines[2].origin)
 		# Leave the 3D pickup exposed when the camera swings behind the dome.
@@ -533,6 +535,97 @@ func draw_queue(h):
 		var line: String = "%s   •   %s"%[h.PAIRS[i],name+" in "+span(h,eta.y) if is_finite(eta.y) else "Stalled"]
 		h.label(141+i*499,99,line,18,h.CORAL if not is_finite(eta.y) else h.GOLD if pair==i+1 else h.MINT,true,499)
 
+# Once the Windmill is paid for, a workshop can be fitted on its own
+# or coupled to a Torque downshift via the actual Sunwheel gears.
+var tower_drag := false
+var tower_paths := {}
+
+func tower_open(g) -> bool:
+	var s = g.state
+	return g.region==1 and not g.inspecting and not g.hud.production.opened and s.live_district()==1 and s.can_set_cam(1) and not s.cam_slot(1)
+
+func tower_route(g,site: int,pair: int) -> Dictionary:
+	var trial = g.state.simulation_copy()
+	trial.fit_bridge_gear(0,site)
+	if pair:
+		trial.shift(false,g.island.pending_input())
+		trial.fit(1,pair)
+	var cap: float = trial.drum_capacity(1,trial.output_slot(1))
+	var path = trial.lift_path(trial,4)
+	return {"capacity":cap,"finish":path.finish,"brass":path.finish_brass}
+
+func drop_tower(g,pair: int):
+	var s = g.state
+	if not tower_open(g) or not sun_site or not is_finite(tower_route(g,sun_site,pair).finish): return
+	var before: float = s.drum_capacity(1,s.output_slot(1))
+	if s.bridge_gears[0]!=sun_site and not s.fit_bridge_gear(0,sun_site): return
+	if s.drive:
+		s.shift(false,g.island.pending_input())
+		g.shifts += 1
+	s.fit(1,pair)
+	fitted(g,sun_site)
+	g.hud.production.torque.confirm_shift(g,before)
+	g.hud.notify("%s   •   Drum %.1f → %.1f N·m"%[s.forge_name(sun_site),before,s.drum_capacity(1,pair)])
+	g.play_sound(g.SEAT)
+	g.save()
+
+func draw_tower(h):
+	var g = h.game
+	var s = g.state
+	var stamp := [s.drive,s.couplings[0],s.bridge_gears[0],s.reserve>0,s.queued_winds,s.twin_press]
+	if stamp!=sun_key or Time.get_ticks_msec()>=refresh:
+		sun_key = stamp
+		refresh = Time.get_ticks_msec()+250
+		for site in [3,4]:
+			for n in 3: tower_paths[Vector2i(site,n)] = tower_route(g,site,n)
+	var pair := draw_pair_tags(h)
+	var hover := target(g,pointer)
+	var need: float = s.lift_weight(4)
+	var before: float = s.drum_capacity(1,s.output_slot(1))
+	var title := "Windmill   •   Drum %.1f N·m"%before
+	var hint := "Drop on a workshop to fit only   •   Drag through its cog to a pair for Torque"
+	if sun_site or hover:
+		var site := hover if hover else sun_site
+		var route: Dictionary = tower_paths[Vector2i(site,pair)]
+		var mode: String = "Torque + "+h.PAIRS[pair-1] if pair else "Fit only"
+		title = "%s   •   %s   •   %.1f → %.1f N·m"%[s.forge_name(site),mode,before,route.capacity]
+		if pair:
+			hint = "Would stall   •   Release to cancel"
+			if is_finite(route.finish):
+				hint = "Release to fit and shift   •   Windmill in %s   •   %s brass at finish"%[span(h,route.finish),h.balance(route.brass)]
+		elif sun_site:
+			hint = "Continue to a gear pair for Torque   •   Esc cancels"
+		if hover and not is_finite(route.finish): hint = "Would stall   •   Drag through the workshop cog to Reduction"
+		elif not pair and not hover: hint = "Drop on a gear pair to shift   •   Release here to cancel"
+	title += "   •   Load %.1f N·m"%need
+	h.panel(140,20,1000,90,h.INK,h.GOLD,16)
+	h.label(140,55,title,22,h.GOLD,true,1000)
+	h.label(140,88,hint,17,h.WHITE,false,1000)
+	for site in [3,4]:
+		var selected: bool = site==(hover if hover else sun_site)
+		var tint: Color = h.GOLD if selected else h.MINT
+		var center := socket(g,site)
+		h.ring(center,46,tint)
+		h.cog(center,26,tint,0.,12)
+		var b := card(g,site)
+		var x := b.position.x
+		var y := b.position.y
+		h.panel(x,y,380,190,h.INK,tint,16)
+		h.label(x,y+32,s.forge_name(site)+("   +2 N·m motor" if site==3 else "   +15% brass"),19,tint,true,380)
+		h.label(x+14,y+61,"Gearing",15,h.FAINT)
+		h.label(x+162,y+61,"N·m",15,h.FAINT,false,60)
+		h.label(x+222,y+61,"Finish",15,h.FAINT,false,85)
+		h.label(x+307,y+61,"Brass",15,h.FAINT,false,65)
+		for n in 3:
+			var q: Dictionary = tower_paths[Vector2i(site,n)]
+			var row := y+94+n*36
+			var color: Color = h.CORAL if not is_finite(q.finish) else h.GOLD if n==pair and selected and (pair or hover) else h.WHITE
+			h.label(x+14,row,"Fit only" if not n else "Torque + "+h.PAIRS[n-1],15,color)
+			h.label(x+162,row,"%.1f"%q.capacity,16,color,false,60)
+			h.label(x+222,row,span(h,q.finish),15,color,false,85)
+			h.label(x+307,row,h.balance(q.brass) if is_finite(q.finish) else "—",16,color,false,65)
+	if not hover and not pair: h.cog(pointer,18,h.GOLD,0.,12)
+
 func ready_for_pair(g) -> bool:
 	var s = g.state
 	var usable: bool = early(s) or (blank(g) and not s.forge_site)
@@ -542,7 +635,7 @@ func pairing(g) -> bool:
 	return slot==0 and sun_step>=0 and g.state.projects[0]==sun_step and ready_for_pair(g)
 
 func pair_drop(g,p: Vector2,outlines := [],tags := []) -> int:
-	if not queueing(g) and (not sun_site or not pairing(g)): return 0
+	if not queueing(g) and (not sun_site or not (pairing(g) or (tower_drag and tower_open(g)))): return 0
 	if target(g,p) or p.y<115: return 0
 	var line = g.island.districts.lines[1]
 	var nearest := 0
@@ -898,6 +991,7 @@ func valid_drag(g) -> bool:
 		if slot<0 or slot>=g.state.bridge_gears.size() or g.state.bridge_price(slot)!=0: return false
 		if source_site and g.state.bridge_gears.rfind(source_site)!=slot: return false
 		return g.state.bridge_gears[slot]==source_site
+	if tower_drag and not tower_open(g): return false
 	if routing() and not blank(g): return false
 	if stamp_cost and (g.state.strike_at or g.state.brass<stamp_cost or stamp_cost!=g.state.forge_price()): return false
 	if queue_step>=0 and not queueing(g): return false
@@ -917,7 +1011,7 @@ func input(g,event) -> bool:
 	if event is InputEventMouseMotion:
 		pointer = event.position
 		track_hub(g,pointer)
-		if pairing(g):
+		if pairing(g) or tower_drag:
 			for site in [3,4]:
 				if pointer.distance_to(socket(g,site))<=46: sun_site = site
 	if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE: slot = -1
@@ -951,6 +1045,10 @@ func input(g,event) -> bool:
 					g.play_sound(g.SEAT)
 					g.hud.notify("Stop after this piece" if not site else ("Stamp → " if stamp_cost else "Scrap → ")+g.state.forge_name(site)+"   •   Drag to reroute")
 					g.save()
+				slot = -1
+				return true
+			if tower_drag and pair:
+				drop_tower(g,pair)
 				slot = -1
 				return true
 			if pair and queueing(g):
@@ -1022,6 +1120,7 @@ func crest(h):
 	var location: String = g.elapsed() if g.playtest else s.REGIONS[g.region]
 	var hint := "Drag to either roof" if city(g) else "Drag gear   •   "+location
 	if ready_for_pair(g): hint = "Drag gear to a workshop"
+	if tower_open(g): hint = "Drag gear to add torque" if s.overloaded() else "Drag to compare lifts"
 	if b!=CREST: hint = "Drag to compare torque and brass production"
 	if s.clutch_available(0) and not s.clutch_fitted(): hint = "Drag for Auto   •   "+location
 	if star_view(g) and not s.indexing_star(): hint = "Drag to run Starwatch"
@@ -1264,6 +1363,9 @@ func draw(h):
 	var g = h.game
 	var s = g.state
 	if not valid_drag(g): return
+	if tower_drag:
+		draw_tower(h)
+		return
 	if pairing(g):
 		draw_pairs(h)
 		return

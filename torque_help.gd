@@ -78,7 +78,7 @@ var shift_from := 0.
 var shift_until := 0
 
 func confirm_shift(g,before: float):
-	shift_key = [g.state.get_instance_id(),g.region,g.state.projects[g.region-1]]
+	shift_key = [g.state.get_instance_id(),g.region,g.state.projects[g.region-1],g.state.output_slot(g.region)]
 	shift_from = before
 	shift_until = Time.get_ticks_msec()+2200
 
@@ -122,8 +122,8 @@ func header(h):
 				text = reason+"   •   Gearmill +%.1f N·m after build"%(s.MILL_TORQUE/s.ratio(s.drive)) if mill_ready(s) else reason+"   •   Compare torque"
 	if Time.get_ticks_msec()<shift_until and not s.drive and stop<0 and not later and not s.overloaded():
 		var site: int = h.game.region
-		if site and s.couplings[site-1]==1 and s.jobs.has(site+3) and shift_key==[s.get_instance_id(),site,s.projects[site-1]]:
-			text = "Torque   •   Drum %.1f → %.1f N·m"%[shift_from,s.drum_capacity(site,1)]
+		if site and s.jobs.has(site+3) and shift_key==[s.get_instance_id(),site,s.projects[site-1],s.output_slot(site)]:
+			text = "Torque   •   Drum %.1f → %.1f N·m"%[shift_from,s.drum_capacity(site,s.output_slot(site))]
 			low = false
 			color = h.MINT
 	var live: int = s.live_district() if h.cut_cam.live(h.game) else 0
