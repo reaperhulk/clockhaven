@@ -37,6 +37,7 @@ var branch_age := INF
 var branch_key := []
 var branch_tip := ""
 var minute_rows: Array[Vector4] = []
+var order_rows: Array[Vector4] = []
 var preview_age := INF
 var preview_key := []
 var preview_rows: Array[Vector2] = []
@@ -4131,7 +4132,16 @@ func opening_arrow(first: int, linked: bool):
 	var start := a+axis*gap
 	var end := b-axis*gap
 	draw_line(start,end,INK,8,true)
-	if linked: draw_line(start,end,tint,3,true)
+	if linked:
+		draw_line(start,end,tint,3,true)
+		if start.distance_to(end)>106:
+			for i in 2:
+				var at := start+axis*17 if not i else end-axis*17
+				if not Rect2(20,124,1240,556).has_point(at) or workshop_area.grow(18).has_point(at): continue
+				draw_circle(at,16,INK,true,-1,true)
+				draw_circle(at,14,tint,false,2,true)
+				label(at.x-14,at.y+6,str(i+1),17,tint,true,28)
+			end -= axis*35
 	else: draw_dashed_line(start,end,tint,3,10,true,true)
 	var head := PackedVector2Array([end-axis*13+axis.orthogonal()*7,end,end-axis*13-axis.orthogonal()*7])
 	draw_polyline(head,INK,7,true)
@@ -4308,6 +4318,53 @@ func preview_bell_routes(s):
 	label(x,258,"Brassworks casts bearings   •   Skyport opens airlifts",15,MINT,false,424)
 	label(x,280,"Trace roof → Bell   •   Pay at each start",14,FAINT,false,424)
 
+func preview_orders(s,first: int) -> bool:
+	reserve_controls()
+	var box := Rect2()
+	for corner in [Vector2(801,107),Vector2(23,107),Vector2(801,476),Vector2(23,476)]:
+		var option := Rect2(corner,Vector2(456,214))
+		if covers_path(option.grow(20),game.screen_point(game.mount_point(0)),game.screen_point(game.mount_point(1))): continue
+		if preview_space(option):
+			box = option
+			break
+	if not box.has_area(): return false
+	var fast: bool = s.drive!=game.fit_shift
+	var key := ["orders",fast,s.twin_press,s.queued_winds,s.motor_torque(),s.seated[0],s.seated[1],s.brass>=s.cost(0),s.brass>=s.cost(1)]
+	if key!=preview_key or preview_age>=.2:
+		order_rows = s.bench_orders(fast)
+		preview_key = key
+		preview_age = 0.
+	if order_rows.size()!=2: return false
+	workshop_area = box
+	var x := box.position.x
+	var y := box.position.y
+	panel(x,y,456,214,INK,EDGE,16)
+	label(x+16,y+29,"Order both",19,GOLD,true)
+	label(x+151,y+28,"Swap [Q]",16,MINT,false,132)
+	label(x+283,y+28,"Speed [X]" if fast else "Torque [X]",16,MINT,false,154)
+	draw_line(Vector2(x+14,y+40),Vector2(x+442,y+40),EDGE,1)
+	label(x+16,y+64,"Build first",15,FAINT)
+	for j in 4: label(x+118+81*j,y+64,["Cost","First up","Both up","Brass 60 s"][j],14,FAINT,false,81)
+	for i in 2:
+		var row := order_rows[i]
+		var baseline := y+94+i*34
+		if i==first: panel(x+8,baseline-22,440,30,Color("14433f"),MINT,9)
+		var tint := GOLD if i==first else WHITE
+		label(x+16,baseline,s.NAMES[i],16,tint,true)
+		label(x+118,baseline,str(s.opening_price(i)),16,tint,false,81)
+		for j in 2:
+			var value := duration_text(row[j]) if is_finite(row[j]) else "Stall"
+			label(x+199+81*j,baseline,value,15,tint,false,81)
+		label(x+361,baseline,amount(row.z),15,tint,false,81)
+	draw_line(Vector2(x+14,y+148),Vector2(x+442,y+148),EDGE,1)
+	var mill := order_rows[first].x if first==0 else order_rows[first].y
+	var torque := "Stall   •   Try Torque [X]"
+	if is_finite(mill) and order_rows[first].w>0:
+		torque = "Shaft   •   %.1f → %.1f N·m max in %s"%[s.stall_torque()/s.ratio(fast),order_rows[first].w,duration_text(mill)]
+	label(x,y+173,torque,16,WHITE,false,456)
+	label(x,y+197,"Save 12 brass   •   Burst waits for Gearmill 4" if first else "Burst available as soon as Gearmill 2 opens",15,MINT,false,456)
+	return true
+
 func preview_minute(s):
 	var box := Rect2()
 	for left in [837,23]:
@@ -4381,7 +4438,10 @@ func preview_workshop(s):
 			preview_sunwheel(s)
 		return
 	if game.first_roof_fit():
-		if game.first_socket>=0 and (id==-1 or game.opening_drop(game.pointer)): id = game.first_socket
+		var first: int = game.opening_first(game.pointer)
+		if first>=0 and preview_orders(s,first): return
+		if first>=0: id = first
+		elif game.first_socket>=0 and id==-1: id = game.first_socket
 		var reach: float = game.fit_shift_radius()
 		if reach>0 and not game.fit_passed: ring(game.fit_hub(),reach,MINT)
 	if not id is int or id not in [0,1] or not s.available(id): return
@@ -5916,10 +5976,11 @@ func world():
 		var first: int = game.first_socket
 		if first>=0:
 			var linked: bool = game.opening_drop(game.pointer)
+			if linked: first = game.opening_first(game.pointer)
 			opening_arrow(first,linked)
 			if linked:
 				goal = "%s → %s   •   %d brass   •   %s"%[s.NAMES[first],s.NAMES[1-first],s.opening_price(first),ratio]
-				help = "Order both   •   Burst +%d%% for 1 turn at Gearmill %d"%[roundi(100*s.spring_assist(true)),4 if first else 2]
+				help = "Release to order both   •   Q swaps order   •   X shifts drive"
 			elif first==site:
 				help = "Drop for one   •   Continue to %s for both"%s.NAMES[1-first]
 			elif site<0:
@@ -7755,7 +7816,7 @@ func controls_menu():
 	elif game.sunwheel_fit() or (game.state.sunwheel_choice() and game.state.levels[1]):
 		tip = "Carry a gear through the mint winding hub or press X to shift when you fit it. X again undoes the shift."
 	elif game.first_roof_fit():
-		tip = "Drag through both centers to order both sites. X shifts on release. Esc cancels."
+		tip = "Trace both centers. Q swaps the order on the second ring. X shifts on release. Esc cancels."
 	elif production.gears.star_view(game):
 		tip = "Drag the gear to the Starwatch hub for automatic orders. Drag it back to a workshop to stop after this order."
 	elif production.gears.ready_for_pair(game):

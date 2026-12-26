@@ -1025,7 +1025,65 @@ func reorder_pair(original,first: int):
 	game.state = original
 	await capture("pair-restored-%d"%first)
 
+func swap_before_drop(original):
+	var start: Vector2 = game.screen_point(game.bench_source())
+	var cases := 0
+	for first in 2:
+		var a: Vector2 = game.screen_point(game.mount_point(1-first))
+		var b: Vector2 = game.screen_point(game.mount_point(first))
+		for bank in [0,100]:
+			for shift in [false,true]:
+				var s = original.simulation_copy()
+				game.state = s
+				s.brass = bank
+				var fast: bool = s.drive!=shift
+				var cost: int = s.cost(first)
+				var quote: Vector4 = s.bench_orders(fast)[first]
+				assert(s.brass==bank and s.bench_choice() and s.drive==original.drive)
+				button(start,true)
+				move(a)
+				lift_key(KEY_Q)
+				assert(not game.reverse_opening)
+				move(b)
+				lift_key(KEY_Q)
+				assert(game.opening_first(b)==first)
+				move(a)
+				assert(not game.reverse_opening and game.opening_first(a)<0)
+				move(b)
+				for press in 3:
+					lift_key(KEY_Q)
+					assert(game.opening_first(b)==(first if press!=1 else 1-first))
+				if shift: lift_key(KEY_X)
+				assert(game.fit_shift==shift and game.opening_first(b)==first)
+				if not bank and OS.get_environment("CAPTURE_DIR"):
+					await capture("swap-%d-%d"%[first,int(shift)])
+					var h = game.hud
+					assert(h.preview_key[0]=="orders" and h.preview_key[1]==fast)
+					assert(not h.workshop_area.has_point(b) and h.order_rows[first].is_equal_approx(quote))
+				button(b,false)
+				assert(not game.reverse_opening and s.drive==fast and s.opening_next==1-first)
+				assert(s.brass==maxi(0,bank-cost))
+				var replay = s.simulation_copy()
+				replay.advance_offline(quote.x-.005)
+				assert(replay.jobs.has(first))
+				replay.advance_offline(.01)
+				assert(replay.opening_next<0 and not replay.jobs.has(first))
+				replay.advance_offline(quote.y-quote.x-.01)
+				assert(replay.jobs.has(1-first))
+				replay.advance_offline(.01)
+				assert(replay.levels==[2,1,0,0] and replay.spring_unlocked()==(first==0))
+				assert(is_equal_approx(replay.stall_torque()/replay.ratio(fast),quote.w))
+				for tick in 240: s.advance(.25)
+				assert(absf(s.brass-quote.z)<.01,str([first,shift,bank,quote,s.brass]))
+				game.state = original
+				game.island.populate(original)
+				game.hud.timer = 0.
+				game.update_camera()
+				cases += 1
+	print("PASS: ",cases," reversed workshop orders with actual handoff, Burst and brass")
+
 func replay_pair(original):
+	await swap_before_drop(original)
 	var start: Vector2 = game.screen_point(game.bench_source())
 	for first in 2:
 		var next := 1-first
@@ -1044,7 +1102,10 @@ func replay_pair(original):
 			assert(game.first_socket==first)
 			move(b)
 			assert(game.opening_drop(b))
+			lift_key(KEY_Q)
+			assert(game.opening_first(b)==next)
 			lift_key(KEY_ESCAPE)
+			assert(not game.reverse_opening)
 			button(b,false)
 			assert(s.brass==bank and s.bench_choice() and s.opening_next<0)
 			button(start,true)

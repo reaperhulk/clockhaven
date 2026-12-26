@@ -379,6 +379,7 @@ var fit_shift := false
 var supplier_step := -1
 var bell_via := 0
 var first_socket := -1
+var reverse_opening := false
 var fit_passed := false
 var hidden_drive := MeshInstance3D.new()
 var hidden_nut := MeshInstance3D.new()
@@ -2284,6 +2285,7 @@ func abort_drag():
 	placing = false
 	roof_handoff = false
 	first_socket = -1
+	reverse_opening = false
 	fit_shift = false
 	supplier_step = -1
 	bell_via = 0
@@ -2435,6 +2437,10 @@ func trace_socket(p: Vector2) -> int:
 	if center.distance_to(Geometry2D.get_closest_point_to_segment(center,start,other))<=bearing_radius()+placement_axes(0).x: return -1
 	return site
 
+func opening_first(p: Vector2) -> int:
+	if not opening_drop(p): return -1
+	return 1-first_socket if reverse_opening else first_socket
+
 func opening_drop(p: Vector2) -> bool:
 	if first_socket<0 or not first_roof_fit(): return false
 	var other := 1-first_socket
@@ -2468,6 +2474,7 @@ func update_drag(p: Vector2):
 	if placing:
 		var site := mount_at(p)
 		if first_socket<0 and site>=0: first_socket = trace_socket(p)
+		if reverse_opening and not opening_drop(p): reverse_opening = false
 		if site in [1,2] and state.bell_routes() and p.distance_to(screen_point(mount_point(site)))<=bearing_radius()*.85:
 			bell_via = site
 		if bell_drop(p): site = 3
@@ -4525,7 +4532,10 @@ func _input(event):
 				else: act("wind")
 			KEY_0: uncouple()
 			KEY_Q:
-				if placing and (supplier_step>=0 or (state.order==2 and state.star_supplier(1))):
+				if opening_drop(pointer):
+					reverse_opening = not reverse_opening
+					play_sound(LATCH)
+				elif placing and (supplier_step>=0 or (state.order==2 and state.star_supplier(1))):
 					supplier_step = -1 if supplier_step>=0 else state.projects[1]
 					play_sound(LATCH)
 			KEY_C:
@@ -4993,7 +5003,7 @@ func _input(event):
 					var supplier := bell_via if bell_drop(event.position) else 0
 					var queued_step := supplier_step
 					var shift_on_fit := fit_shift
-					var first := first_socket if opening_drop(event.position) else -1
+					var first := opening_first(event.position)
 					abort_drag()
 					# A building may project across the pickup in a side view.
 					# A tap on the drive alone should never spend brass.

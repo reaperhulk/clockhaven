@@ -2088,6 +2088,26 @@ func bench_minute(fast: bool) -> Array[Vector4]:
 		rows.append(Vector4(finish,midway,trial.brass,trial.stall_torque()/trial.ratio(fast)))
 	return rows
 
+# Compare orders from identical inertia. Queue the second lift before
+# advancing, so even a paid handoff uses the same cam stop as a drop.
+# Each row gives first finish, both finished, cash at 60 s, max shaft
+# torque once both workshops are running (without spring assistance).
+func bench_orders(fast: bool) -> Array[Vector4]:
+	var rows: Array[Vector4] = []
+	if not bench_choice() or levels[1]: return rows
+	for first in 2:
+		var trial = simulation_copy()
+		trial.shift(fast)
+		if not trial.buy(first,true) and not trial.plan_workshop(first): return []
+		trial.opening_next = 1-first
+		var minute = trial.simulation_copy()
+		minute.advance(60.)
+		var one: float = trial.workshop_elapsed(first).y
+		var both: float = one+trial.workshop_elapsed(1-first).y if is_finite(one) else INF
+		var capacity: float = trial.stall_torque()/trial.ratio(fast) if is_finite(both) else 0.
+		rows.append(Vector4(one,both,minute.brass,capacity))
+	return rows
+
 func workshop_choice() -> bool:
 	return bench_choice() or sunwheel_choice()
 
