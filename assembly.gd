@@ -10,6 +10,7 @@ var slides := []
 var anchored := []
 var retracting := []
 var silk: Node3D
+const LAUNCH_SCALE := .80
 
 # Each extent is in local coordinates. A drum telescopes vertically,
 # a shaft extends along its axis, and a rotor unfolds in its own plane.
@@ -82,6 +83,8 @@ func workshop_part(node: Node3D):
 	if node.has_meta("rise"):
 		stroke(node,0.18,0.54,Vector3(1,0,1))
 		anchored.append([node,node.position,node,Vector3.UP*node.get_meta("rise")/2])
+	elif node.has_meta("ports"):
+		for port in node.get_children(): stroke(port,.43,.57,Vector3.ZERO)
 	elif node.has_meta("window"):
 		stroke(node,0.43,0.57,Vector3(1,0,1))
 	elif node.has_meta("tier"):
@@ -126,7 +129,7 @@ func workshop(root: Node3D, upgrade: bool):
 		# Seat all three eaves before the jack opens. Reserve the last
 		# part of the stroke for inflation and a view of the filled hull.
 		for step in strokes:
-			step[1] *= 0.80
-			step[2] *= 0.80
+			step[1] *= LAUNCH_SCALE
+			step[2] *= LAUNCH_SCALE
 		stroke(launch,0.67,0.81,Vector3.ZERO)
 		silk = launch.get_meta("jack")

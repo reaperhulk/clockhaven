@@ -1502,6 +1502,7 @@ var mill_wheels := []
 const WORKS_TEETH = Transmission.WORKS_TEETH
 const WORKS_PITCH := 0.46/WORKS_TEETH.x
 const WORKS_DISTANCE := WORKS_PITCH*(WORKS_TEETH.x+WORKS_TEETH.y)
+var skyport := preload("res://workshop_hoist.gd").new(true)
 var press := preload("res://brass_press.gd").new()
 var works_carrier: Node3D
 var works_axles := []
@@ -2235,6 +2236,7 @@ func workshop(i, level, pos):
 	var h = 1.18 + level*0.16
 	root.set_meta("span",h)
 	if i==1: press.build_housing(self,root,h)
+	elif i==2: skyport.build_housing(self,root,h)
 	else: box(root,UP*(0.3+h/2),Vector3(1.85,h,1.63),"5a4540").set_meta("rise",h)
 	for x in [-0.86,0.86]:
 		for z in [-0.76,0.76]:
@@ -2244,6 +2246,10 @@ func workshop(i, level, pos):
 		wall.set_meta("window",true)
 		wall.rotation.y = side*PI/2
 		if side%2==0: wall.position.z = -cos(wall.rotation.y)*0.11
+		if i==2:
+			wall.set_meta("ports",true)
+			skyport.fit_ports(self,wall)
+			continue
 		for x in [-0.38,0.38]:
 			if i==0 and side==0:
 				if x>0: continue
@@ -2315,6 +2321,7 @@ func cast_flue(x: float) -> Mesh:
 func seal_site(id: int):
 	var site: Node3D = sites[id]
 	if id==1 and is_instance_valid(press.register): press.register.free()
+	if id==2 and is_instance_valid(skyport.register): skyport.register.free()
 	if not site.has_meta("span"):
 		Batch.bake_upright(site)
 		return
@@ -2537,10 +2544,12 @@ func drive_carriage(state, id: int):
 	if id in [1,2] and not state.levels[id]:
 		turn += state.jobs[id].get("roof_hand",0.0)
 	cranks[id].rotation.y = fmod(turn,TAU)
-	if id==1 and is_instance_valid(press.register):
-		press.hand.rotation.y = cranks[id].rotation.y-sites[id].rotation.y
-		# The square eave now encloses the full swept disk.
-		press.register.visible = state.progress(id)<COVERED+(1.-COVERED)*.66
+	if id in [1,2]:
+		var hoist = press if id==1 else skyport
+		if is_instance_valid(hoist.register):
+			hoist.hand.rotation.y = cranks[id].rotation.y-sites[id].rotation.y
+			var closed := .66*(Assembly.LAUNCH_SCALE if id==2 else 1.)
+			hoist.register.visible = state.progress(id)<COVERED+(1.-COVERED)*closed
 
 func sample_builds(state, shafts = null):
 	orrery_stroke = state.prepared[1]
@@ -2704,6 +2713,7 @@ func populate(state, changed := -1):
 		workshop(i,state.levels[i]+int(state.jobs.has(i)),state.PLOTS[i])
 		if state.jobs.has(i):
 			if i==1 and not state.levels[1]: press.fit_register(self)
+			if i==2 and not state.levels[2]: skyport.fit_register(self)
 			if i<3 and not state.levels[i]:
 				start_finish(i,state.progress(i))
 			rising[i] = Assembly.new()
