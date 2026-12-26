@@ -1394,7 +1394,7 @@ func first_fit_guide(carry := false):
 		var rim: float = 34 if carry else game.pickup_radius()
 		if gap>r+rim+36: fit_arrow(PackedVector2Array([source.move_toward(hub,rim),hub.move_toward(source,r+4)]),carry)
 		return
-	if game.state.dock_routes() and carry and game.mount_at(game.pointer)>=0: return
+	if game.state.dock_routes() and carry and (game.dock_via>=0 or game.mount_at(game.pointer)>=0): return
 	if game.state.dock_routes() or (game.state.workshop_choice() and (not carry or game.state.bench_choice())):
 		var left := fit_path(0,carry)
 		var right := fit_path(1,carry)
@@ -4295,7 +4295,9 @@ func preview_dock(s):
 		label(x+150,170+site*30,str(total),15,GOLD,false,58)
 	label(x+15,170,"Via Gearmill 4",15,WHITE)
 	label(x+15,200,"Via Brassworks 2",15,WHITE)
-	label(x,232,"One press   •   Borrow rollers after the Bell",15,FAINT,false,376)
+	var hint := "Trace a roof to the Skyport for both orders"
+	if game.dock_via>=0: hint = dock_reward(s,game.dock_via)
+	label(x,232,hint,14,FAINT,false,376)
 
 func opening_arrow(first: int, linked: bool):
 	var a: Vector2 = game.screen_point(game.mount_point(first))
@@ -6404,7 +6406,28 @@ func world():
 		elif not game.region and s.star_resume and not game.placing and s.can_seat(s.workshop_order):
 			help = "Turn copper clockwise   •   Starwatch keeps its gear"
 	if not game.region and not game.inspecting and not game.ledger:
-		if game.placing and s.bell_routes():
+		if game.placing and s.dock_routes():
+			var dock: Vector2 = game.dock_target()
+			if dock.is_finite():
+				var via: int = game.dock_via
+				var roof: Vector2 = game.screen_point(game.mount_point(via))
+				var radius: float = game.bearing_radius()
+				var linked: bool = game.dock_drop(game.pointer)
+				var tint := GOLD if linked else MINT
+				ring(dock,radius,tint)
+				if roof.distance_to(dock)>2*radius+50:
+					game.north.arrow(self,roof.move_toward(dock,radius+8),dock.move_toward(roof,radius+10),tint)
+				if linked:
+					var cost: int = s.cost(via)+s.COSTS[2]+(s.JACK_PRICE if via==0 else 0)
+					goal = "%s → Skyport   •   %d brass total"%[s.NAMES[via],cost]
+					help = "Release to order both   •   Pay as each starts"
+				else:
+					help = "Drop on roof for one   •   Continue to Skyport for both"
+			elif game.dock_via>=0:
+				help = "Skyport obscured   •   Drop on roof for one"
+		elif s.dock_after>=0 and not game.placing:
+			help = s.NAMES[s.dock_after]+" → Skyport   •   Cancel queue [0]"
+		elif game.placing and s.bell_routes():
 			if game.bell_drop(game.pointer):
 				var via: int = game.bell_via
 				var count: int = (4 if via==1 else 3)-s.levels[via]

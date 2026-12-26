@@ -382,6 +382,7 @@ var restart_times := Vector2(INF,INF)
 var roof_handoff := false
 var fit_shift := false
 var supplier_step := -1
+var dock_via := -1
 var bell_via := 0
 var bell_mill := false
 var first_socket := -1
@@ -2364,6 +2365,7 @@ func abort_drag():
 	reverse_opening = false
 	fit_shift = false
 	supplier_step = -1
+	dock_via = -1
 	bell_via = 0
 	bell_mill = false
 	fit_passed = false
@@ -2535,6 +2537,21 @@ func bell_mill_grip() -> Vector2:
 		if mill.distance_to(Geometry2D.get_closest_point_to_segment(mill,start,roof))<bearing_radius()*1.4: return Vector2.INF
 	return mill
 
+func dock_target() -> Vector2:
+	if not placing or dock_via<0 or not state.dock_routes(): return Vector2.INF
+	var center := screen_point(mount_point(2))
+	var r := bearing_radius()
+	if not Rect2(12,107,1256,586).grow(-r).has_point(center): return Vector2.INF
+	if center.distance_to(start)<r+pickup_radius() or mount_at(center)>=0: return Vector2.INF
+	# A straight throw at the dormant dock must not silently authorize
+	# a roof that happens to project across the path.
+	var roof := screen_point(mount_point(dock_via))
+	if roof.distance_to(Geometry2D.get_closest_point_to_segment(roof,start,center))<=1.85*r: return Vector2.INF
+	return center
+
+func dock_drop(p: Vector2) -> bool:
+	return dock_via>=0 and p.distance_to(dock_target())<=bearing_radius() and mount_at(p)<0
+
 func bell_target() -> Vector2:
 	if not placing or not bell_via or not state.bell_routes(): return Vector2.INF
 	var center := screen_point(mount_point(3))
@@ -2569,6 +2586,9 @@ func update_drag(p: Vector2):
 		var site := mount_at(p)
 		if first_socket<0 and site>=0: first_socket = trace_socket(p)
 		if reverse_opening and not opening_drop(p): reverse_opening = false
+		if site in [0,1] and state.dock_routes() and p.distance_to(screen_point(mount_point(site)))<=bearing_radius()*.85:
+			if dock_via!=site: play_sound(LATCH)
+			dock_via = site
 		if site==0 and p.distance_to(bell_mill_grip())<=bearing_radius()*.72 and not bell_mill:
 			bell_mill = true
 			play_sound(LATCH)
@@ -2599,9 +2619,12 @@ func carry_gear(site: int, p: Vector2, delta: float):
 	var occupied: bool = site>=0 and (state.seated[site]>0 or state.workshop_order==site or (site==2 and roof))
 	var pose := free
 	for i in [1,2]:
-		if not open_bearing(i) or not state.available(i): continue
+		if not open_bearing(i) or not (state.available(i) or (i==2 and dock_target().is_finite())): continue
 		var socket := mount_point(i)
 		var center := screen_point(socket)
+		# This is a reservation. Keep the loose gear above the dormant
+		# buildings until the supplier actually delivers the screw.
+		if i==2 and not state.available(i): socket = camera.project_position(center,23.)
 		var gap := p.distance_to(center)
 		# Fade the pull sooner when a roof projects across the bed.
 		# Keep the full drop radius, even in a shallow view.
@@ -3502,6 +3525,11 @@ func quote_shortfall(price: int):
 	hud.notify("Need %d more brass   •   %s" % [need,hint])
 
 func uncouple():
+	if not region and state.dock_after>=0 and state.jobs.has(state.dock_after):
+		state.dock_after = -1
+		hud.notify("Skyport removed   •   Current roof continues")
+		save()
+		return
 	if not region and state.bell_after_mill and state.jobs.has(0):
 		state.bell_after_mill = 0
 		hud.notify("Queue cleared   •   Gearmill continues")
@@ -3934,6 +3962,7 @@ func _process(delta):
 	var run_step: int = state.projects[run-1] if run else 0
 	var paired := state.pair_mode>=0
 	var planned := state.planned_job()
+	var dock := state.dock_after
 	var mill_route := state.bell_after_mill
 	var chain := mill_route if mill_route else state.bell_chain
 	var supplier_level: int = state.levels[chain] if chain else 0
@@ -4053,6 +4082,10 @@ func _process(delta):
 	if supplier_done:
 		if not before.has(chain): before.append(chain)
 		if state.jobs.has(3) or state.levels[3]: before.append(3)
+	var dock_started: bool = dock>=0 and (state.jobs.has(2) or state.levels[2])
+	if dock_started:
+		if not before.has(dock): before.append(dock)
+		before.append(2)
 	var passed := second>=0 and state.opening_next<0 and state.jobs.has(second)
 	if passed: before.append(second)
 	# With brass on hand the Windmill can replace the mill within a
@@ -4086,6 +4119,7 @@ func _process(delta):
 		if not funded and (state.jobs.has(chain) or planned==chain or state.levels[chain]>supplier_level+1):
 			island.populate(state,chain)
 		if state.jobs.has(3) or state.levels[3]: island.populate(state,3)
+	if dock_started: island.populate(state,2)
 	if passed: island.populate(state,second)
 	# Pose the sliding faces before the overview copies their transforms.
 	if connected_drag: preview_clutch(delta)
@@ -4627,7 +4661,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and (rescue_label!="" or not drum_pick.is_empty() or not sail_pick.is_empty() or not rescue_pick.is_empty() or roof_handoff or torque_pick>=0 or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or hud.production.torque.pull or priority_drag or shared_spare or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
+		if event.keycode==KEY_ESCAPE and (rescue_label!="" or not drum_pick.is_empty() or not sail_pick.is_empty() or not rescue_pick.is_empty() or roof_handoff or dock_via>=0 or torque_pick>=0 or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or hud.production.torque.pull or priority_drag or shared_spare or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
 			abort_drag()
 			moved = true
 			return
@@ -5157,6 +5191,7 @@ func _input(event):
 					if roof_handoff and (not state.sunwheel_choice() or state.levels[1]!=1):
 						abort_drag()
 						return
+					var dock := dock_via if dock_drop(event.position) else -1
 					var supplier := bell_via if bell_drop(event.position) else 0
 					var mill_first := bell_mill
 					var queued_step := supplier_step
@@ -5166,6 +5201,14 @@ func _input(event):
 					# A building may project across the pickup in a side view.
 					# A tap on the drive alone should never spend brass.
 					if start.distance_to(event.position)<CRANK_SLOP: return
+					if dock>=0:
+						if state.link_dock(dock):
+							if state.jobs.has(dock): island.populate(state,dock)
+							else: island.sample_builds(state)
+							play_sound(SEAT)
+							hud.notify(state.NAMES[dock]+" → Skyport   •   Pay at each start")
+							save()
+						return
 					var nearest := first if first>=0 else mount_at(event.position)
 					if supplier:
 						if state.link_bell(supplier,mill_first):

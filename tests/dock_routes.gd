@@ -58,6 +58,135 @@ func payment(s):
 		loaded.advance_offline(90.)
 		assert(loaded.region_open(2) and not loaded.separate_bearing())
 
+func opening_paths():
+	for fast in [false,true]:
+		for route in [[0,0],[0,1],[1,0]]:
+			var s = preload("res://kingdom.gd").new()
+			s.levels = [1,1,0,0]
+			s.brass = 0.
+			s.shift(fast)
+			var elapsed := 0.
+			var sun := INF
+			for site in route:
+				assert(s.buy(site,true) or s.plan_workshop(site))
+				elapsed += s.workshop_elapsed(site).y
+				if s.region_open(1): sun = minf(sun,elapsed)
+			assert(is_finite(sun))
+			for step in 3:
+				assert(s.stage(1,1))
+				while s.projects[0]<=step:
+					s.advance(.05)
+					elapsed += .05
+					assert(elapsed<600)
+			for site in ([0,1] if s.dock_routes() else [-1]):
+				var trial = s.simulation_copy()
+				if site>=0: assert(trial.link_dock(site))
+				else: assert(trial.buy(2,true) or trial.plan_workshop(2))
+				var end := elapsed
+				while not trial.region_open(2):
+					trial.advance(.05)
+					end += .05
+					assert(end<800)
+				print("Opening ",route," fast ",fast," supplier ",site," | Sunwheel %.1f Windmill %.1f Skyport %.1f shaft %.1f brass/s %.1f"%[sun,elapsed,end,trial.base_shaft_capacity(),trial.branch_rate()])
+
+func check_dock_angles():
+	var angle: float = game.yaw
+	var pitch: float = game.pitch
+	var clear := 0
+	for tilt in [.3,.55,.85,1.2]:
+		game.pitch = tilt
+		for step in 24:
+			game.yaw = step*TAU/24
+			game.update_camera()
+			game.start = game.screen_point(game.bench_source())
+			var dock: Vector2 = game.screen_point(game.mount_point(2))
+			for site in 2:
+				game.dock_via = site
+				if not game.dock_target().is_finite(): continue
+				clear += 1
+				var roof: Vector2 = game.screen_point(game.mount_point(site))
+				for edge in 12:
+					var to: Vector2 = dock+Vector2.from_angle(edge*TAU/12)*game.bearing_radius()
+					assert(Geometry2D.get_closest_point_to_segment(roof,game.start,to).distance_to(roof)>game.bearing_radius()*.85)
+	game.pitch = pitch
+	game.yaw = angle
+	game.update_camera()
+	game.start = game.screen_point(game.bench_source())
+	game.dock_via = -1
+	print("Dock | ",clear," clear routes across 96 camera angles")
+	assert(clear>0 and clear<192)
+
+func trace_dock():
+	opening_paths()
+	for site in 2:
+		for fast in [false,true]:
+			for bank in [0,500]:
+				var s = preload("res://kingdom.gd").new()
+				game.state = s
+				s.muted = true
+				s.levels = [3,1,0,0]
+				s.projects[0] = 3
+				s.shift(fast)
+				game.island.populate(s)
+				game.fly_to(0)
+				settle()
+				s.brass = bank
+				game.hud.timer = 0.
+				await capture("dock-start")
+				var start: Vector2 = game.screen_point(game.bench_source())
+				var stop: Vector2 = game.screen_point(game.mount_point(site))
+				var dock: Vector2 = game.screen_point(game.mount_point(2))
+				var eta: float = s.dock_quote(site,fast)
+				var total: int = s.cost(site)+s.COSTS[2]+(s.JACK_PRICE if not site else 0)
+				click(start,true,false)
+				if not bank and not site and not fast: check_dock_angles()
+				roll_to(stop)
+				assert(game.dock_via==site and game.dock_target().is_finite(),str([site,stop,dock,game.dock_via]))
+				roll_to(dock)
+				key(KEY_ESCAPE)
+				click(dock,false)
+				assert(s.dock_after<0 and not s.jobs and s.planned_job()<0)
+				click(start,true,false)
+				roll_to(stop)
+				if not fast and not bank: await capture("dock-roof-%d"%site)
+				roll_to(dock)
+				assert(game.dock_drop(dock))
+				if not fast and not bank: await capture("dock-drop-%d"%site)
+				click(dock,false)
+				assert(s.dock_after==site and s.brass==maxi(0,bank-s.cost(site)))
+				var cfg := ConfigFile.new()
+				var copy = s.simulation_copy()
+				for k in s.SAVE_KEYS: cfg.set_value("town",k,copy.get(k))
+				var loaded = s.get_script().new()
+				loaded.restore_config(cfg,0.)
+				assert(loaded.dock_after==site)
+				loaded.advance_offline(eta-.025)
+				assert(loaded.jobs.has(2) and loaded.dock_after<0)
+				loaded.advance(.05)
+				assert(loaded.region_open(2))
+				game.state = s.simulation_copy()
+				game.uncouple()
+				assert(game.state.dock_after<0 and game.state.planned_job()<0)
+				assert(game.state.jobs.has(site)==bool(bank))
+				game.state = s
+				if bank and not fast:
+					game.state = s.simulation_copy()
+					var roof_time: float = s.simulation_copy().workshop_elapsed(site).y
+					game._process(roof_time+.05)
+					assert(game.state.jobs.has(2) and game.state.dock_after<0)
+					await capture("dock-handoff-%d"%site)
+					game._process(eta-roof_time)
+					assert(game.state.region_open(2) and game.island.jack_bearing.visible==(site==0))
+					game.stop_flight()
+					game.state = s
+				var minted := 0.
+				var elapsed := 0.
+				while not s.region_open(2) and elapsed<eta+.1:
+					minted += s.advance(.05)
+					elapsed += .05
+				assert(absf(elapsed-eta)<.051 and absf(bank+minted-total-s.brass)<.01)
+	print("PASS: linked docks")
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -69,6 +198,10 @@ func run():
 		await heavy_replay()
 		report_captures()
 		print("PASS: dock routes for heavy drum")
+		quit()
+		return
+	await trace_dock()
+	if "--linked" in OS.get_cmdline_user_args():
 		quit()
 		return
 	await heavy_replay()
