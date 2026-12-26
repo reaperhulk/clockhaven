@@ -5100,6 +5100,9 @@ func world():
 		var partner: int = s.sunwheel_partner()
 		if partner>=0 and game.offer_driver() and not game.dragging and not game.roof_focused:
 			help = "Drag to Gearmill now or fit a second press after this lift" if partner==0 else "Drag the center gear to Brassworks during this lift"
+		if spring_hint:
+			production.spring_fork.roof_tag(self)
+			help = "Gold hub → press for Burst   •   Hub → crank for Long pull"
 	if paired_view(s) and not game.placing and not production.torque.opened: workshop_grips(s)
 	if planning:
 		var id: int = s.workshop_order
@@ -7796,6 +7799,8 @@ func controls_menu():
 		tip = "Carry copper through the teal hub or press X to plan a shift. Drop in the gold ring to fit, elsewhere to cancel."
 	elif game.inspecting:
 		tip = "The dots show torque at your current rpm. The white ring marks the speed where drive meets load."
+	elif game.state.press_spring() and not game.state.spring_burst:
+		tip = "Drag the gold mill hub to Brassworks for Burst or to the crank for Long pull. Wind also works from any view."
 	elif mill_offer(game.state):
 		tip = "Drag the Gearmill 2 label to its roof to build alongside Brassworks, or to the press to build afterward."
 	elif production.gears.reward_ready(game) or production.gears.fitted_sites(game):
@@ -8060,7 +8065,10 @@ func note_for_guide(index: int) -> String:
 		"Shorten workshop and district lifts for one era. Northreach uses its own tackle."
 	][index]
 
+var spring_hint := false
+
 func _draw():
+	spring_hint = false
 	coupling_hover = false
 	prior_pins = pins
 	if absf(last_pitch-asin(game.view_sine))>0.12: prior_pins = {}
@@ -8079,6 +8087,9 @@ func _draw():
 		return
 	if production.dies.held and production.available(game) and production.dies.ready(game):
 		production.dies.draw(self)
+		return
+	if production.spring_fork.routing and production.available(game):
+		production.spring_fork.draw_route(self)
 		return
 	if production.spring_fork.moving and production.available(game):
 		production.spring_fork.draw_move(self)

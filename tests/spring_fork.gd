@@ -279,6 +279,54 @@ func check_spare_claim():
 	assert(not pending.spring_unlocked() and pending.levels[1]==1)
 	print("PASS: one spare for the spring fork or the discounted press")
 
+func pull_roof(s,fork):
+	var a: Vector2 = fork.source(game)
+	var cap = game.island.roof_coupling
+	await capture("roof-spring")
+	assert(fork.route_ready(game) and not fork.offer(game))
+	assert(cap.visible and cap.rotation.is_equal_approx(game.island.mill_wheels[0].rotation))
+	for option in [-5,-4,-3,-2,-1,0,1]:
+		var trial = s.simulation_copy()
+		game.state = trial
+		var end: Vector2 = fork.destination(game,option!=0)
+		var expected: float = fork.quote(trial,1,option==1)
+		var funds: float = trial.brass
+		var camera: Vector3 = game.focus
+		click(a,true,false)
+		assert(fork.routing and not fork.moving and not game.placing)
+		move_fork(end)
+		if option==-5:
+			trial.reserve = trial.CAPACITY
+			assert(fork.route_choice(game,fork.destination(game,false))==-1)
+			assert(fork.route_choice(game,end)==1)
+			end = fork.destination(game,false)
+		elif option==-4: trial.shift(not trial.drive)
+		elif option==-3:
+			trial.advance_offline(30.)
+			assert(trial.levels[1])
+		elif option==-2: key(KEY_ESCAPE)
+		elif option==-1: end = Vector2(12,400)
+		else:
+			await capture("roof-burst" if option else "roof-long")
+			assert(fork.route_choice(game,end)==option and not trial.queued_winds)
+			if output: assert(is_equal_approx(expected,fork.times[option]))
+		click(end,false)
+		assert(not fork.routing and not game.dragging and game.focus==camera)
+		if option<0:
+			assert(not trial.queued_winds and not trial.spring_burst)
+			continue
+		assert(trial.brass==funds and trial.spare_in_mill and trial.reserve==0)
+		assert(trial.queued_winds==6 and trial.spring_burst==bool(option))
+		var saved = reload_town(trial)
+		saved.advance_offline(expected+.005)
+		trial.advance(expected-.005)
+		assert(trial.jobs.has(1))
+		trial.advance(.01)
+		assert(trial.levels[1]==1 and absf(saved.brass-trial.brass)<.001)
+		print("Roof pull ",option," | ",expected,"s")
+	game.state = s
+	print("PASS: roof spring pulls and cancelled drops")
+
 func opening_fork(panel,origin: Vector2):
 	var s = first_mill()
 	game.state = s
@@ -305,6 +353,7 @@ func opening_fork(panel,origin: Vector2):
 		var high: float = fork.quote(s,1,true)
 		print("Press funded ",funded," | no pull, long, burst ",[baseline,long,high])
 		assert((high<long)==funded and maxf(long,high)<baseline)
+		if funded: await pull_roof(s,fork)
 		click(origin,true,false)
 		move_fork(origin+Vector2.DOWN*64)
 		assert(fork.held)

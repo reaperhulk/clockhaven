@@ -14,7 +14,7 @@ def watch(command, timeout, idle):
         try:
             while True:
                 now = time.monotonic()
-                wait = min(5, deadline-now, last+idle-now)
+                wait = min(2, deadline-now, last+idle-now)
                 if wait <= 0:
                     reason = f"no output for {idle}s" if now < deadline else f"exceeded {timeout}s"
                     child.kill()
@@ -26,6 +26,13 @@ def watch(command, timeout, idle):
                 except subprocess.TimeoutExpired as error:
                     # communicate retains all output between retries.
                     if error.stdout and len(error.stdout) > size:
+                        # A failed script can leave SceneTree alive indefinitely.
+                        # Include the previous tail in case the marker was split.
+                        if error.stdout.find(b"ERROR:", max(0, size - 5)) >= 0:
+                            child.kill()
+                            data, _ = child.communicate()
+                            return subprocess.CompletedProcess(command, child.returncode,
+                                                               data.decode(errors="replace"))
                         size = len(error.stdout)
                         last = time.monotonic()
                     continue
@@ -45,8 +52,8 @@ args = parser.parse_args()
 started = time.monotonic()
 timeout = args.timeout or (150 if args.expect else 240)
 try:
-    if args.idle_timeout:
-        result = watch(args.command, timeout, args.idle_timeout)
+    if args.idle_timeout or "--script" in args.command:
+        result = watch(args.command, timeout, args.idle_timeout or timeout)
     else:
         result = subprocess.run(args.command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, timeout=timeout)

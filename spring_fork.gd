@@ -67,15 +67,24 @@ func input(panel,g,event) -> bool:
 					if not g.state.spring_unlocked() or g.state.spring_burst: return true
 					g.state.shift(not initial_fast,g.island.pending_input())
 					g.shifts += 1
-				# The long pair can keep an existing full winding on a shift.
-				if g.state.spring_pull(burst) or shift:
-					panel.stamp.clear()
-					panel.investment_key.clear()
-					g.hud.workshop_age = INF
-					g.hud.quote_age = INF
-					g.play_sound(g.SHIFT if burst or shift else g.LATCH)
-					g.save()
+				engage(panel,g,burst,shift)
 	return true
+
+func engage(panel,g,burst: bool,shift := false) -> bool:
+	# The long pair can keep an existing full winding on a shift.
+	if not g.state.spring_pull(burst) and not shift: return false
+	panel.stamp.clear()
+	panel.investment_key.clear()
+	g.hud.workshop_age = INF
+	g.hud.quote_age = INF
+	g.play_sound(g.SHIFT if burst or shift else g.LATCH)
+	g.save()
+	return true
+
+func duration(s,burst: bool) -> String:
+	var charge: float = minf(s.CAPACITY,s.reserve+(s.wind_slots()+s.queued_winds)*s.winding_charge())
+	var turns: float = charge*s.CHARGE_ANGLE/(s.spring_ratio(burst)*TAU)
+	return "1 turn" if is_equal_approx(turns,1.) else "3 turns" if is_equal_approx(turns,3.) else "%.2f turns"%turns
 
 func quote(s,id: int,burst = null,shift := false,pending := 0.) -> float:
 	var trial = s.simulation_copy()
@@ -158,10 +167,7 @@ func draw(panel,h):
 		var capacity := peak(s,burst,s.drive)
 		h.label(x+128,167,"%.2f N·m max"%capacity,16,h.CORAL if capacity<=need else h.WHITE,false,151)
 		h.label(x+141,190,"%d : %d"%[pair.x,pair.y],15,h.FAINT,false,130)
-		var charge: float = minf(s.CAPACITY,s.reserve+(s.wind_slots()+s.queued_winds)*s.winding_charge())
-		var turns: float = charge*s.CHARGE_ANGLE/(s.spring_ratio(burst)*TAU)
-		var span := "1 turn" if is_equal_approx(turns,1.) else "3 turns" if is_equal_approx(turns,3.) else "%.2f turns"%turns
-		h.label(x+141,213,span,17,h.WHITE,true,130)
+		h.label(x+141,213,duration(s,burst),17,h.WHITE,true,130)
 		if valid and id!=-1:
 			var result := outcome(h,id,i,times[i])
 			h.label(x+128,241,result,16,h.MINT if times[i]<times[1-i] else h.WHITE,false,151)
@@ -229,8 +235,94 @@ func offer(g) -> bool:
 func radius(g) -> float:
 	return clampf(270./g.zoom,20,46)
 
+# The spare is captive once the press is paid for. Its hub now
+# controls the spring fork, without detaching the running coupling.
+var routing := false
+var route_state
+var route_drive := false
+
+func destination(g,burst: bool) -> Vector2:
+	if burst: return g.carriage_center(1)
+	return g.screen_point(g.island.handle.global_position+Vector3.UP*g.island.GRIP.y)
+
+func reach(g) -> float:
+	return clampf(720./g.zoom,36.,78.)
+
+func route_ready(g) -> bool:
+	var s = g.state
+	if not s.press_spring() or s.spring_burst or g.region or g.north.browsing: return false
+	if g.inspecting or g.placing or g.panning or g.roof_focused or g.hud.production.opened or g.hud.production.press_view.active: return false
+	if g.flight and g.flight.is_running(): return false
+	if not g.island.cranks.has(1) or not is_instance_valid(g.island.roof_coupling) or not g.island.roof_coupling.is_visible_in_tree(): return false
+	var a := source(g)
+	var b := destination(g,true)
+	var c := destination(g,false)
+	var r := reach(g)
+	var safe := Rect2(15,113,1250,579).grow(-r)
+	return safe.has_point(a) and safe.has_point(b) and safe.has_point(c) and b.distance_to(c)>2*r+16 and minf(a.distance_to(b),a.distance_to(c))>radius(g)+r+24 and a.distance_to(g.screen_point(g.bench_source()))>g.pickup_radius()+radius(g)
+
+func route_choice(g,p: Vector2) -> int:
+	if route_state!=g.state or g.state.drive!=route_drive or not route_ready(g): return -1
+	for i in 2:
+		if not i and not g.state.wind_slots(): continue
+		if destination(g,i==1).distance_to(p)<=reach(g): return i
+	return -1
+
+func route_input(panel,g,event) -> bool:
+	if event is InputEventMouseMotion: pointer = event.position
+	elif event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+		routing = false
+		panel.pressed = panel.CANCELLED
+	elif event is InputEventMouseButton:
+		var choice := route_choice(g,event.position) if not event.pressed and event.button_index==MOUSE_BUTTON_LEFT else -1
+		routing = false
+		if choice>=0 and engage(panel,g,choice==1):
+			g.hud.notify("%s   •   +%d%% torque"%["Burst" if choice else "Long pull",roundi(100*g.state.spring_assist())])
+	if not routing: route_state = null
+	return true
+
+func draw_route(h):
+	var g = h.game
+	var s = g.state
+	if route_state!=s or s.drive!=route_drive or not route_ready(g):
+		h.panel(420,30,440,53,h.INK,h.EDGE,14)
+		h.label(420,64,"Lift changed   •   Release to cancel",18,h.WHITE,false,440)
+		return
+	if Time.get_ticks_msec()>=refresh:
+		unassisted = quote(s,1)
+		times = Vector2(quote(s,1,false),quote(s,1,true))
+		refresh = Time.get_ticks_msec()+100
+	var selected := route_choice(g,pointer)
+	var a := source(g)
+	var r := reach(g)
+	h.ring(a,radius(g),h.GOLD)
+	for i in 2:
+		var burst := i==1
+		var end := destination(g,burst)
+		var available: bool = burst or s.wind_slots()>0
+		var tint: Color = h.GOLD if selected==i else h.MINT if available else h.FAINT
+		var start := a.move_toward(end,radius(g)+4)
+		var last := end.move_toward(a,r+4)
+		h.draw_line(start,last,h.INK,6,true)
+		if selected==i: h.draw_line(start,last,tint,3,true)
+		else: h.draw_dashed_line(start,last,tint,2,10,true,true)
+		h.ring(end,r,tint)
+		var x := 651 if burst else 297
+		h.panel(x,24,332,100,h.INK,tint,14)
+		h.label(x,51,"Press   •   Burst" if burst else "Crank   •   Long pull",19,tint,true,332)
+		h.label(x,79,"+%d%% torque   •   %.1f N·m max"%[roundi(100*s.spring_assist(burst)),peak(s,burst,s.drive)],16,h.WHITE,false,332)
+		var time: String = "Finish in "+h.duration_text(times[i]) if is_finite(times[i]) else "Stall"
+		h.label(x,106,duration(s,burst)+"   •   "+time if available else "Already full",17,tint,false,332)
+	var prompt := "Drag to the crank or press"
+	if selected>=0: prompt = "Release for "+("Burst" if selected else "Long pull")
+	var now: String = h.duration_text(unassisted) if is_finite(unassisted) else "Stall"
+	h.panel(293,709,694,65,h.INK,h.EDGE,15)
+	h.label(293,736,"Brassworks   •   "+now+" without winding",18,h.WHITE,true,694)
+	h.label(293,760,prompt+"   •   Release elsewhere to cancel",16,h.MINT,false,694)
+
 func pickup(g,p: Vector2) -> bool:
-	if not offer(g) or p.distance_to(source(g))>radius(g): return false
+	var spring := route_ready(g)
+	if not (spring or offer(g)) or p.distance_to(source(g))>radius(g): return false
 	if g.on_band(p) or g.on_socket(p) or g.on_knob(p): return false
 	for rect in g.hud.hits.values():
 		if rect.has_point(p): return false
@@ -238,6 +330,13 @@ func pickup(g,p: Vector2) -> bool:
 	if not cap.is_visible_in_tree(): return false
 	var hit := preload("res://orbit_pick.gd").new().pick(g.island,g.camera,source(g))
 	if not hit.is_finite() or cap.to_local(hit).length()>.32: return false
+	if spring:
+		routing = true
+		route_state = g.state
+		route_drive = g.state.drive
+		pointer = p
+		refresh = 0
+		return true
 	lift_basis = cap.global_basis
 	pointer = p
 	spare_rank = g.state.levels[0]
@@ -277,9 +376,30 @@ func move_input(panel,g,event) -> bool:
 			g.hud.notify("Drag the roof gear to Brassworks to save %d brass"%g.state.SPARE_DISCOUNT)
 	return true
 
+func roof_tag(h):
+	var g = h.game
+	var hub := source(g)
+	var edge := hub+Vector2.UP*(radius(g)+3)
+	var box := Rect2(edge-Vector2(94,65),Vector2(188,34))
+	if not h.pin_clear(box.grow(6),h.controls) or h.workshop_area.intersects(box.grow(6)): return
+	for rect in h.hits.values():
+		if rect.intersects(box.grow(6)): return
+	h.draw_line(edge,edge+Vector2.UP*31,h.INK,5,true)
+	h.draw_line(edge,edge+Vector2.UP*31,h.GOLD,2,true)
+	h.panel(box.position.x,box.position.y,188,34,h.INK,h.GOLD,12)
+	h.label(box.position.x,box.position.y+23,"Drag for torque",17,h.GOLD,true,188)
+
 func guide_spare(h):
 	var g = h.game
-	if not offer(g) or g.dragging or g.winding: return
+	if g.dragging or g.winding: return
+	if route_ready(g):
+		var hub := source(g)
+		for rect in h.hits.values():
+			if rect.has_point(hub): return
+		h.ring(hub,radius(g),h.GOLD)
+		h.spring_hint = true
+		return
+	if not offer(g): return
 	var a := source(g)
 	for rect in h.hits.values():
 		if rect.has_point(a): return

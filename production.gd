@@ -181,11 +181,14 @@ func input(g,event) -> bool:
 		dies.held = false
 		spring_fork.held = false
 		spring_fork.moving = false
+		spring_fork.routing = false
+		spring_fork.route_state = null
 		pressed = -1
 		rollers.held = false
 		gears.slot = -1
 		return false
 	if torque.opened: return torque.input(g,event)
+	if spring_fork.routing: return spring_fork.route_input(self,g,event)
 	if spring_fork.moving: return spring_fork.move_input(self,g,event)
 	if dies.held: return dies.input(g,event)
 	if spring_fork.held: return spring_fork.input(self,g,event)

@@ -2007,7 +2007,7 @@ func drive_coupling(state):
 		star_coupling.show()
 	elif is_instance_valid(star_coupling): star_coupling.hide()
 	var id: int = state.bridge_gears[0]-3 if state.early_press() and state.bridge_gears and not state.sun_pair() else -1
-	if state.removable_spare() and not state.seated[0]: id = 0
+	if state.press_spring() or (state.removable_spare() and not state.seated[0]): id = 0
 	if id not in [0,1]:
 		if is_instance_valid(roof_coupling): roof_coupling.hide()
 		return
