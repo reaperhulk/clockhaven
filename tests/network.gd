@@ -13,7 +13,7 @@ func contact(first: Node3D, second: Node3D, a: int, b: int):
 
 # Read the two outer corners of every engraved division from the
 # baked support. The cyan zero points to the actual idler journal.
-func check_register(branch):
+func check_register(branch, tick_radius: float):
 	var arrays: Array = branch.support.mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
@@ -22,7 +22,7 @@ func check_register(branch):
 	var marks := {}
 	for i in vertices.size():
 		var v := vertices[i]
-		if absf(v.y-0.323)>0.0001 or absf(Vector2(v.x,v.z).length()-1.354)>0.0001: continue
+		if absf(v.y-0.323)>0.0001 or absf(Vector2(v.x,v.z).length()-tick_radius)>0.0001: continue
 		if colors[i].g<0.5: continue
 		var phase := angle_difference(zero,atan2(v.x,v.z))*38/TAU
 		var tick := posmod(roundi(phase),38)
@@ -41,7 +41,7 @@ func check_takeoffs(city, s):
 	var poses := 0
 	for site in 3:
 		var branch = city.takeoffs[site]
-		check_register(branch)
+		check_register(branch,1.354 if site==0 else 1.40)
 		var teeth := Train.idler_teeth(site)
 		var journal: MeshInstance3D = branch.idler.get_parent().get_child(1)
 		var ring: MeshInstance3D = branch.ring.get_child(0)
