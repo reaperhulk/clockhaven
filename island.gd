@@ -1557,9 +1557,9 @@ func workshop_register(seat: Metalwork, index: float, mill: bool):
 	# The full-size workshops rise through this seat. Keep the
 	# register clear of their corner shoes even on the first stroke.
 	var bore := .94 if mill else 1.306
-	var band := 1.194 if mill else 1.326
-	var edge := 1.218 if mill else 1.34
-	var ticks := 1.354 if mill else 1.40
+	var band := 1.194 if mill else 1.311
+	var edge := 1.218 if mill else 1.316
+	var ticks := 1.354 if mill else 1.370
 	var step := TAU/Train.COLLAR_TEETH
 	var blue := Color("136071")
 	for j in Train.COLLAR_TEETH:

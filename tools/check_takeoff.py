@@ -50,6 +50,10 @@ def graduation_probe(height, inner, outer, channel):
     )
     r = np.hypot(a, b)
     mask = (r > inner) & (r < outer)
+    if channel == 1:
+        # The roof covers the back, the raised copper lip hides the
+        # front. Read the two side arcs in this camera.
+        mask &= np.abs(cy * a - sy * b) > 0.85 * r
     phase = np.exp(38j * np.arctan2(a[mask], b[mask]))
     j, i = j.ravel()[mask], i.ravel()[mask]
 
@@ -73,7 +77,8 @@ probes = [
 ]
 assert len(turn) == 84
 teeth = graduation_probe(0.45, 1.54, 1.59, 0)
-marks = graduation_probe(0.323, 1.273, 1.341, 1)
+# Sample inside the 1.316–1.370 engraved band, away from the gold rim.
+marks = graduation_probe(0.323, 1.325, 1.350, 1)
 race = []
 angles = []
 for i in range(len(turn)):

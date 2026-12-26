@@ -41,7 +41,7 @@ func check_takeoffs(city, s):
 	var poses := 0
 	for site in 3:
 		var branch = city.takeoffs[site]
-		check_register(branch,1.354 if site==0 else 1.40)
+		check_register(branch,1.354 if site==0 else 1.370)
 		var teeth := Train.idler_teeth(site)
 		var journal: MeshInstance3D = branch.idler.get_parent().get_child(1)
 		var ring: MeshInstance3D = branch.ring.get_child(0)
