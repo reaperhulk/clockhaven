@@ -595,8 +595,9 @@ func save_times(s,target: Array):
 var fork_times: Array[Vector2] = []
 var fork_output: Array[Vector2] = []
 
-func compare_fork(s):
-	var key := ["Sunwheel",s.levels[0],s.levels[1],s.drive,s.queued_winds,s.brass>=s.cost(0),s.brass>=s.cost(1)]
+func compare_fork(s, pick := -1):
+	var fast: bool = s.drive if pick<0 else pick==1
+	var key := ["Sunwheel",fast,s.levels[0],s.levels[1],s.drive,s.queued_winds,s.brass>=s.cost(0),s.brass>=s.cost(1)]
 	if savings_key==key and Time.get_ticks_msec()<savings_until: return
 	savings_key = key
 	savings_until = Time.get_ticks_msec()+350
@@ -608,7 +609,8 @@ func compare_fork(s):
 			var trial = s.simulation_copy()
 			if option<2: trial.twin_press = option==1
 			else: trial.set_press_cam(option-1)
-			if not s.levels[1]: fork_output.append(trial.bench_output(site,s.drive))
+			trial.shift(fast)
+			if not s.levels[1]: fork_output.append(trial.bench_output(site,fast))
 			if trial.buy(site) or trial.plan_workshop(site):
 				row[site] = trial.workshop_elapsed(site).y
 		fork_times.append(row)

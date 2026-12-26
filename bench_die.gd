@@ -52,6 +52,7 @@ func begin(g,p: Vector2) -> bool:
 	start = p
 	press_rank = g.state.levels[1]
 	setting = g.state.bank_stop()
+	drive_pick = -1
 	opening = can_route(g)
 	crossed = false
 	held = true
@@ -115,6 +116,59 @@ func can_route(g) -> bool:
 		previous = area
 	return true
 
+# A detour over either arbor stages a ratio until the workshop drop.
+# Leave a straight throw from either collar to either socket untouched.
+const REACH := 22.
+const TAG := Vector2(78,26)
+var drive_pick := -1
+
+func drive_hub(g,mode: int) -> Vector2:
+	var gear: Node3D = g.island.core_wheel if not mode else g.island.pairs[int(g.state.drive)][2]
+	return g.screen_point(gear.global_position+Vector3.UP*(.12 if not mode else .245))
+
+func drive_clear(g) -> bool:
+	var safe := Rect2(12,126,1256,560)
+	var centers := [drive_hub(g,0),drive_hub(g,1)]
+	if centers[0].distance_to(centers[1])<2*REACH+8: return false
+	if Rect2(centers[0]-TAG*.5,TAG).grow(6).intersects(Rect2(centers[1]-TAG*.5,TAG)): return false
+	for mode in 2:
+		var p: Vector2 = centers[mode]
+		var tag := Rect2(p-TAG*.5,TAG)
+		if not safe.encloses(tag) or not safe.grow(-REACH).has_point(p): return false
+		for i in 2:
+			if route_box(g,i).grow(REACH+5).has_point(p) or route_box(g,i).grow(5).intersects(tag): return false
+			var dest: Vector2 = g.screen_point(g.mount_point(i))
+			if p.distance_to(dest)<42.+g.placement_axes(i).x: return false
+			if p.distance_to(Geometry2D.get_closest_point_to_segment(p,centers[1-mode],dest))<42.: return false
+			for j in 2:
+				var a := hub(g,j)
+				if p.distance_to(a)<radius(g)+42.: return false
+				if p.distance_to(Geometry2D.get_closest_point_to_segment(p,a,dest))<46.: return false
+	return true
+
+func route_drive(g) -> bool:
+	return g.state.drive if drive_pick<0 else drive_pick==1
+
+func drive_guide(h):
+	var g = h.game
+	if drive_pick>=0:
+		var start_point := hub(g,1-source)
+		var stop := drive_hub(g,drive_pick)
+		var line := PackedVector2Array([start_point,stop,pointer])
+		for i in 2:
+			if line[i].distance_to(line[i+1])<54: continue
+			var a := line[i].move_toward(line[i+1],26.)
+			var b := line[i+1].move_toward(line[i],26.)
+			h.draw_line(a,b,h.INK,5,true)
+			h.draw_dashed_line(a,b,h.MINT,2,7,true,true)
+	for mode in 2:
+		var p := drive_hub(g,mode)
+		var active := int(route_drive(g))==mode
+		var tint: Color = h.MINT if active else h.GOLD
+		h.ring(p,REACH,tint)
+		h.panel(p.x-39,p.y-13,78,26,h.PANEL if active else h.INK,tint,12)
+		h.label(p.x-39,p.y+5,"Torque" if not mode else "Speed",15,tint,true,78)
+
 func destination(g) -> int:
 	if not opening or not crossed or aimed(g): return -1
 	for i in 2:
@@ -127,10 +181,25 @@ func input(g,event) -> bool:
 		held = false
 		return true
 	opening = opening and can_route(g)
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_X and opening and crossed:
+		drive_pick = int(not route_drive(g))
+		g.play_sound(g.SEAT)
+		return true
 	if event is InputEventMouseMotion:
+		var was_aimed := aimed(g)
 		pointer = event.position
-		if opening and aimed(g): crossed = true
-		elif pointer.distance_to(hub(g,source))<=radius(g): crossed = false
+		if opening and aimed(g):
+			crossed = true
+			if not was_aimed: drive_pick = -1
+		elif pointer.distance_to(hub(g,source))<=radius(g):
+			crossed = false
+			drive_pick = -1
+		elif opening and crossed and drive_clear(g):
+			for mode in 2:
+				var delta := pointer-drive_hub(g,mode)
+				if drive_pick!=mode and (delta.length()<=REACH or Rect2(-TAG*.5,TAG).has_point(delta)):
+					drive_pick = mode
+					g.play_sound(g.SEAT)
 	if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE: held = false
 	if event is InputEventMouseButton:
 		held = false
@@ -138,9 +207,15 @@ func input(g,event) -> bool:
 		if event.button_index!=MOUSE_BUTTON_LEFT or event.pressed: return true
 		var site := destination(g)
 		if site>=0:
+			if g.state.drive!=route_drive(g):
+				g.shifts += 1
+				g.state.shift(route_drive(g),g.island.pending_input())
+				g.play_sound(g.SHIFT)
 			g.state.twin_press = source==0
 			g.act(site,true)
-			g.hud.notify(("Twin" if not source else "Single")+" fitted   •   "+g.state.NAMES[site]+(" building" if g.state.jobs.has(site) else " planned"))
+			var fitted := "Twin" if not source else "Single"
+			if drive_pick>=0: fitted += " + "+("Speed" if drive_pick else "Torque")
+			g.hud.notify(fitted+" fitted   •   "+g.state.NAMES[site]+(" building" if g.state.jobs.has(site) else " planned"))
 		elif linking(g):
 			if g.state.set_bank(0):
 				g.hud.notify("Auto   •   Twin to save, Single to lift")
@@ -180,6 +255,11 @@ func guide(h):
 			h.draw_line(a+dir*(r+2),tip,c,width,true)
 			for side in [-1,1]: h.draw_line(tip,tip-dir.rotated(.55*side)*9,c,width,true)
 	if held:
+		if opening and crossed and drive_pick>=0 and drive_clear(g):
+			var center := drive_hub(g,drive_pick)
+			if Rect2(center-TAG*.5,TAG).grow(11).has_point(pointer):
+				h.ring(center,REACH+4,h.GOLD)
+				return
 		h.cog(pointer,11,h.GOLD,g.island.flank_wheels[source].rotation.y)
 		return
 	var mid := (a+b)*.5
@@ -226,15 +306,26 @@ func draw_route(h):
 	var s = g.state
 	var site := destination(g)
 	var die := "Twin" if not source else "Single"
-	var header := "Drop on a workshop   •   Esc cancels both"
-	if aimed(g): header = "Release for "+die+" free   •   Or continue to a workshop"
+	var fast := route_drive(g)
+	var ratio := "Speed" if fast else "Torque"
+	var show := drive_clear(g)
+	var header := "X to preview a shift   •   Drop on a workshop"
+	if show: header = "Pass over a hub or press X, then drop on a workshop"
+	if aimed(g): header = "Release for "+die+"   •   Or choose a drive [X] and build"
 	if site>=0:
 		var action := "build " if s.brass>=s.cost(site) else "plan "
-		header = "Release to fit "+die+" and "+action+s.NAMES[site]
-	h.panel(319,18,642,94,h.INK,h.GOLD,16)
-	h.label(319,52,header,20,h.WHITE,true,642)
-	var rates: Vector2 = s.press_forecast(source==0,s.drive)
-	h.label(319,87,"%s   •   %.2f brass/s   •   %.1f rpm   •   %s N·m max   •   %s brass"%[die,rates.x,rates.y,h.amount(s.base_shaft_capacity()),h.amount(s.brass)],17,h.MINT,false,642)
+		header = "Release to fit "+die+" + "+ratio+" and "+action+s.NAMES[site]
+	if show: drive_guide(h)
+	h.panel(301,10,678,104,h.INK,h.GOLD,16)
+	h.label(301,39,header,20,h.WHITE,true,678)
+	for mode in 2:
+		var rates: Vector2 = s.press_forecast(source==0,bool(mode))
+		var color: Color = h.MINT if mode==int(fast) else h.FAINT
+		var x := 310+330*mode
+		var name := "Speed  2∶1" if mode else "Torque  1∶1"
+		h.label(x,66,"%s   •   %s N·m max"%[name,h.amount(s.shaft_capacity(bool(mode)))],17,color,true,330)
+		h.label(x,94,"%s   •   %.2f brass/s   •   %.1f rpm"%[die,rates.x,rates.y],16,color,false,330)
+	h.draw_line(Vector2(640,51),Vector2(640,99),h.EDGE,2)
 	for i in 2:
 		var box := route_box(g,i)
 		var x := box.position.x
@@ -259,7 +350,7 @@ func draw(h):
 	var panel = h.production
 	var id: int = panel.active_id(g)
 	var choice: bool = id<0 and (s.bench_choice() or (s.levels[1]==1 and s.sunwheel_choice()))
-	if choice: panel.compare_fork(s)
+	if choice: panel.compare_fork(s,drive_pick if opening and crossed else -1)
 	elif id>=0: panel.forecasts(g,id)
 	if opening and crossed and choice and can_route(g):
 		draw_route(h)

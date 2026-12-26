@@ -69,6 +69,7 @@ func check_projection():
 	var marked := 0
 	var full := 0
 	var home := 0
+	var drive_views := 0
 	for yaw in 16:
 		game.yaw = yaw*TAU/16
 		for pitch in [0.28,0.7,1.3]:
@@ -78,6 +79,20 @@ func check_projection():
 				game.update_camera()
 				var path: PackedVector2Array = game.hud.first_fit_path()
 				if game.state.bench_choice():
+					var d = game.hud.production.dies
+					if d.can_route(game) and d.drive_clear(game):
+						drive_views += 1
+						for mode in 2:
+							var p: Vector2 = d.drive_hub(game,mode)
+							var tag := Rect2(p-d.TAG*.5,d.TAG)
+							for site in 2:
+								assert(not tag.intersects(d.route_box(game,site)))
+								var goal: Vector2 = game.screen_point(game.mount_point(site))
+								for collar in 2:
+									var a: Vector2 = d.hub(game,collar)
+									for step in 25:
+										var q := a.lerp(goal,step/24.)
+										assert(not tag.has_point(q) and q.distance_to(p)>d.REACH)
 					game.placing = true
 					game.start = game.screen_point(game.bench_source())
 					for site in 2:
@@ -110,6 +125,9 @@ func check_projection():
 	print("Bench cues | ",marked," marked views / ",visible," clear paths / 192 cameras")
 	print("Opening assistance | %d full, %d partial, %d arrow only, %d recenter"%[full,marked-full,visible-marked,home])
 	assert(home+visible==192 and marked>=visible*.75)
+	if game.state.bench_choice():
+		print("Drive hubs | ",drive_views," views with clear die and socket paths")
+		assert(drive_views>0)
 	game.reset_view()
 	game.update_camera()
 
@@ -399,6 +417,75 @@ func slide_dies():
 	assert(not d.held and not s.twin_press)
 	print("PASS: slide between die collars")
 
+func drive_route(original):
+	var panel = game.hud.production
+	var d = panel.dies
+	var count := 0
+	for source in 2:
+		for site in 2:
+			for mode in 2:
+				for paid in [false,true]:
+					var s = original.simulation_copy()
+					game.state = s
+					s.twin_press = source==1
+					s.shift(mode==0)
+					s.brass = s.cost(site)+5. if paid else 0.
+					game.island.tick(.2,s)
+					var a: Vector2 = d.hub(game,source)
+					var b: Vector2 = d.hub(game,1-source)
+					var target: Vector2 = game.screen_point(game.mount_point(site))
+					assert(d.drive_clear(game))
+					for end in [0,1,2]:
+						button(a,true)
+						move(b)
+						assert(d.opening and d.crossed)
+						for step in range(1,16): move(b.lerp(target,step/15.))
+						assert(d.drive_pick<0)
+						move(d.drive_hub(game,mode))
+						assert(d.drive_pick==mode)
+						if end==1: move(a)
+						elif end==0: lift_key(KEY_ESCAPE)
+						button(Vector2(12,378) if end==2 else target,false)
+						assert(not d.held and s.drive==(mode==0) and int(s.twin_press)==source)
+						assert(s.workshop_order<0 and s.jobs.is_empty())
+					button(a,true)
+					move(b)
+					move(d.drive_hub(game,1-mode))
+					if paid:
+						lift_key(KEY_X)
+						lift_key(KEY_X)
+						assert(d.drive_pick==1-mode)
+						lift_key(KEY_X)
+					else: move(d.drive_hub(game,mode))
+					assert(d.drive_pick==mode and s.drive==(mode==0))
+					panel.compare_fork(s,d.drive_pick)
+					var eta: float = panel.fork_times[1-source][site]
+					var output: Vector2 = panel.fork_output[2*(1-source)+site]
+					if not paid and not source and not site: await capture("04-gear-%d"%mode)
+					move(target)
+					if not paid and not source and site: await capture("04-order-%d"%mode)
+					var old_shift: int = game.shifts
+					var angle: float = s.input_angle
+					button(target,false)
+					assert(game.shifts==old_shift+1 and s.input_angle==angle)
+					assert(int(s.drive)==mode and int(s.twin_press)!=source)
+					assert(s.jobs.has(site)==paid and s.brass==(5. if paid else 0.))
+					var trial = s.simulation_copy()
+					trial.advance(eta-.03)
+					assert(trial.jobs.has(site))
+					trial.advance(.06)
+					assert(trial.levels[site]==original.levels[site]+1)
+					assert(is_equal_approx(output.y,trial.base_shaft_capacity()))
+					trial.advance(20.)
+					assert(absf(output.x-trial.rate())<.001)
+					game.stop_flight()
+					game.state = original
+					game.island.populate(original)
+					count += 1
+	game.island.tick(.2,original)
+	game.hud.timer = 0.
+	print("PASS: ",count," die and drive orders with funding, cancellation and final output")
+
 func route_die(original):
 	var panel = game.hud.production
 	var d = panel.dies
@@ -455,6 +542,7 @@ func route_die(original):
 	game.island.tick(.2,original)
 	game.hud.timer = 0.
 	print("PASS: continuous die fitting and workshop placement")
+	await drive_route(original)
 
 func check_output():
 	var h = game.hud
