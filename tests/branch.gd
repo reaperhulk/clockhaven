@@ -334,6 +334,17 @@ func check_tower_pins(s):
 func check_exit_gears(s, exits):
 	var pin: Vector2 = map.workshop_pin(game)
 	var previous := Rect2()
+	if map.workshop_shipping(s):
+		var yaw: float = game.yaw
+		for step in 72:
+			game.yaw = yaw+TAU*step/72.
+			game.update_camera()
+			var box: Rect2 = map.shipping_sign(game)
+			var area: Rect2 = map.workshop_sign(game,exits[0]).merge(map.workshop_socket(game,exits[0],2))
+			assert(Rect2(25,105,1230,575).encloses(box) and not area.grow(10).intersects(box),str([step,box,area]))
+			assert(not box.grow(52).has_point(map.workshop_pin(game)),str([step,box,map.workshop_pin(game)]))
+		game.yaw = yaw
+		game.update_camera()
 	for site in exits:
 		var area: Rect2 = map.workshop_sign(game,site).merge(map.workshop_socket(game,site,2))
 		assert(Rect2(25,105,1230,575).encloses(area) and not area.intersects(previous))
@@ -361,6 +372,8 @@ func check_exit_gears(s, exits):
 			drag_to(p)
 			assert(map.link_target(game,map.held,p)==site)
 			game.dawn.refresh_fork(trial,exits)
+			var current = game.dawn.workshop_current[site]
+			assert(current.stalled_stage==1 and current.stall_load==N.tower_load(site))
 			var q = game.dawn.fork_quotes[Vector2i(site,pair)]
 			assert(q.dawn_capacity>q.dawn_load and q.dawn_load==15+site)
 			assert(trial.drive and trial.brass==s.brass and not trial.dawn_return)
@@ -418,7 +431,7 @@ func check_workshop_links(s):
 		s.brass = cash
 		game.hud.mouse = Vector2(30,200)
 		await capture(N.NAMES[i]+"-routes")
-		if i<=2: await check_exit_gears(s,exits)
+		await check_exit_gears(s,exits)
 		var pin: Vector2 = map.workshop_pin(game)
 		click(pin,true,false)
 		assert(map.held==exits[0])
@@ -776,6 +789,8 @@ func check_shipping(s):
 		var exits: PackedInt32Array = map.workshop_links(s)
 		for dest in exits:
 			assert(not box.grow(10).intersects(map.workshop_sign(game,dest)))
+			if map.workshop_gears(game,dest):
+				for pair in [1,2]: assert(not box.grow(10).intersects(map.workshop_socket(game,dest,pair)))
 		var angle: float = s.shafts[4]
 		for step in 72:
 			s.shafts[4] = angle+TAU*step/72./N.tool_ratio(i)

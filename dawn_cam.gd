@@ -310,6 +310,7 @@ func draw(h):
 # together, so passing over a gear never mutates the live city.
 var fork_quotes := {}
 var fork_gain := {}
+var workshop_current := {}
 var fork_stamp := []
 var fork_until := 0
 
@@ -361,12 +362,16 @@ func refresh_fork(s, routes := PackedInt32Array([1,2])):
 	if key==fork_stamp and Time.get_ticks_msec()<fork_until: return
 	fork_stamp = key
 	fork_until = Time.get_ticks_msec()+250
+	workshop_current.clear()
 	for pair in [1,2]:
 		var plan = s.simulation_copy()
 		configure(plan,pair)
 		for site in routes:
 			if pair==1: fork_gain[site] = s.North.beacon_gain(plan,site)
 			fork_quotes[Vector2i(site,pair)] = plan.district_quote(site)
+			if site>=3 and pair==1:
+				# The standard setup already models the live gears on most visits.
+				workshop_current[site] = s.district_quote(site) if s.drive or s.couplings[4]!=1 else fork_quotes[Vector2i(site,1)]
 
 func draw_sockets(h,site: int,box: Rect2,color: Color):
 	var g = h.game

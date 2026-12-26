@@ -1899,7 +1899,7 @@ func hub_capacity(s) -> float:
 	return (s.shaft_capacity(s.drive)/gear if gear else 0.)+assist.torque(s)
 
 func workshop_gears(game, dest: int) -> bool:
-	return detail and selected in [1,2] and dest in range(3,7) and N.PARENT[dest]==selected and not game.state.governor
+	return detail and selected in range(1,5) and dest in range(3,9) and N.PARENT[dest]==selected and not game.state.governor
 
 func workshop_socket(game, dest: int, pair: int) -> Rect2:
 	var box := workshop_sign(game,dest)
@@ -1913,14 +1913,22 @@ func draw_workshop_gears(h, dest: int, tint: Color):
 	var choice: int = cam.socket(game,dest,pos)
 	var price := N.price(game.state,dest)
 	var terms: String = h.amount(price)+" brass" if game.state.brass>=price else h.amount(ceili(price-game.state.brass))+" short"
-	h.panel(box.position.x,box.position.y,298,86,h.PANEL if box.has_point(pos) else h.INK,tint,14)
-	h.label(box.position.x,box.position.y+25,N.NAMES[dest]+"   •   "+terms,18,tint,true,298)
-	h.label(box.position.x,box.position.y+49,"Lit in Reduction   •   "+cam.fork_gain[dest],15,h.WHITE,false,298)
+	h.panel(box.position.x,box.position.y,298,box.size.y,h.PANEL if box.has_point(pos) else h.INK,tint,14)
+	h.label(box.position.x,box.position.y+22,N.NAMES[dest]+"   •   "+terms,18,tint,true,298)
+	h.label(box.position.x,box.position.y+44,"Lit in Reduction   •   "+cam.fork_gain[dest],15,h.WHITE,false,298)
 	var unlock := "Auto shift down under load"
 	if dest==4: unlock = "Auto shift up on light loads"
-	if dest==5: unlock = "Prime valves for more torque"
-	if dest==6: unlock = "Polish blanks for more brass"
-	h.label(box.position.x,box.position.y+72,unlock,16,h.MINT,false,298)
+	if dest in [5,7]: unlock = "Prime valves for more torque"
+	if dest in [6,8]: unlock = "Polish blanks for more brass"
+	h.label(box.position.x,box.position.y+66,unlock,15,h.MINT,false,298)
+	var current = cam.workshop_current[dest]
+	var outlook := "Finish current job first"
+	if is_finite(current.finish):
+		outlook = "Keep gears   •   Lit in "+h.duration_text(current.finish)
+	elif current.stalled_stage>=0:
+		var stage: String = "Lens" if current.stalled_stage==2 else N.STAGES[current.stalled_stage]
+		outlook = "%s stalls   •   %s vs %s N·m"%[stage,String.num(current.stall_capacity,2),String.num(current.stall_load,2)]
+	h.label(box.position.x,box.position.y+88,outlook,15,h.WHITE if is_finite(current.finish) else h.CORAL,false,298)
 	for pair in [1,2]:
 		var q = cam.fork_quotes[Vector2i(dest,pair)]
 		var area := workshop_socket(game,dest,pair)
@@ -1941,7 +1949,7 @@ func workshop_sign(game, dest: int) -> Rect2:
 		var anchor := (center+ray*reach).round()
 		# Keep the lamp and the turning crank clear even at steep bearings.
 		anchor.x = 640 + (1 if ray.x>=0 else -1)*maxf(233.,absf(anchor.x-640))
-		return Rect2(anchor-Vector2(149,78),Vector2(298,86))
+		return Rect2(anchor-Vector2(149,89),Vector2(298,100))
 	var edge := minf(496./maxf(.001,absf(ray.x)),243./maxf(.001,absf(ray.y)))
 	return Rect2((center+ray*edge).round()-Vector2(96,31),Vector2(192,62))
 
@@ -1956,8 +1964,10 @@ func shipping_sign(game) -> Rect2:
 	var anchor := freight_sign(game,selected).get_center()
 	var box := Rect2(anchor-Vector2(99,31),Vector2(198,62))
 	for dest in workshop_links(game.state):
-		if workshop_sign(game,dest).grow(16).intersects(box):
-			box.position.y += 86 if anchor.y<400 else -86
+		var occupied := workshop_sign(game,dest)
+		if workshop_gears(game,dest): occupied = occupied.merge(workshop_socket(game,dest,2))
+		if occupied.grow(16).intersects(box):
+			box.position.y = occupied.end.y+18 if anchor.y<400 else occupied.position.y-80
 	return box
 
 func draw_workshop_links(h, exits: PackedInt32Array, focus: int, shipping_box: Rect2, parcel: bool):
@@ -4372,8 +4382,8 @@ func overlay(h):
 		draw_governor(h,s,live)
 	elif offering and focus_link>=0:
 		draw_link_choice(h,focus_link,aiming,"crank pin" if selected in N.PRESSES else "blue lamp")
-	elif not exits.is_empty() and workshop_gears(game,exits[0]):
-		var handle := "crank pin" if selected==1 else "blue lamp"
+	elif not parcel and not exits.is_empty() and workshop_gears(game,exits[0]):
+		var handle := "crank pin" if selected in N.PRESSES else "blue lamp"
 		h.label(321,723,"Drag the "+handle+" to a gear to build the bridge",18,h.GOLD,true,710)
 		h.label(321,747,"Reduction for torque   •   Timed shift runs Overdrive until the bridge seats",16,h.MINT,false,710)
 		h.label(321,771,"Drop on the name to keep gearing   •   Times include saving and both lifts",15,h.FAINT,false,710)

@@ -4211,7 +4211,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				var completed := north_site
 				# The cam closes after the last link tooth, before the
 				# next stroke. A hand-latched tower still owns its fork.
-				if dawn_return and completed<=6 and not north[completed]:
+				if dawn_return and completed<9 and not north[completed]:
 					couplings[4] = 1
 					dawn_return = false
 				if tower_cam:
@@ -4664,7 +4664,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		north_delivery = -1
 		if north_left==0: north_site = -1
 	if north_site<0 or north_left<=0 or north[north_site]>=2 or not is_finite(latch_work): latch_work = 0.
-	if north_site not in range(7) or north[north_site]!=0 or couplings[4]!=2: dawn_return = false
+	if north_site not in range(9) or north[north_site]!=0 or couplings[4]!=2: dawn_return = false
 	latch_work = clampf(latch_work,0,LATCH_WORK)
 	if latch_work<LATCH_WORK or latched_slot not in [1,2,3,4]: latched_slot = 0
 	if lens_cam and (drive or not lens_approach()): lens_cam = false
