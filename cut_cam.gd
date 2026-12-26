@@ -457,7 +457,7 @@ func draw_live(h) -> String:
 	h.label(x,296,tip,14,cue,false,320)
 	# Register after the cells so gaps never pick a building underneath.
 	h.hits["district_panel"] = box
-	if g.star_restart_ready() and g.star_restart_hub().is_finite(): return ""
+	if g.restart_site()==site and g.restart_hub().is_finite(): return ""
 	# Point to the double downshift only when it improves loaded finish
 	# time, with a reachable spare and a separate, visible selector.
 	if current!=4 or best!=1 or fastest+1.>=now or not is_finite(fastest): return ""

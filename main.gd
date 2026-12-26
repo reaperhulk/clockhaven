@@ -374,7 +374,9 @@ var holding_knob := false
 var crank_offset := Vector2.ZERO
 var crank_dot := Vector2.ZERO
 var placing := false
-var star_restart_drag := false
+var restart_drag_site := 0
+var restart_torque := false
+var restart_times := Vector2(INF,INF)
 var roof_handoff := false
 var fit_shift := false
 var supplier_step := -1
@@ -1792,26 +1794,58 @@ func pull_from_roof():
 		update_drag(pointer)
 	)
 
-func star_restart_ready() -> bool:
-	return not region and state.indexing_star() and state.can_tap_reduction(2) and not island.districts.deploying.has(2)
+# The central drive is shared by manual and automatic lifts. Keep
+# simultaneous industrial branches on their own priority controls.
+func restart_site() -> int:
+	if region or state.speed!=0: return 0
+	for site in [1,2]:
+		if state.can_tap_reduction(site) and not island.districts.deploying.has(site): return site
+	return 0
 
-const STAR_RESTART_RADIUS := 36.
+const RESTART_RADIUS := 36.
 
-func star_restart_hub() -> Vector2:
-	var line = island.districts.lines[2]
+func restart_hub() -> Vector2:
+	var site := restart_site()
+	if not site or (restart_drag_site and restart_drag_site!=site): return Vector2.INF
+	var line = island.districts.lines[site]
 	var hub := screen_point(line.origin+Vector3.UP*line.GRIP_Y)
-	if not Rect2(42,142,1196,492).has_point(hub) or hub.distance_to(screen_point(bench_source()))<pickup_radius()+STAR_RESTART_RADIUS: return Vector2.INF
+	if not Rect2(42,142,1196,492).has_point(hub) or hub.distance_to(screen_point(bench_source()))<pickup_radius()+RESTART_RADIUS: return Vector2.INF
 	return hub
 
-func finish_star_restart(engage: bool):
+# Leave a straight drag to the hub unambiguous at every camera angle.
+func restart_selector() -> Vector2:
+	if not restart_drag_site or not state.drive: return Vector2.INF
+	var hub := restart_hub()
+	var center := hud.selector_center()
+	if not hub.is_finite() or not Rect2(34,138,1212,502).has_point(center): return Vector2.INF
+	if center.distance_to(start)<pickup_radius()+12 or center.distance_to(hub)<RESTART_RADIUS+30: return Vector2.INF
+	if center.distance_to(Geometry2D.get_closest_point_to_segment(center,start,hub))<31: return Vector2.INF
+	return center
+
+func begin_hub_restart():
+	restart_drag_site = restart_site()
+	if not restart_drag_site: return
+	for i in 2:
+		var trial = state.simulation_copy()
+		if i: trial.shift(false)
+		trial.fit(restart_drag_site,1)
+		restart_times[i] = trial.lift_path(trial,restart_drag_site+3).finish
+
+func finish_hub_restart(engage: bool):
+	var site := restart_drag_site
+	var torque := restart_torque
 	abort_drag()
-	if not engage or not star_restart_ready(): return
-	fit_pair(2,1)
-	hud.notify("Starwatch restarted   •   Free Reduction")
+	if not engage or not site or site!=restart_site(): return
+	if torque:
+		if not state.drive: return
+		state.shift(false,island.pending_input())
+		shifts += 1
+	fit_pair(site,1)
+	hud.notify("Torque + Reduction   •   Restarted" if torque else state.REGIONS[site]+" restarted   •   Free Reduction")
 
 func offer_driver() -> bool:
 	if region or placing or inspecting or ledger or tour_time>=0 or (flight and flight.is_running()): return false
-	if star_restart_ready() or state.sunwheel_partner()>=0 or state.star_supplier(1) or state.star_supplier(0): return true
+	if restart_site() or state.sunwheel_partner()>=0 or state.star_supplier(1) or state.star_supplier(0): return true
 	var plan := not state.starting() and state.planned_job()<0 and state.jobs.is_empty()
 	for i in 4:
 		if state.available(i) and (plan or state.brass>=state.cost(i)): return true
@@ -2319,7 +2353,8 @@ func abort_drag():
 	swap_step = -1
 	if placing: island.preview_roof(0,0)
 	placing = false
-	star_restart_drag = false
+	restart_drag_site = 0
+	restart_torque = false
 	roof_handoff = false
 	first_socket = -1
 	reverse_opening = false
@@ -2497,6 +2532,11 @@ func bell_drop(p: Vector2) -> bool:
 	return bell_via!=0 and p.distance_to(bell_target())<=bell_radius() and mount_at(p)<0
 
 func update_drag(p: Vector2):
+	if restart_drag_site and not restart_torque and p!=pointer:
+		var selector := restart_selector()
+		if selector.is_finite() and selector.distance_to(Geometry2D.get_closest_point_to_segment(selector,pointer,p))<=21:
+			restart_torque = true
+			play_sound(LATCH)
 	if placing and not fit_passed and p!=pointer:
 		var radius := fit_shift_radius()
 		if radius>0:
@@ -2509,7 +2549,7 @@ func update_drag(p: Vector2):
 	if connected_drag and hud.cut_cam.district_drop(self,p): hud.cut_cam.district_menu = true
 	if connected_drag and start.distance_to(p)>=(8 if region else 9): moved = true
 	if placing:
-		if star_restart_drag:
+		if restart_drag_site:
 			carry_gear(-1,p,0.)
 			return
 		var site := mount_at(p)
@@ -2535,7 +2575,7 @@ func carry_gear(site: int, p: Vector2, delta: float):
 	var grip := Vector2.ZERO if roof_handoff else screen_point(bench_source())-start
 	var projected := p+grip*(1-smoothstep(0,1.5*radius,travel))
 	var free := camera.project_position(projected,23.0)
-	if star_restart_drag:
+	if restart_drag_site:
 		island.loose.position = free
 		return
 	var roof: bool = site in [0,1,2] and state.levels[site]>0
@@ -4605,8 +4645,8 @@ func _input(event):
 				if not region and not ledger and not placing and not inspecting and not dragging: set_workshop_catch()
 				elif region and not ledger and not turning_rim and not connected_drag and not bridge_connecting(): set_cam()
 			KEY_1, KEY_2:
-				if star_restart_drag and event.keycode==KEY_1:
-					finish_star_restart(true)
+				if restart_drag_site and event.keycode==KEY_1:
+					finish_hub_restart(true)
 					return
 				if hud.cut_cam.district_menu and hud.cut_cam.district_offer(self):
 					spare_pair = 1 if event.keycode==KEY_1 else 2
@@ -4902,7 +4942,7 @@ func _input(event):
 							return
 					if not region and not (state.starting() and state.brass<state.cost(0)) and start.distance_to(screen_point(bench_source()))<=pickup_radius():
 						placing = true
-						star_restart_drag = star_restart_ready()
+						begin_hub_restart()
 						# Placement hides all clickable site pins. A drop and
 						# the next roof grab can arrive before the HUD redraws.
 						hud.pins = {}
@@ -5076,8 +5116,8 @@ func _input(event):
 					elif not hud.first_pair(state): hud.notify("Drag the glowing hub to a gear pair")
 					return
 				if placing:
-					if star_restart_drag:
-						finish_star_restart(event.position.distance_to(star_restart_hub())<=STAR_RESTART_RADIUS)
+					if restart_drag_site:
+						finish_hub_restart(event.position.distance_to(restart_hub())<=RESTART_RADIUS)
 						return
 					if state.starting() or first_roof_fit() or sunwheel_fit(): update_drag(event.position)
 					if roof_handoff and (not state.sunwheel_choice() or state.levels[1]!=1):

@@ -552,6 +552,84 @@ func drag_stock(p: Vector2):
 	e.button_mask = MOUSE_BUTTON_MASK_LEFT
 	game._input(e)
 
+func manual_restart(base,site: int):
+	var s = base.simulation_copy()
+	game.state = s
+	game.hud.timer = 0.
+	game.island.populate(s)
+	game.fly_to(0)
+	settle()
+	assert(game.restart_site()==site and not s.indexing_star())
+	var start: Vector2 = game.screen_point(game.bench_source())
+	var hub: Vector2 = game.restart_hub()
+	assert(hub.is_finite(),str([site,start,hub]))
+	var cash: float = s.brass
+	var shafts: Array = s.shafts.duplicate()
+	var remaining: float = s.jobs[site+3].left
+	var gears: Array = s.bridge_gears.duplicate()
+	await capture("manual-stop-%d"%site)
+	var heading: float = game.yaw
+	var reachable := 0
+	for i in 16:
+		game.yaw = heading+TAU*i/16.
+		game.update_camera()
+		var source: Vector2 = game.screen_point(game.bench_source())
+		var target: Vector2 = game.restart_hub()
+		if not target.is_finite(): continue
+		game.start = source
+		game.pointer = source
+		game.placing = true
+		game.begin_hub_restart()
+		game.update_drag(target)
+		assert(not game.restart_torque,str([site,i,source,target,game.hud.selector_center()]))
+		reachable += 1
+		game.abort_drag()
+	assert(reachable>=8)
+	game.yaw = heading
+	game.update_camera()
+	click(start,true,false)
+	await capture("manual-choices-%d"%site)
+	var selector: Vector2 = game.restart_selector()
+	assert(selector.is_finite(),str([start,game.hud.selector_center(),hub,game.pickup_radius()]))
+	drag_stock(selector)
+	await capture("manual-selector-%d"%site)
+	assert(game.restart_torque and s.drive and s.couplings[site-1]==2)
+	key(KEY_ESCAPE)
+	click(hub,false)
+	assert(s.drive and s.overloaded() and not game.restart_torque)
+	var both = s.simulation_copy()
+	game.state = both
+	click(start,true,false)
+	var times: Vector2 = game.restart_times
+	assert(times.y<times.x and is_finite(times.x))
+	drag_stock(selector)
+	drag_stock(hub)
+	await capture("manual-both-%d"%site)
+	click(hub,false)
+	assert(not both.drive and both.couplings[site-1]==1 and both.brass==cash and both.shafts==shafts)
+	var replay = restore(both)
+	replay.advance_offline(times.y-.02)
+	assert(replay.jobs.has(site+3))
+	replay.advance(.04)
+	assert(not replay.jobs.has(site+3))
+	game.state = s
+	click(start,true,false)
+	drag_stock(hub)
+	assert(game.restart_drag_site==site)
+	await capture("manual-drag-%d"%site)
+	click(hub,false)
+	assert(s.brass==cash and s.shafts==shafts and s.jobs[site+3].left==remaining)
+	assert(s.couplings[site-1]==1 and s.drive and s.bridge_gears==gears)
+	assert(not game.restart_site() and not s.indexing_star())
+	game._process(.4)
+	assert(s.speed>0 and s.jobs[site+3].left<remaining)
+	await capture("manual-turn-%d"%site)
+	var saved = restore(s)
+	saved.advance_offline(times.x-.42)
+	assert(saved.jobs.has(site+3))
+	saved.advance(.04)
+	assert(not saved.jobs.has(site+3) and not saved.order and saved.projects[site-1]==base.projects[site-1]+1)
+
 func tower_transfer():
 	var original = game.state
 	var gear = game.hud.production.gears
@@ -564,6 +642,13 @@ func tower_transfer():
 	base.muted = true
 	base.shift(true)
 	assert(base.invest(1,2,2) and base.overloaded())
+	await manual_restart(base,1)
+	var manual = star_start(10000)
+	manual.shift(true)
+	manual.projects[1] = 1
+	assert(manual.fit_bridge_gear(0,4) and manual.invest(2,1,2))
+	manual.advance_offline(300.)
+	await manual_restart(manual,2)
 	game.state = base
 	game.island.populate(base)
 	game.fly_to(1)
@@ -1434,7 +1519,7 @@ func supply_roofs(original):
 	await capture("supply-stop")
 	var line = game.island.districts.lines[2]
 	var hub: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
-	assert(game.star_restart_ready() and hub==game.star_restart_hub())
+	assert(game.restart_site() and hub==game.restart_hub())
 	if "--restart-clip" in OS.get_cmdline_user_args():
 		await restart_clip(heavy,start,hub)
 		return
@@ -1443,7 +1528,7 @@ func supply_roofs(original):
 	assert(heavy.queue_star(2))
 	click(start,true,false)
 	drag_stock(mill)
-	assert(game.star_restart_drag)
+	assert(game.restart_drag_site)
 	await capture("supply-blocked")
 	click(mill,false)
 	assert(heavy.brass==held and not heavy.jobs.has(0) and heavy.can_tap_reduction(2))
