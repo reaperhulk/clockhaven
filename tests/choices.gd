@@ -723,6 +723,15 @@ func check_free_gears(s,line,hub: Vector2):
 				game._input(key)
 				idle.shift(not idle.drive)
 				assert(trial.drive==idle.drive)
+				var cap: float = trial.drum_capacity(1,j+1)
+				assert(is_equal_approx(cap*teeth.x/teeth.y,trial.shaft_capacity(trial.drive)))
+				var tower = trial.simulation_copy()
+				tower.projects[0] = 2
+				tower.brass = 1000.
+				assert(tower.invest(1,2,j+1))
+				assert(is_equal_approx(game.hud.test_load(trial),tower.lift_weight(4)))
+				assert((cap>game.hud.test_load(trial))==not tower.overloaded())
+				assert(tower.overloaded()==(j==1 and trial.drive))
 			var dt := 1./60. if frame%2 else 1./48.
 			game._process(dt)
 			idle.advance(dt)
@@ -749,6 +758,7 @@ func check_free_gears(s,line,hub: Vector2):
 				var image := root.get_texture().get_image()
 				if image.get_size()!=Vector2i(1280,800): image.resize(1280,800)
 				image.convert(Image.FORMAT_RGB8)
+				if frame==31: assert(image.save_png(gallery.path_join("speed-test-%d.png"%j))==OK)
 				strip.blit_rect(image,Rect2i(61,140,224,134),Vector2i(samples.find(frame)*224,0))
 				for i in 2:
 					var unit: float = game.hud.DIAL_UNIT
@@ -759,8 +769,18 @@ func check_free_gears(s,line,hub: Vector2):
 		if gallery: assert(strip.save_png(gallery.path_join("dial-motion-%d.png"%j))==OK)
 		assert(trial.test_input()==j+1 and trial.simulation_copy().test_slot==0)
 		game.hud.lift_times(trial,1)
+		for slot in [1,2]:
+			var build = trial.simulation_copy()
+			var path = game.hud.lift_paths[0][slot-1]
+			if build.waiting_for_brass(1):
+				assert(build.stage(1,slot))
+			else:
+				assert(build.invest(1,0,slot))
+			var paid: float = maxf(0.,trial.brass-trial.project_price(1))
+			build.advance_offline(path.finish+.0001)
+			assert(build.projects[0]==1 and absf(build.brass-paid-path.minted)<.01)
 		await photo("test-overdrive" if j else "test-reduction")
-		assert(game.hud.torque_panel().size.y==(302 if j else 324))
+		assert(game.hud.torque_panel().size.y==(402 if j else 424))
 		if gallery: assert(game.hud.dial_meshes.size()==2)
 		if not j:
 			var paths: Array = game.hud.lift_paths[0]

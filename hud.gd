@@ -2257,6 +2257,13 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var title: String = ["1   Reduction","2   Overdrive"][i]
 		if armed: title = PAIRS[i]+"   ✓"
 		label(x,y+21,title,14,tint,false,142)
+		# The free-spin panel already compares both completion times.
+		# Show what the shaft earns between payment and the last turn.
+		if teach and s.test_slot and is_finite(lift_paths[0][i].finish):
+			var earned: float = lift_paths[0][i].minted
+			label(x,y+41,"+%s brass"%balance(earned),15,WHITE,false,142)
+			label(x,y+60,"During lift",14,tint,false,142)
+			continue
 		if punch:
 			var capacity: float = s.drum_capacity(1,i+1)
 			var effect := "Pause stamp" if i==0 else "Resume stamp"
@@ -2783,7 +2790,7 @@ func torque_panel() -> Rect2:
 	if not region or s.complete(region): return Rect2()
 	if region==1 and s.windmill_next and not game.connected_drag: return Rect2(23,107,301,191)
 	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
-	if region==1 and s.test_slot: return Rect2(23,107,301,324 if next_build(s,1) else 302)
+	if region==1 and s.test_slot: return Rect2(23,107,301,424 if next_build(s,1) else 402)
 	if rescue_shift(s,region):
 		var sling: int = production.rollers.SLING_HEIGHT if production.rollers.sling_ready(game) else 0
 		return Rect2(23,107,301,208+sling)
@@ -2932,12 +2939,17 @@ func dial_mesh(count: int) -> ArrayMesh:
 	dial_meshes[count] = mesh
 	return mesh
 
+# Compare today's drive with the first load that needs starting torque.
+# Sampling the resistance directly keeps the free spin mechanically unloaded.
+func test_load(s) -> float:
+	return s.lift_weight(4,s.LIFTS[0][2][1])
+
 func test_dials(s,slot: int):
 	var teeth: Vector2i = s.LOCAL[slot-1]
 	var pair: Array = game.island.districts.lines[1].wheels[slot-1]
 	var phases := test_angles(pair)
 	var rpm: float = s.speed*s.ratio(s.drive)*60./TAU if s.test_input() else 0.
-	var status := "Test spin" if s.test_input() else "Engaging"
+	var status := "Free spin" if s.test_input() else "Engaging"
 	label(39,135,PAIRS[slot-1],19,GOLD,true)
 	label(172,135,status,15,MINT,false,146)
 	for i in 2:
@@ -2951,19 +2963,33 @@ func test_dials(s,slot: int):
 		label(center.x-22,207,str(teeth[i]),16,WHITE,true,44)
 		label(center.x-22,219,"teeth",11,FAINT,false,44)
 		var x := 28+145*i
-		label(x,290,"%.1f rpm"%(rpm*s.gearing(slot) if i else rpm),16,color,false,145)
-		label(x,309,"Output" if i else "Input",14,FAINT,false,145)
-	label(23,335,"Lift torque up to %.1f N·m"%s.drum_capacity(1,slot),16,WHITE,false,301)
-	draw_line(Vector2(39,347),Vector2(308,347),EDGE,1)
+		var cap: float = s.drum_capacity(1,slot)
+		label(x,288,"Drum" if i else "Shaft",14,FAINT,false,145)
+		label(x,310,"%.1f rpm"%(rpm*s.gearing(slot) if i else rpm),16,color,false,145)
+		label(x,331,"%.1f N·m max"%(cap if i else cap*s.gearing(slot)),15,color,false,145)
+	label(23,356,"Larger drum gear   •   More torque" if slot==1 else "Smaller drum gear   •   More rpm",14,WHITE,false,301)
+	draw_line(Vector2(39,368),Vector2(308,368),EDGE,1)
+	var load_nm := test_load(s)
+	label(23,392,"Windmill test   •   %.1f N·m to start"%load_nm,15,WHITE,true,301)
+	for i in 2:
+		var fast := i==1
+		var capacity: float = s.drum_capacity(1,slot,fast)
+		var moves := capacity>load_nm
+		var color := MINT if moves else CORAL
+		var x := 34+143*i
+		if fast==s.drive: panel(x,401,136,46,PANEL,color,8)
+		label(x,420,"Speed" if fast else "Torque",14,GOLD if fast==s.drive else FAINT,false,136)
+		label(x,439,("%.1f N·m   %s"%[capacity,"Lifts" if moves else "Stalls"]),14,color,false,136)
+	draw_line(Vector2(39,456),Vector2(308,456),EDGE,1)
 	var next := not next_build(s,1).is_empty()
-	label(39,369,"From now",14,FAINT)
+	label(39,477,"From now",14,FAINT)
 	for i in 2:
 		var path = lift_paths[0][i]
 		var other = lift_paths[0][1-i]
 		var x := 132+i*90
-		label(x,369,PAIRS[i],14,GOLD if i==slot-1 else FAINT,false,90)
+		label(x,477,PAIRS[i],14,GOLD if i==slot-1 else FAINT,false,90)
 		for row in (2 if next else 1):
-			var y := 392+row*22
+			var y := 499+row*22
 			var t: float = path.ready if row else path.finish
 			var best: bool = t+.05<(other.ready if row else other.finish)
 			if not i: label(39,y,"Fund Spires" if row else "Terraces",14,WHITE)
@@ -5412,7 +5438,7 @@ func world():
 				var verb := "Fit" if s.brass>=price else ("Replace plan" if s.planned_job()>=0 else "Plan")
 				help = verb+" by dragging a gear pair to the hub"
 				if first_pair(s):
-					help = "Drag a pair to the teal hub   •   Hold to test, release to "+("build" if s.brass>=price else "plan")
+					help = "Drag to the teal hub   •   Hold to test gears, release to "+("build" if s.brass>=price else "plan")
 				if extra: help = extra+"   •   "+help
 				if s.can_pair_cam(game.region):
 					help = extra+"   •   Drag pair to pair to shift at 50%"
@@ -5904,8 +5930,7 @@ func world():
 			goal = PAIRS[option-1]+"   •   "+action
 			help = tradeoff(option)
 			if first_pair(s) and s.test_slot:
-				var benefit := "More lifting torque" if option==1 else "Faster output"
-				help = benefit+"   •   Move away to stop without fitting"
+				help = "X to try "+("Torque" if s.drive else "Speed")+"   •   Move away to cancel"
 			var preview = lift_paths[0][option-1]
 			if not is_finite(preview.finish) or (preview.overlap and not is_finite(preview.overlap.together)):
 				help_tint = CORAL
