@@ -2257,6 +2257,7 @@ func abort_drag():
 	pair_progress = 0.0
 	pair_shift = Vector2.ZERO
 	spare_pair = 0
+	hud.production.torque.pull = {}
 	hud.production.torque.lift.held = []
 	hud.production.torque.lift.press_pick = []
 	hud.production.torque.lift.via_hub = false
@@ -4500,7 +4501,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and (rescue_label!="" or not drum_pick.is_empty() or not sail_pick.is_empty() or not rescue_pick.is_empty() or roof_handoff or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or priority_drag or shared_spare or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
+		if event.keycode==KEY_ESCAPE and (rescue_label!="" or not drum_pick.is_empty() or not sail_pick.is_empty() or not rescue_pick.is_empty() or roof_handoff or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or hud.production.torque.pull or priority_drag or shared_spare or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
 			abort_drag()
 			moved = true
 			return
@@ -4822,6 +4823,7 @@ func _input(event):
 							if at_hub:
 								hud.production.torque.lift.press_pick = hud.production.torque.lift.press_target(self,start)
 								drum_pick = torque_target(start)
+								hud.production.torque.pull = hud.production.torque.drum_offer(self)
 							connected_drag = region
 							if slot==2 and region==1: hud.production.rollers.grip_pair(self,start)
 							update_drag(start)
@@ -4939,6 +4941,11 @@ func _input(event):
 					release_map_pair(event.position)
 					return
 				if connected_drag:
+					if hud.production.torque.pull_target(self,event.position)>=0:
+						var chosen: Array = hud.production.torque.pull_action(self,event.position)
+						abort_drag()
+						if chosen: hud.production.torque.apply(self,chosen)
+						return
 					if hud.mill_drop(event.position):
 						abort_drag()
 						if state.link_mill():

@@ -2167,6 +2167,8 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		# The idle pressure plate follows the pull. Torque transfers on release.
 		var start: Vector2 = game.start+game.pair_shift if game.releasing or game.spare_pair else source
 		var end: Vector2 = game.pointer
+		if production.torque.pull and end.y<108 and start.y>108:
+			end = start.lerp(end,(start.y-108.)/(start.y-end.y))
 		if game.releasing or game.spare_pair:
 			var docked: bool = game.hub_drop(end)
 			draw_circle(source,30,INK,false,6,true)
@@ -2954,6 +2956,7 @@ func timed_preview(s, spec: Array):
 	label(23,379,"Torque in N·m at each stage start",14,FAINT,false,301)
 
 func stages(s, region: int):
+	if production.torque.pull and game.pointer.y<180: return
 	if region==1 and s.windmill_next and not game.connected_drag:
 		mill_queue(s)
 		return
@@ -4792,8 +4795,8 @@ func world():
 		gear_text = "Turn   %d° / %d°" % [floori(turned*degrees+.0001),roundi(total*degrees)]
 	elif not starter: gear_text += "   ·   X"
 	if starter or not s.levels[0] or game.fit_shift: label(691,80,gear_text,15,FAINT)
-	else: production.torque.header(self)
-	if not starter and s.levels[0]: production.header(self,false)
+	elif not production.torque.pull: production.torque.header(self)
+	if not starter and s.levels[0] and not production.torque.pull: production.header(self,false)
 	for i in 5:
 		var x: int = [874,946,1005,1094,1182][i]
 		var width: int = [67,54,84,83,75][i]
@@ -6219,6 +6222,15 @@ func world():
 		var comparison := mill_comparison(s)
 		goal = comparison[0]
 		help = comparison[1]
+		help_tint = MINT
+	if production.torque.pull: production.torque.draw_pull(self)
+	var drum_help: Array = production.torque.pull_hint(self)
+	if drum_help:
+		if not production.torque.pull:
+			var line = game.island.districts.lines[game.region]
+			ring(game.screen_point(line.origin+Vector3.UP*line.GRIP_Y),15,MINT)
+		if drum_help.size()>1: goal = drum_help[1]
+		help = drum_help[0]
 		help_tint = MINT
 	label(393,740,goal,16 if planning else 17,GOLD,false,475)
 	label(391,762,help,14,help_tint,false,480)

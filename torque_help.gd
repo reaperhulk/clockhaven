@@ -731,3 +731,77 @@ func draw(h):
 	elif workshop: workshop_readout(h)
 	var clickable: bool = not panel.has_point(h.mouse) or h.mouse.y<151 or not action(g,pick(g,h.mouse)).is_empty()
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if clickable else Input.CURSOR_ARROW)
+
+# Pull a working drum toward the motor. Keep the original gear-pair
+# destinations and require the same purchase terms at both ends.
+var pull := {}
+const MILL_SOCKET := Rect2(484,26,186,68)
+const SPRING_SOCKET := Rect2(679,26,175,68)
+
+func drum_offer(g) -> Dictionary:
+	var s = g.state
+	var id: int = g.region
+	if not id or s.jobs.size()!=1 or not s.jobs.has(id+3) or not s.couplings[id-1]: return {}
+	if not mill_ready(s) or g.inspecting or g.ledger or g.bridge_connecting(): return {}
+	return {"lift":[s.get_instance_id(),id,s.projects[id-1],s.phase_index(id+3),s.drive,s.couplings[id-1]],
+		"price":s.cost(0),"mill":action_for_lift(s,id,3),"spring":action_for_lift(s,id,2)}
+
+func pull_target(g,p: Vector2) -> int:
+	if not pull or g.connected_drag!=g.region or g.start.distance_to(p)<42: return -1
+	if MILL_SOCKET.has_point(p): return 3
+	if SPRING_SOCKET.has_point(p): return 2
+	return -1
+
+func pull_action(g,p: Vector2) -> Array:
+	var id := pull_target(g,p)
+	if id<0 or pull!=drum_offer(g): return []
+	return pull.mill if id==3 else pull.spring
+
+func draw_pull(h):
+	var g = h.game
+	var s = g.state
+	if pull!=drum_offer(g):
+		h.label(484,54,"Lift or offer changed",16,h.GOLD,true,370)
+		h.label(484,79,"Release and grab the hub again",15,h.WHITE,false,370)
+		return
+	lift.refresh(s,self)
+	var target := pull_target(g,g.pointer)
+	for i in [3,2]:
+		var box := MILL_SOCKET if i==3 else SPRING_SOCKET
+		var available: bool = lift.paths.has(i)
+		var hot: bool = target==i and available
+		var color: Color = h.GOLD if hot else h.MINT if available else h.FAINT
+		var x := box.position.x
+		var w := box.size.x
+		h.panel(x,26,w,68,Color("44341a") if hot else h.PANEL,color,11)
+		var title := "Mill %d   +%.1f N·m"%[s.levels[0]+1,s.MILL_TORQUE/s.ratio(s.drive)] if i==3 else ("Burst" if s.spring_unlocked() else "Wind spring")
+		var note := "Temporary   •   Free"
+		if i==3: note = "%s   •   %d brass"%["Build" if pull.mill[2] else "Plan",s.cost(0)]
+		if not available: note = "Spring in use" if s.spring_burst else "Spring full"
+		h.label(x,46,title,16,color,true,w)
+		h.label(x,67,note,14,h.WHITE,false,w)
+		var eta: String = lift.outcome(h,lift.paths[i]) if available else lift.outcome(h,lift.current)
+		h.label(x,86,"Lift   "+eta,14,color,false,w)
+	if g.pointer.y<180: lift.draw_mill(h,true)
+
+func pull_hint(h) -> Array:
+	var g = h.game
+	if not pull:
+		if not g.region or g.connected_drag or g.dragging or g.winding or g.turning_rim or g.panning or opened or h.production.opened: return []
+		if not is_same(h.target(h.mouse),"hub") or not drum_offer(g): return []
+		if h.torque_lesson(g.state,g.region): return []
+		var line = g.island.districts.lines[g.region]
+		var hub: Vector2 = g.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+		if not Rect2(18,128,1244,554).has_point(hub): return []
+		return ["Drag hub up for Gearmill or spring"]
+	if pull!=drum_offer(g): return []
+	var aimed := pull_target(g,g.pointer)
+	if aimed==3:
+		var action := "build" if pull.mill[2] else "plan"
+		return [lift.mill_detail(h),"Release to %s Gearmill %d   •   %d brass"%[action,g.state.levels[0]+1,g.state.cost(0)]]
+	if aimed==2:
+		if not pull.spring: return ["No winding available   •   Release to cancel"]
+		return ["Release for a temporary boost", "No brass spent   •   The crank winds the spring"]
+	if g.pair_drop(g.pointer): return []
+	if g.holding_drum(): return ["Drag up for Gearmill or spring   •   Esc cancels"]
+	return ["Drag up for Gearmill or spring   •   Drag to gears to shift"]

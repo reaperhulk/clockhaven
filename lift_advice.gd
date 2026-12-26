@@ -9,6 +9,7 @@ var trade := 0
 # Seconds until payment and until the extra motor torque is online.
 var mill_times := Vector2.INF
 var followups := []
+var spring_next := {}
 var stamp := []
 var until := 0
 var paths := {}
@@ -34,10 +35,11 @@ func refresh(s,tool,preview := false):
 	site = active(s)
 	if not site: return
 	var id := site+3
+	var compare_mill: bool = tool.opened or not tool.pull.is_empty()
 	var key := [s.get_instance_id(),site,s.projects[site-1],s.couplings[site-1],s.drive,
 		s.phase_index(id),s.cam_slot(site),s.spring_burst,s.queued_winds,s.wind_slots(),
 		s.motor_torque(),s.gravity(),s.jobs.keys(),s.bridge_gears.duplicate(),s.brass>=s.cost(0),
-		s.overloaded(),s.order,s.workshop_order,s.levels[0],tool.opened,s.forge_site,s.forge_stock,s.strike_at,s.twin_press,s.bearing_site,s.press_cam,s.bank_stop(),via_hub,not held.is_empty()]
+		s.overloaded(),s.order,s.workshop_order,s.levels[0],compare_mill,not tool.pull.is_empty(),s.forge_site,s.forge_stock,s.strike_at,s.twin_press,s.bearing_site,s.press_cam,s.bank_stop(),via_hub,not held.is_empty()]
 	var fresh := key==stamp and Time.get_ticks_msec()<until
 	if fresh and (preview or paths): return
 	until = Time.get_ticks_msec()+250
@@ -47,6 +49,7 @@ func refresh(s,tool,preview := false):
 		paths.clear()
 		mill_times = Vector2.INF
 		followups.clear()
+		spring_next.clear()
 		routes.clear()
 		keep = s.simulation_copy()
 		current = s.lift_path(keep,id)
@@ -54,7 +57,7 @@ func refresh(s,tool,preview := false):
 	if tool.opened and (s.jobs.has(0) or s.workshop_order==0):
 		mill_times = s.simulation_copy().workshop_elapsed(0)
 	for i in [0,1,2,3,4,8,9]:
-		if i==3 and not tool.opened: continue
+		if i==3 and not compare_mill: continue
 		var a: Array = tool.action_for_lift(s,site,i)
 		if not a: continue
 		var trial = s.simulation_copy()
@@ -91,6 +94,8 @@ func refresh(s,tool,preview := false):
 		else:
 			if i==9: sample = trial.simulation_copy()
 			paths[i] = trial.lift_path(trial,id)
+		if i==2 and tool.pull and is_finite(paths[i].finish):
+			spring_next = next_finish(trial,paths[i].finish)
 		if i==3 and s.jobs.size()==1 and is_finite(current.finish) and is_finite(paths[i].finish):
 			if not keep:
 				keep = s.simulation_copy()
@@ -142,26 +147,30 @@ func next_finish(trial,elapsed: float) -> Dictionary:
 		duration = trial.lift_path(trial,id).finish
 	return {"id":id,"name":name,"start":elapsed,"finish":elapsed+duration}
 
-func draw_mill(h):
+func draw_mill(h,pulling := false):
 	if not followups: return
 	var s = h.game.state
+	var spring: bool = pulling and spring_next and spring_next.name==followups[1].name
 	var x := 909
 	h.panel(x,348,349,231,h.INK,h.EDGE,14)
-	h.label(x,378,"Gearmill investment",19,h.GOLD,true,349)
+	h.label(x,378,"Gearmill or spring" if spring else "Gearmill investment",19,h.GOLD,true,349)
 	h.label(x,403,"Finish times from now, including saving",15,h.FAINT,false,349)
 	for i in 2:
 		var left := x+142+99*i
-		var tint: Color = h.MINT if i else h.WHITE
-		h.label(left,436,"Mill "+str(s.levels[0]+i),16,tint,true,96)
+		var mill: bool = i==0 if spring else i==1
+		var tint: Color = h.MINT if mill else h.WHITE
+		var name := "Spring" if spring and not mill else "Mill "+str(s.levels[0]+int(mill))
+		h.label(left,436,name,16,tint,true,96)
 		for j in 2:
-			var eta: float = followups[i].finish if j else (paths[3].finish if i else current.finish)
+			var eta: float = followups[int(mill)].finish if j else (paths[3].finish if mill else current.finish)
+			if spring and not mill: eta = spring_next.finish if j else paths[2].finish
 			h.label(left,465+j*27,h.duration_text(eta) if is_finite(eta) else "Stall",16,tint,false,96)
 	for j in 2:
 		var name: String = followups[0].name if j else s.job_name(site+3)
 		var size := 15
 		while size>12 and ThemeDB.fallback_font.get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>132: size -= 1
 		h.label(x+14,465+j*27,name,size,h.WHITE)
-	var gain: float = followups[0].finish-followups[1].finish
+	var gain: float = (spring_next.finish if spring else followups[0].finish)-followups[1].finish
 	var verdict: String = "Upgrade   •   "+h.time_difference(gain) if is_finite(gain) else "Both routes stall"
 	if is_inf(gain): verdict = "Upgrade avoids a stall" if gain>0 else "Mill route stalls"
 	h.label(x,530,verdict,17,h.MINT if gain>0 else h.GOLD,false,349)

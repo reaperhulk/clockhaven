@@ -1642,6 +1642,7 @@ func mill_comparison():
 	game.fly_to(1)
 	settle()
 	var row: Vector2 = tool.row(3).get_center()
+	await check_motor_pull(plan)
 	torque_click(tool.TAB.get_center())
 	await capture("mill-compare",tool.TAB.get_center())
 	assert(tool.opened and lift.followups.size()==2)
@@ -1657,3 +1658,82 @@ func mill_comparison():
 	tool.close()
 	game.state = original
 	print("PASS: Gearmill investment comparisons")
+
+func check_motor_pull(plan):
+	var h = game.hud
+	var t = h.production.torque
+	var line = game.island.districts.lines[1]
+	var hub: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	var mill: Vector2 = t.MILL_SOCKET.get_center()
+	var spring: Vector2 = t.SPRING_SOCKET.get_center()
+	var view: Vector3 = game.focus
+	await capture("pull-hover",hub)
+	assert(is_same(h.target(hub),"hub") and t.pull_hint(h))
+	for mode in ["outside","escape","funded","wind","buy","plan"]:
+		var s = plan.simulation_copy()
+		game.state = s
+		if mode=="buy": s.brass = s.cost(0)
+		button(hub,true)
+		assert(t.pull and game.connected_drag==1)
+		move(mill)
+		if mode in ["plan","buy"]: await capture("pull-"+mode,mill)
+		assert(t.pull_target(game,mill)==3 and not s.jobs.has(0))
+		var end := mill
+		if mode=="escape":
+			var key := InputEventKey.new()
+			key.keycode = KEY_ESCAPE
+			key.pressed = true
+			game._input(key)
+			assert(not t.pull and not game.connected_drag)
+		if mode=="outside": end = Vector2(270,109)
+		if mode=="funded":
+			s.brass = s.cost(0)
+			assert(not t.pull_action(game,mill))
+		if mode=="wind":
+			end = spring
+			move(end)
+			await capture("pull-spring",end)
+		var quote := {}
+		if mode in ["wind","plan"]:
+			assert(t.lift.spring_next and t.lift.followups.size()==2)
+			quote = t.lift.spring_next if mode=="wind" else t.lift.followups[1]
+			assert(t.lift.paths[2].finish<t.lift.paths[3].finish)
+			assert(t.lift.spring_next.finish-t.lift.followups[1].finish>13.)
+		var cash: float = s.brass
+		var phase: float = s.shafts[0]
+		button(end,false)
+		assert((s.workshop_order==0)==(mode=="plan") and s.jobs.has(0)==(mode=="buy"))
+		assert(s.brass==(0. if mode=="buy" else cash))
+		assert((s.queued_winds>0)==(mode=="wind") and s.reserve==0.)
+		assert(s.shafts[0]==phase and s.couplings[0]==1 and s.drive)
+		assert(not t.pull and not game.connected_drag and game.focus==view and game.region==1)
+		if quote:
+			var route = s.simulation_copy()
+			route.advance_offline(quote.start+.0001)
+			assert(route.invest(1,2,1))
+			route.advance_offline(quote.finish-quote.start-.01)
+			assert(route.jobs.has(4))
+			route.advance(.02)
+			assert(route.complete(1))
+			print("Hub release ",mode," | Windmill ",quote.finish)
+	var tower := State.new()
+	tower.levels = [2,2,0,0]
+	tower.projects[0] = 2
+	tower.brass = 800
+	tower.muted = true
+	assert(tower.invest(1,2,1))
+	game.state = tower
+	game.island.populate(tower)
+	await capture("pull-tower",hub)
+	button(hub,true)
+	move(mill)
+	assert(t.pull_action(game,mill))
+	var chime: float = tower.lift_path(tower.simulation_copy(),4).seconds
+	tower.advance_offline(chime+.01)
+	assert(tower.phase_index(4)==1 and not t.pull_action(game,mill))
+	button(mill,false)
+	assert(not tower.jobs.has(0) and tower.workshop_order<0)
+	game.state = plan
+	game.island.populate(plan)
+	await capture("pull-return",hub)
+	print("PASS: working hub routes to spring or permanent motor")
