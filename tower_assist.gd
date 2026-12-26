@@ -239,6 +239,7 @@ func press(game,p: Vector2) -> bool:
 	if offer_shift(game):
 		rescue_site = game.state.north_site
 		rescue_stage = game.state.north[rescue_site]
+		original = current_cell(game.state)
 		rescue_fast = game.north.timing.fast
 		rescue_slot = game.north.timing.slot
 	shaft = game.state.shafts[4]
@@ -389,7 +390,7 @@ func offer_shift(game, fresh := false) -> bool:
 	var i: int = s.north_site
 	if i<0 or s.north_left<=0 or not available(game) or at_hub or s.north[i]==0: return false
 	if not s.drive and s.couplings[4]==1: return false
-	if held and (i!=rescue_site or s.north[i]!=rescue_stage): return false
+	if held and (i!=rescue_site or s.north[i]!=rescue_stage or original!=current_cell(s)): return false
 	var plan = game.north.running_plan(s,i,fresh)
 	if not plan.worth_shifting(): return false
 	if held and (plan.fast!=rescue_fast or plan.slot!=rescue_slot): return false
@@ -405,13 +406,129 @@ func shift_target(game) -> bool:
 	var s = game.state
 	return held and rescue_site>=0 and rescue_site==s.north_site and rescue_stage==s.north[rescue_site] and RESCUE.has_point(map.pointer) and map.pointer.distance_to(map.start)>50
 
-func try_shift(game) -> bool:
-	if not shift_target(game) or not offer_shift(game,true): return false
+# Keep the four options in fixed positions throughout the stroke.
+# Each row sets the motor and each column sets the local drum.
+var board := Rect2(846,110,406,234)
+var receipt := 0.
+var receipt_site := -1
+var receipt_stage := -1
+var receipt_cell := -1
+var receipt_from := 0.
+var original := -1
+
+# Pick a corner clear of all four idlers and the larger table. Never
+# move a target after the player has taken hold of a gear.
+func place_board(game):
+	var best := -INF
+	for corner in [Vector2(846,110),Vector2(28,110),Vector2(846,432),Vector2(28,432)]:
+		var rect := Rect2(corner,board.size)
+		var dist := INF
+		if lens(game):
+			var p := center(game)
+			dist = p.distance_to(p.clamp(rect.position,rect.end))-radius(game)
+		else:
+			for j in (5 if table_ready(game) else 4):
+				var p := pin_center(game,j)
+				var r: float = N.table_radius(game.north.selected)*800/game.zoom if j==TABLE else pin_radius(game)
+				dist = minf(dist,p.distance_to(p.clamp(rect.position,rect.end))-r)
+		if corner==board.position: dist += 12. # Keep a near tie stable as the rim rises.
+		if dist>best:
+			best = dist
+			board.position = corner
+
+func cell_box(index: int) -> Rect2:
+	return Rect2(board.position+Vector2(88+155*(index%2),58+72*(index>>1)),Vector2(148,66))
+
+func cell_at(p: Vector2) -> int:
+	for index in 4:
+		if cell_box(index).has_point(p): return index
+	return -1
+
+func current_cell(s) -> int:
+	return 2*int(s.drive)+s.couplings[4]-1
+
+func cell_capacity(s, index: int) -> float:
+	return s.stall_torque()/s.ratio(index>=2)/s.gearing(1+index%2)
+
+func viable(s, plan, index: int) -> bool:
+	return index>=0 and index!=current_cell(s) and is_finite(plan.times[index]) and plan.loaded[index].x>N.force(s,s.north_site)
+
+func showing_result(game) -> bool:
 	var s = game.state
+	return receipt>0 and not held and s.north_left>0 and current_cell(s)==receipt_cell and available(game) and s.north_site==receipt_site and s.north[receipt_site]==receipt_stage
+
+func draw_board(h, offered: bool):
+	var game = h.game
+	var map = game.north
+	var s = game.state
+	var i: int = s.north_site
+	var plan = map.running_plan(s,i)
+	var load := N.force(s,i)
+	if not held and offered: place_board(game)
+	var current := current_cell(s)
+	var hover := cell_at(map.pointer if held else h.mouse)
+	var x := board.position.x
+	var y := board.position.y
+	var result := not offered
+	if held and hover>=0:
+		var start := center(game)
+		var tip := start.clamp(board.position,board.end)
+		h.draw_line(start,tip,h.INK,6,true)
+		h.draw_dashed_line(start,tip,h.GOLD,2,7,true,true)
+	h.panel(x,y,board.size.x,board.size.y,h.INK,h.EDGE,16)
+	var title := "Hub needs "+String.num(load,2)+" N·m   •   Steady torque"
+	if result: title = "Shifted   •   %.2f → %.2f N·m"%[receipt_from,cell_capacity(s,current)]
+	h.label(x,y+23,title,17,h.GOLD,true,406)
+	for col in 2:
+		h.label(x+88+155*col,y+47,"Reduction" if col==0 else "Overdrive",15,h.WHITE,false,148)
+		h.label(x,y+94+72*col,"Torque" if col==0 else "Speed",15,h.WHITE,false,88)
+	for index in 4:
+		var area := cell_box(index)
+		var cap: float = plan.loaded[index].x
+		var ok := viable(s,plan,index)
+		var best: bool = index==int(plan.fast)*2+plan.slot-1
+		var color: Color = h.MINT if index==current else (h.GOLD if best else h.FAINT)
+		var edge: Color = h.WHITE if hover==index and not result else (color if best or index==current else h.EDGE)
+		h.panel(area.position.x,area.position.y,148,66,h.PANEL if index==current or hover==index else h.INK,edge,11)
+		var mark := "Now" if index==current else ("Fastest" if best and ok else "")
+		h.label(area.position.x,area.position.y+20,(mark+"  " if mark else "")+String.num(cap,2)+" N·m",15,color,false,148)
+		var line := "Stalls"
+		if is_finite(plan.times[index]):
+			line = h.rpm_text(plan.loaded[index].y)+"   •   "+h.duration_text(plan.times[index])
+		if cap<=load and is_finite(plan.times[index]): line = "Boost needed"
+		h.label(area.position.x,area.position.y+46,line,15,h.WHITE if ok or index==current else h.FAINT,false,148)
+	var tip := ("Drag the rim" if lens(game) else "Drag a gear")+" here   •   Loaded speed and time"
+	if result: tip = "Load %.2f N·m   •   %.2f N·m spare"%[load,cell_capacity(s,current)-load]
+	elif hover==current: tip = "Current gears   •   Loaded speed and time"
+	elif hover>=0:
+		if viable(s,plan,hover):
+			var action := "Release" if held else ("Drag the rim here" if lens(game) else "Drag a gear here")
+			tip = action+"   •   %.2f N·m spare"%(cell_capacity(s,hover)-load)
+		elif plan.loaded[hover].x<=load: tip = "Needs more than %.2f N·m   •   Cannot shift here"%load
+		else: tip = "Stalls later in this lift   •   Cannot shift here"
+	h.label(x,y+219,tip,15,h.MINT,false,406)
+
+func try_shift(game) -> bool:
+	var s = game.state
+	var cell := cell_at(game.north.pointer)
+	if not held or rescue_site<0 or original!=current_cell(s): return false
+	if cell<0 and not shift_target(game): return false
+	if not offer_shift(game,true): return false
+	if cell>=0:
+		if local(game,game.north.pointer).length()<1.5 or not viable(s,game.north.timing,cell): return false
+	else: cell = 2*int(rescue_fast)+rescue_slot-1
+	receipt_from = cell_capacity(s,original)
+	receipt_site = rescue_site
+	receipt_stage = rescue_stage
+	receipt_cell = cell
+	receipt = 3.
 	release()
-	if s.drive!=rescue_fast: game.shifts += 1
-	s.shift(rescue_fast,game.island.pending_input())
-	s.couplings[4] = rescue_slot
+	if s.drive!=(cell>=2): game.shifts += 1
+	s.shift(cell>=2,game.island.pending_input())
+	if s.couplings[4]!=1+cell%2:
+		s.tower_cam = false
+		s.lens_cam = false
+	s.couplings[4] = 1+cell%2
 	game.play_sound(game.SHIFT)
 	game.save()
 	return true
@@ -425,6 +542,9 @@ func draw_shift(h):
 	var plan = game.north.timing
 	var capacity := target_capacity(s,plan)
 	var active := shift_target(game)
+	var cell := cell_at(game.north.pointer) if held else -1
+	var preview := viable(s,plan,cell)
+	if preview: capacity = cell_capacity(s,cell)
 	var color: Color = h.GOLD if active else h.MINT
 	var status := "Slowing"
 	if N.stalled(s): status = "Stalled"
@@ -434,19 +554,21 @@ func draw_shift(h):
 	var name := "%s   •   %s %d%%"%[N.NAMES[i],N.STAGES[s.north[i]],int(100*N.fraction(s,i))]
 	h.label(314,721,name,17,h.GOLD,true,290)
 	h.label(314,741,"%.1f N·m steady   •   %.1f load"%[base,load],15,h.WHITE,false,290)
-	if blocked_by(s)>=0: status = "Stalled even with +%.0f N·m by hand"%(2*s.HAND_TORQUE)
+	if preview: status = "After shift   •   %.2f N·m spare"%(capacity-load)
+	elif blocked_by(s)>=0: status = "Stalled even with +%.0f N·m by hand"%(2*s.HAND_TORQUE)
 	elif is_finite(plan.current): status += "   •   "+h.duration_text(plan.current)+" left"
 	h.label(314,760,status,15,h.FAINT,false,290)
 	var who := "rim" if lens(game) else "gear"
-	var action := "Release for " if active else "Drag "+who+" here for "
+	var action := "Release for " if active or preview else "Drag "+who+" here for "
 	var shifts := PackedStringArray()
 	if s.drive!=plan.fast: shifts.append("Speed" if plan.fast else "Torque")
 	if s.couplings[4]!=plan.slot: shifts.append("Reduction" if plan.slot==1 else "Overdrive")
 	var pair := " + ".join(shifts)
+	if preview: pair = ("Speed" if cell>=2 else "Torque")+" + "+("Overdrive" if cell%2 else "Reduction")
 	h.panel(RESCUE.position.x,RESCUE.position.y,RESCUE.size.x,RESCUE.size.y,h.PANEL if active else h.INK,color,14)
 	h.cog(Vector2(636,734),18,color,0.,20)
 	h.label(660,729,action+pair,17,color,true,354)
-	h.label(660,751,"%.1f N·m steady   •   Finish in "%capacity+h.duration_text(plan.best),16,h.WHITE,false,354)
+	h.label(660,751,"%.1f N·m steady   •   Finish in "%capacity+h.duration_text(plan.times[cell] if preview else plan.best),16,h.WHITE,false,354)
 	if held and not s.latch_ready() and game.north.pointer.y>675:
 		var a := center(game)
 		var b: Vector2 = game.north.pointer
@@ -463,7 +585,8 @@ func guide(h):
 		var push := torque(game.state)
 		var deficit := blocked_by(game.state)
 		var tint: Color = h.MINT if waiting else (h.GOLD if push>0 else h.FAINT)
-		var shifting := shift_target(game) and offer_shift(game)
+		var cell := cell_at(game.north.pointer)
+		var shifting := (shift_target(game) or cell>=0) and offer_shift(game)
 		if deficit>=0 or shifting: tint = h.GOLD
 		var x := p.x+r+28 if lens(game) else p.x-92
 		var y := p.y-18 if lens(game) else p.y-r-56
@@ -473,11 +596,13 @@ func guide(h):
 		if axle==TABLE and ((p.x<640 and p.x-r>226) or (p.x>=640 and p.x+r<1054)):
 			x = p.x-r-206 if p.x<640 else p.x+r+22
 			y = p.y-18
+		if rescue_site>=0 and board.intersects(Rect2(x,y,184,37)):
+			y = board.end.y+6 if board.position.y<400 else board.position.y-43
 		h.panel(x,y,184,37,h.INK,tint,12)
 		if shifting:
 			var s = game.state
 			var from := N.forecast(s,s.couplings[4]).x
-			var to := target_capacity(s,game.north.timing)
+			var to := target_capacity(s,game.north.timing) if cell<0 else cell_capacity(s,cell)
 			h.label(x,y+25,"%.1f → %.1f N·m"%[from,to],16,h.GOLD,false,184)
 		elif deficit>=0:
 			var line := "Hand power too low" if deficit<.01 else "Still %.2f N·m short"%deficit

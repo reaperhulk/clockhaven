@@ -1672,6 +1672,7 @@ func tick(game, delta: float):
 			frame(game,false)
 	if dormant.reveal<1.0 and not (game.flight and game.flight.is_running()):
 		dormant.set_reveal(1.0)
+	assist.receipt -= delta
 	hint_age -= delta
 	quote_age -= delta
 	governor_age -= delta
@@ -4240,6 +4241,8 @@ func overlay(h):
 	var latch_view: bool = live>=0 and live==i and detail and not following and not busy and level<2 and s.north_left>0 and (s.latch_work>0 or assist.available(game))
 	var choosing_latch: bool = latch_view and assist.held and s.latch_ready()
 	var rescue: bool = not following and not busy and assist.offer_shift(game)
+	if rescue or (not busy and not following and assist.showing_result(game)):
+		assist.draw_board(h,rescue)
 	if rescue:
 		suggested = N.Shift.NONE
 		recommend_main = timing.fast!=s.drive

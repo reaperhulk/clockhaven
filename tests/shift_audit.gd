@@ -27,6 +27,12 @@ func audit(s,i: int):
 			cases += 1
 			var plan = trial.north_timing()
 			assert(plan.current==current and plan.best==best and best<45.)
+			for index in 4:
+				assert(plan.times[index]==times[index])
+				var motor = trial.simulation_copy()
+				motor.shift(index>=2)
+				motor.couplings[4] = 1+index%2
+				assert(plan.loaded[index].is_equal_approx(N.forecast(motor,motor.couplings[4])))
 			assert(trial.drive==fast and trial.couplings[4]==slot and trial.north_left==s.north_left)
 			if not plan.worth_shifting():
 				assert(current<=best+2.)

@@ -276,6 +276,34 @@ func test_limit():
 		assert(map.assist.torque(s)==0)
 	await rescue_drag(s)
 
+func compare_lift(s, grip: Vector2):
+	var a = map.assist
+	var plan = map.running_plan(s,1,true)
+	var original: float = s.brass
+	var angle: float = s.shafts[4]
+	for cell in [1,3,2,0]:
+		var p: Vector2 = a.cell_box(cell).get_center()
+		assert(a.cell_at(p)==cell)
+		click(grip,true,false)
+		move_to(p)
+		assert(a.held and a.offer_shift(game))
+		var valid: bool = a.viable(s,plan,cell)
+		assert(valid==(cell%2==0))
+		if cell==1: await capture("forge-limit")
+		if cell==2: await capture("forge-alternate")
+		click(p,false,false)
+		assert(not a.held and s.brass==original and s.shafts[4]==angle)
+		assert(a.current_cell(s)==(cell if valid else 3))
+		if valid:
+			var trial = s.simulation_copy()
+			var elapsed: float = trial.north_elapsed()
+			assert(absf(elapsed-plan.times[cell])<.001)
+			assert(plan.loaded[cell].y>0.)
+			assert(a.showing_result(game))
+			s.shift(true)
+			s.couplings[4] = 2
+			assert(not a.showing_result(game))
+
 func rescue_drag(s):
 	var assist = map.assist
 	var dest: Vector2 = assist.RESCUE.get_center()
@@ -292,6 +320,7 @@ func rescue_drag(s):
 		assert(best+2.<current and is_finite(best))
 		await capture("forge-stopped" if slot==2 else "forge-heavy")
 		var p: Vector2 = game.screen_point(contact(1,-.5))
+		if slot==2: await compare_lift(s,p)
 		click(p,true,false)
 		move_to(dest)
 		assert(assist.shift_target(game))

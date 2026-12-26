@@ -3196,6 +3196,9 @@ func _wait_for_price(target: int) -> float:
 # Compare a manual shift now, keeping the same stored energy and
 # letting the governor work at the next cam. No future hand strokes.
 class NorthTiming:
+	# Torque and Speed rows, Reduction and Overdrive columns.
+	var times := PackedFloat64Array([INF,INF,INF,INF])
+	var loaded := PackedVector2Array([Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO])
 	var payment := 0.0
 	var current := INF
 	var best := INF
@@ -3220,7 +3223,11 @@ func north_timing() -> NorthTiming:
 			result.payment = maxf(result.payment,freight_seconds(north_delivery))
 	for fast in [drive,not drive]:
 		for slot in [couplings[4],3-couplings[4]]:
-			var seconds := north_seconds(slot,fast)
+			var route = north_trial(slot,fast)
+			var cell: int = 2*int(fast)+slot-1
+			if north_left>0: result.loaded[cell] = North.forecast(route,slot)
+			var seconds: float = route.north_elapsed()
+			result.times[cell] = seconds
 			if fast==drive and slot==couplings[4]: result.current = seconds
 			if seconds<result.best:
 				result.fast = fast
@@ -3336,14 +3343,18 @@ func latch(slot: int) -> bool:
 	latched_slot = slot
 	return true
 
-func north_seconds(slot: int, fast: bool = drive, start_site := -1) -> float:
-	if north_site<0 and start_site<0: return INF
+func north_trial(slot: int, fast: bool):
 	var trial = simulation_copy()
 	trial.shift(fast)
 	if slot!=couplings[4]:
 		trial.tower_cam = false
 		trial.lens_cam = false
 	trial.couplings[4] = slot
+	return trial
+
+func north_seconds(slot: int, fast: bool = drive, start_site := -1) -> float:
+	if north_site<0 and start_site<0: return INF
+	var trial = north_trial(slot,fast)
 	if start_site>=0 and not North.start(trial,start_site): return INF
 	return trial.north_elapsed()
 
