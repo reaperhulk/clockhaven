@@ -1643,6 +1643,7 @@ func mill_comparison():
 	settle()
 	var row: Vector2 = tool.row(3).get_center()
 	await check_motor_pull(plan)
+	await check_full_mill(plan)
 	torque_click(tool.TAB.get_center())
 	await capture("mill-compare",tool.TAB.get_center())
 	assert(tool.opened and lift.followups.size()==2)
@@ -1737,3 +1738,112 @@ func check_motor_pull(plan):
 	game.island.populate(plan)
 	await capture("pull-return",hub)
 	print("PASS: working hub routes to spring or permanent motor")
+
+func check_full_mill(plan):
+	var h = game.hud
+	var tool = h.production.torque
+	var lift = tool.lift
+	var line = game.island.districts.lines[1]
+	var hub: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	var cases := 0
+	var stalls := 0
+	var gains := Vector2(INF,-INF)
+	for district in range(1,6):
+		for step in State.LIFTS[district-1].size():
+			for fast in [false,true]:
+				for slot in [1,2]:
+					var trial := State.new()
+					trial.levels = [5,3,3,1]
+					trial.projects = [3 if district>1 else 0,3 if district>2 else 0,4 if district==5 else 0,4 if district==5 else 0,0]
+					trial.projects[district-1] = step
+					trial.brass = 100000.
+					trial.shift(fast)
+					assert(trial.invest(district,step,slot))
+					tool.pull = {"long":true}
+					lift.refresh(trial,tool)
+					var gap: float = lift.long_pull.finish-lift.paths[2].finish
+					if is_finite(gap):
+						gains.x = minf(gains.x,gap)
+						gains.y = maxf(gains.y,gap)
+					for burst in [false,true]:
+						var path = lift.paths[2] if burst else lift.long_pull
+						var run = trial.simulation_copy()
+						assert(run.spring_pull(burst))
+						if lift.fork_drum.size()==2:
+							var at_cam = run.simulation_copy()
+							at_cam.advance_offline(path.seconds+.00001)
+							assert(is_equal_approx(at_cam.drum_capacity(district,slot),lift.fork_drum[int(burst)]))
+						if is_finite(path.finish):
+							run.advance_offline(path.finish-.01)
+							assert(run.jobs.has(district+3))
+							run.advance(.02)
+							assert(not run.jobs.has(district+3))
+						else:
+							run.advance_offline(900.)
+							assert(run.jobs.has(district+3) and run.overloaded())
+							stalls += 1
+						cases += 1
+	tool.pull = {}
+	assert(cases==144 and gains.x < -1. and gains.y>1.)
+	print("Full mill | ",cases," paths | ",stalls," stalls | Burst gains ",gains)
+	for mode in ["burst","long","full","cancel"]:
+		var live = plan.simulation_copy()
+		live.levels[0] = 5
+		if mode=="full": live.reserve = live.CAPACITY
+		game.state = live
+		game.island.populate(live)
+		await capture("fork-hover",hub)
+		button(hub,true)
+		assert(tool.pull.has("long") and game.connected_drag==1)
+		var end: Vector2 = tool.SPRING_SOCKET.get_center() if mode=="burst" else tool.MILL_SOCKET.get_center()
+		move(end)
+		await capture("fork-"+mode,end)
+		var before: float = live.brass
+		var power: float = live.reserve
+		if mode=="cancel":
+			live.shift(not live.drive)
+			assert(not tool.pull_action(game,end))
+		button(end,false)
+		assert(live.spring_burst==(mode=="burst") and (live.queued_winds>0)==(mode in ["burst","long"]))
+		assert(live.brass==before and live.reserve==power and not live.jobs.has(0))
+	var sun := State.new()
+	sun.levels = [5,3,3,1]
+	sun.projects = [3,3,4,4,3]
+	sun.muted = true
+	sun.brass = 100000.
+	sun.shift(true)
+	assert(sun.invest(5,3,2))
+	game.state = sun
+	game.island.populate(sun)
+	game.fly_to(5)
+	settle()
+	line = game.island.districts.lines[5]
+	hub = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	await capture("sun-motor",hub)
+	print("Meridian ",hub," target ",h.target(hub))
+	button(hub,true)
+	assert(tool.pull.has("long"))
+	var end: Vector2 = tool.MILL_SOCKET.get_center()
+	move(end)
+	await capture("sun-fork",end)
+	assert(lift.fork_drum.size()==2 and lift.fork_drum[0]>lift.fork_drum[1])
+	print("Sun core | Drum torque ",lift.fork_drum," vs ",lift.fork_load)
+	var predicted: float = lift.shifted_fork[0].finish
+	var key := InputEventKey.new()
+	key.keycode = KEY_X
+	key.pressed = true
+	game._input(key)
+	assert(not sun.drive and tool.pull_action(game,end)==["fork",false])
+	await capture("sun-shift",end)
+	assert(is_equal_approx(predicted,lift.long_pull.finish))
+	button(end,false)
+	assert(sun.queued_winds and not sun.spring_burst)
+	sun.advance_offline(predicted-.01)
+	assert(sun.jobs.has(8))
+	sun.advance(.02)
+	assert(sun.complete(5))
+	game.state = plan
+	game.island.populate(plan)
+	game.fly_to(1)
+	settle()
+	await capture("fork-return",hub)

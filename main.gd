@@ -4554,7 +4554,11 @@ func _input(event):
 			KEY_X:
 				district_pick = ""
 				if placing and (state.starting() or first_roof_fit() or sunwheel_fit()): plan_fit_shift()
-				else: act("shift")
+				else:
+					var tool = hud.production.torque
+					var held_fork: bool = tool.pull.has("long") and tool.pull==tool.drum_offer(self)
+					act("shift")
+					if held_fork: tool.pull = tool.drum_offer(self)
 			KEY_ESCAPE: act("home")
 			KEY_T: act("tour")
 			KEY_G: act("inspect")

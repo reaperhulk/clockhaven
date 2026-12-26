@@ -10,6 +10,10 @@ var trade := 0
 var mill_times := Vector2.INF
 var followups := []
 var spring_next := {}
+var long_pull
+var shifted_fork := []
+var fork_drum := []
+var fork_load := 0.
 var stamp := []
 var until := 0
 var paths := {}
@@ -50,10 +54,23 @@ func refresh(s,tool,preview := false):
 		mill_times = Vector2.INF
 		followups.clear()
 		spring_next.clear()
+		long_pull = null
+		shifted_fork.clear()
+		fork_drum.clear()
+		fork_load = 0.
 		routes.clear()
 		keep = s.simulation_copy()
 		current = s.lift_path(keep,id)
 	if preview: return
+	if tool.pull.has("long"):
+		var slow = s.simulation_copy()
+		slow.spring_pull(false)
+		long_pull = slow.lift_path(slow,id)
+		for burst in [false,true]:
+			var other = s.simulation_copy()
+			other.shift(not s.drive)
+			other.spring_pull(burst)
+			shifted_fork.append(other.lift_path(other,id))
 	if tool.opened and (s.jobs.has(0) or s.workshop_order==0):
 		mill_times = s.simulation_copy().workshop_elapsed(0)
 	for i in [0,1,2,3,4,8,9]:
@@ -94,7 +111,19 @@ func refresh(s,tool,preview := false):
 		else:
 			if i==9: sample = trial.simulation_copy()
 			paths[i] = trial.lift_path(trial,id)
-		if i==2 and tool.pull and is_finite(paths[i].finish):
+		if i==2 and tool.pull.has("long") and s.can_set_cam(site) and s.jobs[id].next_drag>=18:
+			# A short winding can run out before the heavy cam reaches
+			# the follower. Read the actual spring and gear at that point.
+			for burst in [false,true]:
+				var path = paths[2] if burst else long_pull
+				if not is_finite(path.seconds): break
+				var handoff = s.simulation_copy()
+				handoff.spring_pull(burst)
+				handoff.advance(path.seconds+.000001)
+				if not handoff.jobs.has(id) or handoff.phase_index(id)!=1: break
+				fork_load = handoff.lift_weight(id)
+				fork_drum.append(handoff.drum_capacity(site,handoff.couplings[site-1]))
+		if i==2 and tool.pull.has("mill") and is_finite(paths[i].finish):
 			spring_next = next_finish(trial,paths[i].finish)
 		if i==3 and s.jobs.size()==1 and is_finite(current.finish) and is_finite(paths[i].finish):
 			if not keep:
