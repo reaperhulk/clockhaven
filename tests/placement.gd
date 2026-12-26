@@ -33,7 +33,7 @@ func check_previews():
 	var bridge_error := 0.0
 	var bridge := {}
 	var worst := 0.0
-	for levels in [[1,0,0,0],[2,0,0,0],[2,1,0,0]]:
+	for levels in [[1,0,0,0],[1,1,0,0],[2,0,0,0],[2,1,0,0]]:
 		for id in 2:
 			var s := State.new()
 			s.levels = levels.duplicate()
@@ -67,7 +67,7 @@ func check_previews():
 							assert(actual.levels[id]>levels[id])
 							var error := maxf(absf(rows[gear].x-funded),absf(rows[gear].y-elapsed))
 							assert(error<0.05,"%s %s %s %s" % [levels,rows[gear],funded,elapsed])
-							if levels[1]:
+							if levels[1] and levels[0]==2:
 								assert(absf(routes[id][gear]-elapsed)<.05)
 								if actual.drive==drive:
 									check_outcome(rewards[id],actual,s.cost(id))
@@ -84,7 +84,7 @@ func check_previews():
 								while time<180 and (leg.jobs or leg.planned_job()>=0):
 									leg.advance(.02)
 									time += .02
-								assert(leg.levels==[2,1,0,0] and leg.spring_unlocked()==(id==0))
+								assert(leg.levels==[2,1+levels[1],0,0] and leg.spring_unlocked()==(id==0 and not levels[1]))
 								assert(absf(time-opening.times[gear])<.08,str([id,drive,gear,charge,time,opening]))
 								bench_count += 1
 							for next in bridge:
@@ -103,7 +103,7 @@ func check_previews():
 								bridge_error = maxf(bridge_error,delta)
 								assert(delta<0.08,str([drive,charge,paid,id,next,gear,time,bridge[next]]))
 								bridge_count += 1
-	assert(bench_count==48)
+	assert(bench_count==96)
 	print("Bench | ",bench_count," income, torque and pair times")
 	assert(bridge_count==72)
 	print("Sunwheel | ",bridge_count," two-lift runs | worst error ",bridge_error)

@@ -38,6 +38,7 @@ var branch_key := []
 var branch_tip := ""
 var minute_rows: Array[Vector4] = []
 var order_rows: Array[Vector4] = []
+var mill_alternative := {}
 var preview_age := INF
 var preview_key := []
 var preview_rows: Array[Vector2] = []
@@ -4569,6 +4570,10 @@ func preview_bell_routes(s):
 		detail = "Touch Gearmill first for +%s N·m   •   %d brass"%[amount(s.MILL_TORQUE/s.ratio(s.drive)),s.cost(0)]
 	label(x,280,detail,14,WHITE,false,424)
 
+func order_benefit(s,first: int) -> String:
+	if s.levels[1]: return "Open Sunwheel" if first else "+%s N·m motor"%amount(s.MILL_TORQUE)
+	return "Save 12 brass" if first else "Unlock Burst"
+
 func preview_orders(s,first: int) -> bool:
 	reserve_controls()
 	var box := Rect2()
@@ -4580,9 +4585,10 @@ func preview_orders(s,first: int) -> bool:
 			break
 	if not box.has_area(): return false
 	var fast: bool = s.drive!=game.fit_shift
-	var key := ["orders",fast,s.twin_press,s.queued_winds,s.motor_torque(),s.seated[0],s.seated[1],s.brass>=s.cost(0),s.brass>=s.cost(1)]
+	var key := ["orders",fast,s.levels[1],s.twin_press,s.queued_winds,s.motor_torque(),s.seated[0],s.seated[1],s.brass>=s.cost(0),s.brass>=s.cost(1)]
 	if key!=preview_key or preview_age>=.2:
-		order_rows = s.bench_orders(fast)
+		mill_alternative.clear()
+		order_rows = s.bench_orders(fast,mill_alternative)
 		preview_key = key
 		preview_age = 0.
 	if order_rows.size()!=2: return false
@@ -4595,7 +4601,8 @@ func preview_orders(s,first: int) -> bool:
 	label(x+283,y+28,"Speed [X]" if fast else "Torque [X]",16,MINT,false,154)
 	draw_line(Vector2(x+14,y+40),Vector2(x+442,y+40),EDGE,1)
 	label(x+16,y+64,"Build first",15,FAINT)
-	for j in 4: label(x+118+81*j,y+64,["Cost","First up","Both up","Brass 60 s"][j],14,FAINT,false,81)
+	var headers := ["Cost","Torque","Sunwheel","Brass 60 s"] if s.levels[1] else ["Cost","First up","Both up","Brass 60 s"]
+	for j in 4: label(x+118+81*j,y+64,headers[j],14,FAINT,false,81)
 	for i in 2:
 		var row := order_rows[i]
 		var baseline := y+94+i*34
@@ -4604,7 +4611,8 @@ func preview_orders(s,first: int) -> bool:
 		label(x+16,baseline,s.NAMES[i],16,tint,true)
 		label(x+118,baseline,str(s.opening_price(i)),16,tint,false,81)
 		for j in 2:
-			var value := duration_text(row[j]) if is_finite(row[j]) else "Stall"
+			var time: float = row[1-j if s.levels[1] and i else j]
+			var value := duration_text(time) if is_finite(time) else "Stall"
 			label(x+199+81*j,baseline,value,15,tint,false,81)
 		label(x+361,baseline,amount(row.z),15,tint,false,81)
 	draw_line(Vector2(x+14,y+148),Vector2(x+442,y+148),EDGE,1)
@@ -4613,7 +4621,12 @@ func preview_orders(s,first: int) -> bool:
 	if is_finite(mill) and order_rows[first].w>0:
 		torque = "Shaft   •   %.1f → %.1f N·m max in %s"%[s.stall_torque()/s.ratio(fast),order_rows[first].w,duration_text(mill)]
 	label(x,y+173,torque,16,WHITE,false,456)
-	label(x,y+197,"Save 12 brass   •   Burst waits for Gearmill 4" if first else "Burst available as soon as Gearmill 2 opens",15,MINT,false,456)
+	var tip := "Save 12 brass   •   Burst waits for Gearmill 4" if first else "Burst available as soon as Gearmill 2 opens"
+	if s.levels[1]:
+		tip = "Release for both   •   Pay as each starts"
+		if mill_alternative.has("mill_times"):
+			tip = "Or fit mill twice   •   %d brass   •   Sunwheel in %s"%[mill_alternative.mill_cost,duration_text(mill_alternative.mill_times[int(fast)])]
+	label(x,y+197,tip,15,MINT,false,456)
 	return true
 
 func preview_minute(s):
@@ -4626,7 +4639,7 @@ func preview_minute(s):
 		break
 	if not box.has_area(): return
 	var fast: bool = s.drive!=game.fit_shift
-	var key := ["minute",fast,s.twin_press,s.queued_winds,s.motor_torque(),s.seated[0],s.seated[1],s.brass>=s.cost(0),s.brass>=s.cost(1)]
+	var key := ["minute",fast,s.levels[1],s.twin_press,s.queued_winds,s.motor_torque(),s.seated[0],s.seated[1],s.brass>=s.cost(0),s.brass>=s.cost(1)]
 	if key!=preview_key or preview_age>=.2:
 		minute_rows = s.bench_minute(fast)
 		preview_key = key
@@ -4684,7 +4697,7 @@ func preview_workshop(s):
 	if not s.levels[0] or s.region_open(1) or not s.jobs.is_empty() or s.planned_job()>=0 or game.ledger: return
 	if not game.placing and (game.dragging or game.panning): return
 	var id = game.mount_at(game.pointer) if game.placing else target(mouse)
-	if s.bench_choice() and not s.levels[1] and not game.placing and is_same(id,"driver"):
+	if s.bench_choice() and not game.placing and is_same(id,"driver"):
 		preview_minute(s)
 		return
 	if game.sunwheel_fit():
@@ -4730,6 +4743,13 @@ func preview_workshop(s):
 		if preview_space(taller):
 			area = taller
 			reward = bench_reward(s,id,fitting_speed(s))
+	var compare_mill := false
+	if reward and opening_pair.has("mill_times"):
+		var expanded := area
+		expanded.size.y += 27
+		if preview_space(expanded):
+			area = expanded
+			compare_mill = true
 	workshop_area = area
 	var x := area.position.x
 	panel(x,107,328,area.size.y,INK,EDGE,16)
@@ -4758,12 +4778,18 @@ func preview_workshop(s):
 			offset = 35
 			draw_line(Vector2(x+13,237+offset),Vector2(x+315,237+offset),EDGE,1)
 		var both: bool = opening_pair.has("times")
-		var next_name := "Then Brassworks" if id==0 else "Then Gearmill 2"
+		var next_name := ("Then Press 2" if s.levels[1] else "Then Brassworks") if id==0 else "Then Gearmill 2"
+		if compare_mill: next_name = "Sunwheel via"
 		label(x+15,261+offset,next_name if both else "Sunwheel total",15,GOLD,true)
 		label(x+153,261+offset,"Torque",14,FAINT,false,80)
 		label(x+233,261+offset,"Speed",14,FAINT,false,82)
 		if both:
-			label(x+15,288+offset,"%d brass total"%opening_pair.price,15,WHITE)
+			if compare_mill:
+				label(x+15,315+offset,"Mill 3 · %d brass"%opening_pair.mill_cost,15,WHITE)
+				for j in 2:
+					var time: float = opening_pair.mill_times[j]
+					label(x+153+80*j,315+offset,duration_text(time),15,MINT if time<opening_pair.mill_times[1-j] else WHITE,false,80)
+			label(x+15,288+offset,("Press 2 · %d brass" if compare_mill else "%d brass total")%opening_pair.price,15,WHITE)
 			for j in 2:
 				var seconds: float = opening_pair.times[j]
 				label(x+153+80*j,288+offset,duration_text(seconds) if is_finite(seconds) else "Stall",15,MINT if seconds<opening_pair.times[1-j] else WHITE,false,80)
@@ -5263,7 +5289,7 @@ func world():
 			help = "Drag through both sites to build them in that order"
 		if s.levels[1]:
 			goal = "Open Sunwheel or build a stronger drive"
-			help = "Drag the center gear to either roof"
+			help = "Drag to one roof or trace both in order"
 	if game.region and s.complete(game.region):
 		var slot: int = s.couplings[game.region-1]
 		var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(slot)*60/TAU
@@ -6249,11 +6275,12 @@ func world():
 	elif game.first_roof_fit():
 		var ratio := "Speed 2:1" if s.drive!=game.fit_shift else "Torque 1:1"
 		var site: int = game.mount_at(game.pointer)
-		goal = "Gearmill 2 or Brassworks   •   "+ratio
+		goal = ("Gearmill 2 or Press 2" if s.levels[1] else "Gearmill 2 or Brassworks")+"   •   "+ratio
 		if site in [0,1]:
 			goal = "%s   •   %d brass   •   %s"%[s.NAMES[site],s.cost(site),ratio]
 			var action := "Release to build" if s.brass>=s.cost(site) else "Release to plan"
 			var reward := "Burst at Mill 2   •   Press costs 38" if site==0 else "Save 12   •   Burst at Gearmill 4"
+			if s.levels[1]: reward = order_benefit(s,site)
 			help = action+"   •   "+reward
 		elif game.fit_shift: help = "Shift on fit   •   Drop on either site   •   X to undo"
 		elif not game.fit_passed and game.fit_shift_radius()>0:
@@ -6270,7 +6297,7 @@ func world():
 			elif first==site:
 				help = "Drop for one   •   Continue to %s for both"%s.NAMES[1-first]
 			elif site<0:
-				goal = "%s first   •   %s"%[s.NAMES[first],"Save 12 brass" if first else "Unlock Burst"]
+				goal = "%s first   •   %s"%[s.NAMES[first],order_benefit(s,first)]
 				help = "Continue to the second ring   •   Release outside to cancel"
 	if game.island.taps_pending() and not game.placing and not game.inspecting:
 		if s.jobs.has(0):
@@ -6513,11 +6540,15 @@ func world():
 				panel(source.position.x,source.position.y,source.size.x,source.size.y,INK,tint,17)
 				label(source.position.x,source.position.y+21,s.NAMES[next]+" first",15,tint,true,source.size.x)
 				var reward := "Save %d brass"%s.SPARE_DISCOUNT if next else "Burst   +%d%% torque"%roundi(100*s.spring_assist(true))
+				if s.levels[1]: reward = order_benefit(s,next)
 				label(source.position.x,source.position.y+41,reward,14,WHITE,false,source.size.x)
 			goal = "%s first   •   Both %d → %d brass"%[s.NAMES[next],s.opening_price(1-next),s.opening_price(next)]
 			var time := "Both   "+duration_text(swap_times.x)+" → "+duration_text(swap_times.y)
 			var action := "Release to swap" if onto else "Drag to Planned"
-			help = "%s   •   %s   •   Burst at Gearmill %d"%[action,time,4 if next else 2]
+			if s.levels[1]:
+				goal = "%s first   •   %d brass total"%[s.NAMES[next],s.opening_price(next)]
+				help = action+"   •   "+time
+			else: help = "%s   •   %s   •   Burst at Gearmill %d"%[action,time,4 if next else 2]
 			help_tint = MINT if onto else WHITE
 	if game.mill_pick>=0 and game.moved:
 		var comparison := mill_comparison(s)

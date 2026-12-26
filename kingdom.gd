@@ -2136,7 +2136,7 @@ func bench_output(id: int, fast: bool) -> Vector2:
 # Rows hold time to completion, cash at 30 and 60 s and final shaft capacity.
 func bench_minute(fast: bool) -> Array[Vector4]:
 	var rows: Array[Vector4] = []
-	if not bench_choice() or levels[1]: return rows
+	if not bench_choice(): return rows
 	for site in [-1,0,1]:
 		var trial = simulation_copy()
 		trial.shift(fast)
@@ -2154,9 +2154,9 @@ func bench_minute(fast: bool) -> Array[Vector4]:
 # advancing, so even a paid handoff uses the same cam stop as a drop.
 # Each row gives first finish, both finished, cash at 60 s, max shaft
 # torque once both workshops are running (without spring assistance).
-func bench_orders(fast: bool) -> Array[Vector4]:
+func bench_orders(fast: bool, alternative = null) -> Array[Vector4]:
 	var rows: Array[Vector4] = []
-	if not bench_choice() or levels[1]: return rows
+	if not bench_choice(): return rows
 	for first in 2:
 		var trial = simulation_copy()
 		trial.shift(fast)
@@ -2165,10 +2165,28 @@ func bench_orders(fast: bool) -> Array[Vector4]:
 		var minute = trial.simulation_copy()
 		minute.advance(60.)
 		var one: float = trial.workshop_elapsed(first).y
+		if alternative!=null and levels[1] and first==0:
+			# An already funded second order would spend brass on the
+			# press immediately. Simulate two separate mill fits instead.
+			var mill = simulation_copy()
+			mill.shift(fast)
+			if mill.buy(0,true) or mill.plan_workshop(0):
+				var ready: float = mill.workshop_elapsed(0).y
+				if is_finite(ready): mill.compare_third_mill(alternative,ready,cost(0))
 		var both: float = one+trial.workshop_elapsed(1-first).y if is_finite(one) else INF
 		var capacity: float = trial.stall_torque()/trial.ratio(fast) if is_finite(both) else 0.
 		rows.append(Vector4(one,both,minute.brass,capacity))
 	return rows
+
+# Compare a manual second fit at the first possible instant. This
+# never reserves the second gear or charges the live workshop.
+func compare_third_mill(quote: Dictionary,elapsed: float,paid: int):
+	var trial = simulation_copy()
+	quote.mill_cost = paid+trial.cost(0)
+	if not trial.buy(0,true) and not trial.plan_workshop(0): return
+	var times: Vector2 = quote.get("mill_times",Vector2.INF)
+	times[int(drive)] = elapsed+trial.workshop_elapsed(0).y
+	quote.mill_times = times
 
 func workshop_choice() -> bool:
 	return bench_choice() or sunwheel_choice()
@@ -3550,8 +3568,9 @@ func workshop_preview(id: int, bridge: Dictionary = {}, onward = null, opening =
 		rows.append(elapsed)
 		# Compare the first two upgrades in either order. Pay for the
 		# second only when the first is running, with the same drive.
-		if opening!=null and levels[0]==1 and not levels[1] and is_finite(elapsed.y):
+		if opening!=null and bench_choice() and is_finite(elapsed.y):
 			var other := 1-id
+			if levels[1] and not id: trial.compare_third_mill(opening,elapsed.y,cost(0))
 			opening.price = cost(id)+trial.cost(other)
 			if trial.buy(other,true) or trial.plan_workshop(other):
 				var times: Vector2 = opening.get("times",Vector2.INF)
@@ -4401,7 +4420,7 @@ func mill_sequence(defer: bool) -> Vector3:
 	return Vector3(press,mill,sun)
 
 func can_reorder_opening(next: int) -> bool:
-	return next in [0,1] and next==opening_next and workshop_order==1-next and jobs.is_empty() and levels[0]==1 and not levels[1]
+	return next in [0,1] and next==opening_next and workshop_order==1-next and jobs.is_empty() and levels[0]==1 and levels[1]<2
 
 # The spare makes the first press cheaper or unlocks Burst on the mill.
 # Keep hand travel on its original wheel and the cam on the first payment.
@@ -4409,7 +4428,7 @@ func reorder_opening(next: int) -> bool:
 	if not can_reorder_opening(next): return false
 	opening_next = workshop_order
 	workshop_order = next
-	spare_reserved = next==1
+	spare_reserved = next==1 and not levels[1]
 	return true
 
 func opening_duration(reverse: bool) -> float:
@@ -4422,7 +4441,7 @@ func opening_duration(reverse: bool) -> float:
 	return elapsed+trial.workshop_elapsed(1-first).y
 
 func opening_price(first: int) -> int:
-	return cost(0)+(cost(1) if first==1 else FIRST_PRESS)
+	return cost(0)+(cost(1) if first==1 or levels[1] else FIRST_PRESS)
 
 func cost(i: int) -> int:
 	if i==2 and imported_jack(): return COSTS[2]+JACK_PRICE
@@ -4759,7 +4778,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		jobs[5].erase("next_pair")
 	if windmill_next and (levels[0]!=2 or projects[0]!=2 or jobs.has(4) or order or not (jobs.has(0) or workshop_order==0)):
 		windmill_next = false
-	if opening_next not in [0,1] or levels[0]!=1 or levels[1] or not available(opening_next) or not (workshop_order==1-opening_next or (workshop_order<0 and jobs.has(1-opening_next))):
+	if opening_next not in [0,1] or levels[0]!=1 or levels[1]>=2 or not available(opening_next) or not (workshop_order==1-opening_next or (workshop_order<0 and jobs.has(1-opening_next))):
 		opening_next = -1
 	if workshop_order!=1 or levels[1]: spare_reserved = false
 	if not drive or planned_job()<0: payment_shift = false

@@ -2387,7 +2387,7 @@ func fit_hub() -> Vector2:
 	return screen_point(island.pairs[int(state.drive)][1].global_position+Vector3.UP*.245)
 
 func first_roof_fit() -> bool:
-	return placing and state.levels[0]==1 and state.levels[1]==0 and state.jobs.is_empty() and state.planned_job()<0 and state.available(0)
+	return placing and state.bench_choice() and state.available(0) and state.available(1)
 
 func sunwheel_fit() -> bool:
 	return placing and state.levels[1]==1 and state.sunwheel_choice()
@@ -4995,7 +4995,7 @@ func _input(event):
 					if is_same(hit,"cancel_plan") and state.reorder_opening(next):
 						hud.workshop_age = INF
 						island.sample_builds(state)
-						hud.notify("%s first   •   "%state.NAMES[next]+("Save 12 brass" if next else "Unlock Burst"))
+						hud.notify("%s first   •   "%state.NAMES[next]+hud.order_benefit(state,next))
 						play_sound(SHIFT)
 						save()
 					elif not moved and start.distance_to(event.position)<8 and is_same(hit,"cancel_second"):

@@ -988,11 +988,20 @@ func fit_spare(s):
 		game._process(.2)
 		assert(s.levels[0]==1 and not s.spare_reserved)
 		await capture("press-built-%d"%rank)
-		if rank==1: await teach_press()
+		if rank==1:
+			await swap_before_drop(s)
+			var mill: Vector2 = game.screen_point(game.mount_point(0))
+			button(start,true)
+			move(mill)
+			await capture("expand-mill")
+			button(Vector2(80,150),false)
+			assert(s.bench_choice())
+			await teach_press()
 	assert(s.region_open(1) and s.available(0))
 	print("PASS: spare gear opens Sunwheel with one mill and two presses")
 
 func reorder_pair(original,first: int):
+	var upgrade: bool = original.levels[1]==1
 	var h = game.hud
 	var next := 1-first
 	var s = original.simulation_copy()
@@ -1009,11 +1018,11 @@ func reorder_pair(original,first: int):
 	button(a,true)
 	move(b)
 	assert(game.opening_pick==next)
-	await capture("pair-swap-%d"%first)
+	await capture(("expand-swap-" if upgrade else "pair-swap-")+"%d"%first)
 	assert(s.workshop_order==first and s.opening_next==next)
 	var times: Vector2 = h.swap_times
 	button(b,false)
-	assert(s.workshop_order==next and s.opening_next==first and s.spare_reserved==bool(next))
+	assert(s.workshop_order==next and s.opening_next==first and s.spare_reserved==(bool(next) and not upgrade))
 	assert(s.brass==0 and s.seated==before)
 	for order in 2:
 		var trial = s.simulation_copy()
@@ -1021,7 +1030,7 @@ func reorder_pair(original,first: int):
 		trial.advance_offline(times[order]-.03)
 		assert(trial.jobs.has(first if order else next))
 		trial.advance_offline(.06)
-		assert(trial.levels==[2,1,0,0] and trial.spring_unlocked()==(first==order))
+		assert(trial.levels==[2,1+int(upgrade),0,0] and trial.spring_unlocked()==(first==order and not upgrade))
 		assert(not trial.reorder_opening(first))
 	print("Opening exchange | ",first," first | ",times)
 	# A payment while dragging must lock the order without cancelling it.
@@ -1032,22 +1041,37 @@ func reorder_pair(original,first: int):
 	button(b,false)
 	assert(game.state.jobs.has(first) and game.state.opening_next==next)
 	game.state = original
-	await capture("pair-restored-%d"%first)
+	await capture(("expand-restored-" if upgrade else "pair-restored-")+"%d"%first)
 
 func swap_before_drop(original):
 	var start: Vector2 = game.screen_point(game.bench_source())
 	var cases := 0
+	var upgrade: bool = original.levels[1]==1
 	for first in 2:
 		var a: Vector2 = game.screen_point(game.mount_point(1-first))
 		var b: Vector2 = game.screen_point(game.mount_point(first))
-		for bank in [0,100]:
+		for bank in [0,150 if upgrade else 100]:
 			for shift in [false,true]:
 				var s = original.simulation_copy()
 				game.state = s
 				s.brass = bank
 				var fast: bool = s.drive!=shift
 				var cost: int = s.cost(first)
-				var quote: Vector4 = s.bench_orders(fast)[first]
+				var alternative := {}
+				var quote: Vector4 = s.bench_orders(fast,alternative)[first]
+				if upgrade and not first:
+					assert(alternative.mill_cost==40)
+					var mills = s.simulation_copy()
+					mills.shift(fast)
+					assert(mills.buy(0,true) or mills.plan_workshop(0))
+					mills.advance(quote.x+.001)
+					assert(mills.levels[0]==2 and not mills.jobs and not mills.region_open(1))
+					assert(mills.buy(0,true) or mills.plan_workshop(0))
+					mills.advance(alternative.mill_times[int(fast)]-quote.x-.01)
+					assert(mills.jobs.has(0))
+					mills.advance(.02)
+					assert(mills.region_open(1) and mills.levels==[3,1,0,0])
+					print("Mill twice | fast ",fast," | bank ",bank," | Sunwheel ",alternative.mill_times[int(fast)])
 				assert(s.brass==bank and s.bench_choice() and s.drive==original.drive)
 				button(start,true)
 				move(a)
@@ -1065,7 +1089,7 @@ func swap_before_drop(original):
 				if shift: lift_key(KEY_X)
 				assert(game.fit_shift==shift and game.opening_first(b)==first)
 				if not bank and OS.get_environment("CAPTURE_DIR"):
-					await capture("swap-%d-%d"%[first,int(shift)])
+					await capture(("expand-" if upgrade else "swap-")+"%d-%d"%[first,int(shift)])
 					var h = game.hud
 					assert(h.preview_key[0]=="orders" and h.preview_key[1]==fast)
 					assert(not h.workshop_area.has_point(b) and h.order_rows[first].is_equal_approx(quote))
@@ -1073,17 +1097,42 @@ func swap_before_drop(original):
 				assert(not game.reverse_opening and s.drive==fast and s.opening_next==1-first)
 				assert(s.brass==maxi(0,bank-cost))
 				var replay = s.simulation_copy()
+				if upgrade:
+					assert(not s.spare_reserved and s.opening_price(first)==117)
+					var cfg := ConfigFile.new()
+					for k in s.SAVE_KEYS: cfg.set_value("town",k,replay.get(k))
+					replay = s.get_script().new()
+					replay.restore_config(cfg,0.)
+					assert(replay.opening_next==1-first)
+					if not bank:
+						assert(replay.reorder_opening(1-first) and not replay.spare_reserved)
+						assert(replay.reorder_opening(first) and not replay.spare_reserved)
+					else: assert(not replay.can_reorder_opening(1-first))
 				replay.advance_offline(quote.x-.005)
 				assert(replay.jobs.has(first))
 				replay.advance_offline(.01)
 				assert(replay.opening_next<0 and not replay.jobs.has(first))
+				if upgrade:
+					assert(replay.region_open(1)==(first==1))
+					assert(replay.stall_torque()==original.stall_torque()+(s.MILL_TORQUE if first==0 else 0.))
 				replay.advance_offline(quote.y-quote.x-.01)
 				assert(replay.jobs.has(1-first))
 				replay.advance_offline(.01)
-				assert(replay.levels==[2,1,0,0] and replay.spring_unlocked()==(first==0))
+				assert(replay.levels==[2,1+int(upgrade),0,0] and replay.spring_unlocked()==(first==0 and not upgrade))
 				assert(is_equal_approx(replay.stall_torque()/replay.ratio(fast),quote.w))
 				for tick in 240: s.advance(.25)
 				assert(absf(s.brass-quote.z)<.01,str([first,shift,bank,quote,s.brass]))
+				if upgrade and not bank and not shift and OS.get_environment("CAPTURE_DIR"):
+					game.state = original.simulation_copy()
+					game.state.brass = 0.
+					assert(game.state.plan_workshop(first))
+					game.state.opening_next = 1-first
+					await capture("expand-plan-%d"%first)
+					await reorder_pair(game.state,first)
+					var cancel: Vector2 = game.hud.pins.cancel_second.get_center()
+					button(cancel,true)
+					button(cancel,false)
+					assert(game.state.opening_next<0 and game.state.workshop_order==first)
 				game.state = original
 				game.island.populate(original)
 				game.hud.timer = 0.
