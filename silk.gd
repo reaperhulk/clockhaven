@@ -137,6 +137,19 @@ static func take_up(s):
 	job.laced = true
 	job.load *= .40
 
+static func can_thread(s) -> bool:
+	var job := current(s)
+	return not job.is_empty() and not job.laced and not job.has("anchor")
+
+# A loose thread can be laid while the first wrap is moving. Use the
+# same absolute catch angle as a thread prepared on the clutch.
+static func thread_running(s,index: int) -> bool:
+	if index!=count(s) or not can_thread(s): return false
+	if can_lace(s): return lace(s,index)
+	var job := current(s)
+	job.anchor = job.start+TAU/speed(job.parts).max()
+	return true
+
 static func can_lace(s) -> bool:
 	var job := current(s)
 	if not job or job.laced or job.has("anchor"): return false

@@ -7579,7 +7579,7 @@ func controls_menu():
 			return
 		if silk:
 			label(147,673,"For 2 ∶ 1 ∶ 1, try Double, Half, Equal. Slow the first pair to keep that pattern with less torque.",17,WHITE,false,986)
-			label(147,698,"Continue the clutch drag from shaft 1 through reels 1–3 to prepare the thread, even on queued orders.",16,MINT,false,986)
+			label(147,698,"Trace top reels 1–3 while weaving or continue the clutch drag through them. Tension falls after one wrap.",16,MINT,false,986)
 			return
 		if glass:
 			label(147,673,"Choose four different scores for each window. One can fire while another waits.",17,WHITE,false,986)

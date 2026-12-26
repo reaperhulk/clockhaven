@@ -96,6 +96,93 @@ var threading := guided or cards or "--silk-thread" in flags
 var queue := (threading and not guided) or "--silk-queue" in flags
 var compare := queue or "--silk-gears" in flags
 
+var early := "--silk-early" in flags
+var catches := 0
+var changes := 0
+
+func thread_early(t):
+	var g = t.game
+	var s = g.state
+	var m = t.map.mill
+	var n := S.count(s)
+	var job := S.current(s)
+	var load: float = job.load
+	var catch_at: float = job.start+TAU/S.speed(job.parts).max()
+	assert(S.can_thread(s) and not S.can_lace(s))
+	assert(not S.thread_running(s,n+1))
+	m.pattern = n
+	var start: Vector2 = m.eye(g,0)
+	var end: Vector2 = m.eye(g,2)
+	if n==0:
+		t.click(start,true,false)
+		t.move_to(end)
+		t.click(Vector2.ZERO,false,false)
+		assert(not job.has("anchor") and not job.laced and job.load==load)
+	if "--silk-slow" in flags: t.wait_for_drive(t.decision)
+	if n==7: await t.capture("early")
+	t.click(start,true,false)
+	assert(m.holding==5 and m.threaded==1)
+	t.move_to(m.eye(g,1))
+	if n==7: await t.capture("ready")
+	if n==1:
+		# Let the wrap finish with the pointer down. Releasing should
+		# lace immediately, never schedule a catch behind the shaft.
+		for step in 120:
+			if S.can_lace(s): break
+			t.wait_for_drive(.2)
+		assert(S.can_lace(s))
+	else:
+		t.wait_for_drive(.45)
+	t.move_to(end)
+	assert(m.threaded==3)
+	t.click(end,false,false)
+	assert(not S.thread_running(s,n) and not S.can_thread(s))
+	m.sync(t.map,s)
+	for strand in m.strands: assert(strand.visible)
+	if n==1 or s.shafts[4]>=catch_at:
+		assert(job.laced and not job.has("anchor") and is_equal_approx(job.load,load*.4))
+	else:
+		assert(job.anchor==catch_at and job.load==load and not job.laced)
+		if n==7: await t.capture("set")
+		var copy = s.simulation_copy()
+		if n==7 and OS.get_environment("NORTH_SAVE_TEST")=="1":
+			assert(s.save_game()==OK)
+			copy.silk.clear()
+			copy.restore(0.)
+			assert(S.current(copy).anchor==catch_at)
+		var elapsed := 0.
+		var speeds := S.speed(job.parts)
+		var spindle := speeds.find(speeds.max())
+		var origin: Vector2 = m.wrap_arc(g,spindle,(s.shafts[4]-job.start)/(catch_at-job.start))[0]
+		while s.shafts[4]<catch_at-1e-8 and elapsed<40.:
+			assert(job.load==load and not job.laced)
+			var wrap: float = (s.shafts[4]-job.start)/(catch_at-job.start)
+			var arc: PackedVector2Array = m.wrap_arc(g,spindle,wrap)
+			assert(arc[0].distance_to(origin)<.01)
+			assert(arc[-1].distance_to(g.screen_point(m.rolls[spindle].to_global(Vector3(0,2.75,1.075))))<.01)
+			if n==7 and wrap>.65 and wrap<.71: await t.capture("rim")
+			t.wait_for_drive(.2)
+			elapsed += .2
+		copy.advance_offline(elapsed)
+		assert(job.laced and not job.has("anchor") and is_equal_approx(job.load,load*.4))
+		assert(S.current(copy).laced and is_equal_approx(copy.shafts[4],s.shafts[4]))
+		if n==7: await t.capture("catch")
+		catches += 1
+	laces += 1
+	check(t)
+	var offer := S.upshift_offer(s)
+	if offer and not S.can_balance(s):
+		t.wait_for_drive(t.decision)
+		if S.count(s)!=n or S.can_balance(s) or not S.upshift_offer(s): return
+		var angles: Array = m.rolls.map(func(reel): return reel.rotation.y)
+		var before: float = s.silk_seconds()
+		t.pull(m.keeper(s),m.clutch(g))
+		m.sync(t.map,s)
+		assert(job.shifted and s.silk_seconds()<before)
+		for i in 3: assert(absf(angle_difference(angles[i],m.rolls[i].rotation.y))<.0001)
+		check(t)
+		changes += 1
+
 func help_weave(t):
 	var m = t.map.mill
 	var s = t.game.state
@@ -355,6 +442,7 @@ func play(t):
 			assert(not S.set_pair(s,0,1) and s.silk[n].start==s.silk[n-1].finish)
 			parallel += 1
 		t.wait_for_drive(.3)
+		if early: await thread_early(t)
 		if guided and n==7: await t.capture("wrapping")
 		if draw and n==0: await t.capture("anchoring")
 		print(S.TITLES[n]," ",parts," | ",s.silk[n].load," Nm | ",snappedf(t.crown+t.elapsed,.1))
@@ -396,7 +484,7 @@ func play(t):
 		if "--silk-weight" in flags:
 			assert(weights==6 and t.elapsed-t.released<50.)
 			assert(t.gaps.all(func(gap): return gap[0]<50.))
-	assert(laces>=7 if fast or threading or draw or manual else laces==0)
+	assert(laces>=7 if fast or threading or draw or manual or early else laces==0)
 	if manual:
 		print("Pulls ",pulls)
 		if combined:
@@ -405,6 +493,13 @@ func play(t):
 		else:
 			assert(pulls==0 and absf(t.elapsed-first-694.2)<6.)
 		assert(laces==12 and weights==0 and parallel==0)
+	if early:
+		print("Early thread catches ",catches," | shifts ",changes)
+		assert(laces==12 and changes==10 and catches==(4 if "--silk-slow" in flags else 11))
+		if "--silk-weight" in flags:
+			assert(weights==6 and t.elapsed-first<535.)
+			assert(t.gaps.all(func(gap): return gap[0]<30.) and t.elapsed-t.released<30.)
+			print("PASS: first-wrap threading")
 	print("Threaded ",laces," | Weights ",weights)
 	if guided and not draw:
 		assert(laces==12 and weights==0 and parallel==0)

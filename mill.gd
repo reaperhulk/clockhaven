@@ -91,13 +91,16 @@ func lace_marks(h):
 		var p := eye(game,j)
 		var on := holding in [4,5] and threaded>j
 		var tint: Color = h.GOLD if j==0 and not on else h.MINT
-		if on and j>0: h.draw_line(eye(game,j-1),p,h.GOLD,4,true)
+		if on and j>0:
+			var last := eye(game,j-1)
+			h.draw_line(last.move_toward(p,17.),p.move_toward(last,17.),h.GOLD,4,true)
 		h.draw_circle(p,16,tint if on else h.INK)
 		h.ring(p,17,tint)
 		h.label(p.x-16,p.y+6,str(j+1),16,h.INK if on else tint,true,32)
 	if holding in [4,5]:
 		var start := eye(game,threaded-1) if threaded else center(game,0)
-		h.draw_line(start,game.north.pointer,h.GOLD,3,true)
+		if start.distance_to(game.north.pointer)>18.:
+			h.draw_line(start.move_toward(game.north.pointer,17.),game.north.pointer,h.GOLD,3,true)
 
 static func origin() -> Vector3:
 	return N.center(6)+X.rotated(UP,TURN)*12.8
@@ -378,7 +381,7 @@ func press(game,p: Vector2):
 		holding = 7
 		pattern = S.count(s)
 		return true
-	if S.can_lace(s):
+	if S.can_thread(s):
 		pattern = S.count(s)
 		if eye(game,0).distance_to(p)<=33:
 			holding = 5
@@ -423,7 +426,7 @@ func release(game,p: Vector2):
 		changed = S.balance(s,pattern,spool_at(game,p))
 	elif pair==5:
 		if threaded==3 and eye(game,2).distance_to(p)<=44:
-			changed = S.lace(s,pattern)
+			changed = S.thread_running(s,pattern)
 		elif threaded==3 and armed and clutch(game).distance_to(p)<=48:
 			changed = S.lace_and_shift(s,pattern,armed)
 	elif pair==6:
@@ -480,6 +483,7 @@ func overlay(h) -> Array:
 	var n := S.count(s)
 	var page: int = s.silk.size()
 	var enabled := S.editable(s)
+	var loose := S.can_thread(s)
 	var offer := S.upshift_offer(s) if current and (holding==9 or (not holding and not S.can_balance(s))) else {}
 	var job: Dictionary = {} if enabled else s.silk.back()
 	var plan: Array = s.shuttle if enabled else job.parts
@@ -522,21 +526,26 @@ func overlay(h) -> Array:
 			h.label(x,132,"%.1f rpm"%(rpm*spinning[i]),16,h.MINT,false,117)
 	if n==12:
 		return ["Twelve silks woven   •   Harbor restored","Northern bearing drag reduced by another 18% of its original value"]
-	if holding==5 and S.can_lace(s):
+	if holding==5 and loose:
 		if threaded==3:
 			refresh_choice(s)
 			if lace_choice:
 				lace_marks(h)
 				return pull_marks(h,n)
 		thread_prompt(h,current,172)
-		return [S.TITLES[n]+"   •   Trace reels 1 → 2 → 3","Release on 3 to cut tension by 60%   •   Release elsewhere to cancel"]
+		var when := "now" if S.can_lace(s) else "after one wrap"
+		return [S.TITLES[n]+"   •   Trace reels 1 → 2 → 3","Release on 3 for 60% less tension "+when+"   •   Elsewhere cancels"]
 	for i in 3:
 		var pos := center(game,i)
 		var color: Color = h.GOLD if not plan[i] else h.MINT
 		if enabled:
-			h.draw_circle(pos,18,h.INK)
-			h.ring(pos,18,color)
-			h.label(pos.x-16,pos.y+6,str(i+1),17,color,true,32)
+			if loose and not holding and not plan[0]:
+				h.panel(pos.x-32,pos.y-13,64,26,h.INK,h.EDGE,8)
+				h.label(pos.x-32,pos.y+5,"Shaft %d"%(i+1),14,h.FAINT,false,64)
+			else:
+				h.draw_circle(pos,18,h.INK)
+				h.ring(pos,18,color)
+				h.label(pos.x-16,pos.y+6,str(i+1),17,color,true,32)
 			if holding in [1,2,3,4] and (holding!=4 or i==0): h.ring(pos,49,h.MINT if target==i else h.GOLD)
 		var x := pos.x-57
 		h.panel(x,529,114,67,h.INK,h.EDGE,13)
@@ -615,19 +624,30 @@ func overlay(h) -> Array:
 			help = "Match the three reel speeds while the glass fires   •   Fitting is free"
 	if current and not current.laced and holding in [0,5]:
 		var y := 335 if enabled else 200
-		if S.can_lace(s): thread_prompt(h,current,y)
+		if loose:
+			thread_prompt(h,current,y)
+			if not ready and (not enabled or not plan[0]):
+				title = "Drag across the top reels   •   1 → 2 → 3"
+				help = "Release on 3 for 60% less tension "+("now" if S.can_lace(s) else "after the first wrap")
 		else:
-			var wrap: float = (s.shafts[4]-current.start)*S.speed(current.parts).max()/TAU
+			var speeds := S.speed(current.parts)
+			var wrap := clampf((s.shafts[4]-current.start)*speeds.max()/TAU,0.,1.)
+			var points := wrap_arc(game,speeds.find(speeds.max()),wrap)
+			if wrap>.001:
+				h.draw_polyline(points,h.INK,6,true)
+				h.draw_polyline(points,h.MINT,3,true)
+			h.draw_circle(points[-1],6,h.INK)
+			h.draw_circle(points[-1],4,h.GOLD)
 			h.panel(44,y,305,60,h.INK,h.EDGE,12)
-			var tip := "Thread set   •   −60% after one wrap" if current.has("anchor") else "Thread after one wrap"
+			var tip := "Thread set   •   −60% after one wrap"
 			h.label(44,y+25,tip,15,h.WHITE,false,305)
 			h.draw_rect(Rect2(69,y+40,255,5),h.EDGE)
-			h.draw_rect(Rect2(69,y+40,255*maxf(0.,wrap),5),h.MINT)
+			h.draw_rect(Rect2(69,y+40,255*wrap,5),h.MINT)
 	if current and current.has("keeper"):
 		h.ring(spool(game,current.keeper),22,h.GOLD)
 	elif S.can_balance(s) and holding in [0,7]:
 		balance_marks(h,s)
-		if not enabled and not holding:
+		if not holding and (not enabled or not plan[0]):
 			title = "Drag the weight to a reel to ease the load"
 			help = "The weight halves that reel’s tension for the rest of this silk"
 	if offer or holding==9:
@@ -635,6 +655,9 @@ func overlay(h) -> Array:
 			return ["Shift unavailable   •   Release to cancel","The current weave will keep its ratio"]
 		if offer:
 			shift_marks(h,s,offer)
+			if not holding and (not enabled or not plan[0]):
+				title = "Drag the gold cog to the clutch   •   Save ~%.0f s"%(offer.now-offer.after)
+				help = "Use %.1f N·m of spare torque to speed up %s"%[offer.load-current.load,S.TITLES[n]]
 			if holding==9:
 				title = "Release on the clutch to speed up "+S.TITLES[n]
 				help = "More torque goes to the reels   •   Release elsewhere to cancel"
@@ -670,16 +693,38 @@ func pull_marks(h,n: int) -> Array:
 		h.label(275,y,"%.1f s"%(pick.after if i else pick.now),16,color,false,82)
 	return ["Release on reel 3 to free torque or on the clutch to weave faster","The clutch uses %.1f N·m more to save %.1f s   •   Elsewhere cancels"%[pick.load-light,pick.now-pick.after]]
 
+# The tip is keyed to the fastest rotating flange. Trace the already
+# wound part backwards from that tip, following the projected rim.
+func wrap_arc(game,i: int,wrap: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var steps := maxi(1,ceili(wrap*48))
+	var angle := TAU*wrap*N.direction_at(6)*(-1 if i%2==0 else 1)
+	for step in steps+1:
+		var offset := Z.rotated(UP,angle*(float(step)/steps-1.))
+		points.append(game.screen_point(rolls[i].to_global(UP*2.75+offset*1.075)))
+	return points
+
 func thread_prompt(h,current: Dictionary,y: int):
 	var game = h.game
 	var s = game.state
 	var map = game.north
 	lace_marks(h)
-	var guide := "Trace reels 1 → 2 → 3"
+	var early := not S.can_lace(s)
+	var guide := "Thread now   •   Catch on first wrap" if early else "Trace reels 1 → 2 → 3"
+	for i in [1,2]:
+		if holding==5 and threaded>i: continue
+		var a := eye(game,i-1)
+		var b := eye(game,i)
+		map.arrow(h,a.move_toward(b,22.),b.move_toward(a,23.),h.GOLD,false)
 	if holding==5 and threaded==3:
 		guide = "Release on 3" if eye(game,2).distance_to(map.pointer)<=44 else "Return to 3 or release to cancel"
 	var now := S.time_left(s,current,current.load)
 	var after := S.time_left(s,current,.4*current.load)
+	if early and is_finite(now) and is_finite(after):
+		# Only the turns beyond the catch benefit from lower tension.
+		var anchor: float = current.start+TAU/S.speed(current.parts).max()
+		var full: float = (anchor-s.shafts[4])/(current.finish-s.shafts[4])
+		after = lerpf(after,now,full)
 	var detail := "Check the drive gear"
 	if is_finite(now) and is_finite(after):
 		detail = "Remaining   •   ~%.0f s → ~%.0f s"%[ceilf(now),ceilf(after)]
