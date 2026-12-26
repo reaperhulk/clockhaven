@@ -422,7 +422,7 @@ func check_workshop_links(s):
 		settle()
 		var count: int = map.tool_counts(s,i).y
 		for j in count:
-			assert(map.workshop_links(s).is_empty())
+			assert(map.workshop_links(s).is_empty()==(j==0 or i%2==1))
 			if i%2: s.primed |= N.valve_bit(i,j)
 			else: s.burnished[i] = (1<<(j+1))-1
 		var exits: PackedInt32Array = map.workshop_links(s)

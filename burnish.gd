@@ -17,6 +17,9 @@ var origin := 0.
 var travel := 0.
 var message := ""
 var timer := 0.
+var savings_key := []
+var savings_age := 0.
+var savings := {}
 
 func active(game) -> bool:
 	var map = game.north
@@ -98,6 +101,7 @@ func press(game, p: Vector2) -> bool:
 
 func tick(game, delta: float):
 	timer = maxf(0.,timer-delta)
+	savings_age -= delta
 	if not active(game):
 		timer = 0.
 		if down: cancel()
@@ -126,7 +130,7 @@ func tick(game, delta: float):
 		s.burnished[i] = s.burnished.get(i,0)|(1<<slot)
 		last_contact = map.pointer
 		seeking = N.finished(s,i)<table.stations
-		message = "Burnished   •   +25% brass from this station until rewind"
+		message = "Burnished   •   +25%% at this station   •   +%s brass/s at this speed"%game.hud.amount(station_rate(s,i))
 		game.play_sound(game.LIGHTER,-4.)
 		game.save()
 	else:
@@ -134,6 +138,40 @@ func tick(game, delta: float):
 	timer = 1.
 	# Consume the release even when a stroke finishes over another object.
 	slot = -1
+
+# The player can leave a running table for a bridge. Predict the instant
+# each link is affordable with the current gears and no further strokes.
+func update_savings(s, exits: PackedInt32Array):
+	var key := [s.get_instance_id(),exits,s.drive,s.couplings[4],s.queued_winds,s.reserve>0,s.yield_per_turn()]
+	for dest in exits: key.append(s.brass>=N.price(s,dest))
+	if savings_age>0 and key==savings_key: return
+	savings_key = key
+	savings_age = .25
+	savings.clear()
+	for dest in exits:
+		var price := N.price(s,dest)
+		savings[dest] = 0. if s.brass>=price else s.simulation_copy()._wait_for_price(price)
+
+func draw_bridges(h, exits: PackedInt32Array):
+	var game = h.game
+	var s = game.state
+	update_savings(s,exits)
+	var lamp: Vector2 = game.north.workshop_pin(game)
+	h.draw_circle(lamp,34,h.INK,false,7,true)
+	h.draw_circle(lamp,34,h.MINT,false,3,true)
+	var width := 244+220*exits.size()
+	var x := 640-width/2
+	h.panel(x,102,width,60,h.INK,h.EDGE,14)
+	h.label(x,128,"Drag the blue lamp",17,h.MINT,true,244)
+	h.label(x,148,"or polish for more brass",14,h.WHITE,false,244)
+	x += 244
+	for dest in exits:
+		var wait: float = savings[dest]
+		var terms: String = "Ready to build" if wait==0 else ("Funded in "+h.duration_text(maxf(.1,wait)) if is_finite(wait) else "Check drive")
+		h.draw_line(Vector2(x,114),Vector2(x,150),h.EDGE,1)
+		h.label(x,127,N.NAMES[dest]+"   •   "+h.amount(N.price(s,dest)),16,h.GOLD,true,220)
+		h.label(x,148,terms,15,h.MINT if wait==0 else h.WHITE,false,220)
+		x += 220
 
 func title(h) -> String:
 	var s = h.game.state
@@ -146,6 +184,9 @@ func title(h) -> String:
 
 func rpm(s, i: int) -> float:
 	return s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*N.tool_ratio(i)*60/TAU
+
+func station_rate(s,i: int) -> float:
+	return N.station_gain(s,i)*s.speed*s.ratio(s.drive)/TAU
 
 func production_line(h) -> String:
 	var s = h.game.state
@@ -172,7 +213,10 @@ func tip(game) -> String:
 	if N.finished(game.state,i)==N.PLAN[i][3]: return "Table complete   •   +25% table income until rewind"
 	if not game.state.couplings[4]: return "Connect the drive with 1 for Reduction"
 	if (timer>0 and not seeking) or (down and slot<0 and not seeking): return message
-	if slot>=0: return "Follow the blank   •   %d%%"%int(100*travel/STROKE)
+	if slot>=0:
+		var s = game.state
+		var gain := station_rate(s,i)
+		return "Follow the blank   •   %d%%   •   +%s brass/s at this speed"%[int(100*travel/STROKE),game.hud.amount(gain)]
 	var distance := gap(game)
 	if distance==0:
 		if seeking and last_contact!=Vector2.INF: return "Burnished   •   Keep holding and sweep back to another gold circle"

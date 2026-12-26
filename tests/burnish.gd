@@ -86,6 +86,7 @@ func polish_table(i: int, hz: int):
 		var ratio: float = 1.+.25*(station+1)/table.stations
 		assert(is_equal_approx(N.table_income(s,i),old*ratio))
 		assert(is_equal_approx(s.rate()-untouched.rate(),old*(ratio-1.)))
+		assert(is_equal_approx(map.polish.station_rate(s,i)*(station+1),s.rate()-untouched.rate()))
 		assert(N.finished(untouched,i)==0)
 		if station==0: await capture(N.NAMES[i]+"-first")
 	await capture(N.NAMES[i]+"-done")
@@ -103,7 +104,7 @@ func check_mint_release(s):
 	settle()
 	var table = map.sites[2].works
 	var j := pick_blank(table,60)
-	assert(j==5 and map.workshop_links(s).is_empty())
+	assert(j==5 and map.workshop_links(s)==PackedInt32Array([4,6]))
 	click(blank(table,j),true,false)
 	for tick in 180:
 		move_to(blank(table,j))
@@ -121,6 +122,59 @@ func check_mint_release(s):
 	game.abort_drag()
 	click(dest,false,false)
 	assert(s.north_site==-1 and s.brass==cash and map.held==-1)
+
+func early_bridge(saved):
+	for i in [2,4]:
+		var s = saved.simulation_copy()
+		game.state = s
+		s.north.fill(0)
+		for site in [0,2,i]: s.north[site] = 3
+		s.burnished.clear()
+		s.governor = false
+		s.drive = false
+		s.couplings[4] = 1
+		map.before = -1
+		map.selected = i
+		map.frame(game,true)
+		settle()
+		var table = map.sites[i].works
+		var j := pick_blank(table,60)
+		assert(j>=0 and map.workshop_links(s).is_empty(),str([i,j,map.selected,map.detail,map.workshop_links(s),s.burnished]))
+		click(blank(table,j),true,false)
+		for tick in 180:
+			move_to(blank(table,j))
+			game._process(1./60)
+			if map.polish.slot<0: break
+		assert(N.finished(s,i)==1 and map.polish.down)
+		var exits: PackedInt32Array = map.workshop_links(s)
+		assert(exits==PackedInt32Array([4,6] if i==2 else [8]))
+		assert(not map.workshop_shipping(s))
+		var dest := exits[0]
+		var sign: Vector2 = map.workshop_sign(game,dest).get_center()
+		click(sign,false,false)
+		assert(s.north_site<0 and not map.polish.down)
+		s.brass = 1000
+		var lamp: Vector2 = map.workshop_pin(game)
+		game.hud.mouse = lamp
+		map.polish.update_savings(s,exits)
+		var wait: float = map.polish.savings[dest]
+		assert(wait>1. and wait<120.)
+		await capture(N.NAMES[i]+"-links")
+		for cancel in [true,false]:
+			click(lamp,true,false)
+			assert(map.held==dest)
+			move_to(sign)
+			assert(map.link_target(game,map.held,sign)==dest)
+			if cancel: await capture(N.NAMES[i]+"-early")
+			click(Vector2(640,500) if cancel else sign,false,false)
+			assert(s.brass==1000 and s.north_site==(-1 if cancel else dest))
+		assert(s.north_left==0 and N.finished(s,i)==1)
+		s.advance(wait-.001)
+		assert(s.north_left==0)
+		s.advance(.002)
+		assert(s.north_left>0 and N.finished(s,i)==1)
+		print(N.NAMES[i]," first station | ",N.NAMES[dest]," paid at ",wait)
+	game.state = saved
 
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
@@ -177,6 +231,7 @@ func run():
 		fresh.restore()
 		assert(fresh.burnished==s.burnished)
 	check_mint_release(s)
+	await early_bridge(s)
 	s.rewind()
 	assert(s.burnished.is_empty())
 	print("PASS: 28 mint stations")
