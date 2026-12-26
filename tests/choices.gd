@@ -1171,32 +1171,44 @@ func check_bell_links():
 		for levels in [[3,2,1,0],[3,3,2,0],[4,1,1,0]]:
 			for fast in [false,true]:
 				for site in [1,2]:
-					var s = preload("res://kingdom.gd").new()
-					s.levels = levels.duplicate()
-					s.projects = [3,3,0,0,0]
-					s.brass = cash
-					s.shift(fast)
-					var quote: Dictionary = s.bell_quote(site,fast)
-					assert(s.brass==cash and s.bell_routes() and s.link_bell(site))
-					var cfg := ConfigFile.new()
-					for k in s.SAVE_KEYS: cfg.set_value("town",k,s.get(k))
-					var saved = preload("res://kingdom.gd").new()
-					var disk := ConfigFile.new()
-					assert(disk.parse(cfg.encode_to_text())==OK)
-					saved.restore_config(disk,0.)
-					assert(saved.bell_chain==site)
-					var elapsed := 0.
-					var income := 0.
-					while elapsed<quote.finish+.1 and not s.levels[3]:
-						income += s.advance(.1)
-						elapsed += .1
-						if elapsed<quote.supplier-.001: assert(not s.bell_supplied())
-					assert(s.levels[3] and not s.bell_chain and absf(elapsed-quote.finish)<.101,str([levels,cash,fast,site,quote,elapsed]))
-					assert(absf(cash+income-quote.cost-s.brass)<.01)
-					assert(is_equal_approx(s.forecast(fast),quote.output))
-					saved.advance_offline(elapsed)
-					assert(saved.levels==s.levels and absf(saved.brass-s.brass)<.01 and not saved.bell_chain,str([levels,cash,site,fast,saved.levels,s.levels,saved.brass,s.brass]))
-	print("PASS: 24 Bell chains, total spend, output, funding and offline replay")
+					for mill in [false,true]:
+						var s = preload("res://kingdom.gd").new()
+						s.levels = levels.duplicate()
+						s.projects = [3,3,0,0,0]
+						s.brass = cash
+						s.shift(fast)
+						if mill:
+							var capped = s.simulation_copy()
+							capped.levels[0] = 5
+							assert(not capped.link_bell(site,true) and capped.bell_routes() and capped.brass==cash)
+							var cancelled = s.simulation_copy()
+							assert(cancelled.link_bell(site,true))
+							cancelled.cancel_order()
+							cancelled.advance_offline(600.)
+							assert(not cancelled.levels[3] and cancelled.levels[site]==levels[site] and not cancelled.bell_after_mill)
+						var quote: Dictionary = s.bell_quote(site,fast,mill)
+						assert(s.brass==cash and s.bell_routes() and s.link_bell(site,mill))
+						var cfg := ConfigFile.new()
+						for k in s.SAVE_KEYS: cfg.set_value("town",k,s.get(k))
+						var saved = preload("res://kingdom.gd").new()
+						var disk := ConfigFile.new()
+						assert(disk.parse(cfg.encode_to_text())==OK)
+						saved.restore_config(disk,0.)
+						assert((saved.bell_after_mill if mill else saved.bell_chain)==site)
+						var elapsed := 0.
+						var income := 0.
+						while elapsed<quote.finish+.1 and not s.levels[3]:
+							income += s.advance(.1)
+							elapsed += .1
+							if elapsed<quote.supplier-.001: assert(not s.bell_supplied())
+						assert(s.levels[3] and not s.bell_chain and absf(elapsed-quote.finish)<.101,str([levels,cash,fast,site,quote,elapsed]))
+						assert(absf(cash+income-quote.cost-s.brass)<.01)
+						assert(is_equal_approx(s.forecast(fast),quote.output))
+						assert(s.levels[0]==levels[0]+int(mill) and not s.bell_after_mill)
+						assert(s.cast_ready() if site==1 else s.deployment_ready(0))
+						saved.advance_offline(elapsed)
+						assert(saved.levels==s.levels and absf(saved.brass-s.brass)<.01 and not saved.bell_chain,str([levels,cash,site,fast,saved.levels,s.levels,saved.brass,s.brass]))
+	print("PASS: 48 Bell chains, total spend, output, funding and offline replay")
 
 func check_returns():
 	check_bell_links()
@@ -1249,6 +1261,20 @@ func check_returns():
 			assert(s.bell_chain==site and s.workshop_order==site)
 			game.uncouple()
 			assert(not s.bell_chain and s.bell_routes())
+			button(start,true)
+			var mill: Vector2 = game.bell_mill_grip()
+			assert(mill.is_finite())
+			move(mill)
+			assert(game.bell_mill and not game.bell_via)
+			await photo("bell-mill-%d"%j)
+			move(end)
+			move(bell)
+			assert(game.bell_drop(bell))
+			await photo("bell-mill-drop-%d"%j)
+			button(bell,false)
+			assert(s.bell_after_mill==site and s.workshop_order==0)
+			game.uncouple()
+			assert(not s.bell_after_mill and s.bell_routes())
 		for paid in [false,true]:
 			if paid: s.brass = price
 			button(start,true)
@@ -1284,6 +1310,25 @@ func run_bell_link():
 	game.fly_to(0)
 	settle()
 	var start: Vector2 = game.screen_point(game.bench_source())
+	var fresh = s.simulation_copy()
+	button(start,true)
+	move(game.bell_mill_grip())
+	move(game.screen_point(game.mount_point(1)))
+	var target: Vector2 = game.bell_target()
+	move(target)
+	button(target,false)
+	assert(s.bell_after_mill==1 and s.jobs.has(0))
+	game._process(s.simulation_copy().workshop_elapsed(0).y+.05)
+	assert(s.levels[0]==4 and s.jobs.has(1) and s.bell_chain==1 and game.island.rising.has(1))
+	await photo("bell-mill-handoff")
+	game.uncouple()
+	game._process(s.simulation_copy().workshop_elapsed(1).y+.02)
+	assert(s.levels[1]==3 and s.bell_routes())
+	s = fresh
+	game.state = s
+	game.island.populate(s)
+	game.fly_to(0)
+	settle()
 	for site in [1,2]:
 		button(start,true)
 		move(game.screen_point(game.mount_point(site)))

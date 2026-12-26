@@ -478,7 +478,7 @@ func workshop_return(s, i: int) -> Array:
 	return [title,"Payback after construction   •   %s without winding" % payback]
 
 func workshop_pin(s, i: int) -> String:
-	if i==0 and s.star_supplier(0): return "Gearmill  ·  %d  ·  +%s N·m"%[s.cost(0),amount(s.MILL_TORQUE/s.ratio(s.drive))]
+	if i==0 and (s.star_supplier(0) or s.bell_routes()): return "Gearmill  ·  %d  ·  +%s N·m"%[s.cost(0),amount(s.MILL_TORQUE/s.ratio(s.drive))]
 	if i and s.supplier_after_star==i: return s.NAMES[i]+"   ·   Queued"
 	var title := "%s  ·  %d" % [s.NAMES[i],s.cost(i)]
 	if i==2 and s.imported_jack(): return "Skyport  ·  %d  incl. jack"%s.cost(2)
@@ -1359,7 +1359,9 @@ func first_fit_guide(carry := false):
 		if mill: fit_arrow(mill,carry)
 		socket_outline(placement_outline(0),false,game.state.brass>=game.state.cost(0))
 	if game.state.bell_routes() or game.state.star_supplier(1):
-		if carry and game.bell_target().is_finite(): return
+		if carry and (game.bell_mill or game.bell_target().is_finite()): return
+		var mill: Vector2 = game.bell_mill_grip()
+		if mill.is_finite(): ring(mill,game.bearing_radius()*.72,GOLD if game.bell_mill else MINT)
 		if not carry and (not game.offer_driver() or game.dragging): return
 		if carry and game.mount_at(game.pointer)>=0: return
 		# Both roofs are on the same side of the drive. At low angles
@@ -4438,10 +4440,21 @@ func preview_roof_fit(s,id: int) -> bool:
 	return true
 
 var bell_quotes := {}
+var bell_direct := {}
 
 func preview_bell_routes(s):
 	reserve_controls()
 	var bell: Vector2 = game.bell_target()
+	if game.bell_mill:
+		var mill: Vector2 = game.screen_point(game.mount_point(0))
+		var r: float = game.bearing_radius()
+		ring(mill,r,GOLD)
+		for site in [1,2]:
+			if game.bell_via and site!=game.bell_via: continue
+			var spindle: Vector2 = game.screen_point(game.mount_point(site))
+			if spindle.distance_to(mill)>2*r+40:
+				fit_arrow(PackedVector2Array([mill.move_toward(spindle,r+6),spindle.move_toward(mill,r+6)]),true)
+			ring(spindle,r,GOLD if game.bell_via else MINT)
 	if bell.is_finite():
 		var radius: float = game.bell_radius()
 		var tint := GOLD if game.bell_drop(game.pointer) else MINT
@@ -4462,15 +4475,19 @@ func preview_bell_routes(s):
 		visible_area = true
 		break
 	if not visible_area: return
-	var key := ["bell",s.get_instance_id(),s.levels.duplicate(),s.drive,s.twin_press,s.queued_winds,s.motor_torque(),s.seated.duplicate(),s.bridge_gears.duplicate(),s.press_cam]
+	var key := ["bell",game.bell_mill,s.get_instance_id(),s.levels.duplicate(),s.drive,s.twin_press,s.queued_winds,s.motor_torque(),s.seated.duplicate(),s.bridge_gears.duplicate(),s.press_cam]
 	if preview_age>=.25 or key!=preview_key:
 		preview_key = key
 		preview_age = 0.
-		for site in [1,2]: bell_quotes[site] = s.bell_quote(site,s.drive)
+		for site in [1,2]:
+			bell_direct[site] = s.bell_quote(site,s.drive)
+			bell_quotes[site] = s.bell_quote(site,s.drive,true) if game.bell_mill else bell_direct[site]
 	workshop_area = area
 	var x := area.position.x
 	panel(x,107,424,186,INK,EDGE,16)
-	label(x+14,135,"Through the Great Bell",18,GOLD,true)
+	var heading := "Through the Great Bell"
+	if game.bell_mill: heading = "Mill first   •   +%s N·m shaft"%amount(s.MILL_TORQUE/s.ratio(s.drive))
+	label(x+14,135,heading,18,GOLD,true)
 	label(x+246,135,("Speed" if s.drive else "Torque")+"   •   Shift [X]",15,MINT,false,168)
 	label(x+14,161,"Supplier",15,FAINT)
 	label(x+158,161,"Total brass",15,FAINT,false,88)
@@ -4486,8 +4503,18 @@ func preview_bell_routes(s):
 		label(x+158,y,str(result.cost),16,tint,false,88)
 		label(x+246,y,production.gears.span(self,result.finish),16,MINT if result.finish<bell_quotes[3-site].finish else tint,false,84)
 		label(x+330,y,"%.1f"%result.output,16,MINT if result.output>bell_quotes[3-site].output else tint,false,84)
-	label(x,258,"Brassworks casts bearings   •   Skyport opens airlifts",15,MINT,false,424)
-	label(x,280,"Trace roof → Bell   •   Pay at each start",14,FAINT,false,424)
+	var reward := "Bearings halve drag   •   Airlifts halve weight"
+	if game.bell_via==1: reward = "Free bearings halve friction on one lift"
+	if game.bell_via==2: reward = "Paid airlifts halve the weight of a heavy lift"
+	label(x,258,reward,15,MINT,false,424)
+	var detail := "Trace supplier → Bell   •   Pay at each start"
+	if game.bell_mill:
+		var a: String = production.gears.span(self,bell_direct[1].finish)
+		var b: String = production.gears.span(self,bell_direct[2].finish)
+		detail = "Without mill   •   Brassworks "+a+"   •   Skyport "+b
+	elif game.bell_mill_grip().is_finite():
+		detail = "Touch Gearmill first for +%s N·m   •   %d brass"%[amount(s.MILL_TORQUE/s.ratio(s.drive)),s.cost(0)]
+	label(x,280,detail,14,WHITE,false,424)
 
 func preview_orders(s,first: int) -> bool:
 	reserve_controls()
@@ -6280,14 +6307,19 @@ func world():
 			if game.bell_drop(game.pointer):
 				var via: int = game.bell_via
 				var count: int = (4 if via==1 else 3)-s.levels[via]
-				goal = "Queue "+s.NAMES[via]+" → Great Bell"
-				help = "Release for %d roof level%s + Bell   •   Pay at each start"%[count,"s" if count>1 else ""]
+				goal = ("Mill → " if game.bell_mill else "Queue ")+s.NAMES[via]+" → Great Bell"
+				help = "Release for %d roof level%s + Bell   •   Pay at each start"%[count+int(game.bell_mill),"s" if count>1 or game.bell_mill else ""]
 			elif game.bell_target().is_finite():
-				help = "Drop on roof for one level   •   Continue to Bell for all"
+				help = "Drop for supplier only   •   Continue to Bell to include mill" if game.bell_mill else "Drop on roof for one level   •   Continue to Bell for all"
+			elif game.bell_mill:
+				goal = "Gearmill first   •   Choose Brassworks or Skyport"
+				help = "Drop for mill only   •   Trace supplier → Bell to queue all"
 			else:
-				help = "Touch a roof spindle to choose a route"
+				help = "Touch a supplier or start at the Gearmill for torque" if game.bell_mill_grip().is_finite() else "Touch a roof spindle to choose a route"
 		elif s.bell_routes() and not game.dragging and not game.panning:
-			help = "Drag the center gear to compare both routes"
+			help = "Drag center gear to a supplier   •   Gearmill first adds torque" if s.available(0) else "Drag center gear to compare suppliers"
+		elif s.bell_after_mill and not game.placing:
+			help = "Gearmill → "+s.NAMES[s.bell_after_mill]+" → Bell   •   Cancel queue [0]"
 		elif s.bell_chain and not game.placing:
 			help = s.NAMES[s.bell_chain]+" → Great Bell   •   Cancel queue [0]"
 	if production.gears.blank(game) and production.gears.CREST.has_point(mouse) and not game.dragging:

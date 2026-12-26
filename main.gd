@@ -381,6 +381,7 @@ var roof_handoff := false
 var fit_shift := false
 var supplier_step := -1
 var bell_via := 0
+var bell_mill := false
 var first_socket := -1
 var reverse_opening := false
 var fit_passed := false
@@ -2361,6 +2362,7 @@ func abort_drag():
 	fit_shift = false
 	supplier_step = -1
 	bell_via = 0
+	bell_mill = false
 	fit_passed = false
 	rest_time = 0.0
 	rest_site = -1
@@ -2521,6 +2523,15 @@ func opening_drop(p: Vector2) -> bool:
 
 # A roof alone buys one level. Only a second, distinct contact on the
 # Bell can authorize the remaining supplier levels and the tower.
+func bell_mill_grip() -> Vector2:
+	if not placing or bell_via or not state.bell_routes() or not state.available(0): return Vector2.INF
+	var mill := screen_point(mount_point(0))
+	if not Rect2(36,144,1208,494).has_point(mill) or mount_at(mill)!=0: return Vector2.INF
+	for supplier in [1,2]:
+		var roof := screen_point(mount_point(supplier))
+		if mill.distance_to(Geometry2D.get_closest_point_to_segment(mill,start,roof))<bearing_radius()*1.4: return Vector2.INF
+	return mill
+
 func bell_target() -> Vector2:
 	if not placing or not bell_via or not state.bell_routes(): return Vector2.INF
 	var center := screen_point(mount_point(3))
@@ -2555,6 +2566,9 @@ func update_drag(p: Vector2):
 		var site := mount_at(p)
 		if first_socket<0 and site>=0: first_socket = trace_socket(p)
 		if reverse_opening and not opening_drop(p): reverse_opening = false
+		if site==0 and p.distance_to(bell_mill_grip())<=bearing_radius()*.72 and not bell_mill:
+			bell_mill = true
+			play_sound(LATCH)
 		if site in [1,2] and state.bell_routes() and p.distance_to(screen_point(mount_point(site)))<=bearing_radius()*.85:
 			bell_via = site
 		if bell_drop(p): site = 3
@@ -3485,6 +3499,11 @@ func quote_shortfall(price: int):
 	hud.notify("Need %d more brass   •   %s" % [need,hint])
 
 func uncouple():
+	if not region and state.bell_after_mill and state.jobs.has(0):
+		state.bell_after_mill = 0
+		hud.notify("Queue cleared   •   Gearmill continues")
+		save()
+		return
 	if not region and state.bell_chain and state.jobs.has(state.bell_chain):
 		state.bell_chain = 0
 		hud.notify("Queue cleared   •   Current roof continues")
@@ -3912,7 +3931,8 @@ func _process(delta):
 	var run_step: int = state.projects[run-1] if run else 0
 	var paired := state.pair_mode>=0
 	var planned := state.planned_job()
-	var chain := state.bell_chain
+	var mill_route := state.bell_after_mill
+	var chain := mill_route if mill_route else state.bell_chain
 	var supplier_level: int = state.levels[chain] if chain else 0
 	var second := state.opening_next
 	var linked_mill := state.windmill_next
@@ -4025,6 +4045,7 @@ func _process(delta):
 		save()
 	# The first can finish and a fully funded second can start in
 	# one frame. The job count alone would miss the handoff.
+	var mill_done: bool = mill_route and not state.bell_after_mill
 	var supplier_done: bool = chain and state.levels[chain]!=supplier_level
 	if supplier_done:
 		if not before.has(chain): before.append(chain)
@@ -4038,7 +4059,7 @@ func _process(delta):
 	if run_advanced and not before.has(run+3): before.append(run+3)
 	var star_advanced: bool = state.projects[1]!=star_step
 	if star_advanced and not before.has(5): before.append(5)
-	if before.size() != state.jobs.size() or star_advanced or run_advanced or supplier_done:
+	if before.size() != state.jobs.size() or star_advanced or run_advanced or supplier_done or mill_done:
 		finish_builds(before,star_advanced,run if run_advanced else 0)
 		if parked and state.jobs.has(parked+3) and state.couplings[parked-1]:
 			hud.notify(state.REGIONS[parked]+" resumed   •   "+hud.PAIRS[state.couplings[parked-1]-1])
@@ -4056,6 +4077,7 @@ func _process(delta):
 	if funded:
 		if planned<4: island.populate(state,planned)
 		elif state.jobs.has(planned): island.sync_sections(state)
+	if mill_done and state.jobs.has(chain) and not supplier_done: island.populate(state,chain)
 	if supplier_done:
 		# The same supplier can finish and re-engage in a single frame.
 		if not funded and (state.jobs.has(chain) or planned==chain or state.levels[chain]>supplier_level+1):
@@ -4946,7 +4968,7 @@ func _input(event):
 						# Placement hides all clickable site pins. A drop and
 						# the next roof grab can arrive before the HUD redraws.
 						hud.pins = {}
-						if first_roof_fit(): hud.timer = 0
+						if first_roof_fit() or state.bell_routes(): hud.timer = 0
 						if state.starting():
 							hud.timer = 0
 							island.spare.hide()
@@ -5124,6 +5146,7 @@ func _input(event):
 						abort_drag()
 						return
 					var supplier := bell_via if bell_drop(event.position) else 0
+					var mill_first := bell_mill
 					var queued_step := supplier_step
 					var shift_on_fit := fit_shift
 					var first := opening_first(event.position)
@@ -5133,11 +5156,12 @@ func _input(event):
 					if start.distance_to(event.position)<CRANK_SLOP: return
 					var nearest := first if first>=0 else mount_at(event.position)
 					if supplier:
-						if state.link_bell(supplier):
-							if state.jobs.has(supplier): island.populate(state,supplier)
+						if state.link_bell(supplier,mill_first):
+							var first_job := 0 if mill_first else supplier
+							if state.jobs.has(first_job): island.populate(state,first_job)
 							else: island.sample_builds(state)
 							play_sound(SEAT)
-							hud.notify(state.NAMES[supplier]+" → Great Bell queued")
+							hud.notify("Mill → "+state.NAMES[supplier]+" → Bell" if mill_first else state.NAMES[supplier]+" → Great Bell queued")
 							save()
 						return
 					if queued_step>=0:
