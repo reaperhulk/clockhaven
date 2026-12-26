@@ -37,6 +37,9 @@ var stock := {}
 var inside := false
 var overlook := false
 var held := -1
+const COMPARE := 11
+var choice := -1
+var booking := false
 var grip := -1
 var threaded := -1
 var stage_at_pickup := -1
@@ -324,6 +327,11 @@ func pull_stop(i: int) -> Rect2:
 func spool(role: int) -> Rect2:
 	return Rect2(816+role*198,474,185,106)
 
+func spool_at(p: Vector2) -> int:
+	for role in 2:
+		if spool(role).has_point(p): return role
+	return -1
+
 func spring(game,i: int) -> Vector2:
 	return game.screen_point(planets[i].global_position+UP*.68)
 
@@ -439,6 +447,13 @@ func press(game,p: Vector2) -> bool:
 			rig = {i:A.count(game.state,i)}
 			reached = false
 	if held in [-1,6] and handle(game,grip).distance_to(p)<32: held = 2
+	# A moving ship keeps its inward spring gesture. Its stationary
+	# row can still start a booking without stealing the tie grip.
+	if held in [-1,6] and id>=0 and (not A.active(game.state,id) or (row(id).has_point(p) and A.can_stage(game.state,id))):
+		choice = id
+		booking = A.active(game.state,id)
+		stage_at_pickup = A.count(game.state,id)
+		held = COMPARE
 	if held==-1 and id>=0 and p.x<784 and A.can_tie(game.state,id):
 		held = 3+id
 		inward = true
@@ -463,7 +478,14 @@ func release(game,p: Vector2):
 	if from==6:
 		if p.distance_to(game.north.start)<10: game.north.view_yard(game,not overlook)
 		return
-	if from>=8:
+	if from==COMPARE:
+		if A.count(s,choice)!=stage_at_pickup or A.active(s,choice)!=booking: return
+		var role := spool_at(p)
+		if role<0:
+			if stage_at_pickup==4 and p.distance_to(game.north.start)<10: game.north.view_yard(game,true)
+			return
+		ok = A.stage_next(s,choice,role,stage_at_pickup) if booking else A.fit(s,choice,role)
+	elif from>=8:
 		if pull_grip(from-8).has_point(p): ok = A.unstage(s,from-8)
 	elif from>=3:
 		var i := from-3
@@ -496,8 +518,10 @@ class DockTimes:
 	var arrivals := Vector3.ZERO
 	var assisted := Vector3.ZERO
 	var direct := Vector3.ZERO
+	var outlook := []
 
-	func calculate(trial,active: bool,rigging: Dictionary,dock: int,role: int):
+	func calculate(trial,active: bool,rigging: Dictionary,dock: int,role: int,compare: int,tied: bool):
+		if compare>=0: outlook = A.role_outlook(trial,compare,tied)
 		if active: arrivals = A.arrivals(trial)
 		direct = arrivals
 		assisted = arrivals
@@ -534,18 +558,30 @@ func update_times(s,game=null):
 	if game and held in [0,1] and dock<0:
 		var target := hit(game,game.north.pointer)
 		if A.can_stage(s,target) and loaded[target]==A.count(s,target) and s.brass>=A.PRICE[loaded[target]+1]: dock = target
+	var compare := dock
+	if held==COMPARE and stage_at_pickup==A.count(s,choice) and booking==A.active(s,choice):
+		compare = choice
+	elif game and held in [0,1] and compare<0:
+		var i := hit(game,game.north.pointer)
+		if i>=0 and loaded[i]<0 and A.count(s,i)==4: compare = i
+	var tied: bool = game!=null and dock>=0 and threaded==dock and pin_at(game,game.north.pointer)==dock
 	var rigging: Dictionary = rig if held in [3,4,5] else loose
-	if threaded>=0 and dock>=0 and s.brass<A.PRICE[stage_at_pickup]: dock = -1
+	if compare>=0:
+		var stage := A.count(s,compare)+int(A.active(s,compare))
+		if stage<4 and s.brass<A.PRICE[stage]:
+			dock = -1
+			compare = -1
 	var now := Time.get_ticks_msec()
 	var key := [s.get_instance_id(),active,A.total(s),A.weight(s),A.high(s),A.automatic(s),s.drive,s.governor,
-		s.couplings[4],s.stall_torque(),s.speed==0.,s.reserve>0.,s.queued_winds,held,dock,rigging,s.fleet.get("next_parts",{})]
+		s.couplings[4],s.stall_torque(),s.speed==0.,s.reserve>0.,s.queued_winds,held,dock,rigging,
+		s.fleet.get("next_parts",{}),compare,tied,s.fleet.get("roles",[]),s.fleet.get("stays",[])]
 	if request>=0 and WorkerThreadPool.is_task_completed(request): finish_request()
 	if times and times.key!=key: times = null
-	if request>=0 or (times and now<refresh_at) or (not active and dock<0): return
+	if request>=0 or (times and now<refresh_at) or (not active and dock<0 and compare<0): return
 	pending = DockTimes.new()
 	pending.key = key.duplicate(true)
 	refresh_at = now+250
-	var work := pending.calculate.bind(s.simulation_copy(),active!=0,rigging.duplicate(),dock,held)
+	var work := pending.calculate.bind(s.simulation_copy(),active!=0,rigging.duplicate(),dock,held,compare,tied)
 	request = WorkerThreadPool.add_task(work,false,"Silk fleet arrivals")
 
 func eta(seconds: float) -> String:
@@ -566,6 +602,9 @@ func overlay(h) -> Array:
 	var fast := A.high(s)
 	var level := A.total(s)
 	var want := hit(game,map.pointer) if held in [0,1] or held>=3 else -1
+	if held==COMPARE: want = choice
+	var selected := spool_at(map.pointer) if held==COMPARE else held
+	var outlook: Array = times.outlook if times else []
 	var routing := held in [0,1] and threaded>=0
 	var target := pin_at(game,map.pointer) if routing else -1
 	var ink: Color = h.INK
@@ -579,11 +618,20 @@ func overlay(h) -> Array:
 		if A.trained(s,dock): trained += 1
 	var per_part: float = s.North.trade_gain(s,A.TRADE)
 	h.panel(784,113,456,550,h.PANEL,h.EDGE,20)
-	h.label(812,154,"Silk fleet",28,h.WHITE,true)
+	h.label(812,154,"60 s forecast" if outlook else "Silk fleet",26,h.WHITE,true)
 	h.label(1046,153,"%d / 12 parts"%level,18,h.MINT,false,166)
 	for slot in 2:
 		var active := fast==(slot==1)
 		var x := 808+slot*204
+		if outlook:
+			var result: Dictionary = outlook[slot]
+			var color: Color = h.GOLD if slot==0 else h.MINT
+			h.panel(x,177,199,99,h.PANEL if selected==slot else ink,color,11)
+			h.label(x,201,"Trade" if slot else "Lift",18,color,true,199)
+			h.label(x,224,"Motor %.2f N·m"%result.motor,16,h.WHITE,false,199)
+			h.label(x,247,"+"+h.amount(result.brass)+" brass",16,h.WHITE,true,199)
+			h.label(x,267,"Dock %d   •   %d / 4 parts"%[threaded+1 if routing else want+1,result.parts],14,h.FAINT,false,199)
+			continue
 		var forecast := A.forecast(s,slot==1)
 		var danger := forecast.y<=forecast.x
 		var tint: Color = h.CORAL if danger else (h.MINT if active else h.FAINT)
@@ -695,7 +743,7 @@ func overlay(h) -> Array:
 		var box := spool(role)
 		var x := box.position.x
 		var color: Color = h.MINT if role else h.GOLD
-		h.panel(x,474,185,106,h.PANEL if held==role else ink,color,13)
+		h.panel(x,474,185,106,h.PANEL if selected==role else ink,color,13)
 		for j in 7:
 			h.draw_line(Vector2(x+18,510+j*5),Vector2(x+53,504+j*5),TINT[role].lightened(.16*j/7.),5,true)
 		for k in [500,541]:
@@ -710,7 +758,7 @@ func overlay(h) -> Array:
 		var auto := handle(game,2)
 		map.arrow(h,from.move_toward(auto,27),auto.move_toward(from,27),h.GOLD,false)
 	for mode in (3 if unlocked else 2):
-		if tying or held in [0,1]: break
+		if tying or held in [0,1,COMPARE]: break
 		var p := handle(game,mode)
 		var label: String = ["Sun","Ring","Auto"][mode]
 		var tint: Color = h.GOLD if current==mode else h.MINT
@@ -736,6 +784,21 @@ func overlay(h) -> Array:
 		h.draw_circle(hub,26,shade if hub_drop else ink)
 		h.ring(hub,27,shade)
 		h.label(hub.x-24,hub.y+6,"×%d"%pickup.size() if valid else "×",19,ink if hub_drop else shade,true,48)
+	elif held==COMPARE:
+		var start := socket(game,choice)
+		h.ring(start,29,h.MINT)
+		var end: Vector2 = map.pointer
+		var tint: Color = h.GOLD if selected==0 else h.MINT
+		if selected>=0:
+			var box := spool(selected)
+			# Run in the gutter between rows and spools, clear of prices.
+			end = Vector2(795,461)
+			var tip := Vector2(box.position.x+34,461)
+			map.arrow(h,end,tip,tint,false)
+			h.panel(box.position.x-4,box.position.y-4,box.size.x+8,box.size.y+8,Color.TRANSPARENT,h.WHITE,16)
+		elif end.x>=784:
+			end.x = 792
+		if start.distance_to(end)>40: map.arrow(h,start.move_toward(end,32),end,tint,false)
 	elif held in range(6) and (not sliding or A.valid_run(s,rig)):
 		var source: Vector2 = spring(game,held-3) if held>=3 else (from if held==2 else spool(held).get_center())
 		var end: Vector2 = map.pointer
@@ -761,13 +824,20 @@ func overlay(h) -> Array:
 			h.ring(eye,20,h.MINT)
 			h.ring(eye,29,h.GOLD if target==threaded else h.MINT)
 			h.label(eye.x-16,eye.y+6,str(threaded+1),17,h.WHITE,true,32)
-		elif held in [0,1] and A.can_stage(s,want):
+		elif held in [0,1] and want>=0 and (A.can_stage(s,want) or A.count(s,want)==4):
 			var dock := socket(game,want)
 			var silk: Color = h.GOLD if held==0 else h.MINT
 			var start := Vector2(810,row(want).get_center().y) if row(want).has_point(end) else Vector2(784,source.y)
 			map.arrow(h,start,dock.move_toward(start,34),silk)
 		else: map.arrow(h,source,end)
-	if s.Skyway.accessible(s):
+	if outlook:
+		var motor: float = outlook[0].motor-outlook[1].motor
+		var money: float = outlook[1].brass-outlook[0].brass
+		var torque := "Same torque" if absf(motor)<.005 else "%s +%.2f N·m"%["Lift" if motor>0 else "Trade",absf(motor)]
+		var earned := "Same brass" if absf(money)<1. else "%s +%s brass"%["Trade" if money>0 else "Lift",h.amount(absf(money))]
+		h.label(800,616,torque+"   •   "+earned,17,h.MINT,true,424)
+		h.label(800,641,"Gross earnings over 60 s with no further orders",15,h.FAINT,false,424)
+	elif s.Skyway.accessible(s):
 		h.panel(810,595,399,50,h.INK,h.GOLD,12)
 		var link := "Skyway   •   %d / 12 spans   →"%s.Skyway.count(s)
 		if level<12:
@@ -935,7 +1005,24 @@ func overlay(h) -> Array:
 	if held<0 and A.beacons_ordered(s) and not s.Skyway.accessible(s) and not loose and arrivals.is_finite():
 		title = "All beacons ordered   •   Try Skyway gears during the lift"
 		help = "At %d%% on the gold bar, open Skyway to plan a tow"%roundi(100*s.Skyway.TRIAL_OPEN)
-	if held>=8:
+	if held==COMPARE:
+		if stage_at_pickup!=A.count(s,choice) or booking!=A.active(s,choice):
+			return ["Part landed   •   Release to cancel","Pick up the new part to compare roles"]
+		var stage := stage_at_pickup+int(booking)
+		var cost := 0 if stage==4 else int(A.PRICE[stage])
+		var order: String = "Free refit" if stage==4 else ("Queue " if booking else "")+A.STAGES[stage]+"   •   %dk brass"%(cost/1000)
+		title = "Dock %d   •   "%(choice+1)+order
+		help = "Drag to Lift or Trade   •   Compare motor torque and brass earned"
+		if selected>=0:
+			help = "Release for "+("Trade" if selected else "Lift")+"   •   Applies to the entire ship"+(" at handoff" if booking else "")
+			if stage==4 and s.fleet.roles[choice]==selected: help = "Current role   •   Release to keep it"
+		if s.brass<cost: help = "Need "+h.amount(cost-s.brass)+" more brass   •   Release to cancel"
+		return [title,help]
+	if held<0 and not A.weight(s) and level<12 and not teach:
+		title = "Hold a dock to compare Lift and Trade"
+		if not level: help = "Drag to a spool to fit the gondola   •   Or drag silk to a dock and back to its pin"
+		elif level in [3,4,5]: help = "Drag a dock to either spool   •   Switch the whole ship’s role"
+	if held in range(8,11):
 		if A.queued(s,held-8)>=0:
 			title = "Cancel queued part   •   Refund %dk brass"%(A.PRICE[A.count(s,held-8)+1]/1000)
 			help = "Release over Undo   •   Keep the spring and trained crew"

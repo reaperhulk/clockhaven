@@ -232,6 +232,19 @@ func thread_test(t):
 		y.sync(t.map,s)
 		var point: Vector2 = y.spring(game,target) if target>=0 else Vector2(92,392)
 		t.move_to(point)
+		if target==0 and "--fleet-roles" in OS.get_cmdline_user_args():
+			y.finish_request()
+			y.refresh_at = 0
+			y.update_times(s,game)
+			y.finish_request()
+			var tied := A.role_outlook(s,0,true)
+			assert(y.times.outlook==tied and tied!=A.role_outlook(s,0))
+			t.move_to(y.row(0).get_center())
+			y.update_times(s,game)
+			assert(not y.times)
+			y.finish_request()
+			assert(y.times.outlook==A.role_outlook(s,0))
+			t.move_to(point)
 		assert(s.fleet.is_empty())
 		var before := A.angles(s)
 		var price: float = s.brass
@@ -650,7 +663,79 @@ func queue_parts(t,teach := false):
 	print("Paid fleet handoffs | ",booked)
 	assert(booked>=3 and not s.fleet.has("next_parts") and s.Skyway.trial_tow(s))
 
+var compared := 0
+var max_error := 0.
+
+func compare_roles(t,i: int,role: int,shot := ""):
+	var g = t.game
+	var s = g.state
+	var y = t.map.yard
+	var n := A.count(s,i)
+	var live := A.active(s,i)
+	var from: Vector2 = y.row(i).get_center() if live or i==1 else y.socket(g,i)
+	var end: Vector2 = y.spool(role).get_center()
+	var balance: float = s.brass
+	var fleet: Dictionary = s.fleet.duplicate(true)
+	if not compared:
+		t.pull(from,Vector2(790,695))
+		assert(not s.fleet and s.brass==balance)
+	t.click(from,true,false)
+	assert(y.held==y.COMPARE and y.choice==i and y.booking==live,str([i,n,y.held,y.choice]))
+	y.finish_request()
+	y.refresh_at = 0
+	y.update_times(s,g)
+	y.finish_request()
+	assert(y.times and y.times.outlook.size()==2)
+	if not compared: await capture(t,"roles")
+	var outlook: Array = y.times.outlook
+	for k in 2:
+		var trial = s.simulation_copy()
+		if live: assert(A.stage_next(trial,i,k,n))
+		elif n<4 or s.fleet.roles[i]!=k: assert(A.fit(trial,i,k))
+		var gross := 0.
+		for step in 120: gross += trial.advance(.5)
+		var quote: Dictionary = outlook[k]
+		assert(quote.parts==A.count(trial,i) and is_equal_approx(quote.motor,trial.stall_torque()))
+		max_error = maxf(max_error,absf(quote.brass-gross))
+		assert(absf(quote.brass-gross)<1.,str([i,n,k,quote,gross]))
+		compared += 1
+	t.move_to(end)
+	if shot: await capture(t,shot)
+	assert(s.brass==balance and s.fleet==fleet)
+	t.click(end,false,false)
+	if live:
+		assert(A.queued(s,i)==role)
+		assert(s.brass==balance-A.PRICE[n+1])
+	else:
+		assert(s.fleet.roles[i]==role)
+		assert(s.brass==(balance if n==4 else balance-A.PRICE[n]))
+
+func booking_choice(t):
+	var g = t.game
+	var s = g.state
+	var y = t.map.yard
+	var trial = s.simulation_copy()
+	assert(A.shift(trial,2))
+	g.state = trial
+	g._process(0.)
+	var from: Vector2 = y.row(0).get_center()
+	var end: Vector2 = y.spool(0).get_center()
+	t.click(from,true,false)
+	assert(y.held==y.COMPARE and y.booking)
+	trial.advance(120.)
+	g._process(0.)
+	var balance: float = trial.brass
+	t.click(end,false,false)
+	assert(not A.active(trial,0) and trial.brass==balance and A.queued(trial,0)<0)
+	g.state = s.simulation_copy()
+	assert(A.shift(g.state,2))
+	g._process(0.)
+	await compare_roles(t,0,0,"book-role")
+	g.state = s
+	g._process(0.)
+
 func play(t):
+	var roles := "--fleet-roles" in OS.get_cmdline_user_args()
 	var game = t.game
 	var s = game.state
 	var y = t.map.yard
@@ -701,6 +786,12 @@ func play(t):
 			var role := i%2 if fast else int(i!=2)
 			var handle: Vector2 = y.spool(role).get_center()
 			t.wait_for_drive(t.decision)
+			if roles:
+				t.wait_for_drive(.5)
+				var shot := "trade" if n==1 and i==1 else ("lift" if n==2 and i==2 else "")
+				await compare_roles(t,i,role,shot)
+				if n==1 and i==0: await booking_choice(t)
+				continue
 			t.click(handle,true,false)
 			t.wait_for_drive(.5)
 			var p: Vector2 = y.socket(game,i) if i!=1 else y.row(i).get_center()
@@ -862,10 +953,16 @@ func play(t):
 	var role: int = s.fleet.roles[0]
 	var before_turn: float = s.yield_per_turn()
 	var expected: float = s.North.trade_gain(s,4.*A.TRADE)*(1-2*role)
-	t.click(y.spool(1-role).get_center(),true,false)
-	t.move_to(y.row(0).get_center())
-	await capture(t,"fleet-refit")
-	t.click(y.row(0).get_center(),false,false)
+	if roles:
+		await compare_roles(t,0,1-role,"exchange")
+		print("Role forecasts ",compared," | max brass error ",max_error)
+		assert(compared==28)
+		print("PASS: fleet role comparisons")
+	else:
+		t.click(y.spool(1-role).get_center(),true,false)
+		t.move_to(y.row(0).get_center())
+		await capture(t,"fleet-refit")
+		t.click(y.row(0).get_center(),false,false)
 	assert(is_equal_approx(s.yield_per_turn()-before_turn,expected))
 	assert(s.fleet.roles[0]!=role and balance==s.brass)
 	assert(is_equal_approx(s.stall_torque()-motor,4*A.LIFT*(2*role-1)))

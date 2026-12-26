@@ -6894,7 +6894,7 @@ func controls_menu():
 				["Spool → dock → pin","Fit and tie in one drag"],
 				["Ship → center","Tie every loose spring"],
 				["Beacon at 35%","Try Skyway gears for free"],
-				["Finished ship","Change its role for free"],
+				["Dock → spool","Compare roles over 60 seconds"],
 				["V","Toggle the side view"]])
 		elif silk:
 			control_section(670,175,"East silk mill",[

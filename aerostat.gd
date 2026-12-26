@@ -196,6 +196,22 @@ static func fit(s,i: int,role: int,tied_stage := -1) -> bool:
 
 # A silk stay ties the lift to its sprung counterweight. Once seated
 # the remaining load is 30% of the original until the docking stop.
+# Compare equal amounts of motor time, including the effect of each
+# landing on speed and subsequent production. Gross brass excludes
+# the shared fitting price. Re-selecting a finished role is the baseline.
+static func role_outlook(s,i: int,tied := false) -> Array:
+	var results := []
+	for role in 2:
+		var trial = s.simulation_copy()
+		var stage := count(trial,i)
+		if active(trial,i):
+			if not stage_next(trial,i,role,stage): return []
+		elif stage<4 or trial.fleet.roles[i]!=role:
+			if not fit(trial,i,role,stage if tied else -1): return []
+		var made: float = trial.advance(60.)
+		results.append({"brass":made,"motor":trial.stall_torque(),"parts":count(trial,i)})
+	return results
+
 static func can_tie(s,i: int) -> bool:
 	return i in range(3) and active(s,i) and s.fleet.stays[i]!=count(s,i)
 
