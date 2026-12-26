@@ -402,9 +402,14 @@ func refresh_star_queue(s):
 			var trial = s.simulation_copy()
 			trial.queue_star(pair)
 			star_quotes[pair] = trial.star_times()
-		windmill_paths = s.star_times(true)
+		windmill_paths = []
 		star_refresh = Time.get_ticks_msec()+300
 	star_paths = star_quotes[star_preview]
+	if not windmill_paths or windmill_pair!=star_preview:
+		windmill_pair = star_preview
+		var manual = s.simulation_copy()
+		manual.queue_star(star_preview)
+		windmill_paths = manual.star_times(true)
 
 func draw_star_queue(h):
 	var s = h.game.state
@@ -420,7 +425,9 @@ func draw_star_queue(h):
 		h.panel(x,b.position.y,b.size.x,b.size.y,Color("14433f") if selected else h.INK,edge,14)
 		h.label(x,39,next+"   •   "+h.PAIRS[pair-1],19,edge,true,b.size.x)
 		h.label(x,64,result,17,h.WHITE if is_finite(times.back()) else h.CORAL,false,b.size.x)
-		h.label(x,87,"Queued" if s.star_pair()==pair else "Drop to queue",16,edge,true,b.size.x)
+		var action := "Queued" if s.star_pair()==pair else "Drop to queue"
+		if star_step==0: action += "   •   %.1f N·m now"%s.drum_capacity(2,pair)
+		h.label(x,87,action,16,edge,true,b.size.x)
 
 func refresh_star(s):
 	if s.can_queue_star():
@@ -469,7 +476,18 @@ func draw_star(h,hover: int):
 		var hint := "Drop on a pair for automatic orders   •   Hub or track uses Reduction"
 		if s.can_queue_star():
 			hint = s.job_name(5)+" keeps turning   •   Drop on the track to carry the final ratio forward"
-			if not is_finite(star_paths.front()): hint = "Current lift stalls   •   Shift now before setting the next pair"
+			if not s.jobs.has(5):
+				var first: int = s.star_resume if s.star_resume else s.ordered_slot
+				hint = "Saving for "+s.job_name(5)+" in "+h.PAIRS[first-1]+"   •   Drop on a pair for "+s.PROJECTS[1][star_step+1]
+			if star_step==0 and is_finite(star_paths.front()) and not is_finite(star_quotes[2].back()) and is_finite(star_quotes[1].back()):
+				var phase := "Lantern row turning" if s.jobs.has(5) else "Saving for Lantern row"
+				var advice := "Choose Reduction"
+				if s.star_pair()==1: advice = "Reduction queued"
+				if star_preview==2: advice = "Overdrive would stall"
+				if STAR_TRACK.has_point(pointer) and s.star_pair():
+					advice = "Clear shift" if is_finite(star_quotes[0].back()) else "Clearing shift would stall"
+				hint = "%s   •   Dome needs %.1f N·m   •   %s"%[phase,s.holding(s.LIFTS[1][1][3]),advice]
+			elif s.jobs.has(5) and not is_finite(star_paths.front()): hint = "Current lift stalls   •   Shift now before setting the next pair"
 		elif star_preview==DOME_PLAN or (star_preview==2 and star_quotes.has(DOME_PLAN) and not is_finite(star_paths.back())):
 			var load_nm: float = s.holding(s.LIFTS[1][1][3])
 			var action := "Auto shift" if star_preview==DOME_PLAN else "Drop on Overdrive → Reduction"
@@ -487,6 +505,8 @@ func draw_star(h,hover: int):
 		var tint: Color = h.GOLD if current else h.MINT
 		var paid: bool = i<star_step or (current and s.jobs.has(5))
 		var cost := "Paid" if paid else "%d brass"%s.PROJECT_COSTS[1][i]
+		if current and not paid and s.brass<s.lift_price(5):
+			cost = "%d / %d brass"%[floori(s.brass),s.lift_price(5)]
 		var time := "Complete" if i<star_step else "Waiting"
 		if i>=star_step and i-star_step<star_paths.size():
 			var t: float = star_paths[i-star_step]
@@ -1149,7 +1169,7 @@ func crest(h):
 	if g.region==2 and s.can_queue_star():
 		hint = "Drag for next ratio"
 		if s.star_pair(): hint = "Next   •   "+h.PAIRS[s.star_pair()-1]
-		if s.overloaded() and s.couplings[1]==2 and s.drum_capacity(2,1)>s.lift_weight(5):
+		if s.jobs.has(5) and s.overloaded() and s.couplings[1]==2 and s.drum_capacity(2,1)>s.lift_weight(5):
 			hint = "Restart   •   Reduction [1]"
 	h.label(x,y+19,hint,16,color)
 

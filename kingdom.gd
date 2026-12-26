@@ -133,6 +133,7 @@ var payment_from_speed := false
 # The bench and the district clutches share one automatic purchase.
 var workshop_order := -1
 var star_resume := 0
+var star_pending_pair := 0
 var supplier_after_star := 0
 var bell_chain := 0
 # The opening spare can trace both sockets. Only the first order owns
@@ -1223,6 +1224,7 @@ func cancel_order(engaging := false):
 	order = 0
 	ordered_slot = 0
 	if resume and indexing_star() and not jobs.has(5): stage(2,resume)
+	elif not indexing_star(): star_pending_pair = 0
 
 func winding_charge() -> float:
 	return 4.0 if complete(1) else 2.0
@@ -1486,9 +1488,9 @@ func indexing_star() -> bool:
 func can_index_star() -> bool:
 	return early_press() and clutch_available(0) and levels[2]>0 and projects[1]<2 and (planned_job()<0 or order==2)
 
-# The first lift must be ready to carry the shift on its own cam.
+# A new route can reserve the dome ratio before the first payment.
 func can_program_dome() -> bool:
-	return projects[1]==0 and not jobs.has(5) and not order and brass>=lift_price(5) and can_index_star() and not indexing_star()
+	return projects[1]==0 and not jobs.has(5) and not order and can_index_star() and not indexing_star()
 
 func index_star(pair := 1, downshift := false) -> bool:
 	if downshift and (pair!=2 or not can_program_dome()): return false
@@ -1541,14 +1543,17 @@ func supply_schedule(id: int,star_first := false) -> Vector3:
 # The index gear holds one shift until this lift's final tooth. The
 # next order may have to wait for payment or a Bell supplier.
 func can_queue_star() -> bool:
-	return indexing_star() and jobs.has(5) and projects[1]<2 and (planned_job()<0 or star_resume!=0)
+	if not indexing_star() or projects[1]>=2: return false
+	if jobs.has(5): return planned_job()<0 or star_resume!=0
+	return order==2 or star_resume!=0
 
 func star_pair() -> int:
-	return jobs[5].get("next_pair",0) if jobs.has(5) else 0
+	return jobs[5].get("next_pair",0) if jobs.has(5) else star_pending_pair
 
 func queue_star(pair: int) -> bool:
 	if not can_queue_star() or pair not in [0,1,2]: return false
-	if pair: jobs[5].next_pair = pair
+	if not jobs.has(5): star_pending_pair = pair
+	elif pair: jobs[5].next_pair = pair
 	else: jobs[5].erase("next_pair")
 	return true
 
@@ -1569,11 +1574,16 @@ func star_times(manual_orders := false,pair := 1,downshift := false) -> Array:
 	var trial = simulation_copy()
 	var times := []
 	if not trial.indexing_star() and not trial.index_star(pair,downshift): return times
+	# Removing the index gear clears the cam. For the manual comparison,
+	# repeat its planned shift by hand at the same lift boundary.
+	var manual_pair: int = trial.star_pair()
 	if manual_orders: trial.fit_bridge_gear(0,WINDMILL_CLUTCH)
 	var elapsed := 0.
 	for step in range(projects[1],PROJECTS[1].size()):
 		if trial.order!=2 and not trial.jobs.has(5) and not trial.star_resume:
-			if not manual_orders or trial.planned_job()>=0 or not trial.stage(2,1 if downshift else maxi(1,trial.couplings[1])): break
+			var slot: int = maxi(1,trial.couplings[1])
+			if step==projects[1]+1 and manual_pair: slot = manual_pair
+			if not manual_orders or trial.planned_job()>=0 or not trial.stage(2,slot): break
 		elapsed += trial.lift_path(trial,5).finish
 		times.append(elapsed)
 		if not is_finite(elapsed): break
@@ -1638,6 +1648,7 @@ func fit_bridge_gear(index: int,site: int) -> bool:
 		bridge_gears[0] = site
 	elif bridge_gears[index]!=site:
 		if index==0 and indexing_star():
+			star_pending_pair = 0
 			if jobs.has(5): jobs[5].erase("next_pair")
 			supplier_after_star = 0
 			star_resume = 0
@@ -2384,6 +2395,9 @@ func invest(region: int, step: int, slot := 1) -> bool:
 		rollers_at_payment = false
 		sun_rollers = true
 	engage(region+3,LIFTS[index][step])
+	if region==2 and star_pending_pair:
+		queue_star(star_pending_pair)
+		star_pending_pair = 0
 	jobs[region+3].left -= prepared[index]
 	change_cam(region+3)
 	if delivery:
@@ -4531,7 +4545,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["windmill_next","district_run","district_limit","district_delivery","star_resume","supplier_after_star","bell_chain","forge_site","forge_stock","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","twin_until","dawn_return","tower_cam","lens_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["windmill_next","district_run","district_limit","district_delivery","star_resume","star_pending_pair","supplier_after_star","bell_chain","forge_site","forge_stock","rollers_at_payment","opening_next","jack_loan","sun_die","sun_rollers","milling_scrap","star_rollers","spare_in_mill","pair_mode","precision_mask","last_strike","strike_at","spring_burst","payment_from_speed","spare_reserved","bridge_gears","matching_angle","bearing_site","twin_press","press_cam","bank_quarters","twin_until","dawn_return","tower_cam","lens_cam","guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","latch_work","latched_slot","north_weights","minted_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -4573,6 +4587,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 	district_limit = 0
 	bell_chain = 0
 	supplier_after_star = 0
+	star_pending_pair = 0
 	star_resume = 0
 	opening_next = -1
 	windmill_next = false
@@ -4714,6 +4729,7 @@ func restore_config(cfg: ConfigFile,now: float) -> float:
 		var supplier := supplier_after_star
 		supplier_after_star = 0
 		defer_supplier(supplier)
+	if jobs.has(5) or not can_queue_star() or star_pending_pair not in [1,2]: star_pending_pair = 0
 	if jobs.has(5) and (not can_queue_star() or jobs[5].get("next_pair",0) not in [1,2]):
 		jobs[5].erase("next_pair")
 	if windmill_next and (levels[0]!=2 or projects[0]!=2 or jobs.has(4) or order or not (jobs.has(0) or workshop_order==0)):

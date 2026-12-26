@@ -1112,9 +1112,37 @@ func run_star(s):
 	var plan = s.simulation_copy()
 	game.state = plan
 	plan.shift(true)
-	plan.brass = plan.lift_price(5)-1
-	assert(not plan.index_star(2,true) and plan.clutch_fitted() and not plan.order)
-	assert(not gear.star_pair(plan,mixed))
+	plan.brass = 430
+	click(src,true,false)
+	drag_stock(mixed)
+	gear.refresh_star(plan)
+	var saving: Array = gear.star_paths
+	assert(gear.star_preview==gear.DOME_PLAN and is_finite(saving.back()))
+	await capture("star-saving")
+	click(mixed,false)
+	assert(plan.star_pair()==1 and plan.ordered_slot==2 and plan.brass==430 and not plan.jobs)
+	assert(plan.star_times()==saving)
+	assert(plan.star_times(true)==gear.windmill_paths)
+	click(src,true,false)
+	drag_stock(gear.star_card(1).get_center())
+	gear.refresh_star(plan)
+	assert(is_finite(gear.windmill_paths.back()))
+	await capture("star-reserved")
+	key(KEY_ESCAPE)
+	click(gear.star_card(1).get_center(),false)
+	click(src,true,false)
+	drag_stock(gear.star_card(2).get_center())
+	gear.refresh_star(plan)
+	assert(not is_finite(gear.windmill_paths.back()))
+	await capture("star-revise")
+	click(gear.star_card(2).get_center(),false)
+	assert(plan.star_pair()==2 and plan.ordered_slot==2)
+	pull(src,gear.STAR_TRACK.get_center())
+	assert(not plan.star_pair() and plan.order==2)
+	pull(src,gear.star_card(1).get_center())
+	assert(plan.star_pair()==1 and plan.brass==430)
+	plan.cancel_order()
+	assert(not plan.star_pair() and plan.clutch_fitted())
 	plan.brass = 10000
 	click(src,true,false)
 	drag_stock(mixed)
@@ -1258,7 +1286,7 @@ func star_start(amount: int):
 
 func check_star_shifts():
 	for speed in [true,false]:
-		for amount in [2000,10000]:
+		for amount in [0,430,2000,10000]:
 			for supplier in [0,1,2]:
 				var s = star_start(amount)
 				s.shift(speed)
@@ -1269,7 +1297,7 @@ func check_star_shifts():
 				var times: Array = s.star_times()
 				assert(times.size()==3 and is_finite(times.back()))
 				s = restore(s)
-				assert(s.star_pair()==1 and s.couplings[1]==2)
+				assert(s.star_pair()==1 and (s.star_resume if s.star_resume else (s.ordered_slot if s.order else s.couplings[1]))==2)
 				var moved = s.simulation_copy()
 				assert(moved.fit_bridge_gear(0,4) and not moved.star_pair())
 				var offline = s.simulation_copy()
