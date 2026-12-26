@@ -449,11 +449,12 @@ func draw_board(h, offered: bool):
 		h.panel(area.position.x,area.position.y,148,66,h.PANEL if index==current or hover==index else h.INK,edge,11)
 		var mark := "Now" if index==current else ("Fastest" if best and ok else "")
 		h.label(area.position.x,area.position.y+20,(mark+"  " if mark else "")+String.num(cap,2)+" N·m",15,color,false,148)
-		var line := "Stalls"
-		if is_finite(plan.times[index]):
-			line = h.rpm_text(plan.loaded[index].y)+"   •   "+h.duration_text(plan.times[index])
-		if cap<=load and is_finite(plan.times[index]): line = "Boost needed"
-		h.label(area.position.x,area.position.y+46,line,15,h.WHITE if ok or index==current else h.FAINT,false,148)
+		var ink: Color = h.WHITE if ok or index==current else h.FAINT
+		if is_finite(plan.times[index]) and cap>load:
+			h.label(area.position.x,area.position.y+39,h.rpm_text(plan.loaded[index].y),14,ink,false,148)
+			h.label(area.position.x,area.position.y+57,h.duration_text(plan.times[index]),15,ink,false,148)
+		else:
+			h.label(area.position.x,area.position.y+46,"Boost needed" if is_finite(plan.times[index]) else "Stalls",15,ink,false,148)
 	var tip := ("Drag the rim" if lens(game) else "Drag a gear")+" here   •   Loaded speed and time"
 	if result: tip = "Load %.2f N·m   •   %.2f N·m spare"%[load,cell_capacity(s,current)-load]
 	elif hover==current: tip = "Current gears   •   Loaded speed and time"
@@ -510,7 +511,7 @@ func draw_shift(h):
 	elif s.steady_speed(s.drive)>0: status = "Spring boost"
 	var name := "%s   •   %s %d%%"%[N.NAMES[i],N.STAGES[s.north[i]],int(100*N.fraction(s,i))]
 	h.label(314,721,name,17,h.GOLD,true,290)
-	h.label(314,741,"%.1f N·m steady   •   %.1f load"%[base,load],15,h.WHITE,false,290)
+	h.label(314,741,"%s N·m steady   •   %s load"%[String.num(base,2),String.num(load,2)],15,h.WHITE,false,290)
 	if preview: status = "After shift   •   %.2f N·m spare"%(capacity-load)
 	elif blocked_by(s)>=0: status = "Stalled even with +%.0f N·m by hand"%(2*s.HAND_TORQUE)
 	elif is_finite(plan.current): status += "   •   "+h.duration_text(plan.current)+" left"
@@ -525,7 +526,7 @@ func draw_shift(h):
 	h.panel(RESCUE.position.x,RESCUE.position.y,RESCUE.size.x,RESCUE.size.y,h.PANEL if active else h.INK,color,14)
 	h.cog(Vector2(636,734),18,color,0.,20)
 	h.label(660,729,action+pair,17,color,true,354)
-	h.label(660,751,"%.1f N·m steady   •   Finish in "%capacity+h.duration_text(plan.times[cell] if preview else plan.best),16,h.WHITE,false,354)
+	h.label(660,751,"%s N·m steady   •   Finish in "%String.num(capacity,2)+h.duration_text(plan.times[cell] if preview else plan.best),16,h.WHITE,false,354)
 	if held and not s.latch_ready() and game.north.pointer.y>675:
 		var a := center(game)
 		var b: Vector2 = game.north.pointer

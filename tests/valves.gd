@@ -8,6 +8,11 @@ func check_view(work, i: int):
 		map.sync(s)
 		var points := [work.pin.to_global(Vector3.UP*.942)]
 		for j in N.valves(i):
+			var box: Rect2 = map.primer.gain_box(game,work,j)
+			assert(box.has_area(),str([i,k,j]))
+			assert(not box.grow(28).has_point(map.primer.pin(game,work)))
+			for tip in N.valves(i):
+				assert(not box.grow(28).has_point(game.screen_point(work.valve_tip(tip))))
 			var bank: Node3D = work.banks[j/work.heads]
 			map.primer.origin = work.rotor_angle-1.
 			var delta: float = map.primer.remaining(work,j/work.heads,i)
@@ -79,6 +84,8 @@ func check_press(i: int, hz: int):
 		assert(absf(N.forecast(s,s.couplings[4]).x-capacity-expected)<.00001)
 		assert(not map.primer.down and N.primed(s,i)==j+1 and s.stall_torque()==before+.25)
 		assert(map.primer.target(game,target)<0)
+		assert(map.primer.awarded==1 and map.primer.last_tip==j)
+		assert(absf(map.primer.after-capacity-expected)<.00001)
 		if j==1: key(KEY_1)
 	await capture(N.NAMES[i]+"-done")
 	assert(not map.primer.hit(game,map.primer.pin(game,work)))
@@ -294,6 +301,9 @@ func check_pairs(i: int, hz: int):
 		for reverse in [false,true]:
 			var s = saved.simulation_copy()
 			game.state = s
+			if i==1 and not reverse:
+				# The last valve opens both bridge signs on the very same frame.
+				s.north = [3,3,0,0,0,0,0,0,0,0]
 			var j: int = bank*work.heads
 			var other := j+1
 			if reverse:
@@ -325,6 +335,15 @@ func check_pairs(i: int, hz: int):
 			if not reverse: await capture("%s-pair%d"%[N.NAMES[i],bank])
 			click(game.screen_point(work.valve_tip(other)),false,false)
 			assert(N.primed(s,i)==2 and s.stall_torque()==before+.5)
+			assert(primer.awarded==2 and primer.last_tip==other)
+			assert(absf(primer.after-primer.prior-2*N.valve_gain(s))<.00001)
+			if i==1 and not reverse:
+				assert(map.workshop_links(s).size()==2)
+				var receipt: Rect2 = primer.gain_box(game,work,other)
+				assert(receipt.has_area())
+				for dest in [3,5]:
+					assert(not receipt.intersects(map.workshop_sign(game,dest).merge(map.workshop_socket(game,dest,2))))
+			if not reverse: await capture("%s-primed%d"%[N.NAMES[i],bank])
 			assert(not primer.down and primer.anchor<0)
 			print("pair ",i," ",bank," ",hz," Hz reverse ",reverse)
 			if reverse: continue

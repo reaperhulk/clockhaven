@@ -12,6 +12,11 @@ var close_angle := 0.
 var origin := 0.
 var message := ""
 var timer := 0.
+var last_tip := -1
+var last_press := -1
+var awarded := 0
+var prior := 0.
+var after := 0.
 
 func active(game) -> bool:
 	var map = game.north
@@ -78,6 +83,7 @@ func press(game, p: Vector2) -> bool:
 	down = true
 	anchor = -1
 	timer = 0.
+	last_tip = -1
 	origin = game.north.sites[game.north.selected].works.rotor_angle
 	return true
 
@@ -141,13 +147,77 @@ func release(game, p: Vector2):
 		game.play_sound(game.LATCH,-4.)
 		game.save()
 	else:
+		last_tip = j
+		last_press = game.north.selected
+		awarded = 2 if extra>=0 else 1
+		prior = steady_hub(game.state)
 		game.state.primed |= N.valve_bit(game.north.selected,j)
 		message = "Valve primed   •   +%.2f N·m at the motor until rewind"%N.VALVE_TORQUE
 		if extra>=0:
 			game.state.primed |= N.valve_bit(game.north.selected,extra)
 			message = "Two valves primed   •   +%.2f N·m at the motor until rewind"%(2*N.VALVE_TORQUE)
+		after = steady_hub(game.state)
 		game.play_sound(game.LATCH,-4.)
 		game.save()
+
+# Show the permanent gain at the selected ratio, excluding spring power.
+func steady_hub(s) -> float:
+	return s.stall_torque()/(s.ratio(s.drive)*s.gearing(s.couplings[4]))
+
+func gain_box(game, work, j: int) -> Rect2:
+	var map = game.north
+	var i: int = map.selected
+	var p: Vector2 = game.screen_point(work.valve_tip(j))
+	var blocked := [Rect2(pin(game,work)-Vector2(34,34),Vector2(68,68))]
+	for k in N.valves(i):
+		blocked.append(Rect2(game.screen_point(work.valve_tip(k))-Vector2(33,33),Vector2(66,66)))
+	for dest in map.workshop_links(game.state):
+		var sign: Rect2 = map.workshop_sign(game,dest)
+		if map.workshop_gears(game,dest): sign = sign.merge(map.workshop_socket(game,dest,2))
+		blocked.append(sign.grow(6))
+	if map.workshop_shipping(game.state): blocked.append(map.shipping_sign(game).grow(6))
+	var sign_x := 1 if p.x>=640 else -1
+	for offset in [Vector2(161*sign_x,0),Vector2(-161*sign_x,0),Vector2(0,82),Vector2(0,-82),Vector2(161*sign_x,88),Vector2(161*sign_x,-88)]:
+		var pos: Vector2 = (p+offset-Vector2(112,31)).round()
+		var box := Rect2(pos.clamp(Vector2(22,103),Vector2(1034,621)),Vector2(224,62))
+		var clear := true
+		for obstacle in blocked:
+			if box.intersects(obstacle):
+				clear = false
+				break
+		if clear: return box
+	return Rect2()
+
+func draw_gain(h,work,focus: int):
+	var game = h.game
+	var s = game.state
+	var i: int = game.north.selected
+	if balancing(s,i) or not s.couplings[4] or game.north.held>=0: return
+	if down:
+		if focus<0: return
+	elif timer<=0 or last_tip<0 or last_press!=i: return
+	var j := focus if down else last_tip
+	var box := gain_box(game,work,j)
+	if not box.has_area(): return
+	var count := awarded
+	var start := prior
+	var finish := after
+	var live := true
+	if down:
+		live = ready(game,j)
+		count = 2 if neighbor(game,j) else 1
+		start = steady_hub(s)
+		finish = start+count*N.valve_gain(s)
+	var p: Vector2 = game.screen_point(work.valve_tip(j))
+	var tip := p.clamp(box.position,box.end)
+	var ink: Color = h.MINT if live else h.GOLD
+	h.draw_line(p.move_toward(tip,31),tip,h.INK,6,true)
+	h.draw_line(p.move_toward(tip,31),tip,ink,2,true)
+	h.panel(box.position.x,box.position.y,224,62,h.INK,ink,13)
+	var action := "Primed" if not down else ("Release" if live else "Hold")
+	var title := action+"   •   "+("Two valves" if count==2 else "One valve")
+	h.label(box.position.x,box.position.y+24,title,16,ink,true,224)
+	h.label(box.position.x,box.position.y+47,"Hub   %s → %s N·m"%[String.num(start,3),String.num(finish,3)],15,h.WHITE,false,224)
 
 func footer(h, links := false):
 	var game = h.game
@@ -239,3 +309,4 @@ func draw(h):
 			var fraction := closing(work,j/work.heads,i)/(2.*acos(2.*OPEN-1.))
 			h.draw_circle(p,r-7,h.INK,false,5,true)
 			h.draw_arc(p,r-7,-PI/2,-PI/2+TAU*fraction,40,h.MINT,3,true)
+	draw_gain(h,work,focus)
