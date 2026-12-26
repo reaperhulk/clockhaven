@@ -98,6 +98,8 @@ func header(h):
 		var reason := "Stall at %d%%"%stop if stop>=0 else "Stall ahead" if later else "Overload" if s.overloaded() else "Heavy load"
 		var fix := remedy(h.game)
 		text = reason+"   •   "+advice(h.game,fix)
+		if fix==2 and stop<0 and not later and not s.overloaded() and mill_ready(s) and lift.active(s):
+			text = "Wind now   •   Gearmill +%.1f N·m permanent"%(s.MILL_TORQUE/s.ratio(s.drive))
 		if fix==1 and h.stamp_target(s) and not s.overloaded():
 			text = "Reduction [1]   •   More torque, stamp pauses"
 		if fix==8:
@@ -571,7 +573,7 @@ func draw(h):
 	h.label(567,137,margin(cap,load),17,color,true,200)
 	var ratio := "÷ 2" if s.drive else "× 1"
 	var line := "Motor %.2f %s = %.2f N·m shaft max"%[s.motor_torque(),ratio,cap]
-	line += "   •   %.2f N·m to start"%load if load>0. else ("   •   Load rises with rpm" if quoted>=0 else "   •   Friction only")
+	line += "   •   %.2f N·m to start"%load if load>0. else ("   •   Load rises with rpm" if quoted>=0 or lift.site else "   •   Friction only")
 	var px := 16 if ThemeDB.fallback_font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x>490 else 17
 	h.label(395,169,line,px,color,false,490)
 	var diagnosis := "Upgrade gains show shaft torque before spring boosts."
@@ -723,7 +725,9 @@ func draw(h):
 		h.label(393,644,"Take turns   •   The second lift restarts automatically",16,h.WHITE,false,494)
 		for id in [3,4]:
 			bridge_card(h,choice(id),s.REGIONS[id]+" first",priority.routes[id],recommended==id+3)
-	elif lift.site: lift.draw(h,recommended)
+	elif lift.site:
+		lift.draw(h,recommended)
+		lift.draw_mill(h)
 	elif workshop: workshop_readout(h)
 	var clickable: bool = not panel.has_point(h.mouse) or h.mouse.y<151 or not action(g,pick(g,h.mouse)).is_empty()
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if clickable else Input.CURSOR_ARROW)

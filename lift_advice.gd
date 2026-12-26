@@ -6,6 +6,9 @@ const CAM := Rect2(643,652,238,58)
 var chime_torque := 0.
 var brass := 0.
 var trade := 0
+# Seconds until payment and until the extra motor torque is online.
+var mill_times := Vector2.INF
+var followups := []
 var stamp := []
 var until := 0
 var paths := {}
@@ -34,17 +37,24 @@ func refresh(s,tool,preview := false):
 	var key := [s.get_instance_id(),site,s.projects[site-1],s.couplings[site-1],s.drive,
 		s.phase_index(id),s.cam_slot(site),s.spring_burst,s.queued_winds,s.wind_slots(),
 		s.motor_torque(),s.gravity(),s.jobs.keys(),s.bridge_gears.duplicate(),s.brass>=s.cost(0),
-		s.overloaded(),s.order,s.forge_site,s.forge_stock,s.strike_at,s.twin_press,s.bearing_site,s.press_cam,s.bank_stop(),via_hub,not held.is_empty()]
+		s.overloaded(),s.order,s.workshop_order,s.levels[0],tool.opened,s.forge_site,s.forge_stock,s.strike_at,s.twin_press,s.bearing_site,s.press_cam,s.bank_stop(),via_hub,not held.is_empty()]
 	var fresh := key==stamp and Time.get_ticks_msec()<until
 	if fresh and (preview or paths): return
 	until = Time.get_ticks_msec()+250
 	stamp = key
+	var keep
 	if not fresh:
 		paths.clear()
+		mill_times = Vector2.INF
+		followups.clear()
 		routes.clear()
-		current = s.lift_path(s.simulation_copy(),id)
+		keep = s.simulation_copy()
+		current = s.lift_path(keep,id)
 	if preview: return
+	if tool.opened and (s.jobs.has(0) or s.workshop_order==0):
+		mill_times = s.simulation_copy().workshop_elapsed(0)
 	for i in [0,1,2,3,4,8,9]:
+		if i==3 and not tool.opened: continue
 		var a: Array = tool.action_for_lift(s,site,i)
 		if not a: continue
 		var trial = s.simulation_copy()
@@ -66,7 +76,8 @@ func refresh(s,tool,preview := false):
 				else:
 					for click in trial.wind_slots(): trial.queue_wind()
 			"mill":
-				if not trial.buy(0): continue
+				if not trial.buy(0) and not trial.plan_workshop(0): continue
+				mill_times = trial.simulation_copy().workshop_elapsed(0)
 			"gear":
 				trade = (20 if s.precision_gear(a[1]) else 15) if a[2] else 0
 				if not trial.fit_bridge_gear(a[1],3): continue
@@ -80,6 +91,13 @@ func refresh(s,tool,preview := false):
 		else:
 			if i==9: sample = trial.simulation_copy()
 			paths[i] = trial.lift_path(trial,id)
+		if i==3 and s.jobs.size()==1 and is_finite(current.finish) and is_finite(paths[i].finish):
+			if not keep:
+				keep = s.simulation_copy()
+				keep.lift_path(keep,id)
+			var first := next_finish(keep,current.finish)
+			var second := next_finish(trial,paths[i].finish)
+			if first and second and first.name==second.name: followups = [first,second]
 		if i==9 and is_finite(paths[i].finish):
 			brass = trial.finished_stamps.get(id,0.)-s.jobs[id].get("stamped",0.)
 			sample.advance(paths[i].seconds+.000001)
@@ -101,14 +119,77 @@ func outcome(h,path) -> String:
 	if is_finite(path.finish): return h.duration_text(path.finish)
 	return "Stall at %d%%"%path.stop_percent if path.stop_percent>0 else "Stall"
 
+# Consume only a completed forecast. Pay the planned mill before
+# committing the same brass to a second project.
+func next_finish(trial,elapsed: float) -> Dictionary:
+	if trial.workshop_order==0:
+		var wait: float = trial._wait_for_price(trial.cost(0))
+		if not is_finite(wait) or not trial.buy(0): return {}
+		elapsed += wait
+	if trial.planned_job()>=0 or trial.jobs.has(site+3): return {}
+	var id: int = trial.followup_job(site)
+	if id<0 or trial.jobs.has(id): return {}
+	var name: String = trial.job_name(id)
+	var price: int = trial.cost(id) if id<4 else trial.project_price(id-3)
+	elapsed += trial._wait_for_price(price)
+	if not is_finite(elapsed): return {}
+	var duration: float
+	if id<4:
+		if not trial.buy(id): return {}
+		duration = trial.workshop_elapsed(id).y
+	else:
+		if not trial.invest(id-3,trial.projects[id-4],1): return {}
+		duration = trial.lift_path(trial,id).finish
+	return {"id":id,"name":name,"start":elapsed,"finish":elapsed+duration}
+
+func draw_mill(h):
+	if not followups: return
+	var s = h.game.state
+	var x := 909
+	h.panel(x,348,349,231,h.INK,h.EDGE,14)
+	h.label(x,378,"Gearmill investment",19,h.GOLD,true,349)
+	h.label(x,403,"Finish times from now, including saving",15,h.FAINT,false,349)
+	for i in 2:
+		var left := x+142+99*i
+		var tint: Color = h.MINT if i else h.WHITE
+		h.label(left,436,"Mill "+str(s.levels[0]+i),16,tint,true,96)
+		for j in 2:
+			var eta: float = followups[i].finish if j else (paths[3].finish if i else current.finish)
+			h.label(left,465+j*27,h.duration_text(eta) if is_finite(eta) else "Stall",16,tint,false,96)
+	for j in 2:
+		var name: String = followups[0].name if j else s.job_name(site+3)
+		var size := 15
+		while size>12 and ThemeDB.fallback_font.get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>132: size -= 1
+		h.label(x+14,465+j*27,name,size,h.WHITE)
+	var gain: float = followups[0].finish-followups[1].finish
+	var verdict: String = "Upgrade   •   "+h.time_difference(gain) if is_finite(gain) else "Both routes stall"
+	if is_inf(gain): verdict = "Upgrade avoids a stall" if gain>0 else "Mill route stalls"
+	h.label(x,530,verdict,17,h.MINT if gain>0 else h.GOLD,false,349)
+	var assumption := "Speed drive" if s.drive else "Torque drive"
+	if followups[0].id>=4: assumption += "   •   Next lift in Reduction"
+	h.label(x,556,assumption,15,h.FAINT,false,349)
+
+func mill_detail(h) -> String:
+	if not is_finite(mill_times.x): return "Cannot fund at this speed   •   Restart the drive first"
+	if not is_finite(mill_times.y): return "Mill stalls before the upgrade   •   Change gearing first"
+	var text: String = "Fund "+h.duration_text(mill_times.x)+"   •   " if mill_times.x>0. else ""
+	text += "Permanent in "+h.duration_text(mill_times.y)
+	if not paths.has(3): return text
+	var after = paths[3]
+	if not is_finite(after.finish): return text+"   •   Lift stalls at %d%%"%after.stop_percent
+	if not is_finite(current.finish): return text+"   •   Lift rescued in "+outcome(h,after)
+	var gain: float = current.finish-after.finish
+	return text+"   •   "+("Lift unchanged" if absf(gain)<.05 else "Lift "+h.time_difference(gain))
+
 func detail(h,i: int,original: String) -> String:
+	if i==3 and (paths.has(3) or h.game.state.jobs.has(0) or h.game.state.workshop_order==0):
+		return mill_detail(h)
 	if not paths.has(i): return original
 	var result := outcome(h,paths[i])
 	match i:
 		0: return "Half the free rpm, twice the torque   •   "+result
 		1: return "Slower gearing, more drum torque   •   "+result
 		2: return "One winding   •   "+result if is_finite(paths[i].finish) else "One winding cannot finish   •   "+result
-		3: return "With construction load   •   "+result
 		4: return ("Give up +%d%% brass"%trade if trade else "Fit a spare for free")+"   •   "+result
 	return original
 

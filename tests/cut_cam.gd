@@ -119,6 +119,14 @@ func check_districts():
 	print("PASS: ",checked," district runs with release times, handoffs and offline costs")
 
 func run():
+	if "--mill" in OS.get_cmdline_user_args():
+		game = preload("res://main.tscn").instantiate()
+		game.benchmarking = true
+		root.add_child(game)
+		game.set_process(false)
+		await mill_comparison()
+		quit()
+		return
 	if "--record-returns" in OS.get_cmdline_user_args():
 		await record_returns(OS.get_environment("BRANCH_SHOTS"))
 		quit()
@@ -165,6 +173,7 @@ func run():
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
+	await mill_comparison()
 	await torque_steps()
 	await supply_drag()
 	if "--torque" in OS.get_cmdline_user_args():
@@ -1555,3 +1564,96 @@ func trace_cam(site: int):
 	game.state = s
 	await capture(key+"-reset")
 	print("PASS: physical cam drag ",site)
+
+func mill_comparison():
+	var tool = game.hud.production.torque
+	var lift = tool.lift
+	var samples := 0
+	var longest := 0.
+	var changes := Vector2(INF,-INF)
+	var future := Vector2(INF,-INF)
+	var original = game.state
+	tool.opened = true
+	for rank in [2,3,4]:
+		for step in 3:
+			for fast in [false,true]:
+				for slot in [1,2]:
+					for funded in [false,true]:
+						var s := State.new()
+						s.levels = [rank,2,0,0]
+						s.projects[0] = step
+						s.muted = true
+						s.shift(fast)
+						s.brass = s.PROJECT_COSTS[0][step]+(s.cost(0) if funded else 0)
+						assert(s.invest(1,step,slot))
+						if s.overloaded(): continue
+						game.state = s
+						lift.refresh(s,tool)
+						assert(lift.paths.has(3) and not s.jobs.has(0) and s.workshop_order<0)
+						var times: Vector2 = lift.mill_times
+						var projected: float = lift.paths[3].finish
+						assert(lift.followups.size()==2)
+						var delta: float = lift.followups[0].finish-lift.followups[1].finish
+						future.x = minf(future.x,delta)
+						future.y = maxf(future.y,delta)
+						for fork in 2:
+							var route = s.simulation_copy()
+							if fork: assert(route.buy(0) if funded else route.plan_workshop(0))
+							var quote: Dictionary = lift.followups[fork]
+							route.advance_offline(quote.start+.0001)
+							assert(not route.jobs.has(4))
+							assert(route.invest(1,step+1,1) if step<2 else route.buy(2))
+							route.advance_offline(quote.finish-quote.start-.01)
+							assert(route.jobs.has(quote.id))
+							route.advance(.02)
+							assert(not route.jobs.has(quote.id))
+						var line: String = lift.mill_detail(game.hud)
+						longest = maxf(longest,ThemeDB.fallback_font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x)
+						assert((times.x==0.)==funded)
+						assert(s.buy(0) if funded else s.plan_workshop(0))
+						for i in 3:
+							var eta: float = [times.x,times.y,projected][i]
+							if eta==0. or not is_finite(eta): continue
+							var replay = s.simulation_copy()
+							replay.advance_offline(eta-.01)
+							assert([replay.workshop_order==0,replay.levels[0]==rank,replay.jobs.has(4)][i])
+							replay.advance(.02)
+							assert([replay.jobs.has(0),replay.levels[0]==rank+1,not replay.jobs.has(4)][i])
+						if is_finite(projected) and is_finite(lift.current.finish):
+							var gain: float = lift.current.finish-projected
+							changes.x = minf(changes.x,gain)
+							changes.y = maxf(changes.y,gain)
+							if absf(gain)>.05: assert(line.contains("faster" if gain>0 else "slower"))
+						samples += 1
+	print("Gearmill | ",samples," offers | lift seconds saved ",changes," | longest line ",longest)
+	tool.close()
+	game.state = original
+	print("Next project | seconds saved ",future)
+	assert(samples==68 and longest<454 and future.x < -5 and future.y>15)
+	var plan := State.new()
+	plan.levels = [2,2,0,0]
+	plan.projects[0] = 1
+	plan.brass = 330
+	plan.muted = true
+	plan.shift(true)
+	assert(plan.invest(1,1,1))
+	game.state = plan
+	game.island.populate(plan)
+	game.fly_to(1)
+	settle()
+	var row: Vector2 = tool.row(3).get_center()
+	torque_click(tool.TAB.get_center())
+	await capture("mill-compare",tool.TAB.get_center())
+	assert(tool.opened and lift.followups.size()==2)
+	var times: Vector2 = lift.mill_times
+	torque_click(row)
+	assert(plan.workshop_order==0 and not tool.opened)
+	torque_click(tool.TAB.get_center())
+	await capture("mill-saving",row)
+	assert(lift.followups.is_empty() and lift.mill_times.is_equal_approx(times))
+	game._process(times.x+.05)
+	await capture("mill-building",row)
+	assert(plan.jobs.has(0) and lift.mill_times.x==0.)
+	tool.close()
+	game.state = original
+	print("PASS: Gearmill investment comparisons")
