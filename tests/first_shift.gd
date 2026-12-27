@@ -852,7 +852,58 @@ func compare_orders(original,chip: Vector2):
 	game.state = original
 	h.workshop_age = INF
 
+func city_funding(original):
+	var h = game.hud
+	for nearly_paid in [false,true]:
+		var s = original.simulation_copy()
+		game.state = s
+		if nearly_paid: s.brass = s.cost(0)-1
+		h.workshop_age = INF
+		game._process(.1)
+		await shot("city-funded-first" if nearly_paid else "city-press-first",h.selector_center())
+		assert(h.workshop_area.size.x==268 and h.hits.has("focus_roof"))
+		for rect in h.pins.values(): assert(not h.workshop_area.intersects(rect))
+		for rect in h.controls: assert(not h.workshop_area.intersects(rect))
+		var mill: Vector2 = h.workshop_rows[0]
+		var press: float = h.other_finish[0].y
+		assert((mill.x<press)==nearly_paid)
+		assert(h.press_pays_first()!=nearly_paid)
+		assert(("mill roof" if nearly_paid else "Press rim") in h.mill_hint(s))
+		for at in [mill.x,press,mill.y]:
+			var trial = s.simulation_copy()
+			trial.advance(at-.005)
+			assert((trial.workshop_order==0)==(at<=mill.x))
+			assert((trial.levels[1]==0)==(at<=press))
+			assert((trial.levels[0]==1)==(at<=mill.y))
+			trial.advance(.01)
+			assert((trial.workshop_order==0)==(at<mill.x))
+			assert((trial.levels[1]==0)==(at<press))
+			assert((trial.levels[0]==1)==(at<mill.y))
+		if nearly_paid: continue
+		game._process(1.9)
+		var arc: Vector2 = game.carriage_arc(1)
+		var mark := press_grip(arc.x)
+		await shot("city-fund-grip",mark)
+		assert("fund mill" in h.mill_hint(s))
+		assert(h.target(mark)=="roof" and game.roof_at(mark)==1)
+		button(mark,true)
+		for i in range(1,25):
+			game._process(1./60.)
+			mark = press_grip(arc.x-i*.075)
+			move(mark)
+		button(mark,false)
+		h.workshop_age = INF
+		await shot("city-fund-saved",mark)
+		assert("sooner by hand" in h.mill_hint(s))
+		assert(h.payment_saved>.1 and h.pair_saved.x>.1)
+		print("City press | payment ",h.payment_saved," s sooner, torque ",h.pair_saved.x," s sooner")
+	game.state = original
+	game.island.populate(original)
+	h.workshop_age = INF
+	game._process(0.)
+
 func press_funds_mill(original):
+	await city_funding(original)
 	var s = original.simulation_copy()
 	game.state = s
 	var h = game.hud
@@ -990,7 +1041,7 @@ func run():
 	var s = game.state
 	s.muted = true
 	game._process(0)
-	if folder and "--pair" in OS.get_cmdline_user_args():
+	if folder and ("--pair" in OS.get_cmdline_user_args() or "--fund" in OS.get_cmdline_user_args()):
 		s.levels = [1,0,0,0]
 		s.brass = 100
 		s.drive = true
@@ -1002,9 +1053,15 @@ func run():
 		game._process(.7)
 		s.shift(false)
 		game._process(.8)
-		assert(s.buy(0))
-		game.island.populate(s)
-		await compare_pair(s)
+		if "--fund" in OS.get_cmdline_user_args():
+			s.brass = 0.
+			assert(s.plan_workshop(0))
+			game.island.populate(s)
+			await press_funds_mill(s)
+		else:
+			assert(s.buy(0))
+			game.island.populate(s)
+			await compare_pair(s)
 		print("PASS: first shift")
 		quit()
 		return

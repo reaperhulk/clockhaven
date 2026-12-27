@@ -4828,6 +4828,45 @@ func forecast_clear(area: Rect2) -> bool:
 		if rect.intersects(margin): return false
 	return not game.can_haul() or not margin.grow(26).has_point(game.yoke_point(game.yoke_height()))
 
+# The press can accelerate payment by raising income only when it
+# opens before the mill is funded. Otherwise work on the mill itself.
+func press_pays_first() -> bool:
+	return other_finish[0].y<workshop_rows[0].x
+
+func mill_hint(s) -> String:
+	if pair_saved.x>=.05:
+		return "Torque "+duration_text(pair_saved.x)+" sooner by hand"
+	if press_pays_first():
+		if offer_roof(s,1):
+			return "Turn press rim to fund mill" if game.carriage_radius(1)>=32 else "Reach press rim with [F]"
+		if s.progress(1)<s.CARRIAGE_START:
+			return "Press rim unlocks at %d%%"%roundi(100*s.CARRIAGE_START)
+	if s.can_seat(0): return "Turn mill roof clockwise"
+	return "Compare both lifts   [F]"
+
+# In the city the mill's cancel pin can hide the entire comparison.
+# Show the three events in their actual order. Brass in the bank can
+# start the mill before the press opens. The motor gains torque only
+# when the mill finishes, regardless of the order of the first two.
+func mill_timeline(s,area: Rect2):
+	update_workshop_times(s,0)
+	var mill := workshop_rows[0]
+	var press := other_finish[0].y
+	var events := [["Press opens",press,WHITE],["Mill funded",mill.x,WHITE],["Torque rises",mill.y,MINT]]
+	events.sort_custom(func(a,b): return a[1]<b[1])
+	workshop_area = area
+	panel(area.position.x,area.position.y,area.size.x,area.size.y,INK,EDGE,16)
+	var x := area.position.x+16
+	var top := area.position.y
+	label(x,top+26,mill_change(s,false),16,GOLD,true)
+	draw_line(Vector2(x,top+36),Vector2(area.end.x-16,top+36),EDGE,1)
+	for i in 3:
+		var y := top+59+i*25
+		var color: Color = events[i][2]
+		label(x,y,events[i][0],16,color)
+		label(area.end.x-87,y,production.torque.left_text(self,events[i][1]),16,color,false,76)
+	label(area.position.x,top+137,mill_hint(s),15,MINT,false,area.size.x)
+
 func workshop_forecast(s, id: int):
 	if game.mill_pick>=0 and game.moved: return
 	if production.torque.opened and production.torque.quote_id(s)>=0: return
@@ -4837,6 +4876,11 @@ func workshop_forecast(s, id: int):
 	var pair: bool = s.paired_workshops() and id in [0,1]
 	if pair: id = 0
 	var area := Rect2(23,107,301 if planned or credit or pair else 218,193 if pair else 132)
+	if pair and planned and (not paired_view(s) or not forecast_clear(area)):
+		var small := Rect2(23,107,268,153)
+		if forecast_clear(small):
+			mill_timeline(s,small)
+			return
 	if not forecast_clear(area):
 		if not credit or pair: return
 		# Keep the original finish column when only the wider table overlaps.
@@ -5445,8 +5489,9 @@ func world():
 			else: help = workshop_wait(s,id,true)
 		elif s.seated[id]>0:
 			help = workshop_wait(s,id,true)
-		if s.paired_workshops() and offer_roof(s,1) and game.seating<0 and not s.bearing_ready(id):
+		if s.paired_workshops() and press_pays_first() and offer_roof(s,1) and game.seating<0 and not s.bearing_ready(id):
 			help = "Turn the press rim counterclockwise to earn brass sooner"
+			if game.carriage_radius(1)<32: help = "Both lifts [F] to reach the press rim"
 		# Full brass and full lift share a scale. The lower tick marks
 		# the mechanical stop, the upper tick the next funding threshold.
 		var lift := hand_fraction(s,id)
