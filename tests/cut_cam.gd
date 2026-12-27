@@ -1052,6 +1052,7 @@ func torque_steps():
 	await dome_routes(star)
 	await trace_cam(2)
 	await held_downshift(star)
+	await recovery_press(star)
 	torque_click(tab)
 	await capture("torque-cam",target)
 	assert(tool.opened and tool.lift.paths.has(9))
@@ -1358,6 +1359,12 @@ func dome_routes(star):
 		game.state = trial
 		await capture("dome-start"+str(i))
 		button(pick,true)
+		if i==1:
+			move(hub)
+			move(drop)
+			assert(lift.via_hub)
+			move(pick)
+			assert(not lift.via_hub and lift.held and not trial.twin_press)
 		if i==2:
 			move(hub)
 			assert(lift.via_hub and not trial.twin_press)
@@ -1490,9 +1497,16 @@ func trace_cam(site: int):
 			if site==2:
 				for segment in 8: move(pick.lerp(drop,(segment+1)/8.))
 				assert(not lift.via_hub,str(["Accidental hub",tilt,i]))
-				move(game.screen_point(line.origin))
-				move(drop)
+				var hub: Vector2 = game.screen_point(line.origin)
+				move(hub)
+				# Shallow views can route this leg across the edge of
+				# the spare pair. Only the original grip clears Twin.
+				for j in range(1,21): move(hub.lerp(drop,j/20.).round())
 				assert(lift.via_hub and lift.aimed(game,drop),str(["Missed hub",tilt,i]))
+				move(pick)
+				assert(not lift.via_hub)
+				move(drop)
+				assert(not lift.via_hub and lift.aimed(game,drop))
 			game.abort_drag()
 			button(pick,false)
 			clear += 1
@@ -1986,3 +2000,93 @@ func held_downshift(original):
 	game.state = original
 	game._process(0)
 	print("PASS: held Dome downshift across chime at 30, 60 and 120 Hz")
+
+# Re-route a single pull without releasing. The fastest Dome and the
+# earliest Orrery need not use the same press. Replay both wallets.
+func recovery_press(original):
+	var lift = game.hud.production.torque.lift
+	var a: Vector2 = lift.anchor(game,1,true)
+	var b: Vector2 = lift.anchor(game,2,false)
+	var hub: Vector2 = game.screen_point(game.island.districts.lines[2].origin)
+	for cash in [1886.,3350.,4500.]:
+		for auto in [false,true]:
+			for route in 3:
+				var s = original.simulation_copy()
+				game.state = s
+				s.advance(25.)
+				s.brass = cash
+				if auto: s.bridge_gears = [s.STAR_INDEX]
+				game.hud.quote_age = INF
+				game._process(0)
+				game.hud.lift_times(s,2)
+				assert(s.can_tap_reduction(2))
+				if cash==1886. and not auto and route==0: recovery_views()
+				var shaft: float = s.shafts[1]
+				button(a,true)
+				move(b)
+				assert(game.compound_drop(b) and not lift.via_hub)
+				var choices: Array = lift.recovery_routes(game)
+				assert(choices.size()==3 and choices[0].finish<choices[1].finish)
+				assert((choices[0].ready<choices[1].ready)==(cash==4500.),str([cash,auto,choices[0].ready,choices[1].ready]))
+				move(hub)
+				move(b)
+				assert(lift.via_hub and lift.recovery_twin(game)==choices[1])
+				move(a)
+				assert(not lift.via_hub and not lift.recovery_twin(game))
+				if route: move(hub)
+				var end := hub if route==2 else b
+				move(end)
+				assert(lift.via_hub==bool(route) and not s.twin_press and s.brass==cash and s.shafts[1]==shaft)
+				var plan = choices[route]
+				if cash==3350. and auto and route==1: await capture("dome-early-orrery",b)
+				if cash==4500. and not auto and route==0: await capture("dome-funded-orrery",b)
+				if cash==1886. and not auto and route==2: await capture("dome-hub-only",hub)
+				button(end,false)
+				assert(s.twin_press==(route==1) and s.drive==(route==2) and s.couplings[1]==1)
+				var live = restore(s)
+				live.advance_offline(plan.finish-.002)
+				assert(live.projects[1]==1)
+				live.advance(.004)
+				assert(live.projects[1]==2 and not live.twin_press)
+				if not auto: assert(live.stage(2,1))
+				if plan.ready>plan.finish+.01:
+					live.advance_offline(plan.ready-plan.finish-.004)
+					assert(not live.jobs.has(5))
+				live.advance(.004)
+				assert(live.jobs.has(5),str([cash,auto,route,plan.ready,live.brass]))
+	game.state = original
+	game.hud.quote_age = INF
+	game._process(0)
+	print("PASS: reversible Dome press and 18 Orrery payments")
+
+func recovery_views():
+	var lift = game.hud.production.torque.lift
+	var yaw: float = game.yaw
+	var pitch: float = game.pitch
+	var clear := 0
+	for tilt in [.28,.35,.7,1.2,1.4]:
+		game.pitch = tilt
+		for i in 12:
+			game.yaw = yaw+i*TAU/12
+			game.update_camera()
+			var a: Vector2 = lift.anchor(game,1,true)
+			var b: Vector2 = lift.anchor(game,2,false)
+			if not a.is_finite() or not b.is_finite(): continue
+			var hub: Vector2 = game.screen_point(game.island.districts.lines[2].origin)
+			button(a,true)
+			var stroke := [b,hub,b,a,b]
+			for leg in stroke.size():
+				var dest: Vector2 = stroke[leg]
+				var origin: Vector2 = game.pointer
+				for j in range(1,21): move(origin.lerp(dest,j/20.).round())
+				if dest==b: assert(game.compound_drop(b),str([tilt,i,a,b]))
+				assert(lift.via_hub==(leg in [1,2]),str([tilt,i,leg,a,b,hub]))
+			assert(not lift.via_hub)
+			game.abort_drag()
+			button(b,false)
+			clear += 1
+	game.yaw = yaw
+	game.pitch = pitch
+	game.update_camera()
+	assert(clear>=58,str(clear))
+	print("Recovery press views ",clear,"/60")

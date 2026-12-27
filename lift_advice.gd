@@ -297,26 +297,42 @@ var routes := []
 # Use the same forecast lifetime as the main comparison. A release
 # always requotes with the current momentum before engaging either die.
 var twin_basis
-var twin_recovery
+var restart_paths := []
 
-func recovery_twin(g):
-	if g.region!=2 or not g.compound_pick or not via_hub: return null
+func recovery_routes(g) -> Array:
+	if g.region!=2 or not g.compound_pick: return []
 	var s = g.state
-	if s.twin_press or s.press_cam or not s.jobs.has(5): return null
+	if s.twin_press or s.press_cam or not s.jobs.has(5) or not s.levels[1]: return []
 	var basis = g.hud.lift_paths[1][0]
 	if twin_basis!=basis:
 		twin_basis = basis
-		twin_recovery = null
+		restart_paths = []
 		var trial = s.simulation_copy()
-		if not trial.fit(2,1): return null
+		if not trial.fit(2,1): return []
+		var local = cost_route(trial.simulation_copy(),5)
 		trial.shift(false,g.island.pending_input())
-		if not trial.swap_dome_press(): return null
-		var plan = cost_route(trial,5)
-		if is_finite(plan.finish): twin_recovery = plan
-	return twin_recovery
+		# A funded automatic order can start at the exact instant the
+		# dome finishes. Compare both forks before either spends brass.
+		var single = cost_route(trial.simulation_copy(),5)
+		if not trial.swap_dome_press(): return []
+		var twin = cost_route(trial,5)
+		if is_finite(single.finish) and is_finite(twin.finish): restart_paths = [single,twin,local]
+	return restart_paths
+
+func recovery_twin(g):
+	if not via_hub: return null
+	var choices := recovery_routes(g)
+	return choices[1] if choices else null
 
 func trace_hub(g,p: Vector2):
-	if via_hub or g.pointer==p: return
+	if g.pointer==p: return
+	if via_hub:
+		# Returning to the spare cancels the detour. Ignore the hub
+		# crossed on that return stroke and keep the clutch in hand.
+		if g.region==2 and p.distance_to(g.start+g.pair_shift)<=18 and not g.hub_hit(p,g.spare_pair,true):
+			via_hub = false
+		return
+	if p==g.start: return
 	if g.compound_pick:
 		if g.region!=2 or g.state.press_cam or g.state.twin_press or not g.state.levels[1]: return
 	elif not held or not g.state.can_borrow_die(g.region): return
@@ -446,7 +462,8 @@ func guide(h) -> Array:
 		goal = "Release to set the cam   •   "+result
 		tip = "Torque   •   "+sequence+" at %d%%   •   Esc cancels"%point
 	if pulling and routes and visible:
-		if via_hub: tip = "Twin for this lift   •   Returns to Single   •   Esc cancels"
+		if via_hub:
+			tip = "Return to the spare gear for Single   •   Esc cancels" if g.region==2 else "Twin for this lift   •   Returns to Single   •   Esc cancels"
 		else: tip = "Cross the hub for Twin this lift   •   More brass, more drag"
 	if not pulling and visible and action[0]=="downshift" and is_finite(current.seconds):
 		var stage: String = s.LIFTS[site-1][s.projects[site-1]][5]
@@ -518,6 +535,48 @@ func draw_dome(h):
 		if absf(delta)>=.1:
 			note = "Twin   •   "+h.purchase_cue(routes[0].followup,delta)
 	h.label(23,379,note,14,h.GOLD,false,301)
+
+func draw_recovery(h) -> bool:
+	var g = h.game
+	var choices := recovery_routes(g)
+	if not choices: return false
+	var s = g.state
+	var direct = choices[0]
+	var twin = choices[1]
+	if not is_finite(direct.ready) or not is_finite(twin.ready): return false
+	var docked: bool = g.hub_drop(g.pointer)
+	var selected := 2 if docked else int(via_hub)
+	var cap: float = s.drum_capacity(2,1,docked)
+	var need: float = s.lift_weight(5)
+	var fmt: String = h.torque_format(cap,need)
+	h.panel(23,107,301,290,h.INK,h.EDGE,16)
+	h.label(41,137,"Reduction alone" if docked else "Torque + Reduction",19,h.WHITE,true)
+	h.label(41,161,"Drum "+fmt%cap+" N·m   •   Needs "+fmt%need,15,h.MINT)
+	h.draw_line(Vector2(41,172),Vector2(305,172),h.EDGE,2)
+	h.label(41,193,"Route",14,h.FAINT)
+	h.label(122,193,"Dome",14,h.FAINT,false,80)
+	h.label(205,193,"Orrery starts" if s.indexing_star() else "Orrery ready",14,h.FAINT,false,107)
+	var best := minf(direct.ready,minf(twin.ready,choices[2].ready))
+	for i in 3:
+		var y := 218+27*i
+		var chosen := i==selected
+		if chosen: h.panel(34,y-18,279,25,h.PANEL,h.MINT,7)
+		h.label(41,y,["Single","Twin","Hub only"][i],15,h.MINT if chosen else h.WHITE,true)
+		h.label(122,y,h.duration_text(choices[i].finish),14,h.WHITE,false,80)
+		var due: float = choices[i].ready
+		h.label(205,y,h.duration_text(due) if is_finite(due) else "—",14,h.GOLD if due<best+.05 else h.WHITE,false,107)
+	var delta: float = direct.ready-twin.ready
+	var note := "Orrery ready at the same time"
+	if absf(delta)>=.05:
+		note = ("Twin" if delta>0 else "Single")+"   •   Orrery "+h.duration_text(absf(delta))+" sooner"
+	h.label(23,302,note,15,h.GOLD,false,301)
+	var gain := floori(twin.balance)-floori(direct.balance)
+	h.label(23,323,"Twin adds %d brass by Dome finish"%gain,14,h.WHITE,false,301)
+	h.draw_line(Vector2(41,335),Vector2(305,335),h.EDGE,2)
+	var tip := "Return to Reduction for Single" if via_hub else "Cross the hub for Twin"
+	h.label(23,358,"Continue to Overdrive for Twin" if docked and via_hub else tip,15,h.MINT,false,301)
+	h.label(23,380,"Release here for Reduction alone" if docked else "Drop on Overdrive to engage",14,h.WHITE,false,301)
+	return true
 
 const DIE_PAD := Rect2(235,113,76,58)
 var press_pick := []

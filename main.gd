@@ -2627,7 +2627,7 @@ func update_drag(p: Vector2):
 			if Geometry2D.get_closest_point_to_segment(hub,pointer,p).distance_to(hub)<=radius:
 				plan_fit_shift()
 	if connected_drag==1 and p!=pointer: hud.production.rollers.trace_feed(self,p)
-	if region and spare_pair and connected_drag and p!=start: hud.production.torque.lift.trace_hub(self,p)
+	if region and spare_pair and connected_drag: hud.production.torque.lift.trace_hub(self,p)
 	pointer = p
 	if connected_drag and hud.cut_cam.district_drop(self,p): hud.cut_cam.district_menu = true
 	if connected_drag and start.distance_to(p)>=(8 if region else 9): moved = true

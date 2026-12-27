@@ -2315,9 +2315,16 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			draw_circle(source,30,MINT if docked else GOLD,false,3,true)
 			if docked: end = source
 		if start.distance_to(end)>4 and not (trace and production.torque.lift.via_hub):
-			for span in guide_spans(start,end,outlines):
-				draw_line(span[0],span[-1],INK,6,true)
-				draw_dashed_line(span[0],span[-1],MINT,3,7,true,true)
+			var detour: bool = game.compound_pick and region==2 and production.torque.lift.via_hub
+			if detour:
+				draw_circle(start,18,INK,false,6,true)
+				draw_circle(start,18,MINT,false,2,true)
+			var path := [start,source,end] if detour else [start,end]
+			for leg in range(1,path.size()):
+				if path[leg-1].distance_to(path[leg])<1.: continue
+				for span in guide_spans(path[leg-1],path[leg],outlines):
+					draw_line(span[0],span[-1],INK,6,true)
+					draw_dashed_line(span[0],span[-1],GOLD if detour else MINT,3,7,true,true)
 			ring(end,8,MINT)
 			if game.spare_pair:
 				draw_circle(end,16,INK,false,7,true)
@@ -2390,14 +2397,14 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		elif after==i+1 or (timed and not suggested): hit = "cam"+str(i+1)
 		panel(x,y,142,72,Color("402433") if stuck and current and not trace and not game.compound_pick else INK,tint,12,hit)
 		var title: String = ["1   Reduction","2   Overdrive"][i]
-		if game.compound_pick: title = "Drop on gears" if i else "Drop on hub"
+		if game.compound_pick: title = "Overdrive" if i else "Drop on hub"
 		if armed: title = PAIRS[i]+"   ✓"
 		label(x,y+21,title,14,tint,false,142)
 		if game.compound_pick:
 			var both := i==1
 			var twin = production.torque.lift.recovery_twin(game) if both else null
 			var eta := duration_text(twin.finish if twin else lift_paths[i][0].finish)
-			label(x,y+41,"Both + Twin" if twin else "Torque + Reduction" if both else "Reduction",14,WHITE,false,142)
+			label(x,y+41,"Torque + Twin" if twin else "Torque + Reduction" if both else "Reduction",14,WHITE,false,142)
 			label(x,y+60,eta+"  ·  %.1f N·m"%s.drum_capacity(region,1,not both),13,MINT,false,142)
 			continue
 		# The free-spin panel already compares both completion times.
@@ -3235,6 +3242,7 @@ func stages(s, region: int):
 		# Keep the timing table available on hover. Start with the two
 		# concrete payoffs on the gears and the physical gesture.
 		return
+	if game.compound_pick and production.torque.lift.draw_recovery(self): return
 	if production.torque.lift.preview(game):
 		panel(23,107,301,290,INK,GOLD,16)
 		production.torque.lift.draw_sequence(self,s,spec)
@@ -3451,7 +3459,7 @@ func stages(s, region: int):
 			label(23,bottom,"Next   ·   %s   ·   %d brass"%[next,price],14,GOLD,false,301)
 		elif game.compound_pick and production.torque.lift.recovery_twin(game):
 			var twin = production.torque.lift.recovery_twin(game)
-			label(23,bottom,"Single "+duration_text(lift_paths[1][0].finish)+"   •   Twin "+duration_text(twin.finish),14,GOLD,false,301)
+			label(23,bottom,"Continue to Overdrive for Twin   •   "+duration_text(twin.finish),14,GOLD,false,301)
 		else: label(23,bottom,"RPM = speed    ·    N·m = turning force",14,FAINT,false,301)
 
 # The badges resolve tenths of a second. Requote immediately on a
