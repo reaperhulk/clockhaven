@@ -2226,6 +2226,28 @@ func guide_spans(start: Vector2, end: Vector2, faces: Array) -> Array:
 		spans = outside
 	return spans
 
+func test_shift_guide(s):
+	var end: Vector2 = game.test_shift_end()
+	if not end.is_finite(): return
+	var active: bool = game.test_shift_drop(game.pointer)
+	var side := -1 if s.drive else 1
+	var color := MINT if active else GOLD
+	var start := end-Vector2(side*74,0)
+	draw_line(start,end,INK,9,true)
+	draw_line(start,end,color,3,true)
+	draw_circle(end,game.FORK_GRIP,MINT if active else INK,true,-1,true)
+	ring(end,game.FORK_GRIP,color)
+	var knob := clampf((game.pointer.x-start.x)*side,0,74) if game.test_shift_track(game.pointer) else 0.
+	if not active: draw_circle(start+Vector2(side*knob,0),8,color,true,-1,true)
+	label(end.x-22,end.y+5,"1:1" if s.drive else "2:1",14,INK if active else WHITE,false,44)
+	var x := end.x+30 if side>0 else end.x-198
+	var path = lift_paths[1][s.test_slot-1]
+	var mode := "Torque" if s.drive else "Speed"
+	var cap: float = s.drum_capacity(1,s.test_slot,not s.drive)
+	panel(x,end.y-29,168,58,INK,color,12)
+	label(x,end.y-6,mode+"   •   %.1f N·m"%cap,15,color,false,168)
+	label(x,end.y+17,"Terraces "+duration_text(path.finish),15,WHITE,false,168)
+
 func fittings(s, times: Vector2, stroke: PackedVector2Array):
 	var region: int = game.region
 	var line = game.island.districts.lines[region]
@@ -2284,7 +2306,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		if production.torque.pull and end.y<108 and start.y>108:
 			end = start.lerp(end,(start.y-108.)/(start.y-end.y))
 		if game.releasing or game.spare_pair:
-			var docked: bool = game.hub_drop(end)
+			var docked: bool = game.hub_drop(end) or game.test_shift_track(end)
 			draw_circle(source,30,INK,false,6,true)
 			draw_circle(source,30,MINT if docked else GOLD,false,3,true)
 			if docked: end = source
@@ -2488,6 +2510,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		else:
 			label(x,y+60,pair_reward(i,minted[i],times[i]) if not engaged else lift_income(minted[i],times[i]),14,GOLD,false,142)
 
+	if teach and s.test_slot: test_shift_guide(s)
 	if s.overloaded() and not game.connected_drag and not game.turning_rim and not game.winding_hub:
 		var plan = s.recovery(region)
 		if plan.region==region and not plan.main:
@@ -3061,7 +3084,7 @@ func test_dials(s,slot: int):
 	label(23,356,"Larger drum gear   •   More torque" if slot==1 else "Smaller drum gear   •   More rpm",14,WHITE,false,301)
 	draw_line(Vector2(39,368),Vector2(308,368),EDGE,1)
 	var load_nm := test_load(s)
-	label(23,392,"Windmill test   •   %.1f N·m to start"%load_nm,15,WHITE,true,301)
+	label(23,392,"Later   •   Windmill needs %.1f N·m"%load_nm,15,WHITE,true,301)
 	for i in 2:
 		var fast := i==1
 		var capacity: float = s.drum_capacity(1,slot,fast)
@@ -6230,7 +6253,15 @@ func world():
 			goal = PAIRS[option-1]+"   •   "+action
 			help = tradeoff(option)
 			if first_pair(s) and s.test_slot:
-				help = "X to try "+("Torque" if s.drive else "Speed")+"   •   Move away to cancel"
+				var mode := "Torque" if s.drive else "Speed"
+				help = "X to try "+mode+"   •   Move away to cancel"
+				if game.test_shift_drop(game.pointer):
+					goal = "Release for "+mode+" + "+PAIRS[option-1]
+					help = ("Build now" if s.brass>=s.project_price(1) else "Plan")+"   •   %d brass   •   Pull back to keep gear"%s.project_price(1)
+					help_tint = MINT
+				elif game.test_shift_end().is_finite():
+					help = "Pull "+("left" if s.drive else "right")+" for "+mode+"   •   X to test   •   Esc cancels"
+					if not docked: goal = "Release here to cancel"
 			var preview = lift_paths[0][option-1]
 			if not is_finite(preview.finish) or (preview.overlap and not is_finite(preview.overlap.together)):
 				help_tint = CORAL
@@ -8305,7 +8336,7 @@ func controls_menu():
 	elif game.region==1 and (game.state.can_stamp() or game.state.can_start_feed()):
 		tip = "Drag across the Overdrive pair. Drop on the small wheel for brass or the large wheel to lift faster."
 	elif first_pair(game.state):
-		tip = "Hover over a pair to compare times. Hold it at the hub to test the gears. Release there to fit or pull away to cancel."
+		tip = "Hold a pair at the hub to test it. Release there to fit, or slide to the side ring to shift and fit. Esc cancels."
 	elif game.region==3:
 		match game.state.projects[2]:
 			1: tip = "Press F for the towers. Turn a blue crank, then pull the gold tips when marked on the first and last towers."

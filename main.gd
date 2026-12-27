@@ -1984,6 +1984,35 @@ func hub_drop(p: Vector2) -> bool:
 	var hub := screen_point(island.districts.lines[region].origin)-pair_shift
 	return p.distance_to(start)>=clutch_travel(start,hub) and (p-start).dot(start.direction_to(hub))>=8
 
+# Only a seated free-spinning input can select the other main ratio.
+# Keep the original drive running until release. A narrow track keeps
+# a pull back toward the spare gears available for cancellation.
+const FORK_GRIP := 24.
+func test_shift_end() -> Vector2:
+	if region!=1 or connected_drag!=1 or releasing or not spare_pair or state.test_input()!=spare_pair: return Vector2.INF
+	if not hud.first_pair(state) or not state.jobs.is_empty() or not state.region_open(1): return Vector2.INF
+	var line = island.districts.lines[1]
+	var hub := screen_point(line.origin)
+	var side := -1 if state.drive else 1
+	var end := hub+Vector2(side*(maxf(32,445/zoom)+74),0)
+	var zone := Rect2(end-Vector2(FORK_GRIP,32),Vector2(224,64))
+	if side<0: zone.position.x = end.x+FORK_GRIP-zone.size.x
+	if not Rect2(12,108,1256,588).encloses(zone) or zone.intersects(hud.torque_panel()): return Vector2.INF
+	for pair in line.wheels:
+		for i in 2:
+			if zone.grow(port_radius()).has_point(screen_point(pair[i].global_position)): return Vector2.INF
+	return end
+
+func test_shift_track(p: Vector2) -> bool:
+	var end := test_shift_end()
+	if not end.is_finite(): return false
+	var hub := screen_point(island.districts.lines[1].origin)
+	return p.distance_to(Geometry2D.get_closest_point_to_segment(p,hub,end))<=FORK_GRIP
+
+func test_shift_drop(p: Vector2) -> bool:
+	var end := test_shift_end()
+	return end.is_finite() and end.distance_to(p)<=FORK_GRIP
+
 func cam_drop(p: Vector2) -> bool:
 	if cam_project<0 or not spare_pair or connected_drag!=region or not state.can_pair_cam(region): return false
 	if state.projects[4]!=cam_project or p.distance_to(start)<16 or not Rect2(0,105,1280,599).has_point(p): return false
@@ -3451,7 +3480,7 @@ func preview_clutch(delta: float):
 			var rise := smoothstep(edge,origin.y,pointer.y)
 			var side := absf(pointer.x-clampf(pointer.x,left,right))
 			travel = maxf(travel,(1.-rise)*(1.-smoothstep(0.,120.,side)))
-		line.approach(spare_pair,1.0 if swap_at_selector(pointer) else travel)
+		line.approach(spare_pair,1.0 if swap_at_selector(pointer) or test_shift_track(pointer) else travel)
 		return
 	# Either wheel is a valid destination. Prefer an actual drop target
 	# over a shorter projected stroke on the other fork.
@@ -4007,7 +4036,7 @@ func _process(delta):
 	if turning_rim and state.parked_rim(turning_rim) and rim_takeover: held = true
 	var rim_start: float = state.hand_start(turning_rim) if is_finite(rim_pickup) else -1.
 	if region==1 and connected_drag==1 and not releasing:
-		var fork := spare_pair if spare_pair and hub_drop(pointer) else pair_drop(pointer) if not spare_pair else 0
+		var fork := spare_pair if spare_pair and (hub_drop(pointer) or test_shift_track(pointer)) else pair_drop(pointer) if not spare_pair else 0
 		state.test_clutch(fork)
 	elif state.test_slot: state.test_clutch(0)
 	var spinning := state.test_input()
@@ -4662,7 +4691,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and (rescue_label!="" or not drum_pick.is_empty() or not sail_pick.is_empty() or not rescue_pick.is_empty() or roof_handoff or dock_via>=0 or torque_pick>=0 or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or hud.production.torque.pull or priority_drag or shared_spare or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
+		if event.keycode==KEY_ESCAPE and (state.test_slot or rescue_label!="" or not drum_pick.is_empty() or not sail_pick.is_empty() or not rescue_pick.is_empty() or roof_handoff or dock_via>=0 or torque_pick>=0 or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or hud.production.torque.pull or priority_drag or shared_spare or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
 			abort_drag()
 			moved = true
 			return
@@ -5128,6 +5157,12 @@ func _input(event):
 						var chosen: Array = hud.production.torque.pull_action(self,event.position)
 						abort_drag()
 						if chosen: hud.production.torque.apply(self,chosen)
+						return
+					if test_shift_drop(event.position):
+						var pair := spare_pair
+						abort_drag()
+						act("hand" if state.drive else "drive")
+						build_project(0,pair)
 						return
 					if hud.mill_drop(event.position):
 						abort_drag()

@@ -692,6 +692,84 @@ func roller_choice():
 
 # Compare a held fork to an untouched motor. Cover both drag directions,
 # a drive change during the test, and cancellation even with enough brass.
+# A trial pull holds the input dog closed, but neither gear selection
+# nor payment can change until release. Check both workshop routes.
+func check_test_shift(original,line,hub: Vector2):
+	var h = game.hud
+	var count := 0
+	for fast in [false,true]:
+		for slot in [1,2]:
+			for paid in [false,true]:
+				var s = original.simulation_copy()
+				if slot==1: s.levels = [3,1,0,0]
+				s.brass = 300 if paid else 20
+				s.shift(fast)
+				game.state = s
+				game.island.populate(s)
+				game._process(0)
+				var pickup: Vector2 = game.screen_point(line.ports[slot-1])
+				button(pickup,true)
+				move(hub)
+				game._process(0)
+				assert(not game.test_shift_end().is_finite())
+				game._process(.55)
+				var end: Vector2 = game.test_shift_end()
+				assert(end.is_finite() and (end.x<hub.x)==fast and not game.hub_drop(end))
+				var trial = s.simulation_copy()
+				var before: float = s.turns[0][slot-1]
+				var phase: float = s.output_angle
+				for j in range(1,11):
+					move(hub.lerp(end,j*.1).round())
+					game._process(1./60.)
+					trial.advance(1./60.)
+					assert(s.test_input()==slot and s.drive==fast and s.jobs.is_empty() and not s.order)
+					assert(absf(s.turns[0][slot-1]-before-(s.output_angle-phase))<.00001)
+				assert(game.test_shift_drop(end) and absf(trial.brass-s.brass)<.00001)
+				assert(not game.test_shift_drop(end+Vector2.UP*26))
+				if slot==2 and not paid: await photo("pull-torque" if fast else "pull-speed")
+				h.quote_age = INF
+				h.lift_times(s,1)
+				var deadline: float = h.lift_paths[1][slot-1].finish
+				var cash: float = s.brass
+				var angle: float = line.wheels[slot-1][0].rotation.y
+				button(end.round(),false)
+				assert(not s.test_slot and s.drive!=fast and line.wheels[slot-1][0].rotation.y==angle)
+				if paid: assert(s.couplings[0]==slot and s.jobs.has(4) and s.brass==cash-s.project_price(1))
+				else: assert(s.order==1 and s.ordered_slot==slot and s.brass==cash)
+				var sim = s.simulation_copy()
+				sim.advance(deadline-.005)
+				assert(sim.projects[0]==0)
+				sim.advance(.01)
+				assert(sim.projects[0]==1)
+				count += 1
+	for cancel in ["miss","escape","key","back"]:
+		var s = original.simulation_copy()
+		game.state = s
+		game.island.populate(s)
+		game._process(0)
+		button(game.screen_point(line.ports[0]),true)
+		move(hub)
+		game._process(.55)
+		var end: Vector2 = game.test_shift_end()
+		assert(end.is_finite(),str([cancel,game.region,game.connected_drag,s.test_slot,s.test_input()]))
+		move(end)
+		game._process(.02)
+		if cancel in ["escape","key"]:
+			var key := InputEventKey.new()
+			key.keycode = KEY_ESCAPE if cancel=="escape" else KEY_X
+			key.pressed = true
+			game._input(key)
+		var drop := hub if cancel=="back" else end+Vector2.UP*32 if cancel=="miss" else end
+		move(drop)
+		game._process(.02)
+		button(drop,false)
+		assert(not s.test_slot and s.drive==(cancel=="key") and s.order==int(cancel=="back") and s.jobs.is_empty() and game.region==1,cancel)
+	print("Test clutch | ",count," shifts on release and four alternate releases")
+	game.state = original
+	game.island.populate(original)
+	h.quote_age = INF
+	game._process(0)
+
 func check_free_gears(s,line,hub: Vector2):
 	var trial = s.simulation_copy()
 	game.state = trial
@@ -846,6 +924,7 @@ func check_terraces():
 			await photo("terraces-speed")
 	var line = game.island.districts.lines[1]
 	var hub: Vector2 = game.screen_point(line.origin)
+	await check_test_shift(s,line,hub)
 	await check_free_gears(s,line,hub)
 	button(game.screen_point(line.ports[0]),true)
 	move(hub)
