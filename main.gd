@@ -355,6 +355,7 @@ var cam_project := -1
 var restart_pick := 0
 var drum_pick := []
 var rescue_pick := []
+var compound_pick := []
 var sail_pick := []
 var rescue_label := ""
 var cam_pick := Vector2i.ZERO
@@ -2388,6 +2389,7 @@ func abort_drag():
 	restart_pick = 0
 	drum_pick = []
 	rescue_pick = []
+	compound_pick = []
 	sail_pick = []
 	rescue_label = ""
 	cam_pick = Vector2i.ZERO
@@ -3680,11 +3682,16 @@ func apply_sail_shift(offer: Array):
 	hud.quote_age = INF
 	save()
 
-func apply_rescue(offer: Array):
+func compound_drop(p: Vector2) -> bool:
+	if not compound_pick or connected_drag!=region or spare_pair!=1: return false
+	if not Rect2(0,105,1280,599).has_point(p) or p.distance_to(start)<16: return false
+	return port_at(p)==2 and not hub_hit(p,2,true)
+
+func apply_rescue(offer: Array, compound := false):
 	if not offer or region!=offer[0] or not state.jobs.has(region+3): return
 	hud.quote_age = INF
 	hud.lift_times(state,region)
-	if offer!=hud.rescue_shift(state,region): return
+	if offer!=(hud.compound_shift(state,region) if compound else hud.rescue_shift(state,region)): return
 	var before: float = state.drum_capacity(region,2)
 	if not state.fit(region,1): return
 	if offer[3]:
@@ -4711,7 +4718,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and (state.test_slot or rescue_label!="" or not drum_pick.is_empty() or not sail_pick.is_empty() or not rescue_pick.is_empty() or roof_handoff or dock_via>=0 or torque_pick>=0 or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or hud.production.torque.pull or priority_drag or shared_spare or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
+		if event.keycode==KEY_ESCAPE and (state.test_slot or rescue_label!="" or not drum_pick.is_empty() or not sail_pick.is_empty() or not rescue_pick.is_empty() or not compound_pick.is_empty() or roof_handoff or dock_via>=0 or torque_pick>=0 or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or hud.production.torque.pull or priority_drag or shared_spare or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
 			abort_drag()
 			moved = true
 			return
@@ -4765,6 +4772,7 @@ func _input(event):
 				elif region and not ledger and not bridge_connecting():
 					build_project(state.projects[region-1],1 if event.keycode==KEY_1 else 2)
 			KEY_X:
+				if compound_pick: abort_drag()
 				district_pick = ""
 				if placing and (state.starting() or first_roof_fit() or sunwheel_fit()): plan_fit_shift()
 				else:
@@ -5039,7 +5047,9 @@ func _input(event):
 							payment_pick = payment_target()
 						spare_pair = slot if not releasing else 0
 						if spare_pair==2: sail_pick = hud.sails.offer(hud)
-						if spare_pair==1: rescue_pick = hud.rescue_shift(state,region)
+						if spare_pair==1:
+							rescue_pick = hud.rescue_shift(state,region)
+							compound_pick = hud.compound_shift(state,region)
 						hud.production.torque.lift.pickup(self)
 						if spare_pair and state.can_pair_cam(region): cam_project = state.projects[4]
 						restart_pick = region if spare_pair==1 and state.can_tap_reduction(region) else 0
@@ -5177,6 +5187,11 @@ func _input(event):
 						var chosen: Array = hud.production.torque.pull_action(self,event.position)
 						abort_drag()
 						if chosen: hud.production.torque.apply(self,chosen)
+						return
+					if compound_drop(event.position):
+						var held := compound_pick
+						abort_drag()
+						apply_rescue(held,true)
 						return
 					if test_shift_drop(event.position):
 						var pair := spare_pair

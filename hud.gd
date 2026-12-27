@@ -2322,6 +2322,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			if game.spare_pair:
 				draw_circle(end,16,INK,false,7,true)
 				draw_circle(end,16,GOLD,false,4,true)
+	var hub_card := Rect2()
 	for i in 2:
 		var tip: Vector2 = game.screen_point(line.ports[i])
 		var linked: bool = region==1 and s.windmill_next and not game.connected_drag
@@ -2344,6 +2345,9 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			tint = MINT if is_finite(lift_paths[0][game.spare_pair-1].change_finish) else CORAL
 		if trace: tint = MINT if i+1==production.torque.lift.first_pair(s,region) else GOLD
 		if linked: tint = MINT if i==0 else FAINT
+		if game.compound_pick:
+			var on_target: bool = game.compound_drop(game.pointer) if i else game.hub_drop(game.pointer)
+			tint = MINT if on_target else GOLD
 		var outline: PackedVector2Array = outlines[i]
 		if teach and not game.connected_drag:
 			first_pair_arrow(tip,outline,source,hub)
@@ -2354,8 +2358,22 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		draw_polyline(outline,tint,3 if current and stuck else 2,true)
 		if production.torque.pull.get("reduce",false) and game.pointer.y<180: continue
 		var axis: Vector2 = (tip-game.screen_point(line.ports[1-i])).normalized()
+		if game.compound_pick and not i:
+			# Attach the local shift to its actual drop point.
+			axis = source.direction_to((tip+game.screen_point(line.ports[1]))*.5)*-1
+			tip = source
+			outline = hub
 		var rect := fitting_rect(tip,axis,outline,stroke)
 		if not rect.has_area(): continue
+		if game.compound_pick:
+			if not i:
+				var blocked := false
+				for shape in outlines:
+					for point in shape:
+						if rect.grow(6).has_point(point): blocked = true
+				if blocked: continue
+				hub_card = rect
+			elif hub_card.has_area() and rect.intersects(hub_card.grow(6)): continue
 		var x := rect.position.x
 		var y := rect.position.y
 		var endpoint := rect.get_center()
@@ -2370,10 +2388,17 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		if recovery: hit = "gear_rescue"
 		elif i==1 and sails.offer(self): hit = "sail_shift"
 		elif after==i+1 or (timed and not suggested): hit = "cam"+str(i+1)
-		panel(x,y,142,72,Color("402433") if stuck and current and not trace else INK,tint,12,hit)
+		panel(x,y,142,72,Color("402433") if stuck and current and not trace and not game.compound_pick else INK,tint,12,hit)
 		var title: String = ["1   Reduction","2   Overdrive"][i]
+		if game.compound_pick: title = "Drop on gears" if i else "Drop on hub"
 		if armed: title = PAIRS[i]+"   ✓"
 		label(x,y+21,title,14,tint,false,142)
+		if game.compound_pick:
+			var both := i==1
+			var eta := duration_text(lift_paths[i][0].finish)
+			label(x,y+41,"Torque + Reduction" if both else "Reduction",14,WHITE,false,142)
+			label(x,y+60,eta+"  ·  %.1f N·m"%s.drum_capacity(region,1,not both),13,MINT,false,142)
+			continue
 		# The free-spin panel already compares both completion times.
 		# Show what the shaft earns between payment and the last turn.
 		if teach and s.test_slot and is_finite(lift_paths[0][i].finish):
@@ -2981,6 +3006,18 @@ func rescue_shift(s,site: int) -> Array:
 	if route.y!=1 or (route.x and not s.drive): return []
 	return [site,s.projects[site-1],s.drive,route.x]
 
+# In the heavy second stage the cam has already tripped. Crossing
+# the same two gears can now engage both reductions immediately.
+func compound_shift(s,site: int) -> Array:
+	if not site or not s.drive or not s.jobs.has(site+3) or s.phase_index(site+3)!=1: return []
+	if s.couplings[site-1]!=2 or s.jobs.size()!=1 or s.planned_job()>=0 or s.cam_slot(site): return []
+	if game.connected_drag or game.region!=site or game.inspecting or game.ledger or production.torque.opened: return []
+	if game.winding or game.turning_rim or game.panning: return []
+	if quote_key.is_empty() or quote_key[0]!=site or lift_paths[1].size()!=2: return []
+	if not s.can_tap_reduction(site) and rescue_shift(s,site)!=[site,s.projects[site-1],true,1]: return []
+	if not is_finite(lift_paths[1][0].finish) or lift_paths[1][0].finish+.25>=lift_paths[0][0].finish: return []
+	return [site,s.projects[site-1],true,1,s.get_instance_id()]
+
 func draw_rescue(s,site: int,stage: String,offer: Array):
 	var need: float = s.lift_weight(site+3)
 	var now: float = s.drum_capacity(site,2)
@@ -3209,7 +3246,7 @@ func stages(s, region: int):
 	var waiting: bool = s.waiting_for_brass(region)
 	var margin_hint := ""
 	if spec.size()>2:
-		var pulling: bool = game.test_shift_drop(game.pointer)
+		var pulling: bool = game.test_shift_drop(game.pointer) or game.compound_drop(game.pointer)
 		var forecast = lift_paths[int(pulling)]
 		var available: float = forecast[slot-1].start_torque if waiting and slot else s.drum_capacity(region,slot,s.drive!=pulling)
 		var tint := MINT if available>required else CORAL
@@ -6728,6 +6765,21 @@ func world():
 		if drum_help.size()>1: goal = drum_help[1]
 		help = drum_help[0]
 		help_tint = MINT
+	if game.compound_pick and (not production.torque.pull or game.pointer.y>=180):
+		var both: bool = game.compound_drop(game.pointer)
+		var single: bool = game.hub_drop(game.pointer)
+		goal = "Drag Reduction onto Overdrive for Torque"
+		help = "Hub for Reduction alone   •   Esc cancels"
+		if both or single:
+			goal = "Release for Torque + Reduction" if both else "Release for Reduction"
+			help = "%.1f → %.1f N·m   •   Finish in %s   •   Free"%[s.drum_capacity(game.region,2),s.drum_capacity(game.region,1,not both),duration_text(lift_paths[int(both)][0].finish)]
+		help_tint = MINT
+	elif not game.connected_drag and not game.panning and compound_shift(s,game.region):
+		var gear = production.torque.lift
+		if gear.anchor(game,1,true).is_finite() and gear.anchor(game,2,false).is_finite():
+			goal = "%s   •   %.1f → %.1f N·m"%["Stalled" if s.overloaded() else "Slow lift",s.drum_capacity(game.region,2),s.drum_capacity(game.region,1,false)]
+			help = "Drag Reduction onto Overdrive   •   Finish in "+duration_text(lift_paths[1][0].finish)
+			help_tint = MINT
 	if not game.region:
 		game.overview_rim.draw(self)
 		var hand_hint: Array = game.overview_rim.hint(self)

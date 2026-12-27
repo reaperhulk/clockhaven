@@ -196,6 +196,7 @@ func run():
 	map = game.north
 	if "--heavy" in OS.get_cmdline_user_args():
 		await heavy_replay()
+		await stalled_replay()
 		report_captures()
 		print("PASS: dock routes for heavy drum")
 		quit()
@@ -205,6 +206,7 @@ func run():
 		quit()
 		return
 	await heavy_replay()
+	await stalled_replay()
 	await start_tools()
 	if "--feed" in OS.get_cmdline_user_args():
 		print("PASS: dock routes for Sunwheel tools")
@@ -1030,6 +1032,7 @@ func heavy_replay():
 	await capture("dome-slow")
 
 	assert(h.rescue_shift(s,2)==[2,1,true,1])
+	await cross_recovery(s,2)
 	var forecast: float = h.lift_paths[1][0].finish
 	assert(forecast<18.)
 	var spare: Vector2 = game.screen_point(game.island.districts.lines[2].ports[0])
@@ -1093,6 +1096,7 @@ func late_recovery(site: int):
 	print("Heavy ",site," ",s.phase_index(id)," ",s.drum_capacity(site,2)," vs ",s.lift_weight(id)," finish ",h.lift_paths[0][1].finish," route ",h.running_route(s))
 	await capture("heavy-"+str(site))
 	assert(h.rescue_shift(s,site)==[site,s.projects[site-1],true,1])
+	await cross_recovery(s,site)
 	var eta: float = h.lift_paths[1][0].finish
 	assert(eta<40 and h.lift_paths[0][1].finish>1500)
 	if output:
@@ -1114,3 +1118,71 @@ func late_recovery(site: int):
 		s.advance(.004)
 		assert(not s.jobs.has(id))
 		print("PASS: counterweight separate from free recovery ",site," in ",eta," s")
+
+# Cross the spare wheel over the live pair after the load changes.
+# The hub remains a local shift. Compare both with real finish times.
+func cross_recovery(original,site: int):
+	var h = game.hud
+	var id := site+3
+	var line = game.island.districts.lines[site]
+	var start: Vector2 = h.production.torque.lift.anchor(game,1,true)
+	var target: Vector2 = h.production.torque.lift.anchor(game,2,false)
+	var hub: Vector2 = game.screen_point(line.origin)
+	assert(start.is_finite() and target.is_finite())
+	var name := "stall" if original.overloaded() else "slow"+str(site)
+	for action in ["cancel","key","hub","both"]:
+		var trial = original.simulation_copy()
+		game.state = trial
+		h.quote_age = INF
+		h.lift_times(trial,site)
+		assert(h.compound_shift(trial,site),name)
+		var eta: float = h.lift_paths[int(action=="both")][0].finish
+		var end := hub if action=="hub" else target
+		click(start,true,false)
+		assert(game.compound_pick,str([name,action,start,h.target(start)]))
+		for i in range(1,9):
+			var motion := InputEventMouseMotion.new()
+			motion.position = start.lerp(end,i/8.)
+			motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+			game._input(motion)
+			assert(trial.drive and trial.couplings[site-1]==2)
+		assert(game.compound_drop(end)==(action!="hub"))
+		if action=="both": await capture(name+"-cross")
+		if action=="cancel": key(KEY_ESCAPE)
+		if action=="key": key(KEY_X)
+		click(end,false)
+		assert(game.compound_pick.is_empty())
+		assert(trial.drive==(action in ["cancel","hub"]))
+		assert(trial.brass==original.brass and trial.shafts==original.shafts and trial.jobs[id].left==original.jobs[id].left)
+		if action in ["cancel","key"]:
+			assert(trial.couplings[site-1]==2)
+			continue
+		assert(trial.couplings[site-1]==1 and not trial.overloaded())
+		trial.advance_offline(eta-.002)
+		assert(trial.jobs.has(id))
+		trial.advance(.004)
+		assert(not trial.jobs.has(id))
+	game.state = original
+	h.quote_age = INF
+	h.lift_times(original,site)
+	await capture(name+"-restored")
+	print("Cross recovery ",name," | cancel, X, hub and both")
+
+func stalled_replay():
+	var s = game.state.get_script().new()
+	game.state = s
+	s.muted = true
+	s.levels = [2,2,1,0]
+	s.projects = [3,1,0,0,0]
+	s.brass = s.lift_price(5)
+	s.shift(true)
+	assert(s.invest(2,1,2))
+	assert(game.hud.compound_shift(s,2).is_empty())
+	s.advance_offline(25.)
+	assert(s.can_tap_reduction(2))
+	game.island.populate(s)
+	game.fly_to(2)
+	settle()
+	game._process(.2)
+	await capture("stall-dome")
+	await cross_recovery(s,2)
