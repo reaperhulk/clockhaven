@@ -237,7 +237,7 @@ func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horiz
 	var key := "wheel_hub2_%d_%d_%d_%s_%d%d%d%d_%d"%[teeth,roundi(r*1e6),roundi(h*1e6),tint.to_html(),int(meshed),int(horizontal),int(small),int(compact),roundi(bore*1e6)]
 	return Library.lookup(key,make_wheel.bind(r,teeth,h,tint,meshed,horizontal,small,compact,bore))
 
-func make_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool, small := false, compact := false, bore := 0.0, mill := false) -> ArrayMesh:
+func make_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool, small := false, compact := false, bore := 0.0, mill := false, jack := false) -> ArrayMesh:
 	var m := Metalwork.new(horizontal)
 	var segments := 14 if compact else (mini(teeth*2,32) if small else teeth*2)
 	var edge := r*(1.0-3.5/teeth)
@@ -258,7 +258,19 @@ func make_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horiz
 			m.bar(a,maxf(r*0.14,bore),edge*0.95,r*0.071,0,h*0.8,tint,side*r*0.115,true,true)
 		m.bar(a,edge*0.85,edge,r*0.077,h*0.95,h*0.3,INK)
 	burnish(m,r,teeth,h)
-	if bore>0:
+	if jack:
+		# One rotor, from the thrust washer to the keyed arbor tip.
+		# The shaft seats flush in the copper boss, with a running gap
+		# only against the fixed guide below it.
+		var height := .47-Skyport.SEAT
+		m.ring(0,Skyport.JOURNAL,Skyport.SEAT-.33+height/2,height,Color(BRONZE),24)
+		var bottom := Skyport.LID-.33
+		m.bushing(Skyport.JOURNAL,.126,(bottom-h*.8)/2,-h*.8-bottom,EDGE,24,Metalwork.SHAFT)
+		m.bushing(Skyport.JOURNAL,r*.28,0,h*1.6,tint,24,Metalwork.SHAFT)
+		m.bushing(Skyport.JOURNAL,r*.236,h*.91,h*.22,INK,24,Metalwork.SHAFT)
+		m.bushing(Skyport.JOURNAL,r*.165,h*1.145,h*.25,EDGE,24,Metalwork.SHAFT)
+		m.bar(0,-.032,.032,.012,.143,.006,EDGE)
+	elif bore>0:
 		m.bushing(bore,r*0.28,0,h*1.6,tint,24)
 		m.bushing(r*0.19,r*0.26,h*0.87,h*0.14,INK,24,Metalwork.SEATED)
 		m.bushing(r*0.20,r*0.22,h*0.96,h*0.04,EDGE,24,Metalwork.SEATED)
@@ -1774,6 +1786,9 @@ var jack_driver: MeshInstance3D
 var jack_nut: MeshInstance3D
 var jack_tubes := []
 var jack_castings := []
+var jack_inputs := []
+var jack_cage_mesh: ArrayMesh
+var jack_cage: MeshInstance3D
 var mast_meshes: Array[Mesh] = []
 var envelope_mesh: Mesh
 
@@ -1845,9 +1860,14 @@ func prepare_workshops(lead: float):
 			works_castings.append(castings(radius,n,radius*0.21,COPPER if n==WORKS_TEETH.x else BRASS,true,true,ROOF_BORE))
 		for x in FLUES: flue_meshes[x] = cast_flue(x)
 	if jack_castings.is_empty():
+		jack_cage_mesh = Library.lookup("jack_cage",Skyport.bearing_cage)
 		var n := Train.JACK_TEETH.y
 		var r := n*WORKS_PITCH
 		for small in [false,true]:
+			var input := Train.JACK_TEETH.x
+			var pitch := input*WORKS_PITCH
+			var make := make_wheel.bind(pitch,input,pitch*.21,COPPER,true,true,small,false,0.,false,true)
+			jack_inputs.append(Library.lookup("jack_input_%d"%int(small),make))
 			jack_castings.append(cast_wheel(r,n,r*0.21,BRASS,true,true,small,false,Skyport.BORE))
 		envelope_mesh = Skyport.envelope()
 	if lead!=jack_lead or mast_meshes.is_empty():
@@ -1860,31 +1880,31 @@ func build_jack(root: Node3D, h: float):
 	var yoke := group(root,UP*(h+1.49))
 	var base := joint(yoke,Vector3.ZERO)
 	var offset := ring_point(JACK_AXIS,20*WORKS_PITCH)
-	box(base,UP*0.045,Vector3(0.32,0.12,1.40),BRONZE).rotation.y = JACK_AXIS
+	box(base,UP*.0325,Vector3(.40,.065,1.55),BRONZE).rotation.y = JACK_AXIS
 	for side in [-1,1]:
-		drum(base,offset*side+UP*0.10,0.19,0.14,GOLD)
-	drum(base,offset+UP*0.30,0.046,0.34,BRONZE)
+		drum(base,offset*side+UP*.1175,.19,.105,GOLD)
 	var journal := 0.33-JACK_HUB_HALF-0.17
 	drum(base,-offset+UP*(0.17+journal/2),0.15,journal,BRONZE)
 	Batch.bake_upright(base)
-	# Separate bearing for an imported jack. Keep a running clearance
-	# around the 0.046 shaft and seat the top race under the driver hub.
+	# The imported race can travel to another lift. Both the original
+	# local jack and a loaned race leave a plain journal in its place.
 	var race := Metalwork.new()
-	var top := .33-Train.JACK_TEETH.x*WORKS_PITCH*.21*.8
-	race.ring(.048,.144,.187,.034,Color(BRONZE),32,Metalwork.SEATED)
-	race.ring(.048,.134,.214,.020,EDGE,32,Metalwork.SEATED)
-	race.ring(.048,.079,(top+.224)/2,top-.224,BRASS,32,Metalwork.SEATED)
+	race.ring(.048,.144,(Skyport.TRACK+Skyport.SEAT)/2,Skyport.TRACK-Skyport.SEAT,EDGE,32,Metalwork.SEATED)
+	race.ring(.048,.059,(Skyport.TRACK+Skyport.LID-.004)/2,Skyport.LID-Skyport.TRACK-.004,BRASS,32,Metalwork.SEATED)
 	jack_bearing = mount_casting(base,race.bake())
+	jack_cage = mount_casting(base,jack_cage_mesh)
 	var bushing := Metalwork.new()
-	bushing.ring(.048,.084,(top+.17)/2,top-.17,Color(BRONZE),32,Metalwork.SEATED)
+	bushing.ring(.048,.102,(Skyport.LID+Skyport.SEAT)/2,Skyport.LID-Skyport.SEAT,Color(BRONZE),32,Metalwork.SEATED)
+	bushing.ring(.102,.117,.19,.016,BRASS,32,Metalwork.SHAFT)
 	jack_bushing = mount_casting(base,bushing.bake())
+	for part in [jack_bearing,jack_bushing,jack_cage]: part.position = offset
 	jack_driver = MeshInstance3D.new()
 	jack_nut = MeshInstance3D.new()
 	for n in [Train.JACK_TEETH.x,Train.JACK_TEETH.y]:
 		var wheel := jack_driver if n==16 else jack_nut
 		var r: float = n*WORKS_PITCH
 		if n==16:
-			register_wheel(wheel,castings(r,n,r*0.21,COPPER,true,true),r)
+			register_wheel(wheel,jack_inputs,r)
 		else:
 			register_wheel(wheel,jack_castings,r)
 		wheel.material_override = metal
@@ -1920,8 +1940,9 @@ func build_jack(root: Node3D, h: float):
 
 func drive_jack(state):
 	if not is_instance_valid(ship): return
-	jack_bushing.visible = state.separate_bearing() and (state.star_rollers or state.jack_loan)
 	jack_bearing.visible = (state.separate_bearing() and not (state.star_rollers or state.jack_loan)) or (state.imported_jack() and state.jobs.has(2))
+	jack_bushing.visible = not jack_bearing.visible
+	jack_cage.visible = jack_bearing.visible
 	var level: int = state.levels[2]
 	var stroke: float = state.WORK[2][0]*state.work_factor()
 	# Keep unwrapped arbor displacement through handoff and rebuilds.
@@ -1933,6 +1954,9 @@ func drive_jack(state):
 	var phase := rest-input
 	var turn: float = -input*state.trains[0][0].steps[Train.JACK]
 	var nut := mesh_phase(JACK_AXIS+PI,rest,Train.JACK_TEETH.x,Train.JACK_TEETH.y)+turn
+	# With the bottom track fixed, no slip at both contacts puts the
+	# ball centres at half the upper race speed. Halve before wrapping.
+	jack_cage.rotation.y = fmod(-input*.5,TAU)
 	jack_driver.rotation.y = fmod(phase,TAU)
 	jack_nut.rotation.y = fmod(nut,TAU)
 	# Each collar locks to its screw at full extension, passing the

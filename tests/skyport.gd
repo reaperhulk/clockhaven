@@ -456,6 +456,11 @@ func run():
 	var s = game.state
 	s.muted = true
 	var city = game.island
+	if "--journal" in OS.get_cmdline_user_args():
+		await journal_motion()
+		print("PASS: journal")
+		quit()
+		return
 	first_launch()
 	var sleeves: Array = city.mast_meshes.duplicate()
 	var nut: Array = city.jack_castings.duplicate()
@@ -494,6 +499,7 @@ func run():
 	for level in [1,2,3,4]: await lift_nut(level)
 	await city_strokes()
 	for level in range(1,5): await free_wheel(level,level%2==0)
+	await journal_motion()
 	print("PASS: four Skyport lifts, 16:24 engagement, continuous mast height and hold")
 	quit()
 
@@ -545,3 +551,84 @@ func city_strokes():
 					trials += 1
 	print("City jack | ",trials," drags | peak error ",peak," rad")
 	assert(trials==64 and peak<.05)
+
+func journal_motion():
+	var s := State.new()
+	game.state = s
+	s.muted = true
+	s.levels = [4,1,1,0]
+	s.projects[0] = 3
+	s.brass = 10000
+	assert(s.buy(2))
+	var city = game.island
+	city.populate(s)
+	game.stop_flight()
+	game.region = 0
+	game.automatic = false
+	game.hud.hide()
+	game._process(0.)
+	assert(city.jack_cage.visible and city.jack_bearing.visible and not city.jack_bushing.visible)
+	for part in [city.jack_bearing,city.jack_bushing,city.jack_cage]:
+		assert(part.position.distance_to(city.jack_driver.position.slide(Vector3.UP))<.00001)
+		for p in part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			assert(p.slide(Vector3.UP).length()*cos(PI/32)>.046)
+	for mesh in city.jack_inputs:
+		var ends := 0
+		for p in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			if p.y<-.1 and p.slide(Vector3.UP).length()>.001:
+				assert(absf(p.slide(Vector3.UP).length()-.046)<.00001 and absf(p.y+.16)<.00001)
+				ends += 1
+		assert(ends>=24)
+	var arrays: Array = city.jack_cage.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var upper := 0
+	var lower := 0
+	for p in points:
+		assert(p.y>=.18199 and p.y<=.24001 and p.slide(Vector3.UP).length()>.059)
+		if absf(p.y-.182)<.00001: lower += 1
+		if absf(p.y-.24)<.00001: upper += 1
+	assert(lower==8 and upper==8)
+	for i in range(0,indices.size(),3):
+		var p := points[indices[i]]
+		assert((points[indices[i+1]]-p).cross(points[indices[i+2]]-p).length()>.0000001)
+	var eye: Vector3 = city.jack_driver.global_position-city.jack_nut.global_position
+	game.yaw = atan2(eye.x,eye.z)+.55
+	game.zoom = 1.4
+	game.focus = city.jack_driver.global_position-Vector3.UP*.065
+	game.update_camera(game.focus,.12)
+	await photo("journal-detail")
+	game.zoom = 4.
+	game.yaw += .85
+	game.focus = city.jack_driver.global_position-eye*.5+Vector3.UP*.45
+	game.pitch = .57
+	game.update_camera()
+	await photo("journal-context")
+	var travel := 0.
+	for i in 2000:
+		if not s.jobs.has(2): break
+		if i==32: s.shift(true)
+		if i==105: s.wind()
+		if i==180: s.shift(false)
+		var drive: float = city.jack_driver.rotation.y
+		var cage: float = city.jack_cage.rotation.y
+		var shaft := s.output_angle
+		game._process(1./60.)
+		var a := angle_difference(drive,city.jack_driver.rotation.y)
+		var c := angle_difference(cage,city.jack_cage.rotation.y)
+		assert(absf(2*c-a)<.00001)
+		if s.jobs.has(2): assert(absf(a+s.output_angle-shaft)<.00001)
+		travel -= a
+	assert(travel>TAU*2 and not s.jobs.has(2))
+	var held: float = city.jack_cage.rotation.y
+	city.populate(s)
+	city.drive_jack(s)
+	assert(absf(angle_difference(held,city.jack_cage.rotation.y))<.00001)
+	s.star_rollers = true
+	city.drive_jack(s)
+	assert(city.jack_bushing.visible and not city.jack_cage.visible and not city.jack_bearing.visible)
+	s.star_rollers = false
+	s.levels[1] = 2
+	city.populate(s)
+	city.drive_jack(s)
+	assert(city.jack_bushing.visible and not city.jack_cage.visible and not city.jack_bearing.visible)

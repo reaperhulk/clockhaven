@@ -7,6 +7,47 @@ const GOLD := Color("e2a54c")
 const BORE := 0.117
 const FACETS := 24
 
+# The thrust bearing runs between the stationary pedestal and the
+# underside of the rotating copper hub. Keep the spacing independent
+# of the tooth LOD and the number of extended mast sections.
+const JOURNAL := .046
+const SEAT := .17
+const TRACK := .182
+const BALL := .029
+const PITCH := .094
+const LID := TRACK+2*BALL
+const BALLS := 8
+
+static func bearing_cage() -> ArrayMesh:
+	var m := Metalwork.new()
+	var center := TRACK+BALL
+	for j in 32:
+		var enamel := Color("58eee1") if j==0 else Color("20606a")
+		m.strip(m.radial(TAU*j/32,.136),m.radial(TAU*(j+1)/32,.136),.127,center,.011,enamel)
+	for i in BALLS:
+		var angle := TAU*i/BALLS
+		var origin := m.radial(angle,PITCH)+UP*center
+		# Unmarked steel balls are rotationally symmetric. Bake them
+		# into the moving cage and shade with radial normals.
+		var lo := m.vertices.size()
+		for row in 7:
+			var t := PI*(row/6.-.5)
+			var hi := m.vertices.size()
+			for j in (1 if row in [0,6] else 10):
+				var normal := m.radial(TAU*j/10,cos(t))+UP*sin(t)
+				m.vertices.append(origin+normal*BALL)
+				m.normals.append(normal)
+				m.colors.append(Color("fff1c5"))
+			if row>0:
+				for j in 10:
+					var k := (j+1)%10
+					if row==1: m.indices.append_array([lo,hi+j,hi+k])
+					elif row==6: m.indices.append_array([lo+j,hi,lo+k])
+					else: m.indices.append_array([lo+j,hi+j,hi+k,lo+j,hi+k,lo+k])
+			lo = hi
+		m.bar(angle+PI/BALLS,.064,.131,.009,center,.010,GOLD,0,false,true)
+	return m.bake()
+
 static func sleeve(i: int, lead: float, base_length: float) -> ArrayMesh:
 	var m := Metalwork.new(true)
 	var facets := clampi(ceili(lead/0.018),FACETS,192)
