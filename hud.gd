@@ -50,6 +50,8 @@ var choice_cues := {}
 var bench_boxes: Array[Rect2] = []
 var choice_origin := Vector2.INF
 var choice_stage := -1
+var route_key := []
+var route_age := INF
 var route_times: Array[Vector2] = []
 var onward_times: Array[Vector2] = []
 var route_rewards: Array[Vector3] = []
@@ -139,6 +141,7 @@ func tick(delta):
 	quote_age += delta
 	workshop_age += delta
 	preview_age += delta
+	route_age += delta
 	mouse = get_global_mouse_position()
 	queue_redraw()
 
@@ -4112,6 +4115,28 @@ func sunwheel_times(s,onward = null,gears := []) -> Array[Vector2]:
 				rows.append(legs.get(second,Vector2(INF,INF)))
 	return rows
 
+# Forecast once for both roofs and the comparison panel. Opening a
+# different hover preview must not invalidate the long district replay.
+func refresh_routes(s,extend: bool):
+	var fast := fitting_speed(s)
+	var key := [s.get_instance_id(),extend,s.drive,s.levels[1],fast,s.seated[0],s.seated[1],
+		s.queued_winds,s.spring_burst,s.motor_torque(),s.brass>=s.cost(0),s.brass>=s.cost(1)]
+	if route_key==key and route_age<.10: return
+	onward_times.clear()
+	route_times = sunwheel_times(s,onward_times if extend else null,[fast])
+	route_rewards = s.sunwheel_outcomes(fast)
+	route_key = key
+	route_age = 0.
+
+func roof_arrivals(s,site: int) -> Vector2:
+	if route_times.size()!=2 or onward_times.size()!=2: return Vector2.INF
+	return Vector2(route_times[site][int(fitting_speed(s))],onward_times[site].y)
+
+func arrival_text(place: int,seconds: float) -> String:
+	var name := "Sunwheel" if place==0 else "Skyport"
+	if not is_finite(seconds): return name+" —"
+	return name+" "+duration_text(seconds).replace(" ","")
+
 # Use the same outboard labels while carrying. Only idle labels can
 # receive input. A drop always has to land on the physical fitting.
 func choice_cue(s,i: int) -> bool:
@@ -4130,7 +4155,8 @@ func choice_cue(s,i: int) -> bool:
 	var reach := gap+163.+205.*(1.-absf(radial.x))
 	var offset := Vector2(signf(radial.x)*reach,44. if s.levels[1] else 0.)
 	var bench: bool = s.bench_choice()
-	var height := 73 if bench or s.levels[1] else 50
+	var compare: bool = not bench and s.levels[1]==1
+	var height := 101 if compare else 73 if bench or s.levels[1] else 50
 	var box := Rect2(point+offset-Vector2(118,height*.5),Vector2(236,height))
 	box.position = box.position.clamp(Vector2(10,105),Vector2(1034,704-height))
 	var count := controls.size()
@@ -4168,7 +4194,21 @@ func choice_cue(s,i: int) -> bool:
 	panel(box.position.x,box.position.y,236,height,Color(INK,opacity),color,14,null if game.placing else i,true)
 	label(box.position.x,box.position.y+20,title,18,color,true,236)
 	if output: label(box.position.x,box.position.y+42,output,16,Color(WHITE,opacity),false,236)
-	label(box.position.x,box.position.y+height-10,detail,15,Color(FAINT if bench else WHITE,opacity),false,236)
+	label(box.position.x,box.position.y+(63 if output else 40),detail,15,Color(FAINT if bench else WHITE,opacity),false,236)
+	if compare:
+		refresh_routes(s,true)
+		var times := roof_arrivals(s,i)
+		var rival := roof_arrivals(s,1-i)
+		choice_cues[i].times = times
+		var x := box.position.x
+		var y := box.position.y
+		draw_line(Vector2(x+10,y+71),Vector2(x+226,y+71),Color(EDGE,opacity),1)
+		for k in 2:
+			var text := arrival_text(k,times[k])
+			var best := times[k]<rival[k] and text!=arrival_text(k,rival[k])
+			var px := 14
+			while px>11 and ThemeDB.fallback_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>110: px -= 1
+			label(x+4+k*114,y+91,text,px,Color(MINT if best else FAINT,opacity),false,114)
 	return true
 
 # Compare the best ordering for each outcome in the selected drive.
@@ -4212,13 +4252,8 @@ func preview_sunwheel(s):
 		area = wide
 		width = int(area.size.x)
 	var fast := fitting_speed(s)
-	var key := ["routes",extend,s.drive,s.levels[1],fast,s.seated[0],s.seated[1],s.queued_winds,s.motor_torque(),s.brass>=s.cost(0),s.brass>=s.cost(1)]
-	if preview_age>=.1 or key!=preview_key:
-		onward_times.clear()
-		route_times = sunwheel_times(s,onward_times if extend else null,[fast])
-		route_rewards = s.sunwheel_outcomes(fast)
-		preview_key = key
-		preview_age = 0
+	refresh_routes(s,extend or s.levels[1]==1)
+	preview_key = ["routes"]
 	workshop_area = area
 	var x := area.position.x
 	var top_y := area.position.y
@@ -5330,6 +5365,8 @@ func world():
 		goal = "Either upgrade opens Sunwheel" if s.levels[1] else "Sunwheel   •   Fit two gears, one or both at Brassworks"
 		help = "Drag the center gear to either site   •   Hover over it to compare"
 		if choice_cues.size()<2: help = choice_tip(s)
+		elif s.levels[1]:
+			help = "Drag gear to a roof   •   Times in "+("Speed" if s.drive else "Torque")+" + Reduction"
 		if production.spring_fork.offer(game): help = "Drag center to build   •   Roof to Brassworks saves %d brass"%s.SPARE_DISCOUNT
 		if workshop_area.has_area() and not preview_key.is_empty() and is_same(preview_key[0],"routes"):
 			goal = "Either opens Sunwheel   •   Skyport needs a jack" if s.levels[1] else "Fit a mill and a press, or two presses"

@@ -161,6 +161,13 @@ func skyport_quotes():
 						assert(elapsed<600.)
 				assert(trial.region_open(2))
 				observed.append(Vector2(bridge,elapsed))
+				if press:
+					var arrival: Vector2 = game.hud.roof_arrivals(s,row)
+					for k in 2:
+						assert(absf(arrival[k]-observed.back()[k])<.4)
+						var text: String = game.hud.arrival_text(k,arrival[k])
+						assert(text.ends_with(game.hud.duration_text(arrival[k]).replace(" ","")))
+						assert(ThemeDB.fallback_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x<=110)
 				var error := maxf(absf(onward[row].x-mill),absf(onward[row].y-elapsed))
 				assert(error<.4,str([row,onward[row],mill,elapsed]))
 				worst = maxf(worst,error)

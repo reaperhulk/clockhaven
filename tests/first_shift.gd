@@ -710,6 +710,8 @@ func check_handoff(original):
 		assert(not h.workshop_area.intersects(h.choice_cues[0].rect))
 		assert(not h.workshop_area.intersects(h.choice_cues[1].rect))
 		assert(h.route_times[0].x<h.route_times[1].x and h.onward_times[1].y<h.onward_times[0].y)
+		for i in 2:
+			assert(h.choice_cues[i].times==Vector2(h.route_times[i].x,h.onward_times[i].y))
 		print("Choice | ",h.route_lead(s,false)," | ",h.route_lead(s,true))
 		var socket: Vector2 = game.screen_point(game.mount_point(site))
 		move(socket)
@@ -741,6 +743,10 @@ func check_handoff(original):
 			assert(game.fit_shift and not s.drive and s.speed==speed)
 			await shot("via-hub",arbor)
 			assert(h.route_rewards==s.sunwheel_outcomes(true))
+			for i in 2:
+				assert(h.choice_cues[i].times==Vector2(h.route_times[i].y,h.onward_times[i].y))
+				assert(not h.choice_cues[i].rect.intersects(h.workshop_area))
+			assert(h.choice_cues[0].times.y<h.choice_cues[1].times.y)
 			assert(h.onward_times[0].y<h.onward_times[1].y)
 			assert(h.onward_times[1].is_equal_approx(times[1]))
 			move(socket)
