@@ -1291,13 +1291,16 @@ const LOCAL = Train.LOCAL
 static var trains := [[Train.build(false,0),Train.build(false,1),Train.build(false,2)],
 	[Train.build(true,0),Train.build(true,1),Train.build(true,2)]]
 var couplings := [0,0,0,0,0]
-# The first Sunwheel clutch can close its input alone. One tooth of
+# The Sunwheel clutch can close its input alone. One tooth of
 # shaft travel seats the dog. Only wheel angles survive a save.
 var test_slot := 0
 var test_remaining := 0.0
 
+func can_test_clutch() -> bool:
+	return not couplings[0] and planned_job()<0 and jobs.is_empty() and not windmill_next and region_open(1) and not complete(1)
+
 func test_clutch(slot: int):
-	if slot not in [1,2] or projects[0] or couplings[0] or planned_job()>=0 or jobs.has(4) or not region_open(1):
+	if slot not in [1,2] or not can_test_clutch():
 		slot = 0
 	if slot==test_slot: return
 	test_slot = slot

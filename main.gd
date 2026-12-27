@@ -1990,18 +1990,38 @@ func hub_drop(p: Vector2) -> bool:
 const FORK_GRIP := 24.
 func test_shift_end() -> Vector2:
 	if region!=1 or connected_drag!=1 or releasing or not spare_pair or state.test_input()!=spare_pair: return Vector2.INF
-	if not hud.first_pair(state) or not state.jobs.is_empty() or not state.region_open(1): return Vector2.INF
+	if not state.can_test_clutch(): return Vector2.INF
+	# Compare through funding and spring expiry. An idle shaft can turn
+	# a free gear that would stall as soon as the drum takes the load.
+	if state.projects[0]==2:
+		hud.lift_times(state,1)
+		if not is_finite(hud.lift_paths[1][spare_pair-1].finish): return Vector2.INF
 	var line = island.districts.lines[1]
 	var hub := screen_point(line.origin)
 	var side := -1 if state.drive else 1
 	var end := hub+Vector2(side*(maxf(32,445/zoom)+74),0)
-	var zone := Rect2(end-Vector2(FORK_GRIP,32),Vector2(224,64))
-	if side<0: zone.position.x = end.x+FORK_GRIP-zone.size.x
-	if not Rect2(12,108,1256,588).encloses(zone) or zone.intersects(hud.torque_panel()): return Vector2.INF
+	# The Windmill camera puts the small Reduction wheel just left of
+	# the hub. Keep the same direction but let the track slope below it.
+	for y in [hub.y,minf(662.,hub.y+60.),maxf(142.,hub.y-60.)]:
+		end.y = y
+		var zone := test_shift_zone(end)
+		if not Rect2(12,108,1256,588).encloses(zone) or zone.intersects(hud.torque_panel()): continue
+		if shift_track_clear(line,hub,end,zone): return end
+	return Vector2.INF
+
+func shift_track_clear(line,hub: Vector2,end: Vector2,zone: Rect2) -> bool:
+	var margin := port_radius()
 	for pair in line.wheels:
 		for i in 2:
-			if zone.grow(port_radius()).has_point(screen_point(pair[i].global_position)): return Vector2.INF
-	return end
+			var wheel := screen_point(pair[i].global_position)
+			if zone.grow(margin).has_point(wheel): return false
+			if Geometry2D.get_closest_point_to_segment(wheel,hub,end).distance_to(wheel)<margin+8: return false
+	return true
+
+func test_shift_zone(end: Vector2) -> Rect2:
+	var zone := Rect2(end-Vector2(FORK_GRIP,32),Vector2(224,64))
+	if state.drive: zone.position.x = end.x+FORK_GRIP-zone.size.x
+	return zone
 
 func test_shift_track(p: Vector2) -> bool:
 	var end := test_shift_end()
@@ -5160,9 +5180,17 @@ func _input(event):
 						return
 					if test_shift_drop(event.position):
 						var pair := spare_pair
+						var step: int = state.projects[0]
+						if step==2:
+							hud.quote_age = INF
+							hud.lift_times(state,1)
+							if not is_finite(hud.lift_paths[1][pair-1].finish):
+								abort_drag()
+								hud.notify("Load changed   •   Shift canceled")
+								return
 						abort_drag()
 						act("hand" if state.drive else "drive")
-						build_project(0,pair)
+						build_project(step,pair)
 						return
 					if hud.mill_drop(event.position):
 						abort_drag()

@@ -1904,6 +1904,7 @@ func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array, stro
 	if game.region in [1,2,4,5]:
 		for angle in [PI/6,-PI/6,PI/3,-PI/3]:
 			directions.append(axis.rotated(angle))
+	var fork: Vector2 = game.test_shift_end()
 	var pin := Rect2()
 	if game.region in [1,2] and game.state.projects[game.region-1]==2 and (game.early_pinion() or game.dial_ready()) and game.pinion_clear():
 		# Copper can also turn the collar. Protect the full projected
@@ -1923,6 +1924,7 @@ func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array, stro
 		if focused and rect.grow(53).has_point(source): continue
 		if game.region==2 and game.state.projects[1]==1 and rect.grow(31).has_point(source): continue
 		if pin.has_area() and rect.intersects(pin): continue
+		if fork.is_finite() and rect.grow(6).intersects(game.test_shift_zone(fork)): continue
 		if crosses_stroke(rect,stroke): continue
 		if torque_panel().intersects(rect): continue
 		if Rect2(8,106,1264,597).encloses(rect): return rect
@@ -2232,21 +2234,23 @@ func test_shift_guide(s):
 	var active: bool = game.test_shift_drop(game.pointer)
 	var side := -1 if s.drive else 1
 	var color := MINT if active else GOLD
-	var start := end-Vector2(side*74,0)
+	var hub: Vector2 = game.screen_point(game.island.districts.lines[1].origin)
+	var start := hub.move_toward(end,maxf(32,445/game.zoom))
 	draw_line(start,end,INK,9,true)
 	draw_line(start,end,color,3,true)
 	draw_circle(end,game.FORK_GRIP,MINT if active else INK,true,-1,true)
 	ring(end,game.FORK_GRIP,color)
-	var knob := clampf((game.pointer.x-start.x)*side,0,74) if game.test_shift_track(game.pointer) else 0.
-	if not active: draw_circle(start+Vector2(side*knob,0),8,color,true,-1,true)
+	if not active:
+		var knob := Geometry2D.get_closest_point_to_segment(game.pointer,start,end)
+		draw_circle(knob,8,color,true,-1,true)
 	label(end.x-22,end.y+5,"1:1" if s.drive else "2:1",14,INK if active else WHITE,false,44)
 	var x := end.x+30 if side>0 else end.x-198
 	var path = lift_paths[1][s.test_slot-1]
 	var mode := "Torque" if s.drive else "Speed"
-	var cap: float = s.drum_capacity(1,s.test_slot,not s.drive)
+	var cap: float = path.start_torque if s.waiting_for_brass(1) else s.drum_capacity(1,s.test_slot,not s.drive)
 	panel(x,end.y-29,168,58,INK,color,12)
 	label(x,end.y-6,mode+"   •   %.1f N·m"%cap,15,color,false,168)
-	label(x,end.y+17,"Terraces "+duration_text(path.finish),15,WHITE,false,168)
+	label(x,end.y+17,s.PROJECTS[0][s.projects[0]]+" "+duration_text(path.finish),15,WHITE,false,168)
 
 func fittings(s, times: Vector2, stroke: PackedVector2Array):
 	var region: int = game.region
@@ -2406,6 +2410,10 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			label(x,y+41,("Then  ·  " if second else "Start  ·  ")+load,14,WHITE,false,142)
 			label(x,y+60,duration_text(seconds) if is_finite(seconds) else "Stall",14,tint,false,142)
 			continue
+		if s.test_slot==i+1 and game.test_shift_drop(game.pointer):
+			label(x,y+41,"With Torque" if s.drive else "With Speed",14,MINT,false,142)
+			label(x,y+60,"Finish "+duration_text(lift_paths[1][i].finish),14,WHITE,false,142)
+			continue
 		if is_same(hit,"sail_shift"):
 			label(x,y+41,"Shift to Torque",14,WHITE,false,142)
 			label(x,y+60,("Release • " if sails.holding(game) else "Tap • ")+duration_text(lift_paths[1][1].finish),14,MINT,false,142)
@@ -2510,7 +2518,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		else:
 			label(x,y+60,pair_reward(i,minted[i],times[i]) if not engaged else lift_income(minted[i],times[i]),14,GOLD,false,142)
 
-	if teach and s.test_slot: test_shift_guide(s)
+	if s.test_slot: test_shift_guide(s)
 	if s.overloaded() and not game.connected_drag and not game.turning_rim and not game.winding_hub:
 		var plan = s.recovery(region)
 		if plan.region==region and not plan.main:
@@ -2904,7 +2912,7 @@ func torque_panel() -> Rect2:
 	if not region or s.complete(region): return Rect2()
 	if region==1 and s.windmill_next and not game.connected_drag: return Rect2(23,107,301,191)
 	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
-	if region==1 and s.test_slot: return Rect2(23,107,301,424 if next_build(s,1) else 402)
+	if first_pair(s) and s.test_slot: return Rect2(23,107,301,424 if next_build(s,1) else 402)
 	if rescue_shift(s,region):
 		var sling: int = production.rollers.SLING_HEIGHT if production.rollers.sling_ready(game) else 0
 		return Rect2(23,107,301,208+sling)
@@ -3201,16 +3209,18 @@ func stages(s, region: int):
 	var waiting: bool = s.waiting_for_brass(region)
 	var margin_hint := ""
 	if spec.size()>2:
-		var available: float = lift_paths[0][slot-1].start_torque if waiting and slot else s.drum_capacity(region,slot)
+		var pulling: bool = game.test_shift_drop(game.pointer)
+		var forecast = lift_paths[int(pulling)]
+		var available: float = forecast[slot-1].start_torque if waiting and slot else s.drum_capacity(region,slot,s.drive!=pulling)
 		var tint := MINT if available>required else CORAL
 		var status := "Enough torque" if available>required else "Too little torque"
-		var faster := faster_path(slot,s.drive)
+		var faster := "" if pulling else faster_path(slot,s.drive)
 		if faster:
 			status = "Slow lift"
 			tint = GOLD
 		var stop := -1
 		if slot:
-			stop = lift_paths[0][slot-1].stop_percent
+			stop = forecast[slot-1].stop_percent
 			if stop>=0 and available>required:
 				status = "Stalls at %d%%" % stop
 				tint = GOLD
@@ -3226,6 +3236,7 @@ func stages(s, region: int):
 			if not is_finite(funding.x): status = "Funding stalled"
 		elif game.connected_drag and not game.releasing:
 			caption = "If fitted"
+		if pulling: caption = "With Torque" if s.drive else "With Speed"
 		var inbound: bool = s.jobs.has(id) and s.jobs[id].has("flight")
 		if inbound:
 			status = "Landing in %.1f s"%s.jobs[id].flight
@@ -6252,16 +6263,6 @@ func world():
 				action += "  ·  %d brass" % price
 			goal = PAIRS[option-1]+"   •   "+action
 			help = tradeoff(option)
-			if first_pair(s) and s.test_slot:
-				var mode := "Torque" if s.drive else "Speed"
-				help = "X to try "+mode+"   •   Move away to cancel"
-				if game.test_shift_drop(game.pointer):
-					goal = "Release for "+mode+" + "+PAIRS[option-1]
-					help = ("Build now" if s.brass>=s.project_price(1) else "Plan")+"   •   %d brass   •   Pull back to keep gear"%s.project_price(1)
-					help_tint = MINT
-				elif game.test_shift_end().is_finite():
-					help = "Pull "+("left" if s.drive else "right")+" for "+mode+"   •   X to test   •   Esc cancels"
-					if not docked: goal = "Release here to cancel"
 			var preview = lift_paths[0][option-1]
 			if not is_finite(preview.finish) or (preview.overlap and not is_finite(preview.overlap.together)):
 				help_tint = CORAL
@@ -6271,6 +6272,21 @@ func world():
 				var drive := "Torque" if s.drive else "Speed"
 				var now := "Finish in "+duration_text(preview.finish) if is_finite(preview.finish) else "Would stall"
 				help = "%s   •   %s [X] before release · %s" % [now,drive,duration_text(lift_paths[1][option-1].finish)]
+			if s.test_slot:
+				var mode := "Torque" if s.drive else "Speed"
+				help = "X to try "+mode+"   •   Move away to cancel"
+				if not is_finite(lift_paths[1][option-1].finish): help = "Keep "+("Speed" if s.drive else "Torque")+"   •   "+mode+" would stall"
+				if game.test_shift_drop(game.pointer):
+					goal = "Release for "+mode+" + "+PAIRS[option-1]
+					help = ("Build now" if s.brass>=s.project_price(1) else "Plan")+"   •   %d brass   •   Pull back to keep gear"%s.project_price(1)
+					help_tint = MINT
+				elif not is_finite(preview.finish):
+					goal = PAIRS[option-1]+"   •   Would stall"
+					help = "Pull left for Torque or press X" if game.test_shift_end().is_finite() else "Try Reduction or press X for Torque"
+					help_tint = CORAL
+				elif game.test_shift_end().is_finite():
+					help = "Pull "+("left" if s.drive else "right")+" for "+mode+"   •   X to test   •   Esc cancels"
+					if not docked: goal = "Release here to cancel"
 		else:
 			goal = "Choose a gear pair"
 			help = "Drag onto either wheel to compare the drive"

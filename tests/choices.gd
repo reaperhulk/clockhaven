@@ -694,19 +694,27 @@ func roller_choice():
 # a drive change during the test, and cancellation even with enough brass.
 # A trial pull holds the input dog closed, but neither gear selection
 # nor payment can change until release. Check both workshop routes.
-func check_test_shift(original,line,hub: Vector2):
+func check_shift_stage(original,step: int,tier: int) -> int:
 	var h = game.hud
 	var count := 0
 	for fast in [false,true]:
 		for slot in [1,2]:
 			for paid in [false,true]:
 				var s = original.simulation_copy()
-				if slot==1: s.levels = [3,1,0,0]
-				s.brass = 300 if paid else 20
+				s.projects[0] = step
+				var mill: int = tier if tier else (3 if slot==1 else 2)
+				s.levels = [mill,4-mill,0,0]
+				s.brass = 750 if paid else 20
 				s.shift(fast)
+				if step: s.speed = s.steady_speed(fast)
 				game.state = s
 				game.island.populate(s)
+				game.fly_to(1)
+				settle()
+				h.quote_age = INF
 				game._process(0)
+				var line = game.island.districts.lines[1]
+				var hub: Vector2 = game.screen_point(line.origin)
 				var pickup: Vector2 = game.screen_point(line.ports[slot-1])
 				button(pickup,true)
 				move(hub)
@@ -714,7 +722,16 @@ func check_test_shift(original,line,hub: Vector2):
 				assert(not game.test_shift_end().is_finite())
 				game._process(.55)
 				var end: Vector2 = game.test_shift_end()
-				assert(end.is_finite() and (end.x<hub.x)==fast and not game.hub_drop(end))
+				if step==2 and not fast and slot==2:
+					assert(s.test_input()==slot and not end.is_finite())
+					var miss := hub+Vector2(maxf(32,445/game.zoom)+74,0)
+					move(miss)
+					game._process(.02)
+					button(miss,false)
+					assert(not s.drive and not s.test_slot and s.jobs.is_empty() and not s.order)
+					continue
+				if step==2 and fast and paid and slot==2 and tier==2: await photo("tower-shortfall")
+				assert(end.is_finite() and (end.x<hub.x)==fast and not game.hub_drop(end),str([step,tier,fast,slot,paid,end]))
 				var trial = s.simulation_copy()
 				var before: float = s.turns[0][slot-1]
 				var phase: float = s.output_angle
@@ -726,7 +743,9 @@ func check_test_shift(original,line,hub: Vector2):
 					assert(absf(s.turns[0][slot-1]-before-(s.output_angle-phase))<.00001)
 				assert(game.test_shift_drop(end) and absf(trial.brass-s.brass)<.00001)
 				assert(not game.test_shift_drop(end+Vector2.UP*26))
-				if slot==2 and not paid: await photo("pull-torque" if fast else "pull-speed")
+				if step and tier==2 and paid and fast and slot==2:
+					await photo("tower-torque" if step==2 else "spires-torque")
+				if not step and slot==2 and not paid: await photo("pull-torque" if fast else "pull-speed")
 				h.quote_age = INF
 				h.lift_times(s,1)
 				var deadline: float = h.lift_paths[1][slot-1].finish
@@ -738,10 +757,21 @@ func check_test_shift(original,line,hub: Vector2):
 				else: assert(s.order==1 and s.ordered_slot==slot and s.brass==cash)
 				var sim = s.simulation_copy()
 				sim.advance(deadline-.005)
-				assert(sim.projects[0]==0)
+				assert(sim.projects[0]==step)
 				sim.advance(.01)
-				assert(sim.projects[0]==1)
+				assert(sim.projects[0]==step+1)
 				count += 1
+	return count
+
+func check_test_shift(original,line,hub: Vector2):
+	var h = game.hud
+	var count := 0
+	for step in [2,1,0]:
+		for tier in ([2,3] if step else [0]):
+			count += await check_shift_stage(original,step,tier)
+			await process_frame
+	assert(count==36)
+	line = game.island.districts.lines[1]
 	for cancel in ["miss","escape","key","back"]:
 		var s = original.simulation_copy()
 		game.state = s
@@ -925,6 +955,7 @@ func check_terraces():
 	var line = game.island.districts.lines[1]
 	var hub: Vector2 = game.screen_point(line.origin)
 	await check_test_shift(s,line,hub)
+	line = game.island.districts.lines[1]
 	await check_free_gears(s,line,hub)
 	button(game.screen_point(line.ports[0]),true)
 	move(hub)
