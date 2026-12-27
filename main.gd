@@ -3687,7 +3687,7 @@ func compound_drop(p: Vector2) -> bool:
 	if not Rect2(0,105,1280,599).has_point(p) or p.distance_to(start)<16: return false
 	return port_at(p)==2 and not hub_hit(p,2,true)
 
-func apply_rescue(offer: Array, compound := false):
+func apply_rescue(offer: Array, compound := false, twin := false):
 	if not offer or region!=offer[0] or not state.jobs.has(region+3): return
 	hud.quote_age = INF
 	hud.lift_times(state,region)
@@ -3698,6 +3698,7 @@ func apply_rescue(offer: Array, compound := false):
 		state.shift(false,island.pending_input())
 		shifts += 1
 	var mode := "Torque + Reduction" if offer[3] else "Reduction"
+	if twin and state.swap_dome_press(): mode += " + Twin"
 	hud.notify("%s   •   %.2f → %.2f N·m"%[mode,before,state.drum_capacity(region,1)])
 	play_sound(SHIFT)
 	save()
@@ -4106,7 +4107,25 @@ func _process(delta):
 	if hit:
 		if region: driver = island.districts.lines[region].origin
 		play_sound(hit,lift_audio.gain,screen_point(driver).x,lift_audio.pitch)
-	sound_load_change(load)
+	if sound_load_change(load) and connected_drag==region and spare_pair==1:
+		var lift = hud.production.torque.lift
+		# A live chime retires the timed cam. Preserve the player's
+		# intended final settings only for this same downshift.
+		if lift.held==["downshift",region,state.projects[region-1],true,2]:
+			hud.quote_age = INF
+			hud.lift_times(state,region)
+			if lift.via_hub and region!=2 and hub_drop(pointer):
+				# The hub still takes an immediate local fit.
+				lift.held = []
+				lift.via_hub = false
+			elif not lift.via_hub or region==2:
+				compound_pick = hud.compound_shift(state,region,true)
+			if compound_pick:
+				lift.held = []
+			elif lift.held:
+				var twin: bool = lift.via_hub
+				abort_drag()
+				hud.notify("Chime passed   •   Twin canceled" if twin else "Load changed   •   Pull again")
 	# The spire clutch changes direction when the final pawl unlocks.
 	# A held copper gear must not start turning the dial under the cursor.
 	if turning_pinion and turning_rim==5 and state.order==5 and state.projects[4]==3 and not early_pinion():
@@ -5190,8 +5209,16 @@ func _input(event):
 						return
 					if compound_drop(event.position):
 						var held := compound_pick
+						var twin: bool = hud.production.torque.lift.via_hub
+						if twin:
+							hud.quote_age = INF
+							hud.lift_times(state,region)
+							if not hud.production.torque.lift.recovery_twin(self):
+								abort_drag()
+								hud.notify("Twin unavailable   •   Shift canceled")
+								return
 						abort_drag()
-						apply_rescue(held,true)
+						apply_rescue(held,true,twin)
 						return
 					if test_shift_drop(event.position):
 						var pair := spare_pair

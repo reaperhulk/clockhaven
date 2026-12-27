@@ -2395,8 +2395,9 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		label(x,y+21,title,14,tint,false,142)
 		if game.compound_pick:
 			var both := i==1
-			var eta := duration_text(lift_paths[i][0].finish)
-			label(x,y+41,"Torque + Reduction" if both else "Reduction",14,WHITE,false,142)
+			var twin = production.torque.lift.recovery_twin(game) if both else null
+			var eta := duration_text(twin.finish if twin else lift_paths[i][0].finish)
+			label(x,y+41,"Both + Twin" if twin else "Torque + Reduction" if both else "Reduction",14,WHITE,false,142)
 			label(x,y+60,eta+"  ·  %.1f N·m"%s.drum_capacity(region,1,not both),13,MINT,false,142)
 			continue
 		# The free-spin panel already compares both completion times.
@@ -3008,13 +3009,18 @@ func rescue_shift(s,site: int) -> Array:
 
 # In the heavy second stage the cam has already tripped. Crossing
 # the same two gears can now engage both reductions immediately.
-func compound_shift(s,site: int) -> Array:
+func compound_shift(s,site: int, crossing := false) -> Array:
 	if not site or not s.drive or not s.jobs.has(site+3) or s.phase_index(site+3)!=1: return []
 	if s.couplings[site-1]!=2 or s.jobs.size()!=1 or s.planned_job()>=0 or s.cam_slot(site): return []
-	if game.connected_drag or game.region!=site or game.inspecting or game.ledger or production.torque.opened: return []
+	if (game.connected_drag and not crossing) or game.region!=site or game.inspecting or game.ledger or production.torque.opened: return []
 	if game.winding or game.turning_rim or game.panning: return []
 	if quote_key.is_empty() or quote_key[0]!=site or lift_paths[1].size()!=2: return []
-	if not s.can_tap_reduction(site) and rescue_shift(s,site)!=[site,s.projects[site-1],true,1]: return []
+	# Momentum can carry a stalled load for several frames. A player
+	# already pulling the downshift need not wait for zero RPM.
+	if s.overloaded():
+		if s.drum_capacity(site,1,false)<=s.lift_weight(site+3): return []
+		if not is_finite(lift_paths[0][0].finish): return []
+	elif running_route(s)!=Vector2i(1,1) or s.lift_weight(site+3)<=0: return []
 	if not is_finite(lift_paths[1][0].finish) or lift_paths[1][0].finish+.25>=lift_paths[0][0].finish: return []
 	return [site,s.projects[site-1],true,1,s.get_instance_id()]
 
@@ -3443,6 +3449,9 @@ func stages(s, region: int):
 		elif next:
 			var price: int = s.PROJECT_COSTS[region-1][s.projects[region-1]+1]
 			label(23,bottom,"Next   ·   %s   ·   %d brass"%[next,price],14,GOLD,false,301)
+		elif game.compound_pick and production.torque.lift.recovery_twin(game):
+			var twin = production.torque.lift.recovery_twin(game)
+			label(23,bottom,"Single "+duration_text(lift_paths[1][0].finish)+"   •   Twin "+duration_text(twin.finish),14,GOLD,false,301)
 		else: label(23,bottom,"RPM = speed    ·    N·m = turning force",14,FAINT,false,301)
 
 # The badges resolve tenths of a second. Requote immediately on a
@@ -6760,7 +6769,7 @@ func world():
 		help = pull[1]
 		help_tint = MINT
 	if production.torque.pull: production.torque.draw_pull(self)
-	var drum_help: Array = production.torque.pull_hint(self)
+	var drum_help: Array = production.torque.pull_hint(self) if not advice or production.torque.pull else []
 	if drum_help:
 		if drum_help.size()>1: goal = drum_help[1]
 		help = drum_help[0]
@@ -6773,6 +6782,18 @@ func world():
 		if both or single:
 			goal = "Release for Torque + Reduction" if both else "Release for Reduction"
 			help = "%.1f → %.1f N·m   •   Finish in %s   •   Free"%[s.drum_capacity(game.region,2),s.drum_capacity(game.region,1,not both),duration_text(lift_paths[int(both)][0].finish)]
+		var twin = production.torque.lift.recovery_twin(game)
+		if twin and both:
+			goal = "Release for Torque + Reduction + Twin"
+			var gain: int = floori(twin.balance)-floori(lift_paths[1][0].finish_brass)
+			help = "Finish in %s   •   %+d brass at finish vs Single"%[duration_text(twin.finish),gain]
+		elif both and production.torque.lift.via_hub:
+			goal = "Twin unavailable   •   Release to cancel"
+			help = "Drag to the hub for Reduction alone"
+		elif twin:
+			help = "Continue to Overdrive for Twin   •   "+duration_text(twin.finish)
+		elif game.region==2 and not single and not both and not s.twin_press and not s.press_cam and s.levels[1]:
+			help = "Cross the hub first for Twin   •   Extra brass, more drag"
 		help_tint = MINT
 	elif not game.connected_drag and not game.panning and compound_shift(s,game.region):
 		var gear = production.torque.lift
@@ -6924,6 +6945,11 @@ func control_section(x: int, y: int, title: String, rows: Array):
 		var line := y+42+i*spacing
 		label(x,line,rows[i][0],16,MINT)
 		label(x+178,line,rows[i][1],16,WHITE)
+
+func dome_controls(s) -> bool:
+	if game.region!=2 or not s.drive or s.couplings[1]!=2 or s.projects[1]!=1: return false
+	if s.jobs.size()!=1 or not s.jobs.has(5) or s.cam_slot(2): return false
+	return s.can_set_cam(2) or not compound_shift(s,2).is_empty()
 
 func controls_menu():
 	control_bounds.clear()
@@ -8374,6 +8400,10 @@ func controls_menu():
 		tip = "Carry copper through the teal hub or press X to plan a shift. Drop in the gold ring to fit, elsewhere to cancel."
 	elif game.inspecting:
 		tip = "The dots show torque at your current rpm. The white ring marks the speed where drive meets load."
+	elif dome_controls(game.state):
+		tip = "Drag Reduction onto Overdrive for Torque. Drop on the hub for Reduction alone."
+		if game.state.levels[1] and not game.state.twin_press and not game.state.press_cam:
+			tip = "Drag Reduction onto Overdrive for Torque. Cross the hub on the way to stamp extra brass with Twin."
 	elif game.state.press_spring() and not game.state.spring_burst:
 		tip = "Drag the gold mill hub to Brassworks for Burst or to the crank for Long pull. Wind also works from any view."
 	elif mill_offer(game.state):

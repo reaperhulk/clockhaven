@@ -288,14 +288,38 @@ func draw(h,recommended := -1):
 		h.label(643,698,outcome(h,current) if timed else "Both gears shift now",16,h.WHITE,false,238)
 
 # Pull a spare wheel to the engaged pair to set both stages. The hub
-# remains the immediate fit target. Store the offer at pickup so a cam
-# crossing during the gesture cannot alter the following stage.
+# remains the immediate fit target. Only a live load change may hand
+# an unfinished pull to the matching second-stage downshift.
 var held := []
 var via_hub := false
 var routes := []
 
+# Use the same forecast lifetime as the main comparison. A release
+# always requotes with the current momentum before engaging either die.
+var twin_basis
+var twin_recovery
+
+func recovery_twin(g):
+	if g.region!=2 or not g.compound_pick or not via_hub: return null
+	var s = g.state
+	if s.twin_press or s.press_cam or not s.jobs.has(5): return null
+	var basis = g.hud.lift_paths[1][0]
+	if twin_basis!=basis:
+		twin_basis = basis
+		twin_recovery = null
+		var trial = s.simulation_copy()
+		if not trial.fit(2,1): return null
+		trial.shift(false,g.island.pending_input())
+		if not trial.swap_dome_press(): return null
+		var plan = cost_route(trial,5)
+		if is_finite(plan.finish): twin_recovery = plan
+	return twin_recovery
+
 func trace_hub(g,p: Vector2):
-	if not held or via_hub or g.pointer==p or not g.state.can_borrow_die(g.region): return
+	if via_hub or g.pointer==p: return
+	if g.compound_pick:
+		if g.region!=2 or g.state.press_cam or g.state.twin_press or not g.state.levels[1]: return
+	elif not held or not g.state.can_borrow_die(g.region): return
 	var hub: Vector2 = g.screen_point(g.island.districts.lines[g.region].origin)
 	var contact := Geometry2D.get_closest_point_to_segment(hub,g.pointer,p)
 	if g.hub_drop(contact) and contact.distance_to(hub)<clampf(320./g.zoom,16.,32.): via_hub = true
@@ -424,6 +448,10 @@ func guide(h) -> Array:
 	if pulling and routes and visible:
 		if via_hub: tip = "Twin for this lift   •   Returns to Single   •   Esc cancels"
 		else: tip = "Cross the hub for Twin this lift   •   More brass, more drag"
+	if not pulling and visible and action[0]=="downshift" and is_finite(current.seconds):
+		var stage: String = s.LIFTS[site-1][s.projects[site-1]][5]
+		var countdown: String = h.duration_text(maxf(.1,current.seconds))
+		tip = "%s in %s   •   Torque now, Reduction at %d%%"%[stage,countdown,point]
 	return [goal,tip,tint]
 
 func preview(g) -> bool:

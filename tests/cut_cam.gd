@@ -1051,6 +1051,7 @@ func torque_steps():
 	await capture("torque-ahead")
 	await dome_routes(star)
 	await trace_cam(2)
+	await held_downshift(star)
 	torque_click(tab)
 	await capture("torque-cam",target)
 	assert(tool.opened and tool.lift.paths.has(9))
@@ -1921,3 +1922,67 @@ func reduction_pull(sun,hub: Vector2):
 		print("Reduction pull ",mode," | ",path.finish)
 	game.state = sun
 	await capture("reduce-return",hub)
+
+# Cross the chime during a real pull. Neither timing nor rendering
+# grants a free shift, advances the drum, or consumes a second die.
+func held_downshift(original):
+	var h = game.hud
+	var lift = h.production.torque.lift
+	var start: Vector2 = lift.anchor(game,1,true)
+	var end: Vector2 = lift.anchor(game,2,false)
+	var hub: Vector2 = game.screen_point(game.island.districts.lines[2].origin)
+	for rate in [30,60,120]:
+		for action in ["drop","cancel","twin","hub","late_twin","twin_cancel"]:
+			var s = original.simulation_copy()
+			game.state = s
+			var dt: float = 1./rate
+			var lead: float = s.lift_path(s.simulation_copy(),5).seconds
+			s.advance(lead-2.5*dt)
+			game._process(0)
+			assert(s.phase_index(5)==0)
+			button(start,true)
+			assert(lift.held and game.spare_pair==1)
+			if action in ["twin","hub","twin_cancel"]: move(hub)
+			if action!="hub": move(end)
+			assert(lift.via_hub==(action in ["twin","hub","twin_cancel"]))
+			var direct = s.simulation_copy()
+			for i in 3:
+				game._process(dt)
+				direct.advance(dt)
+				assert(s.drive and s.couplings[1]==2 and not s.cam_slot(2))
+				assert(s.shafts==direct.shafts and s.brass==direct.brass)
+			assert(s.phase_index(5)==1 and not lift.held)
+			if action=="late_twin":
+				move(hub)
+				move(end)
+			var target := hub if action=="hub" else end
+			if action in ["cancel","twin_cancel"]:
+				var escape := InputEventKey.new()
+				escape.pressed = true
+				escape.keycode = KEY_ESCAPE
+				game._input(escape)
+			if action=="drop":
+				assert(game.compound_drop(end))
+				if rate==60: await capture("dome-across-chime",end)
+			var twin: bool = action in ["twin","late_twin"]
+			var plan = lift.recovery_twin(game) if twin else null
+			if action=="twin" and rate==60: await capture("dome-twin-chime",end)
+			button(target,false)
+			assert(s.twin_press==twin and not s.cam_slot(2))
+			var canceled: bool = action in ["cancel","twin_cancel"]
+			assert(s.drive==(canceled or action=="hub") and s.couplings[1]==(2 if canceled else 1),str([rate,action,s.drive,s.couplings]))
+			assert(s.shafts==direct.shafts and s.brass==direct.brass)
+			if twin:
+				assert(s.twin_until==5 and plan and plan.balance>h.lift_paths[1][0].finish_brass)
+				if rate==60: s = restore(s)
+				s.advance_offline(plan.finish-.002)
+				assert(s.twin_press and s.jobs.has(5))
+				s.advance(.004)
+				assert(not s.twin_press and s.projects[1]==2 and absf(s.brass-plan.balance)<.2)
+			elif action=="drop":
+				assert(not s.overloaded())
+				s.advance(40.)
+				assert(s.projects[1]==2)
+	game.state = original
+	game._process(0)
+	print("PASS: held Dome downshift across chime at 30, 60 and 120 Hz")
