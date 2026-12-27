@@ -1818,10 +1818,34 @@ func sunwheel_guide(path: PackedVector2Array):
 		draw_arc(start,10,0,TAU,32,tint,2,true)
 	draw_circle(start,5,tint,true,-1,true)
 
+# The loose Orrery rim travels more than a revolution. Place a
+# reachable grip on the actual pitch circle, clear of the clutch.
+func orrery_arc() -> PackedVector2Array:
+	var center: Vector2 = game.rim_center()
+	var axes: Vector2 = Vector2(1.,game.view_sine)*game.rim_radius()
+	var hub: Vector2 = game.screen_point(game.island.districts.lines[2].origin)
+	var side := PI if hub.x>center.x else 0.
+	var span := minf(1.45,game.state.hand_remaining(2,true))
+	var panel_area := torque_panel().grow(14)
+	for offset in [0.,.7,-.7,1.4,-1.4,PI]:
+		var path := PackedVector2Array()
+		for i in 25:
+			var point: Vector2 = center+Vector2.from_angle(side+offset+span*(i/24.-.5))*axes
+			if not Rect2(18,124,1244,560).has_point(point) or panel_area.has_point(point): break
+			path.append(point)
+		if path.size()==25 and is_same(target(path[0]),"rim") and not game.port_at(path[0]) and not game.hub_hit(path[0],0): return path
+	return PackedVector2Array()
+
 func rim_guide():
 	if is_finite(game.rim_pickup) and not game.state.couplings[game.region-1]:
 		held_rim_guide()
 		return
+	if game.state.open_orrery(game.region):
+		var guide := orrery_arc()
+		if not guide.is_empty():
+			arc_guide(guide)
+			ring(guide[0],13,MINT)
+			return
 	if game.state.footing_stage(game.region):
 		var path := footing_arc()
 		if not path.is_empty():
@@ -2307,6 +2331,9 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		# The idle pressure plate follows the pull. Torque transfers on release.
 		var start: Vector2 = game.start+game.pair_shift if game.releasing or game.spare_pair else source
 		var end: Vector2 = game.pointer
+		if game.orrery_handoff:
+			start = game.start
+			ring(start,12,GOLD)
 		if production.torque.pull and end.y<108 and start.y>108:
 			end = start.lerp(end,(start.y-108.)/(start.y-end.y))
 		if game.releasing or game.spare_pair:
@@ -2365,6 +2392,12 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		draw_polyline(outline,tint,3 if current and stuck else 2,true)
 		if production.torque.pull.get("reduce",false) and game.pointer.y<180: continue
 		var axis: Vector2 = (tip-game.screen_point(line.ports[1-i])).normalized()
+		if game.orrery_handoff:
+			var grip: Vector2 = game.orrery_target(i+1)
+			if grip.is_finite() and grip.distance_to(game.pointer)>22:
+				draw_circle(grip,10,INK,true,-1,true)
+				ring(grip,10,MINT)
+				draw_circle(grip,4,MINT,true,-1,true)
 		if game.compound_pick and not i:
 			# Attach the local shift to its actual drop point.
 			axis = source.direction_to((tip+game.screen_point(line.ports[1]))*.5)*-1
@@ -5859,8 +5892,10 @@ func world():
 			var percent := floori(25.*s.prepared[1]/s.hand_stop(2)+.000001)
 			goal = "Orrery   •   %d%% built   •   %s / %s brass"%[percent,balance(s.brass),balance(price)]
 			if game.rim_ready():
-				help = "Turn rim clockwise to 25% free   •   Or fit a pair"
-				if game.turning_rim: help = "Keep turning clockwise to the gold ring   •   No brass spent"
+				var degrees := ceili(rad_to_deg(s.hand_remaining(2,true)))
+				var travel := "1 turn + %d°"%(degrees-360) if degrees>360 else "%d°"%degrees
+				help = "Drag teal clockwise   •   %s to 25%%   •   Or fit a pair"%travel
+				if game.turning_rim: help = "%d° left   •   Keep holding at the stop to choose a pair"%degrees
 			else:
 				help = "Drag a pair to the hub to "+("start" if s.brass>=price else "plan")+" the lift"
 		if s.can_take_over(game.region) and game.rim_ready() and not game.connected_drag:
@@ -6781,6 +6816,15 @@ func world():
 	if drum_help:
 		if drum_help.size()>1: goal = drum_help[1]
 		help = drum_help[0]
+		help_tint = MINT
+	if game.orrery_handoff:
+		var pair: int = game.pair_drop(game.pointer)
+		goal = "Orrery   •   25% built by hand"
+		help = "Drag to a teal grip   •   Release here to leave it open"
+		if pair:
+			var action := "build" if s.brass>=s.project_price(2) else "plan"
+			goal = PAIRS[pair-1]+"   •   Release to "+action+"   •   %d brass"%s.project_price(2)
+			help = "Finish in "+duration_text(lift_paths[0][pair-1].finish)+"   •   Esc keeps hand work"
 		help_tint = MINT
 	if game.compound_pick and (not production.torque.pull or game.pointer.y>=180):
 		var both: bool = game.compound_drop(game.pointer)
@@ -8408,6 +8452,8 @@ func controls_menu():
 		tip = "Carry copper through the teal hub or press X to plan a shift. Drop in the gold ring to fit, elsewhere to cancel."
 	elif game.inspecting:
 		tip = "The dots show torque at your current rpm. The white ring marks the speed where drive meets load."
+	elif game.state.open_orrery(game.region) and game.rim_ready():
+		tip = "Turn the teal rim clockwise to 25%. Keep holding and drag to a gear pair to fit it, or release to save your work."
 	elif dome_controls(game.state):
 		tip = "Drag Reduction onto Overdrive for Torque. Drop on the hub for Reduction alone."
 		if game.state.levels[1] and not game.state.twin_press and not game.state.press_cam:

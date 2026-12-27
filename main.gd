@@ -439,6 +439,7 @@ var pulling_paddle := false
 var paddle_slip := 0.0
 var rim_angle := 0.0
 var rim_pickup := INF
+var orrery_handoff := false
 var rim_valid := false
 
 var overview_rim := preload("res://overview_rim.gd").new()
@@ -1304,8 +1305,16 @@ func advance_rim(p: Vector2, delta: float):
 		# becomes available on the other spindle later in the lift.
 		var seated: bool = turning_dial and region==2 and state.order==2 and state.projects[1]==2
 		if not ready and (not turning_dial or seated or priming or pulling_sail or state.footing_stage(region) or indexed_drive() or viaduct() or region in [3,4]):
+			var offer: bool = not turning_dial and state.open_orrery(region) and not rim_ready()
 			moved = true
 			abort_drag()
+			if offer:
+				# The stop seats the rim. A separate pull
+				# away from the ring can now select a drive without regripping.
+				orrery_handoff = true
+				connected_drag = region
+				start = p
+				pointer = p
 			save()
 			return
 	rim_valid = true
@@ -2039,10 +2048,38 @@ func cam_drop(p: Vector2) -> bool:
 	if state.projects[4]!=cam_project or p.distance_to(start)<16 or not Rect2(0,105,1280,599).has_point(p): return false
 	return port_at(p)==3-spare_pair and not hub_hit(p,3-spare_pair,true)
 
+# At low camera angles the center of a pair can project onto
+# the release-safe rim. Mark a reachable tooth on the same pair.
+func orrery_target(slot: int) -> Vector2:
+	if not orrery_handoff: return Vector2.INF
+	var line = island.districts.lines[2]
+	var center := screen_point(line.ports[slot-1])
+	var picks := [center]
+	var panel := hud.torque_panel().grow(13)
+	for i in 2:
+		var p := screen_point(line.wheels[slot-1][i].global_position)
+		picks.append(p)
+		picks.append(p+rim_center().direction_to(p)*10.)
+	for p: Vector2 in picks:
+		if not Rect2(18,124,1244,560).has_point(p) or panel.has_point(p): continue
+		var clear := true
+		for offset in [Vector2.ZERO,Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+			if pair_drop(p.round()+offset*6)!=slot:
+				clear = false
+				break
+		if clear: return p.round()
+	return Vector2.INF
+
 func pair_drop(p: Vector2) -> int:
 	if p.distance_to(start)<11: return 0
 	var slot := port_at(p)
 	if not slot or hub_hit(p,slot): return 0
+	if orrery_handoff:
+		if not state.open_orrery(region) or state.hand_remaining(2,true)>1e-7: return 0
+		if not Rect2(0,105,1280,599).has_point(p) or p.distance_to(start)<32: return 0
+		# Leave the rim before fitting a pair, even in an oblique view.
+		if absf(rim_vector(p).length()-rim_radius())<=maxf(18.,rim_radius()*.13): return 0
+		return slot
 	var hub := screen_point(island.districts.lines[region].origin)
 	var gear := pair_center(p,slot)
 	if p.distance_to(start)<clutch_travel(hub,gear) or (p-start).dot(hub.direction_to(gear))<8: return 0
@@ -2362,6 +2399,7 @@ func abort_drag():
 	turning_rim = 0
 	rim_takeover = false
 	rim_pickup = INF
+	orrery_handoff = false
 	gate_start = -1
 	axle_side = 0
 	turning_dial = false
@@ -4737,7 +4775,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if event.keycode==KEY_ESCAPE and (state.test_slot or rescue_label!="" or not drum_pick.is_empty() or not sail_pick.is_empty() or not rescue_pick.is_empty() or not compound_pick.is_empty() or roof_handoff or dock_via>=0 or torque_pick>=0 or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or hud.production.torque.pull or priority_drag or shared_spare or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
+		if event.keycode==KEY_ESCAPE and (orrery_handoff or state.test_slot or rescue_label!="" or not drum_pick.is_empty() or not sail_pick.is_empty() or not rescue_pick.is_empty() or not compound_pick.is_empty() or roof_handoff or dock_via>=0 or torque_pick>=0 or mill_pick>=0 or opening_pick>=0 or hud.production.torque.lift.held or hud.production.torque.pull or priority_drag or shared_spare or hud.production.rollers.cross_from>=0 or first_roof_fit() or sunwheel_fit()):
 			abort_drag()
 			moved = true
 			return
@@ -5202,6 +5240,11 @@ func _input(event):
 					release_map_pair(event.position)
 					return
 				if connected_drag:
+					if orrery_handoff:
+						var chosen := pair_drop(event.position)
+						abort_drag()
+						if chosen: build_project(2,chosen)
+						return
 					if hud.production.torque.pull_target(self,event.position)>=0:
 						var chosen: Array = hud.production.torque.pull_action(self,event.position)
 						abort_drag()

@@ -212,9 +212,11 @@ func run():
 	s.brass = 2472.
 	game._process(0.)
 	await capture("unplanned")
+	survey_handoff(s)
 	roof = game.island.districts.docks[2].find_child("Dome",true,false)
 	handle = game.Districts.DOME_GRIP
 	for hz in [30,60,120]:
+		await handoff(s,hz)
 		game.state = s.simulation_copy()
 		await prefit(hz)
 		for unlock in [false,true]:
@@ -223,3 +225,100 @@ func run():
 			await replay(hz,unlock)
 	print("PASS: Orrery ring lift | ",contacts," rolling contacts, slip ",worst_slip)
 	quit()
+
+func handoff(original,hz: int):
+	var h = game.hud
+	var dt := 1./hz
+	for action in ["cancel","coast","paid1","paid2","plan1","plan2"]:
+		var s = original.simulation_copy()
+		game.state = s
+		var paid: bool = not action.begins_with("plan")
+		if paid: s.brass = 4200.
+		var full: bool = action=="plan1"
+		if not full: s.turn_rim(2,s.hand_stop(2)-.65,true)
+		game._process(dt)
+		var arc: PackedVector2Array = h.orrery_arc()
+		assert(arc.size()>0)
+		var p := arc[0].round()
+		var angle: float = game.rim_vector(p).angle()
+		button(p,true)
+		assert(game.turning_rim==2)
+		for i in 3*hz:
+			game._process(dt)
+			p = point(angle+3.*(i+1)*dt).round()
+			move(p)
+			if full and i==hz and hz==60: await capture("rim-half")
+			if not game.turning_rim: break
+		assert(game.orrery_handoff and s.open_orrery(2) and is_equal_approx(s.progress(5),.25))
+		game._process(.02)
+		if hz==60 and full: await capture("rim-ready")
+		var line = game.island.districts.lines[2]
+		var slot: int = 2 if action.ends_with("2") else 1
+		var end: Vector2 = game.screen_point(line.ports[slot-1]).round()
+		if action=="coast":
+			end = point(game.rim_vector(p).angle()+.9).round()
+			move(end)
+			assert(not game.pair_drop(end))
+		else:
+			for step in range(1,13): move(p.lerp(end,step/12.).round())
+			assert(game.pair_drop(end)==slot,str([hz,action,p,end]))
+		if hz==60 and full: await capture("rim-plan")
+		if action=="cancel":
+			var esc := InputEventKey.new()
+			esc.pressed = true
+			esc.keycode = KEY_ESCAPE
+			game._input(esc)
+		var before: float = s.brass
+		var phase: float = s.shafts[1]
+		h.quote_age = INF
+		h.lift_times(s,2)
+		var eta: float = h.lift_paths[0][slot-1].finish
+		button(end,false)
+		assert(not game.orrery_handoff and not game.connected_drag and game.region==2 and s.shafts[1]==phase)
+		if action in ["cancel","coast"]:
+			assert(s.open_orrery(2) and s.brass==before)
+			continue
+		if paid: assert(s.brass==before-s.project_price(2) and s.couplings[1]==slot and s.jobs.has(5))
+		else: assert(s.brass==before and s.order==2 and s.ordered_slot==slot)
+		var replay = s.simulation_copy()
+		replay.advance_offline(eta-.01)
+		assert(replay.projects[1]==2)
+		replay.advance(.02)
+		assert(replay.complete(2))
+	print("Rim to gear at ",hz," Hz | both pairs funded and planned, cancel and coast")
+
+func survey_handoff(original):
+	var view := Vector3(game.yaw,game.pitch,game.zoom)
+	var count := 0
+	for scale in [1.,1.45]:
+		game.zoom = view.z*scale
+		for tilt in [.28,.35,.7,1.2,1.4]:
+			game.pitch = tilt
+			for i in 12:
+				game.state = original.simulation_copy()
+				game.yaw = i*TAU/12
+				game.update_camera()
+				var arc: PackedVector2Array = game.hud.orrery_arc()
+				assert(not arc.is_empty())
+				button(arc[0].round(),true)
+				assert(game.turning_rim==2)
+				game.abort_drag()
+				game.state.turn_rim(2,7,true)
+				game.orrery_handoff = true
+				game.connected_drag = 2
+				game.start = point(game.rim_vector(arc[0]).angle()+game.state.hand_stop(2))
+				for slot in [1,2]:
+					var p: Vector2 = game.orrery_target(slot)
+					assert(p.is_finite(),str([scale,tilt,i,slot]))
+					for direction in [Vector2.ZERO,Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+						assert(game.pair_drop(p+direction*6)==slot)
+				for sample in 48:
+					assert(not game.pair_drop(point(sample*TAU/48).round()))
+				game.abort_drag()
+				count += 1
+	game.state = original
+	game.yaw = view.x
+	game.pitch = view.y
+	game.zoom = view.z
+	game.update_camera()
+	print("Orrery grips | ",count," views, both drops clear, rim releases safe")
