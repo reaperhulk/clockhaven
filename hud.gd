@@ -1021,8 +1021,12 @@ func bench_return(s) -> String:
 # Only recommend the main clutch if it beats keeping Speed and
 # winding every remaining click. Compare both at the same shaft.
 func torque_lift(s) -> int:
-	if not s.drive or not s.levels[0] or s.jobs.size()!=1 or s.planned_job()>=0: return -1
+	if not s.drive or not s.levels[0] or s.planned_job()>=0: return -1
 	if game.region or game.inspecting or game.ledger or game.placing or game.winding or game.panning or game.seating>=0: return -1
+	if s.paired_workshops():
+		production.torque.workshop_quotes(game,0)
+		return 0 if production.torque.shift_both(s) else -1
+	if s.jobs.size()!=1: return -1
 	var id: int = s.jobs.keys()[0]
 	if id>=4 or s.overloaded(): return -1
 	update_workshop_times(s,id)
@@ -1065,7 +1069,8 @@ func draw_clutch(s) -> Array:
 	draw_circle(game.pointer,5,color,true,-1,true)
 	var rows: Dictionary = production.torque.finishes
 	var title := "Torque + "+("Burst" if s.spring_unlocked() else "Fill")
-	var eta := duration_text(rows[-1])+" → "+duration_text(rows[1])
+	var eta: String = production.torque.left_text(self,rows[-1])+" → "+duration_text(rows[1])
+	if s.paired_workshops(): title = "Both lifts   •   "+title
 	return [title+"   •   "+eta,"Release to shift and wind" if active else "Drop on the handwheel   •   Esc cancels"]
 
 func torque_cue(s) -> Array:
@@ -1074,7 +1079,9 @@ func torque_cue(s) -> Array:
 	var p := selector_center()
 	var radius := selector_radius()+5.
 	var mount: Vector2 = game.screen_point(game.mount_point(id))
+	var pair: bool = s.paired_workshops()
 	var save := workshop_rows[0].y-workshop_rows[2].y
+	if pair: save = production.torque.finishes[-1]-production.torque.finishes[0]
 	var benefit := duration_text(save)+" sooner" if is_finite(save) else "Avoid a stall"
 	var detail := "%.1f → %.1f N·m max  •  %s"%[s.shaft_capacity(true),s.shaft_capacity(false),benefit]
 	var assist := not clutch_offer(s).is_empty()
@@ -1082,6 +1089,8 @@ func torque_cue(s) -> Array:
 	if assist:
 		var finish: float = production.torque.finishes[1]
 		pull = "Drag to handwheel for "+("Burst" if s.spring_unlocked() else "Fill")+"  •  "+duration_text(finish)
+		if pair: pull = "Drag to handwheel   •   Both in "+duration_text(finish)
+	var title := "Both lifts   •   Tap for Torque" if pair else "Tap copper for Torque"
 	var width := maxf(286. if assist else 244.,ThemeDB.fallback_font.get_string_size(detail,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+26)
 	var side := -1 if mount.x>=p.x else 1
 	for dir in [side,-side]:
@@ -1091,10 +1100,11 @@ func torque_cue(s) -> Array:
 		var span := rect.expand(start).grow(5)
 		if not Rect2(12,108,1256,588).encloses(span) or not forecast_clear(rect): continue
 		if workshop_area.intersects(span) or span.grow(880/game.zoom).has_point(mount): continue
+		if pair and span.grow(880/game.zoom).has_point(game.screen_point(game.mount_point(1))): continue
 		if pins.values().any(func(box): return span.intersects(box)): continue
 		if hits.values().any(func(box): return span.intersects(box)): continue
 		if assist and rect.grow(assist_radius()).has_point(assist_hub()): continue
-		return [{"rect":rect,"start":start,"end":end,"text":"Tap copper for Torque","pull":pull,
+		return [{"rect":rect,"start":start,"end":end,"text":title,"pull":pull,
 			"detail":detail,
 			"tint":MINT,"lift":id}]
 	return []

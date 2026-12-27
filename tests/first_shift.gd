@@ -344,7 +344,7 @@ func check_brassworks():
 	await shot("brassworks-engaged",center)
 	if folder and "--assist-view" not in OS.get_cmdline_user_args():
 		await parallel_upgrade(s)
-		shifts += 3 # Two panel shifts and one keyboard shift with both lifts.
+		shifts += 5 # Tap, drag, two panel shifts and one keyboard shift with both lifts.
 		shifts += 1 # One committed shift via the winding hub at Brassworks 2.
 		assert(game.shifts==shifts+3)
 	assert(not h.hits.has("lift_torque"))
@@ -504,6 +504,37 @@ func assist_press(s):
 	assert(assisted.brass>passive.brass)
 	print("Both strokes | saves ",h.pair_saved," seconds | extra brass ",assisted.brass-passive.brass)
 
+func shift_both(fast):
+	var h = game.hud
+	var tool = h.production.torque
+	var times: Dictionary = tool.pair_times.duplicate()
+	assert(h.hits.has("lift_torque") and h.torque_lift(fast)==0)
+	var cue: Vector2 = h.hits.lift_torque.get_center()
+	var hub: Vector2 = h.assist_hub()
+	var center: Vector2 = h.selector_center()
+	assert(h.target(cue)=="lift_torque" and h.target(center)=="shift")
+	assert(tool.shift_both(fast) and tool.finishes[0]==maxf(times[0].x,times[0].y))
+	for action in [-1,0,1]:
+		var trial = fast.simulation_copy()
+		game.state = trial
+		var start: Vector2 = cue if action==0 else center
+		button(start,true)
+		assert(game.clutch_action and game.torque_pair)
+		if action!=0: move(hub)
+		if action==-1:
+			trial.advance(minf(times[-1].x,times[-1].y)+.01)
+			button(hub,false)
+			assert(trial.drive and not trial.queued_winds)
+			continue
+		if action==1: await shot("both-pull",hub)
+		button(cue if action==0 else hub,false)
+		assert(not trial.drive and (trial.queued_winds>0)==(action==1))
+		for k in 2:
+			var finish: float = trial.simulation_copy().workshop_elapsed(k).y
+			assert(absf(finish-times[action][k])<.005)
+	game.state = fast
+	h.workshop_age = INF
+
 func compare_pair(original):
 	var h = game.hud
 	var tool = h.production.torque
@@ -512,6 +543,7 @@ func compare_pair(original):
 	game.state = fast
 	h.workshop_age = INF
 	await shot("both-heavy",h.selector_center())
+	await shift_both(fast)
 	tool.opened = true
 	var point: Vector2 = tool.row(1).get_center()
 	await shot("both-torque",point)
@@ -958,6 +990,24 @@ func run():
 	var s = game.state
 	s.muted = true
 	game._process(0)
+	if folder and "--pair" in OS.get_cmdline_user_args():
+		s.levels = [1,0,0,0]
+		s.brass = 100
+		s.drive = true
+		game.island.populate(s)
+		game.act("home")
+		settle()
+		game._process(.1)
+		assert(s.buy(1,true))
+		game._process(.7)
+		s.shift(false)
+		game._process(.8)
+		assert(s.buy(0))
+		game.island.populate(s)
+		await compare_pair(s)
+		print("PASS: first shift")
+		quit()
+		return
 	if "--roof-view" in OS.get_cmdline_user_args():
 		s.levels = [2,1,0,0]
 		s.brass = 6.

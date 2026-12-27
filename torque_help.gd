@@ -120,6 +120,11 @@ func header(h):
 				if not opened and recommended!=0: text = reason+"   •   Open for "+pick
 			elif not s.overloaded():
 				text = reason+"   •   Gearmill +%.1f N·m after build"%(s.MILL_TORQUE/s.ratio(s.drive)) if mill_ready(s) else reason+"   •   Compare torque"
+			if shift_both(s) and not s.overloaded():
+				var before: float = s.steady_speed(true)*s.ratio(true)*60/TAU
+				var after: float = s.steady_speed(false)*s.ratio(false)*60/TAU
+				if after>before:
+					text = "Torque [X]   •   Loaded shaft %.1f → %.1f rpm"%[before,after]
 	if Time.get_ticks_msec()<shift_until and not s.drive and stop<0 and not later and not s.overloaded():
 		var site: int = h.game.region
 		if site and s.jobs.has(site+3) and shift_key==[s.get_instance_id(),site,s.projects[site-1],s.output_slot(site)]:
@@ -335,6 +340,17 @@ var mill_finish := INF
 
 func quote_id(s) -> int:
 	return 0 if s.paired_workshops() else single_workshop(s)
+
+func shift_both(s) -> bool:
+	if not s.drive or not s.paired_workshops() or s.planned_job()>=0: return false
+	# Compare the later finish across the two lifts and
+	# don't promise a saving by delaying either individual lift.
+	var shifted: Vector2 = pair_times[0]
+	var keep: Vector2 = pair_times[-1]
+	if shifted.x>keep.x or shifted.y>keep.y: return false
+	if not is_finite(finishes[0]) or finishes[-1]-finishes[0]<s.WORKSHOP_SAVING: return false
+	if finishes.has(2) and finishes[2]<=finishes[0]: return false
+	return true
 
 func pair_text(h,i: int) -> String:
 	var times: Vector2 = pair_times[i]

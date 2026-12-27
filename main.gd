@@ -364,6 +364,7 @@ var punch_pick := ""
 var district_pick := ""
 var shared_pick := false
 var torque_pick := -1
+var torque_pair := false
 var clutch_action := []
 var clutch_source := ""
 var mill_pick := -1
@@ -4834,6 +4835,7 @@ func _input(event):
 						dragging = false
 						clutch_source = hit
 						torque_pick = hud.torque_lift(state)
+						torque_pair = state.paired_workshops()
 						return
 				if not region and is_same(hit,"shift") and not blocked and not ledger and not inspecting and state.shared_restart():
 					shared_pick = true
@@ -5061,7 +5063,7 @@ func _input(event):
 					var assist := clutch_action
 					var on_wheel := hud.clutch_drop(event.position)
 					clutch_action = []
-					if blocked or lift!=hud.torque_lift(state): return
+					if blocked or torque_pair!=state.paired_workshops() or lift!=hud.torque_lift(state): return
 					if on_wheel and assist==hud.clutch_offer(state):
 						hud.production.torque.apply(self,assist)
 					elif not moved and start.distance_to(event.position)<8 and is_same(hud.target(event.position),clutch_source):
